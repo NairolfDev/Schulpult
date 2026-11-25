@@ -1,0 +1,702 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:units/core/models/untis_models.dart';
+
+import 'http_client_factory.dart'
+    if (dart.library.js_interop) 'http_client_factory_web.dart';
+
+/// Thrown when the WebUntis account lacks permission for an endpoint or method.
+class UntisPermissionException implements Exception {
+  const UntisPermissionException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'UntisPermissionException: $message';
+}
+
+/// Thrown when WebUntis authentication fails or the session cannot be renewed.
+class UntisAuthException implements Exception {
+  const UntisAuthException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'UntisAuthException: $message';
+}
+
+/// Thrown when a WebUntis JSON-RPC or REST call returns an unexpected error.
+class UntisApiException implements Exception {
+  const UntisApiException(this.message, {this.code});
+
+  final String message;
+  final int? code;
+
+  @override
+  String toString() =>
+      code == null ? 'UntisApiException: $message' : 'UntisApiException($code): $message';
+}
+
+/// Client for WebUntis JSON-RPC 2.0 and REST endpoints with cookie/JWT auth
+/// and automatic single-retry re-authentication on `-8520` / HTTP `401`.
+class WebUntisClient {
+  WebUntisClient({http.Client? httpClient})
+      : _httpClient = httpClient ?? createHttpClient();
+
+  final http.Client _httpClient;
+
+  UntisSession? session;
+
+  String? _server;
+  String? _school;
+  String? _username;
+  String? _password;
+  String? _corsProxyUrl;
+  int _rpcCounter = 0;
+  Future<UntisSession>? _reauthInFlight;
+
+  String get _baseUrl {
+    final proxy = (_corsProxyUrl ?? '').trim().replaceAll(RegExp(r'/+$'), '');
+    if (proxy.isNotEmpty) {
+      return proxy;
+    }
+    final srv = (_server ?? session?.server ?? '').trim().replaceAll(RegExp(r'/+$'), '');
+    if (srv.startsWith('http://') || srv.startsWith('https://')) {
+      return srv;
+    }
+    return 'https://$srv';
+  }
+
+  String get _activeSchool => _school ?? session?.school ?? '';
+
+  /// Restores a previously persisted session and optional credentials for re-auth.
+  void restoreSession(
+    UntisSession restored, {
+    String? password,
+    String? corsProxyUrl,
+  }) {
+    session = restored;
+    _server = restored.server;
+    _school = restored.school;
+    _username = restored.username;
+    if (password != null) _password = password;
+    if (corsProxyUrl != null) _corsProxyUrl = corsProxyUrl;
+  }
+
+  /// Authenticates via JSON-RPC `authenticate`, captures session cookies, and
+  /// fetches a Bearer JWT from `/WebUntis/api/token/new` (non-fatal on failure).
+  Future<UntisSession> login({
+    required String server,
+    required String school,
+    required String username,
+    required String password,
+    String? corsProxyUrl,
+  }) async {
+    _server = server.trim();
+    _school = school.trim();
+    _username = username.trim();
+    _password = password;
+    _corsProxyUrl = corsProxyUrl;
+
+    final authUri = Uri.parse(
+      '$_baseUrl/WebUntis/jsonrpc.do?school=${Uri.encodeQueryComponent(_activeSchool)}',
+    );
+    final payload = jsonEncode({
+      'id': '${++_rpcCounter}',
+      'method': 'authenticate',
+      'params': {
+        'user': _username,
+        'password': _password,
+        'client': 'Units',
+      },
+      'jsonrpc': '2.0',
+    });
+
+    final response = await _httpClient.post(
+      authUri,
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: payload,
+    );
+
+    if (response.statusCode >= 400) {
+      throw UntisAuthException(
+        'Authentication failed with HTTP ${response.statusCode}',
+      );
+    }
+
+    final decoded = _decodeJsonMap(response.body);
+    final error = decoded['error'];
+    if (error is Map) {
+      final message = error['message']?.toString() ?? 'Authentication failed';
+      throw UntisAuthException(message);
+    }
+
+    final result = decoded['result'];
+    if (result is! Map) {
+      throw const UntisAuthException('Missing authenticate result');
+    }
+
+    final resultMap = Map<String, dynamic>.from(result);
+    final sessionId = resultMap['sessionId']?.toString() ?? '';
+    if (sessionId.isEmpty) {
+      throw const UntisAuthException('Empty sessionId returned');
+    }
+
+    final cookies = _parseSetCookies(response.headers['set-cookie']);
+    cookies.putIfAbsent('JSESSIONID', () => sessionId);
+
+    final jwtToken = await _fetchJwtToken(cookies);
+
+    final newSession = UntisSession(
+      server: _server!,
+      school: _school!,
+      username: _username!,
+      sessionId: sessionId,
+      personId: _toInt(resultMap['personId']),
+      personType: _toInt(resultMap['personType']),
+      klasseId: _toInt(resultMap['klasseId']),
+      jwtToken: jwtToken,
+      cookies: Map<String, String>.unmodifiable(cookies),
+    );
+    session = newSession;
+    return newSession;
+  }
+
+  /// Fetches timetable lessons for [elementId] / [elementType] within [start]..[end].
+  Future<List<UntisLesson>> getTimetable({
+    required int elementId,
+    required int elementType,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final result = await _rpcCall('getTimetable', {
+      'options': {
+        'element': {
+          'id': elementId,
+          'type': elementType,
+        },
+        'startDate': formatUntisDate(start),
+        'endDate': formatUntisDate(end),
+        'showInfo': true,
+        'showSubstText': true,
+        'showLsText': true,
+        'showLsNumber': true,
+        'showStudentgroup': true,
+        'klasseFields': ['id', 'name', 'longname'],
+        'roomFields': ['id', 'name', 'longname'],
+        'subjectFields': ['id', 'name', 'longname'],
+        'teacherFields': ['id', 'name', 'longname'],
+      },
+    });
+
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((item) => UntisLesson.fromJson(Map<String, dynamic>.from(item)))
+        .toList(growable: false);
+  }
+
+  /// Fetches teachers, klassen, rooms, subjects, and timegrid slots.
+  /// Individual restricted entities (`UntisPermissionException`) degrade to `[]`.
+  Future<MasterData> getMasterData() async {
+    final results = await Future.wait([
+      _fetchEntities('getTeachers', defaultType: 2),
+      _fetchEntities('getKlassen', defaultType: 1),
+      _fetchEntities('getRooms', defaultType: 4),
+      _fetchEntities('getSubjects', defaultType: 3),
+      _fetchTimegrid(),
+    ]);
+
+    return MasterData(
+      teachers: results[0] as List<UntisEntity>,
+      klassen: results[1] as List<UntisEntity>,
+      rooms: results[2] as List<UntisEntity>,
+      subjects: results[3] as List<UntisEntity>,
+      timegrid: results[4] as List<TimegridSlot>,
+    );
+  }
+
+  /// Fetches student absences in [start]..[end].
+  Future<List<UntisAbsence>> getAbsences(DateTime start, DateTime end) async {
+    final studentId = session?.personId ?? 0;
+    final uri = Uri.parse(
+      '$_baseUrl/WebUntis/api/classreg/absences/students'
+      '?startDate=${formatUntisDate(start)}'
+      '&endDate=${formatUntisDate(end)}'
+      '&studentId=$studentId'
+      '&excuseStatusId=-1',
+    );
+    final decoded = await _restGetJson(uri);
+    final items = _extractList(decoded, const ['absences', 'items', 'rows']);
+    return items
+        .map((item) => UntisAbsence.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// Submits a self-reported absence. Throws [UntisPermissionException] on 403/405.
+  Future<void> reportAbsence({
+    required DateTime start,
+    required DateTime end,
+    required String reason,
+    String note = '',
+  }) async {
+    final uri = Uri.parse('$_baseUrl/WebUntis/api/classreg/absences/students');
+    final body = jsonEncode({
+      'studentId': session?.personId ?? 0,
+      'startDate': formatUntisDate(start),
+      'endDate': formatUntisDate(end),
+      'startTime': 0,
+      'endTime': 2359,
+      'reason': reason,
+      'text': note,
+    });
+    await _restPost(uri, body, allow405AsPermission: true);
+  }
+
+  /// Fetches exams in [start]..[end].
+  Future<List<UntisExam>> getExams(DateTime start, DateTime end) async {
+    final uri = Uri.parse(
+      '$_baseUrl/WebUntis/api/exams'
+      '?startDate=${formatUntisDate(start)}'
+      '&endDate=${formatUntisDate(end)}',
+    );
+    final decoded = await _restGetJson(uri);
+    final items = _extractList(decoded, const ['exams', 'items', 'rows']);
+    return items.map((item) => UntisExam.fromJson(item)).toList(growable: false);
+  }
+
+  /// Fetches homework assignments in [start]..[end].
+  Future<List<UntisHomework>> getHomeworks(DateTime start, DateTime end) async {
+    final uri = Uri.parse(
+      '$_baseUrl/WebUntis/api/homeworks/lessons'
+      '?startDate=${formatUntisDate(start)}'
+      '&endDate=${formatUntisDate(end)}',
+    );
+    final decoded = await _restGetJson(uri);
+    final lessonSubjects = _extractLessonSubjectMap(decoded);
+    final items = _extractList(decoded, const ['homeworks', 'items', 'rows']);
+    return items.map((item) {
+      if ((item['subject'] == null || item['subject'].toString().isEmpty) &&
+          item['lessonId'] != null) {
+        final subject = lessonSubjects[_toInt(item['lessonId'])];
+        if (subject != null) {
+          item = {...item, 'subject': subject};
+        }
+      }
+      return UntisHomework.fromJson(item);
+    }).toList(growable: false);
+  }
+
+  /// Fetches class register events in [start]..[end].
+  Future<List<UntisClassRegEvent>> getClassRegEvents(
+    DateTime start,
+    DateTime end,
+  ) async {
+    final uri = Uri.parse(
+      '$_baseUrl/WebUntis/api/classreg/events'
+      '?startDate=${formatUntisDate(start)}'
+      '&endDate=${formatUntisDate(end)}',
+    );
+    final decoded = await _restGetJson(uri);
+    final items = _extractList(decoded, const ['events', 'items', 'rows']);
+    return items
+        .map((item) => UntisClassRegEvent.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// Fetches inbox messages via the v1 messages REST endpoint.
+  Future<List<UntisMessage>> getMessages() async {
+    final uri = Uri.parse('$_baseUrl/WebUntis/api/rest/view/v1/messages');
+    final decoded = await _restGetJson(uri);
+    final items = _extractList(
+      decoded,
+      const ['incomingMessages', 'messages', 'items', 'rows'],
+    );
+    return items
+        .map((item) => UntisMessage.fromJson(item))
+        .toList(growable: false);
+  }
+
+  /// Logs out via JSON-RPC `logout` and clears the current session state.
+  Future<void> logout() async {
+    final current = session;
+    if (current != null && _activeSchool.isNotEmpty) {
+      try {
+        final uri = Uri.parse(
+          '$_baseUrl/WebUntis/jsonrpc.do?school=${Uri.encodeQueryComponent(_activeSchool)}',
+        );
+        await _httpClient.post(
+          uri,
+          headers: _rpcHeaders(),
+          body: jsonEncode({
+            'id': '${++_rpcCounter}',
+            'method': 'logout',
+            'params': const <String, dynamic>{},
+            'jsonrpc': '2.0',
+          }),
+        );
+      } catch (_) {
+        // Best-effort server logout; local session is always cleared.
+      }
+    }
+    session = null;
+    _password = null;
+  }
+
+  /// Closes the underlying HTTP client.
+  void close() => _httpClient.close();
+
+  Future<List<UntisEntity>> _fetchEntities(
+    String method, {
+    required int defaultType,
+  }) async {
+    try {
+      final result = await _rpcCall(method, const <String, dynamic>{});
+      if (result is! List) return const [];
+      return result
+          .whereType<Map>()
+          .map(
+            (item) => UntisEntity.fromJson(
+              Map<String, dynamic>.from(item),
+              defaultType: defaultType,
+            ),
+          )
+          .toList(growable: false);
+    } on UntisPermissionException {
+      return const [];
+    }
+  }
+
+  Future<List<TimegridSlot>> _fetchTimegrid() async {
+    try {
+      final result = await _rpcCall('getTimegridUnits', const <String, dynamic>{});
+      if (result is! List) return const [];
+
+      final slots = <TimegridSlot>[];
+      final seen = <String>{};
+      for (final entry in result.whereType<Map>()) {
+        final units = entry['timeUnits'];
+        if (units is List) {
+          for (final unit in units.whereType<Map>()) {
+            final slot = TimegridSlot.fromJson(Map<String, dynamic>.from(unit));
+            final key = '${slot.name}|${slot.startTime}|${slot.endTime}';
+            if (seen.add(key)) {
+              slots.add(slot);
+            }
+          }
+        } else if (entry.containsKey('startTime')) {
+          final slot = TimegridSlot.fromJson(Map<String, dynamic>.from(entry));
+          final key = '${slot.name}|${slot.startTime}|${slot.endTime}';
+          if (seen.add(key)) {
+            slots.add(slot);
+          }
+        }
+      }
+      return List<TimegridSlot>.unmodifiable(slots);
+    } on UntisPermissionException {
+      return const [];
+    }
+  }
+
+  Future<Object?> _rpcCall(
+    String method,
+    Object params, {
+    bool retried = false,
+  }) async {
+    final uri = Uri.parse(
+      '$_baseUrl/WebUntis/jsonrpc.do?school=${Uri.encodeQueryComponent(_activeSchool)}',
+    );
+    final response = await _httpClient.post(
+      uri,
+      headers: _rpcHeaders(),
+      body: jsonEncode({
+        'id': '${++_rpcCounter}',
+        'method': method,
+        'params': params,
+        'jsonrpc': '2.0',
+      }),
+    );
+
+    if (response.statusCode == 401) {
+      if (!retried) {
+        await _reauthenticate();
+        return _rpcCall(method, params, retried: true);
+      }
+      throw const UntisAuthException('HTTP 401 after re-authentication');
+    }
+
+    if (response.statusCode == 403) {
+      throw UntisPermissionException('No permission for $method (HTTP 403)');
+    }
+
+    if (response.statusCode >= 400) {
+      throw UntisApiException(
+        'HTTP ${response.statusCode} calling $method',
+        code: response.statusCode,
+      );
+    }
+
+    final decoded = _decodeJsonMap(response.body);
+    final error = decoded['error'];
+    if (error is Map) {
+      final code = _toInt(error['code']);
+      final message = error['message']?.toString() ?? 'WebUntis RPC error';
+      if (code == -8520) {
+        if (!retried) {
+          await _reauthenticate();
+          return _rpcCall(method, params, retried: true);
+        }
+        throw UntisAuthException(message);
+      }
+      if (code == -8509) {
+        throw UntisPermissionException(message);
+      }
+      throw UntisApiException(message, code: code);
+    }
+
+    return decoded['result'];
+  }
+
+  Future<Object?> _restGetJson(Uri uri, {bool retried = false}) async {
+    final response = await _httpClient.get(uri, headers: _restHeaders());
+
+    if (response.statusCode == 401) {
+      if (!retried) {
+        await _reauthenticate();
+        return _restGetJson(uri, retried: true);
+      }
+      throw const UntisAuthException('HTTP 401 after re-authentication');
+    }
+
+    if (response.statusCode == 403) {
+      throw UntisPermissionException('No permission for ${uri.path}');
+    }
+
+    if (response.statusCode >= 400) {
+      throw UntisApiException(
+        'HTTP ${response.statusCode} for ${uri.path}',
+        code: response.statusCode,
+      );
+    }
+
+    if (response.body.trim().isEmpty) return const <String, dynamic>{};
+    return jsonDecode(response.body);
+  }
+
+  Future<void> _restPost(
+    Uri uri,
+    String body, {
+    bool retried = false,
+    bool allow405AsPermission = false,
+  }) async {
+    final headers = {
+      ..._restHeaders(),
+      'Content-Type': 'application/json',
+    };
+    final response = await _httpClient.post(uri, headers: headers, body: body);
+
+    if (response.statusCode == 401) {
+      if (!retried) {
+        await _reauthenticate();
+        return _restPost(
+          uri,
+          body,
+          retried: true,
+          allow405AsPermission: allow405AsPermission,
+        );
+      }
+      throw const UntisAuthException('HTTP 401 after re-authentication');
+    }
+
+    if (response.statusCode == 403 ||
+        (allow405AsPermission && response.statusCode == 405)) {
+      throw UntisPermissionException(
+        'No permission for ${uri.path} (HTTP ${response.statusCode})',
+      );
+    }
+
+    if (response.statusCode >= 400) {
+      throw UntisApiException(
+        'HTTP ${response.statusCode} for ${uri.path}',
+        code: response.statusCode,
+      );
+    }
+  }
+
+  Future<UntisSession> _reauthenticate() {
+    final inFlight = _reauthInFlight;
+    if (inFlight != null) return inFlight;
+
+    final server = _server ?? session?.server;
+    final school = _school ?? session?.school;
+    final username = _username ?? session?.username;
+    final password = _password;
+    if (server == null ||
+        server.isEmpty ||
+        school == null ||
+        school.isEmpty ||
+        username == null ||
+        username.isEmpty ||
+        password == null) {
+      throw const UntisAuthException('Cannot re-authenticate without credentials');
+    }
+
+    final future = login(
+      server: server,
+      school: school,
+      username: username,
+      password: password,
+      corsProxyUrl: _corsProxyUrl,
+    ).whenComplete(() {
+      _reauthInFlight = null;
+    });
+    _reauthInFlight = future;
+    return future;
+  }
+
+  Future<String?> _fetchJwtToken(Map<String, String> cookies) async {
+    try {
+      final tokenUri = Uri.parse('$_baseUrl/WebUntis/api/token/new');
+      final headers = <String, String>{'Accept': 'text/plain, application/json'};
+      final cookieValue = _formatCookieHeader(cookies);
+      if (cookieValue.isNotEmpty) {
+        headers['Cookie'] = cookieValue;
+      }
+
+      final response = await _httpClient.get(tokenUri, headers: headers);
+      if (response.statusCode != 200) return null;
+
+      final body = response.body.trim();
+      if (body.isEmpty) return null;
+
+      if (body.startsWith('{')) {
+        final decoded = _decodeJsonMap(body);
+        final token = decoded['token'] ?? decoded['jwt'] ?? decoded['result'];
+        final text = token?.toString().trim() ?? '';
+        return text.isEmpty ? null : text;
+      }
+
+      if (body.startsWith('"') && body.endsWith('"') && body.length >= 2) {
+        final unquoted = body.substring(1, body.length - 1).trim();
+        return unquoted.isEmpty ? null : unquoted;
+      }
+      return body;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, String> _rpcHeaders() {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    final cookie = _formatCookieHeader(session?.cookies ?? const {});
+    if (cookie.isNotEmpty) {
+      headers['Cookie'] = cookie;
+    }
+    return headers;
+  }
+
+  Map<String, String> _restHeaders() {
+    final headers = <String, String>{'Accept': 'application/json'};
+    final cookie = _formatCookieHeader(session?.cookies ?? const {});
+    if (cookie.isNotEmpty) {
+      headers['Cookie'] = cookie;
+    }
+    final jwt = session?.jwtToken;
+    if (jwt != null && jwt.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $jwt';
+    }
+    return headers;
+  }
+}
+
+Map<String, String> _parseSetCookies(String? header) {
+  if (header == null || header.trim().isEmpty) return {};
+  final cookies = <String, String>{};
+  // Split multiple Set-Cookie headers joined by comma without splitting Expires dates.
+  final parts = header.split(RegExp(r',(?=\s*[^;=,\s]+=)'));
+  for (final rawCookie in parts) {
+    final firstSegment = rawCookie.split(';').first.trim();
+    final eqIndex = firstSegment.indexOf('=');
+    if (eqIndex <= 0) continue;
+    final name = firstSegment.substring(0, eqIndex).trim();
+    var value = firstSegment.substring(eqIndex + 1).trim();
+    if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+      value = value.substring(1, value.length - 1);
+    }
+    if (name.isNotEmpty) {
+      cookies[name] = value;
+    }
+  }
+  return cookies;
+}
+
+String _formatCookieHeader(Map<String, String> cookies) {
+  if (cookies.isEmpty) return '';
+  return cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
+}
+
+Map<String, dynamic> _decodeJsonMap(String body) {
+  final decoded = jsonDecode(body);
+  if (decoded is Map) {
+    return Map<String, dynamic>.from(decoded);
+  }
+  return const <String, dynamic>{};
+}
+
+List<Map<String, dynamic>> _extractList(Object? decoded, List<String> keys) {
+  Object? candidate = decoded;
+  if (candidate is Map && candidate['data'] != null) {
+    candidate = candidate['data'];
+  }
+  if (candidate is List) {
+    return candidate
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList(growable: false);
+  }
+  if (candidate is Map) {
+    for (final key in keys) {
+      final list = candidate[key];
+      if (list is List) {
+        return list
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(growable: false);
+      }
+    }
+  }
+  return const [];
+}
+
+Map<int, String> _extractLessonSubjectMap(Object? decoded) {
+  Object? candidate = decoded;
+  if (candidate is Map && candidate['data'] != null) {
+    candidate = candidate['data'];
+  }
+  if (candidate is! Map || candidate['lessons'] is! List) {
+    return const {};
+  }
+  final result = <int, String>{};
+  for (final entry in (candidate['lessons'] as List).whereType<Map>()) {
+    final id = _toInt(entry['id']);
+    final subject = entry['subject']?.toString() ?? '';
+    if (id != 0 && subject.isNotEmpty) {
+      result[id] = subject;
+    }
+  }
+  return result;
+}
+
+int _toInt(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? 0;
+  return 0;
+}
