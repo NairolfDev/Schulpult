@@ -3,7 +3,14 @@ import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/theme/app_theme.dart';
+import 'package:units/features/absences/absences_screen.dart';
+import 'package:units/features/filter/filter_screen.dart';
+import 'package:units/features/home/bento_home_screen.dart';
+import 'package:units/features/messages/messages_screen.dart';
+import 'package:units/features/settings/settings_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
+import 'package:units/features/tasks/tasks_screen.dart';
+import 'package:units/features/timetable/timetable_screen.dart';
 import 'package:units/state/app_controller.dart';
 
 void main() {
@@ -36,7 +43,16 @@ class _UnitsAppState extends State<UnitsApp> {
     super.initState();
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? AppController();
-    _router = createAppRouter(_controller);
+    _router = createAppRouter(
+      _controller,
+      homeBuilder: (_) => const BentoHomeScreen(),
+      timetableBuilder: (_) => const TimetableScreen(),
+      filterBuilder: (_) => const FilterScreen(),
+      absencesBuilder: (_) => const AbsencesScreen(),
+      tasksBuilder: (_) => const TasksScreen(),
+      messagesBuilder: (_) => const MessagesScreen(),
+      settingsBuilder: (_) => const SettingsScreen(),
+    );
     if (widget.autoInitialize) {
       unawaited(_controller.initialize());
     }
