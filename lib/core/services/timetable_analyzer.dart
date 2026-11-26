@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models/untis_models.dart';
 
 class CurrentLessonStatus {
@@ -60,6 +62,32 @@ class TimetableChange {
   final UntisLesson lesson;
   final TimetableChangeType type;
   final String summary;
+}
+
+class DailyAbsenceGroup {
+  const DailyAbsenceGroup({
+    required this.date,
+    required this.items,
+    required this.schoolHours,
+    required this.totalMinutes,
+    required this.combinedReason,
+    required this.allExcused,
+    required this.anyOpen,
+  });
+
+  final DateTime date;
+  final List<UntisAbsence> items;
+  final int schoolHours;
+  final int totalMinutes;
+  final String combinedReason;
+  final bool allExcused;
+  final bool anyOpen;
+
+  String get formattedDuration {
+    final hours = totalMinutes ~/ 60;
+    final mins = (totalMinutes % 60).toString().padLeft(2, '0');
+    return '$hours:$mins';
+  }
 }
 
 class TimetableAnalyzer {
@@ -356,6 +384,62 @@ class TimetableAnalyzer {
     final rawDate = absence.endDate > 0 ? absence.endDate : absence.startDate;
     final baseDate = parseUntisDate(rawDate);
     return DateTime(baseDate.year, baseDate.month, baseDate.day + defaultDays);
+  }
+
+  static List<DailyAbsenceGroup> groupAbsencesByDay(
+    List<UntisAbsence> absences,
+  ) {
+    if (absences.isEmpty) return const [];
+
+    final byDay = <DateTime, List<UntisAbsence>>{};
+    for (final absence in absences) {
+      final parsed = parseUntisDate(absence.startDate);
+      final dayKey = DateTime(parsed.year, parsed.month, parsed.day);
+      byDay.putIfAbsent(dayKey, () => []).add(absence);
+    }
+
+    final sortedDates = byDay.keys.toList()..sort();
+    return sortedDates.map((day) {
+      final items = List<UntisAbsence>.from(byDay[day]!)
+        ..sort((a, b) {
+          final startCmp = a.startTime.compareTo(b.startTime);
+          if (startCmp != 0) return startCmp;
+          final endCmp = a.endTime.compareTo(b.endTime);
+          if (endCmp != 0) return endCmp;
+          return a.id.compareTo(b.id);
+        });
+
+      var schoolHours = 0;
+      var totalMinutes = 0;
+      final reasons = <String>[];
+      final seenReasons = <String>{};
+
+      for (final item in items) {
+        final minutes = math.max(
+          0,
+          parseUntisTime(item.endTime) - parseUntisTime(item.startTime),
+        );
+        totalMinutes += minutes;
+        schoolHours += minutes > 0 ? (minutes / 50).round().clamp(1, 14) : 1;
+
+        final reasonText = item.reason.trim();
+        final noteText = item.text.trim();
+        final candidate = reasonText.isNotEmpty ? reasonText : noteText;
+        if (candidate.isNotEmpty && seenReasons.add(candidate)) {
+          reasons.add(candidate);
+        }
+      }
+
+      return DailyAbsenceGroup(
+        date: day,
+        items: List<UntisAbsence>.unmodifiable(items),
+        schoolHours: schoolHours,
+        totalMinutes: totalMinutes,
+        combinedReason: reasons.join(', '),
+        allExcused: items.every((a) => a.isExcused),
+        anyOpen: items.any((a) => !a.isExcused),
+      );
+    }).toList(growable: false);
   }
 
   static List<UntisLesson> _sortedActiveLessons(List<UntisLesson> lessons) {

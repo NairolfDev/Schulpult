@@ -9,6 +9,7 @@ class WidgetSyncService {
   const WidgetSyncService._();
 
   static const _timetableProvider = 'TimetableWidgetProvider';
+  static const _weeklyTimetableProvider = 'WeeklyTimetableWidgetProvider';
   static const _absenceProvider = 'AbsenceWidgetProvider';
 
   static bool get _isAndroid =>
@@ -35,14 +36,18 @@ class WidgetSyncService {
     return syncData(
       todayLessons: controller.todayLessons,
       absences: controller.absences,
+      weekLessons: controller.weekLessons,
+      selectedWeekStart: controller.selectedWeekStart,
       excuseDeadlineDays: controller.settings.excuseDeadlineDays,
     );
   }
 
-  /// Pushes raw [todayLessons] and [absences] summaries to Android Home Screen Widgets.
+  /// Pushes raw [todayLessons], [weekLessons], and [absences] summaries to Android Home Screen Widgets.
   static Future<void> syncData({
     required List<UntisLesson> todayLessons,
     required List<UntisAbsence> absences,
+    List<UntisLesson> weekLessons = const [],
+    DateTime? selectedWeekStart,
     int excuseDeadlineDays = 7,
     DateTime? now,
   }) async {
@@ -55,12 +60,19 @@ class WidgetSyncService {
     final rows = _buildTimetableRows(todayLessons, currentNow);
 
     final openAbsences = absences.where((a) => !a.isExcused).toList(growable: false);
-    final excusedCount = absences.length - openAbsences.length;
-    final absDeadline = _buildAbsenceDeadline(
-      openAbsences,
-      excuseDeadlineDays: excuseDeadlineDays,
-      now: currentNow,
-    );
+    final absOpenSubtitle = _buildAbsenceSubtitle(openAbsences);
+
+    final dayOnly = DateTime(currentNow.year, currentNow.month, currentNow.day);
+    final monday = selectedWeekStart != null
+        ? AppController.mondayOf(selectedWeekStart)
+        : AppController.mondayOf(dayOnly);
+    final friday = monday.add(const Duration(days: 4));
+    final wkRange = '${_formatDdMm(monday)} – ${_formatDdMm(friday)}';
+    final dayDiff = dayOnly.difference(monday).inDays;
+    final wkTodayIndex = (dayDiff >= 0 && dayDiff < 5) ? dayDiff : -1;
+
+    final sourceWeekLessons = weekLessons.isNotEmpty ? weekLessons : todayLessons;
+    final weeklySlots = _buildWeeklySlots(sourceWeekLessons, monday);
 
     try {
       await Future.wait([
@@ -74,10 +86,26 @@ class WidgetSyncService {
 
       await Future.wait([
         HomeWidget.saveWidgetData<String>('abs_open_count', '${openAbsences.length}'),
-        HomeWidget.saveWidgetData<String>('abs_excused_count', '$excusedCount'),
-        HomeWidget.saveWidgetData<String>('abs_deadline', absDeadline),
+        HomeWidget.saveWidgetData<String>('abs_open_subtitle', absOpenSubtitle),
       ]);
       await HomeWidget.updateWidget(androidName: _absenceProvider);
+
+      final weeklyFutures = <Future<bool?>>[
+        HomeWidget.saveWidgetData<String>('wk_range', wkRange),
+        HomeWidget.saveWidgetData<int>('wk_today_index', wkTodayIndex),
+      ];
+      for (var day = 0; day < 5; day++) {
+        for (var slot = 0; slot < 6; slot++) {
+          weeklyFutures.add(
+            HomeWidget.saveWidgetData<String>(
+              'wk_d${day}_s$slot',
+              weeklySlots[day][slot],
+            ),
+          );
+        }
+      }
+      await Future.wait(weeklyFutures);
+      await HomeWidget.updateWidget(androidName: _weeklyTimetableProvider);
     } catch (_) {
       // Ignore widget sync errors on devices/tests without the widget channel.
     }
@@ -86,9 +114,77 @@ class WidgetSyncService {
   static String _formatShortGermanDate(DateTime date) {
     const weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
     final wd = weekdays[(date.weekday - 1).clamp(0, 6)];
+    return '$wd, ${_formatDdMm(date)}';
+  }
+
+  static String _formatDdMm(DateTime date) {
     final dd = date.day.toString().padLeft(2, '0');
     final mm = date.month.toString().padLeft(2, '0');
-    return '$wd, $dd.$mm.';
+    return '$dd.$mm.';
+  }
+
+  static String _buildAbsenceSubtitle(List<UntisAbsence> openAbsences) {
+    if (openAbsences.isEmpty) {
+      return 'Keine offenen Abwesenheiten';
+    }
+    var totalHours = 0;
+    for (final absence in openAbsences) {
+      final minutes =
+          parseUntisTime(absence.endTime) - parseUntisTime(absence.startTime);
+      totalHours += (minutes / 50).round().clamp(1, 14);
+    }
+    return 'offen · $totalHours Std.';
+  }
+
+  static List<List<String>> _buildWeeklySlots(
+    List<UntisLesson> weekLessons,
+    DateTime monday,
+  ) {
+    return List<List<String>>.generate(5, (dayIndex) {
+      final targetDate = formatUntisDate(monday.add(Duration(days: dayIndex)));
+      final dayLessons = weekLessons
+          .where((lesson) => lesson.date == targetDate)
+          .toList()
+        ..sort((a, b) {
+          final s = a.startTime.compareTo(b.startTime);
+          if (s != 0) return s;
+          final e = a.endTime.compareTo(b.endTime);
+          if (e != 0) return e;
+          return a.id.compareTo(b.id);
+        });
+
+      final unique = <UntisLesson>[];
+      final seenKeys = <String>{};
+      for (final lesson in dayLessons) {
+        final key =
+            '${lesson.startTime}|${lesson.endTime}|${_lessonSubject(lesson)}|${lesson.code ?? ''}';
+        if (seenKeys.add(key)) {
+          unique.add(lesson);
+        }
+      }
+
+      final selected = unique.take(6).toList(growable: false);
+      return List<String>.generate(6, (slotIndex) {
+        if (slotIndex >= selected.length) return '';
+        return _formatWeeklySlot(selected[slotIndex]);
+      });
+    });
+  }
+
+  static String _formatWeeklySlot(UntisLesson lesson) {
+    final subj = _lessonSubject(lesson);
+    final room = lesson.rooms
+        .map((r) => r.name.isNotEmpty ? r.name : r.longName)
+        .where((s) => s.isNotEmpty)
+        .join(',');
+
+    if (lesson.isCancelled) {
+      return '× $subj';
+    }
+    if (lesson.isIrregular) {
+      return room.isNotEmpty ? '↕ $subj $room' : '↕ $subj';
+    }
+    return room.isNotEmpty ? '$subj\n$room' : subj;
   }
 
   static String _buildTimetableSubtitle(CurrentLessonStatus status) {
@@ -165,38 +261,5 @@ class WidgetSyncService {
       return lesson.lessonText!;
     }
     return 'Stunde';
-  }
-
-  static String _buildAbsenceDeadline(
-    List<UntisAbsence> openAbsences, {
-    required int excuseDeadlineDays,
-    required DateTime now,
-  }) {
-    if (openAbsences.isEmpty) {
-      return 'Alle entschuldigt';
-    }
-    DateTime? earliest;
-    for (final absence in openAbsences) {
-      final deadline = TimetableAnalyzer.computeAbsenceDeadline(
-        absence,
-        defaultDays: excuseDeadlineDays,
-      );
-      if (earliest == null || deadline.isBefore(earliest)) {
-        earliest = deadline;
-      }
-    }
-    if (earliest == null) return 'Offene Fristen prüfen';
-
-    final today = DateTime(now.year, now.month, now.day);
-    final deadlineDay = DateTime(earliest.year, earliest.month, earliest.day);
-    final dd = deadlineDay.day.toString().padLeft(2, '0');
-    final mm = deadlineDay.month.toString().padLeft(2, '0');
-    if (deadlineDay.isBefore(today)) {
-      return 'Frist abgelaufen ($dd.$mm.)';
-    }
-    if (deadlineDay == today) {
-      return 'Frist heute ($dd.$mm.)';
-    }
-    return 'Nächste Frist: $dd.$mm.';
   }
 }

@@ -582,6 +582,7 @@ class UserSettings {
     this.themeMode = 'system',
     this.excuseDeadlineDays = 7,
     this.classTeacherName = '',
+    this.studentFullName = '',
     this.isSelfAuthorized = false,
     this.backgroundSyncEnabled = true,
     this.syncIntervalMinutes = 30,
@@ -591,6 +592,7 @@ class UserSettings {
   final String themeMode;
   final int excuseDeadlineDays;
   final String classTeacherName;
+  final String studentFullName;
   final bool isSelfAuthorized;
   final bool backgroundSyncEnabled;
   final int syncIntervalMinutes;
@@ -604,6 +606,7 @@ class UserSettings {
           : 'system',
       excuseDeadlineDays: _asInt(json['excuseDeadlineDays'], 7),
       classTeacherName: _asString(json['classTeacherName']),
+      studentFullName: _asString(json['studentFullName']),
       isSelfAuthorized: _asBool(json['isSelfAuthorized']),
       backgroundSyncEnabled: _asBool(json['backgroundSyncEnabled'], true),
       syncIntervalMinutes: _asInt(json['syncIntervalMinutes'], 30),
@@ -615,6 +618,7 @@ class UserSettings {
         'themeMode': themeMode,
         'excuseDeadlineDays': excuseDeadlineDays,
         'classTeacherName': classTeacherName,
+        'studentFullName': studentFullName,
         'isSelfAuthorized': isSelfAuthorized,
         'backgroundSyncEnabled': backgroundSyncEnabled,
         'syncIntervalMinutes': syncIntervalMinutes,
@@ -625,6 +629,7 @@ class UserSettings {
     String? themeMode,
     int? excuseDeadlineDays,
     String? classTeacherName,
+    String? studentFullName,
     bool? isSelfAuthorized,
     bool? backgroundSyncEnabled,
     int? syncIntervalMinutes,
@@ -634,6 +639,7 @@ class UserSettings {
       themeMode: themeMode ?? this.themeMode,
       excuseDeadlineDays: excuseDeadlineDays ?? this.excuseDeadlineDays,
       classTeacherName: classTeacherName ?? this.classTeacherName,
+      studentFullName: studentFullName ?? this.studentFullName,
       isSelfAuthorized: isSelfAuthorized ?? this.isSelfAuthorized,
       backgroundSyncEnabled:
           backgroundSyncEnabled ?? this.backgroundSyncEnabled,

@@ -7,6 +7,9 @@
     <color name="widget_accent">#1D4ED8</color>
     <color name="widget_accent_text">#FFFFFF</color>
     <color name="widget_danger">#B91C1C</color>
+    <color name="widget_change">#B45309</color>
+    <color name="widget_slot_bg">#F3F4F6</color>
+    <color name="widget_today_bg">#DBEAFE</color>
     <color name="widget_btn_secondary_bg">#F3F4F6</color>
     <color name="ic_launcher_background">#162C75</color>
 </resources>

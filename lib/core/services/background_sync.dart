@@ -109,14 +109,22 @@ class BackgroundSync {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));
+    final monday = today.subtract(Duration(days: today.weekday - DateTime.monday));
+    final friday = monday.add(const Duration(days: 4));
+    final fetchEnd = tomorrow.isAfter(friday) ? tomorrow : friday;
     final todayInt = formatUntisDate(today);
+    final tomorrowInt = formatUntisDate(tomorrow);
 
-    final currentLessons = await client.getTimetable(
+    final weekLessons = await client.getTimetable(
       elementId: session.personId,
       elementType: session.personType,
-      start: today,
-      end: tomorrow,
+      start: monday,
+      end: fetchEnd,
     );
+
+    final currentLessons = weekLessons
+        .where((lesson) => lesson.date == todayInt || lesson.date == tomorrowInt)
+        .toList(growable: false);
 
     final previousSnapshot =
         await cache.loadSnapshot('bg_lessons') ??
@@ -165,6 +173,8 @@ class BackgroundSync {
     await WidgetSyncService.syncData(
       todayLessons: todayLessons,
       absences: absences,
+      weekLessons: weekLessons,
+      selectedWeekStart: monday,
       excuseDeadlineDays: settings.excuseDeadlineDays,
       now: now,
     );

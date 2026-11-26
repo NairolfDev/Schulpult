@@ -382,4 +382,115 @@ void main() {
       );
     });
   });
+
+  group('TimetableAnalyzer.groupAbsencesByDay', () {
+    test('returns empty list for empty absences', () {
+      expect(TimetableAnalyzer.groupAbsencesByDay(const []), isEmpty);
+    });
+
+    test('merges multiple absences on same day, sorts chronologically, and formats duration',
+        () {
+      final absences = [
+        // Day 2 (listed first to verify ascending sort)
+        const UntisAbsence(
+          id: 3,
+          startDate: 20261125,
+          endDate: 20261125,
+          startTime: 800,
+          endTime: 850, // 50 min -> 1 Schulstd, 0:50
+          text: 'Arzttermin',
+          isExcused: true,
+        ),
+        // Day 1 - afternoon block
+        const UntisAbsence(
+          id: 2,
+          startDate: 20261124,
+          endDate: 20261124,
+          startTime: 1050,
+          endTime: 1230, // 100 min -> 2 Schulstd
+          reason: 'Krankheit',
+          isExcused: true,
+        ),
+        // Day 1 - morning block (same reason should deduplicate)
+        const UntisAbsence(
+          id: 1,
+          startDate: 20261124,
+          endDate: 20261124,
+          startTime: 800,
+          endTime: 1030, // 150 min -> 3 Schulstd
+          reason: 'Krankheit',
+          text: 'Fieber',
+          isExcused: false,
+        ),
+        // Day 3 - zero duration edge case
+        const UntisAbsence(
+          id: 4,
+          startDate: 20261126,
+          endDate: 20261126,
+          startTime: 900,
+          endTime: 900, // 0 min -> 1 Schulstd, 0:00
+          isExcused: false,
+        ),
+      ];
+
+      final groups = TimetableAnalyzer.groupAbsencesByDay(absences);
+
+      expect(groups.length, 3);
+
+      // Day 1: 24.11.2026 (total 250 min = 4:10, 5 Schulstd)
+      expect(groups[0].date, DateTime(2026, 11, 24));
+      expect(groups[0].items.map((a) => a.id).toList(), [1, 2]);
+      expect(groups[0].totalMinutes, 250);
+      expect(groups[0].formattedDuration, '4:10');
+      expect(groups[0].schoolHours, 5);
+      expect(groups[0].combinedReason, 'Krankheit');
+      expect(groups[0].allExcused, isFalse);
+      expect(groups[0].anyOpen, isTrue);
+
+      // Day 2: 25.11.2026 (50 min = 0:50, 1 Schulstd)
+      expect(groups[1].date, DateTime(2026, 11, 25));
+      expect(groups[1].totalMinutes, 50);
+      expect(groups[1].formattedDuration, '0:50');
+      expect(groups[1].schoolHours, 1);
+      expect(groups[1].combinedReason, 'Arzttermin');
+      expect(groups[1].allExcused, isTrue);
+      expect(groups[1].anyOpen, isFalse);
+
+      // Day 3: 26.11.2026 (0 min = 0:00, 1 Schulstd, empty reason)
+      expect(groups[2].date, DateTime(2026, 11, 26));
+      expect(groups[2].totalMinutes, 0);
+      expect(groups[2].formattedDuration, '0:00');
+      expect(groups[2].schoolHours, 1);
+      expect(groups[2].combinedReason, '');
+      expect(groups[2].allExcused, isFalse);
+      expect(groups[2].anyOpen, isTrue);
+    });
+
+    test('joins distinct non-empty reasons and text fallbacks with comma', () {
+      final groups = TimetableAnalyzer.groupAbsencesByDay(const [
+        UntisAbsence(
+          id: 1,
+          startDate: 20261124,
+          endDate: 20261124,
+          startTime: 800,
+          endTime: 850,
+          reason: 'Krankheit',
+          isExcused: false,
+        ),
+        UntisAbsence(
+          id: 2,
+          startDate: 20261124,
+          endDate: 20261124,
+          startTime: 900,
+          endTime: 950,
+          text: 'Arzttermin',
+          isExcused: false,
+        ),
+      ]);
+
+      expect(groups.single.combinedReason, 'Krankheit, Arzttermin');
+      expect(groups.single.schoolHours, 2);
+      expect(groups.single.formattedDuration, '1:40');
+    });
+  });
 }
