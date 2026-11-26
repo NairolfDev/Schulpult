@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/services/background_sync.dart';
+import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/features/absences/absences_screen.dart';
 import 'package:units/features/filter/filter_screen.dart';
@@ -37,12 +39,14 @@ class _UnitsAppState extends State<UnitsApp> {
   late final AppController _controller;
   late final bool _ownsController;
   late final GoRouter _router;
+  StreamSubscription<Uri?>? _widgetClickSub;
 
   @override
   void initState() {
     super.initState();
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? AppController();
+    _controller.onDataSynced = () => WidgetSyncService.syncFromController(_controller);
     _router = createAppRouter(
       _controller,
       homeBuilder: (_) => const BentoHomeScreen(),
@@ -53,13 +57,57 @@ class _UnitsAppState extends State<UnitsApp> {
       messagesBuilder: (_) => const MessagesScreen(),
       settingsBuilder: (_) => const SettingsScreen(),
     );
+
+    _widgetClickSub = WidgetSyncService.widgetClickStream.listen(_handleWidgetUri);
+
     if (widget.autoInitialize) {
-      unawaited(_controller.initialize());
+      unawaited(_bootstrap());
+    }
+  }
+
+  Future<void> _bootstrap() async {
+    await _controller.initialize();
+    if (!mounted) return;
+
+    final initialUri = await WidgetSyncService.initiallyLaunchedFromHomeWidget();
+    if (mounted && initialUri != null) {
+      _handleWidgetUri(initialUri);
+    }
+
+    try {
+      await BackgroundSync.initialize(
+        enabled: _controller.settings.backgroundSyncEnabled,
+        intervalMinutes: _controller.settings.syncIntervalMinutes,
+      );
+    } catch (_) {
+      // Ignore background sync initialization errors on unsupported platforms or tests.
+    }
+  }
+
+  void _handleWidgetUri(Uri? uri) {
+    if (uri == null || uri.scheme != 'units') return;
+    final host = uri.host.toLowerCase();
+    final path = uri.path.toLowerCase();
+
+    if (host == 'timetable') {
+      _router.go('/timetable');
+      return;
+    }
+
+    if (host == 'absences') {
+      if (path == '/quickprint') {
+        _router.go('/absences?action=quickprint');
+      } else if (path == '/report') {
+        _router.go('/absences?action=report');
+      } else {
+        _router.go('/absences');
+      }
     }
   }
 
   @override
   void dispose() {
+    unawaited(_widgetClickSub?.cancel());
     _router.dispose();
     if (_ownsController) {
       _controller.dispose();
