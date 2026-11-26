@@ -249,7 +249,7 @@ void main() {
 
   group('AbsencesScreen', () {
     testWidgets(
-      'displays open & excused counts, deadline badge, and prints valid PDF on Schnelldruck',
+      'displays day-by-day grouped absences with Schulstd./H:MM and prints valid PDF via 1-click reason sheet',
       (WidgetTester tester) async {
         final controller = await _createSeededController(
           absences: const [
@@ -258,7 +258,16 @@ void main() {
               startDate: 20261120,
               endDate: 20261120,
               startTime: 800,
-              endTime: 1330,
+              endTime: 1030, // 2:30 -> 3 Schulstd.
+              reason: 'Krankheit',
+              isExcused: false,
+            ),
+            UntisAbsence(
+              id: 3,
+              startDate: 20261120,
+              endDate: 20261120,
+              startTime: 1050,
+              endTime: 1230, // 1:40 -> 2 Schulstd. (day total: 5 Schulstd., 4:10)
               reason: 'Krankheit',
               isExcused: false,
             ),
@@ -293,20 +302,35 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Summary counters: 1 open, 1 excused, 2 total.
-        expect(find.text('1'), findsNWidgets(2));
-        expect(find.text('2'), findsOneWidget);
+        // Summary strip: 1 Tag open, 5 Schulstd., 4:10 Fehlstd.
+        expect(find.text('1 Tag'), findsOneWidget);
+        expect(find.text('5'), findsOneWidget);
+        expect(find.text('4:10'), findsOneWidget);
         expect(find.text('Offen'), findsNWidgets(2));
-        expect(find.text('Entschuldigt'), findsNWidgets(2));
-        expect(find.text('Gesamt'), findsOneWidget);
+        expect(find.text('Schulstd.'), findsOneWidget);
+        expect(find.text('Fehlstd.'), findsOneWidget);
 
-        // Open absence + deadline badge (20.11.2026 + 7 days = 27.11.2026).
+        // Day-by-day grouped row + deadline badge (20.11.2026 + 7 days = 27.11.2026).
+        expect(find.text('20.11.2026'), findsOneWidget);
+        expect(find.text('5 Schulstd. · 4:10'), findsOneWidget);
         expect(find.text('Krankheit'), findsOneWidget);
         expect(find.text('× Offen'), findsOneWidget);
         expect(find.text('Frist: 27.11.2026'), findsOneWidget);
 
-        // Tap Schnelldruck -> triggers onPrintOverride with valid PDF bytes.
+        // Tap Schnelldruck -> opens 1-click reason quick-print sheet.
         await tester.tap(find.text('Schnelldruck'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Entschuldigung drucken'), findsNWidgets(2));
+        expect(find.text('1 Tag · 5 Schulstd. · 4:10'), findsOneWidget);
+        expect(find.text('Arzttermin'), findsOneWidget);
+
+        // Select 1-click reason and print.
+        await tester.tap(find.text('Arzttermin'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'Entschuldigung drucken'),
+        );
         await tester.pumpAndSettle();
 
         expect(printedBytes, isNotNull);
@@ -465,6 +489,12 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(controller.pendingAction, isNull);
+        expect(find.text('Entschuldigung drucken'), findsNWidgets(2));
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'Entschuldigung drucken'),
+        );
+        await tester.pumpAndSettle();
+
         expect(printedBytes, isNotNull);
         expect(ascii.decode(printedBytes!.sublist(0, 5)), '%PDF-');
 

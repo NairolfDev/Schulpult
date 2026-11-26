@@ -322,6 +322,23 @@ void main() {
       expect(controller.settings.excuseDeadlineDays, 8);
       expect(find.text('8 Tage'), findsOneWidget);
 
+      // Verify Vollständiger Name (PDF) and Klassenlehrkraft (PDF) persist.
+      expect(find.text('Vollständiger Name (PDF)'), findsOneWidget);
+      expect(find.text('Klassenlehrkraft (PDF)'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Vollständiger Name (PDF)'),
+        'Max Mustermann',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Klassenlehrkraft (PDF)'),
+        'Mag. Gruber',
+      );
+      await tester.pumpAndSettle();
+
+      expect(controller.settings.studentFullName, 'Max Mustermann');
+      expect(controller.settings.classTeacherName, 'Mag. Gruber');
+
       // Verify active connection details and user info are shown.
       expect(find.text('htbla-grieskirchen.webuntis.com'), findsOneWidget);
       expect(find.text('htbla-grieskirchen'), findsOneWidget);

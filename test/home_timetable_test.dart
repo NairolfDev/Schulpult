@@ -1,6 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -260,13 +260,20 @@ void main() {
       addTearDown(controller.dispose);
 
       final now = DateTime(2026, 11, 25, 9, 15);
+      Uint8List? printedBytes;
+
       await tester.pumpWidget(
         AppScope(
           controller: controller,
           child: MaterialApp(
             theme: AppTheme.light,
             home: Scaffold(
-              body: BentoHomeScreen(nowOverride: now),
+              body: BentoHomeScreen(
+                nowOverride: now,
+                onPrintOverride: (bytes) async {
+                  printedBytes = bytes;
+                },
+              ),
             ),
           ),
         ),
@@ -303,26 +310,24 @@ void main() {
       expect(find.text('1 ungelesen'), findsOneWidget);
       expect(find.text('Exkursion nächste Woche'), findsOneWidget);
 
-      // Mock printing channel and tap Schnelldruck
-      const printingChannel = MethodChannel('net.nfet.printing');
-      final methodCalls = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        printingChannel,
-        (call) async {
-          methodCalls.add(call.method);
-          return 1;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger
-            .setMockMethodCallHandler(printingChannel, null),
-      );
-
+      // Tap Schnelldruck -> opens 1-click reason quick-print sheet
       await tester.tap(find.text('Schnelldruck'));
-      await tester.pump();
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
-      expect(methodCalls, contains('sharePdf'));
+
+      expect(find.text('Entschuldigung drucken'), findsNWidgets(2));
+      expect(find.text('Krankheit'), findsOneWidget);
+      expect(find.text('Arzttermin'), findsOneWidget);
+      expect(find.text('Privater Grund'), findsOneWidget);
+      expect(find.text('Leer (gestrichelte Linie)'), findsOneWidget);
+
+      await tester.tap(find.text('Arzttermin'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Entschuldigung drucken'));
+      await tester.pumpAndSettle();
+
+      expect(printedBytes, isNotNull);
+      expect(printedBytes!.length, greaterThan(1000));
+      expect(ascii.decode(printedBytes!.sublist(0, 5)), '%PDF-');
       expect(tester.takeException(), isNull);
     },
   );

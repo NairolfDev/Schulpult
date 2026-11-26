@@ -12,6 +12,324 @@ import 'package:units/state/app_controller.dart';
 
 enum _AbsenceFilter { open, excused, all }
 
+const List<String> _quickPrintReasons = <String>[
+  'Krankheit',
+  'Arzttermin',
+  'Privater Grund',
+  'Leer (gestrichelte Linie)',
+];
+const String _blankReasonChoice = 'Leer (gestrichelte Linie)';
+
+/// Opens the 1-click reason quick-print sheet (or centered dialog on >= 700 px).
+Future<void> showQuickPrintExcuseSheet({
+  required BuildContext context,
+  required AppController controller,
+  required List<UntisAbsence> absences,
+  Future<void> Function(Uint8List)? onPrintOverride,
+  DateTime? issueDate,
+}) {
+  final isWide = MediaQuery.sizeOf(context).width >= 700;
+  if (isWide) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: SingleChildScrollView(
+              child: _QuickPrintExcuseContent(
+                controller: controller,
+                absences: absences,
+                onPrintOverride: onPrintOverride,
+                issueDate: issueDate,
+                onClose: () => Navigator.of(dialogContext).pop(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final bottomInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
+      return SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+          child: SingleChildScrollView(
+            child: _QuickPrintExcuseContent(
+              controller: controller,
+              absences: absences,
+              onPrintOverride: onPrintOverride,
+              issueDate: issueDate,
+              onClose: () => Navigator.of(sheetContext).pop(),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _QuickPrintExcuseContent extends StatefulWidget {
+  const _QuickPrintExcuseContent({
+    required this.controller,
+    required this.absences,
+    required this.onClose,
+    this.onPrintOverride,
+    this.issueDate,
+  });
+
+  final AppController controller;
+  final List<UntisAbsence> absences;
+  final Future<void> Function(Uint8List)? onPrintOverride;
+  final DateTime? issueDate;
+  final VoidCallback onClose;
+
+  @override
+  State<_QuickPrintExcuseContent> createState() =>
+      _QuickPrintExcuseContentState();
+}
+
+class _QuickPrintExcuseContentState extends State<_QuickPrintExcuseContent> {
+  late List<UntisAbsence> _activeAbsences;
+  String _selectedChip = _blankReasonChoice;
+  final TextEditingController _customReasonController = TextEditingController();
+  bool _isPrinting = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeAbsences = List<UntisAbsence>.from(widget.absences);
+  }
+
+  @override
+  void dispose() {
+    _customReasonController.dispose();
+    super.dispose();
+  }
+
+  String? _resolveReason() {
+    final custom = _customReasonController.text.trim();
+    if (custom.isNotEmpty) return custom;
+    if (_selectedChip == _blankReasonChoice) return null;
+    return _selectedChip;
+  }
+
+  Future<void> _handlePrint() async {
+    if (_isPrinting) return;
+    setState(() {
+      _isPrinting = true;
+      _errorText = null;
+    });
+
+    try {
+      final controller = widget.controller;
+      final studentName = controller.studentDisplayName.trim().isNotEmpty
+          ? controller.studentDisplayName.trim()
+          : 'Schüler/in';
+      final className = controller.classDisplayName.trim().isNotEmpty
+          ? controller.classDisplayName.trim()
+          : '-';
+
+      final bytes = await ExcusePdfService.buildExcusePdf(
+        studentName: studentName,
+        className: className,
+        absences: _activeAbsences,
+        settings: controller.settings,
+        customReason: _resolveReason(),
+        issueDate: widget.issueDate,
+        username: controller.session?.username,
+      );
+
+      if (widget.onPrintOverride != null) {
+        await widget.onPrintOverride!(bytes);
+      } else {
+        await ExcusePdfService.printOrShareExcusePdf(bytes);
+      }
+
+      if (mounted) {
+        widget.onClose();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorText = 'PDF konnte nicht erstellt werden: $e';
+          _isPrinting = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final groups = TimetableAnalyzer.groupAbsencesByDay(_activeAbsences);
+    final totalHours = groups.fold<int>(0, (sum, g) => sum + g.schoolHours);
+    final totalMinutes = groups.fold<int>(0, (sum, g) => sum + g.totalMinutes);
+    final formattedDuration =
+        '${totalMinutes ~/ 60}:${(totalMinutes % 60).toString().padLeft(2, '0')}';
+
+    final summaryText = groups.isEmpty
+        ? 'Leeres Formular · 0 Schulstd. · 0:00'
+        : '${groups.length} ${groups.length == 1 ? 'Tag' : 'Tage'} · $totalHours Schulstd. · $formattedDuration';
+
+    final hasAllFallback =
+        _activeAbsences.isEmpty && widget.controller.absences.isNotEmpty;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Entschuldigung drucken',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.35,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Schließen',
+              visualDensity: VisualDensity.compact,
+              onPressed: _isPrinting ? null : widget.onClose,
+              icon: const Icon(Icons.close, size: 20),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: colors.surfaceNested,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.border),
+          ),
+          child: Text(
+            summaryText,
+            style: tabularStyle(
+              TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        if (hasAllFallback) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _isPrinting
+                ? null
+                : () {
+                    setState(() {
+                      _activeAbsences =
+                          List<UntisAbsence>.from(widget.controller.absences);
+                    });
+                  },
+            icon: const Icon(Icons.list_alt_outlined, size: 17),
+            label: const Text('Alle Abwesenheiten drucken'),
+          ),
+        ],
+        const SizedBox(height: 14),
+        Text(
+          'ABWESENHEITSGRUND',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
+            color: colors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final reason in _quickPrintReasons)
+              ChoiceChip(
+                label: Text(reason),
+                selected: _customReasonController.text.trim().isEmpty &&
+                    _selectedChip == reason,
+                selectedColor: colors.accent.withValues(alpha: 0.14),
+                side: BorderSide(
+                  color: _customReasonController.text.trim().isEmpty &&
+                          _selectedChip == reason
+                      ? colors.accent.withValues(alpha: 0.45)
+                      : colors.border,
+                ),
+                labelStyle: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: _customReasonController.text.trim().isEmpty &&
+                          _selectedChip == reason
+                      ? colors.accent
+                      : colors.textPrimary,
+                ),
+                showCheckmark: false,
+                onSelected: _isPrinting
+                    ? null
+                    : (_) {
+                        setState(() {
+                          _selectedChip = reason;
+                          _customReasonController.clear();
+                        });
+                      },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _customReasonController,
+          enabled: !_isPrinting,
+          maxLines: 1,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            labelText: 'Eigener Grund (optional)',
+            hintText: 'z. B. Facharzttermin',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (_errorText != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _errorText!,
+            style: TextStyle(fontSize: 12.5, color: colors.signalDanger),
+          ),
+        ],
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _isPrinting ? null : () => unawaited(_handlePrint()),
+          style: FilledButton.styleFrom(
+            backgroundColor: colors.accent,
+            minimumSize: const Size.fromHeight(46),
+          ),
+          icon: _isPrinting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.print_outlined, size: 18),
+          label: const Text('Entschuldigung drucken'),
+        ),
+      ],
+    );
+  }
+}
+
 /// Absences overview, quick HTL excuse PDF printing, and self-report modal.
 class AbsencesScreen extends StatefulWidget {
   const AbsencesScreen({
@@ -159,7 +477,13 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
       return;
     }
 
-    await _printAbsences(controller, targets);
+    await showQuickPrintExcuseSheet(
+      context: context,
+      controller: controller,
+      absences: targets,
+      onPrintOverride: widget.onPrintOverride,
+      issueDate: _now,
+    );
   }
 
   Future<void> _openReportModal(AppController controller) async {
@@ -432,9 +756,15 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
   Widget _buildContent(BuildContext context, AppController controller) {
     final colors = context.colors;
     final absences = controller.absences;
-    final openCount = absences.where((a) => !a.isExcused).length;
-    final excusedCount = absences.where((a) => a.isExcused).length;
-    final totalCount = absences.length;
+    final openAbsences = absences.where((a) => !a.isExcused).toList(growable: false);
+    final openGroups = TimetableAnalyzer.groupAbsencesByDay(openAbsences);
+    final openDaysCount = openGroups.length;
+    final openSchoolHours =
+        openGroups.fold<int>(0, (sum, g) => sum + g.schoolHours);
+    final openMinutes =
+        openGroups.fold<int>(0, (sum, g) => sum + g.totalMinutes);
+    final openDurationText =
+        '${openMinutes ~/ 60}:${(openMinutes % 60).toString().padLeft(2, '0')}';
 
     final filtered = absences.where((a) {
       switch (_filter) {
@@ -445,12 +775,14 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
         case _AbsenceFilter.all:
           return true;
       }
-    }).toList()
-      ..sort((a, b) {
-        final d = b.startDate.compareTo(a.startDate);
-        if (d != 0) return d;
-        return b.startTime.compareTo(a.startTime);
-      });
+    }).toList(growable: false);
+
+    final dailyGroups = TimetableAnalyzer.groupAbsencesByDay(filtered)
+        .reversed
+        .toList(growable: false);
+    final selectedDayCount = TimetableAnalyzer.groupAbsencesByDay(
+      absences.where((a) => _selectedIds.contains(a.id)).toList(growable: false),
+    ).length;
 
     final permissionNotice = controller.permissionNotices['absences'];
     final today = DateTime(_now.year, _now.month, _now.day);
@@ -463,9 +795,9 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
           Text(
             'Abwesenheiten',
             style: TextStyle(
-              fontSize: 22,
+              fontSize: 24,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
+              letterSpacing: -0.5,
               color: colors.textPrimary,
             ),
           ),
@@ -496,21 +828,21 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
                     children: [
                       _SummaryCounter(
                         label: 'Offen',
-                        count: openCount,
-                        color: openCount > 0
+                        value: openDaysCount == 1 ? '1 Tag' : '$openDaysCount Tage',
+                        color: openDaysCount > 0
                             ? colors.signalDanger
                             : colors.textSecondary,
                       ),
                       const SizedBox(width: 8),
                       _SummaryCounter(
-                        label: 'Entschuldigt',
-                        count: excusedCount,
-                        color: colors.signalSuccess,
+                        label: 'Schulstd.',
+                        value: '$openSchoolHours',
+                        color: colors.textPrimary,
                       ),
                       const SizedBox(width: 8),
                       _SummaryCounter(
-                        label: 'Gesamt',
-                        count: totalCount,
+                        label: 'Fehlstd.',
+                        value: openDurationText,
                         color: colors.textPrimary,
                       ),
                     ],
@@ -525,12 +857,11 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
                               : () => unawaited(_triggerQuickPrint(controller)),
                           style: FilledButton.styleFrom(
                             backgroundColor: colors.accent,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
                           icon: const Icon(Icons.print_outlined, size: 18),
                           label: Text(
-                            _selectedIds.isNotEmpty
-                                ? 'Schnelldruck (${_selectedIds.length})'
+                            selectedDayCount > 0
+                                ? 'Schnelldruck ($selectedDayCount)'
                                 : 'Schnelldruck',
                           ),
                         ),
@@ -540,9 +871,6 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
                         child: OutlinedButton.icon(
                           onPressed: () =>
                               unawaited(_openReportModal(controller)),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
                           icon: const Icon(Icons.edit_calendar_outlined,
                               size: 18),
                           label: const Text('Melden'),
@@ -584,7 +912,7 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
             Row(
               children: [
                 Text(
-                  '${_selectedIds.length} ausgewählt',
+                  '$selectedDayCount ${selectedDayCount == 1 ? 'Tag' : 'Tage'} ausgewählt',
                   style: tabularStyle(
                     TextStyle(
                       fontSize: 13,
@@ -606,7 +934,7 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
             ),
           ],
           const SizedBox(height: 12),
-          if (filtered.isEmpty)
+          if (dailyGroups.isEmpty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -639,24 +967,31 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
             Card(
               child: Column(
                 children: [
-                  for (var i = 0; i < filtered.length; i++) ...[
+                  for (var i = 0; i < dailyGroups.length; i++) ...[
                     if (i > 0)
                       Divider(height: 1, thickness: 1, color: colors.border),
-                    _AbsenceListTile(
-                      absence: filtered[i],
-                      selected: _selectedIds.contains(filtered[i].id),
-                      deadline: TimetableAnalyzer.computeAbsenceDeadline(
-                        filtered[i],
+                    _DailyAbsenceTile(
+                      group: dailyGroups[i],
+                      selected: dailyGroups[i]
+                          .items
+                          .every((a) => _selectedIds.contains(a.id)),
+                      deadline: _earliestOpenDeadline(
+                        dailyGroups[i].items,
                         defaultDays: controller.settings.excuseDeadlineDays,
                       ),
                       today: today,
                       onToggle: () {
                         setState(() {
-                          final id = filtered[i].id;
-                          if (_selectedIds.contains(id)) {
-                            _selectedIds.remove(id);
+                          final ids = dailyGroups[i]
+                              .items
+                              .map((a) => a.id)
+                              .toList(growable: false);
+                          final allSelected =
+                              ids.every((id) => _selectedIds.contains(id));
+                          if (allSelected) {
+                            _selectedIds.removeAll(ids);
                           } else {
-                            _selectedIds.add(id);
+                            _selectedIds.addAll(ids);
                           }
                           _showEmptyPrintPrompt = false;
                         });
@@ -670,17 +1005,35 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
       ),
     );
   }
+
+  DateTime? _earliestOpenDeadline(
+    List<UntisAbsence> items, {
+    required int defaultDays,
+  }) {
+    DateTime? earliest;
+    for (final item in items) {
+      if (item.isExcused) continue;
+      final dl = TimetableAnalyzer.computeAbsenceDeadline(
+        item,
+        defaultDays: defaultDays,
+      );
+      if (earliest == null || dl.isBefore(earliest)) {
+        earliest = dl;
+      }
+    }
+    return earliest;
+  }
 }
 
 class _SummaryCounter extends StatelessWidget {
   const _SummaryCounter({
     required this.label,
-    required this.count,
+    required this.value,
     required this.color,
   });
 
   final String label;
-  final int count;
+  final String value;
   final Color color;
 
   @override
@@ -698,11 +1051,14 @@ class _SummaryCounter extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '$count',
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: tabularStyle(
                 TextStyle(
-                  fontSize: 20,
+                  fontSize: 19,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
                   color: color,
                 ),
               ),
@@ -866,49 +1222,50 @@ class _AbsenceSegmentedBar extends StatelessWidget {
   }
 }
 
-class _AbsenceListTile extends StatelessWidget {
-  const _AbsenceListTile({
-    required this.absence,
+class _DailyAbsenceTile extends StatelessWidget {
+  const _DailyAbsenceTile({
+    required this.group,
     required this.selected,
     required this.deadline,
     required this.today,
     required this.onToggle,
   });
 
-  final UntisAbsence absence;
+  final DailyAbsenceGroup group;
   final bool selected;
-  final DateTime deadline;
+  final DateTime? deadline;
   final DateTime today;
   final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final dateText = _formatAbsenceDateRange(absence);
-    final timeText =
-        '${formatUntisTime(absence.startTime)}–${formatUntisTime(absence.endTime)}';
-    final title = absence.reason.trim().isNotEmpty
-        ? absence.reason.trim()
-        : (absence.text.trim().isNotEmpty
-            ? absence.text.trim()
-            : 'Abwesenheit');
-    final note = absence.text.trim();
-    final showNote = note.isNotEmpty && note != title;
+    final dateLabel = _formatFullDate(group.date);
+    final durationLabel =
+        '${group.schoolHours} Schulstd. · ${group.formattedDuration}';
+    final hasReason = group.combinedReason.isNotEmpty;
+    final reasonLabel = hasReason ? group.combinedReason : 'Kein Grund';
 
-    final deadlineDay = DateTime(deadline.year, deadline.month, deadline.day);
-    final isOverdue = !absence.isExcused && deadlineDay.isBefore(today);
-    final isSoon =
-        !absence.isExcused && !isOverdue && deadlineDay.difference(today).inDays <= 2;
-    final deadlineColor = isOverdue
-        ? colors.signalDanger
-        : (isSoon ? colors.signalChange : colors.textSecondary);
-    final deadlineLabel =
-        'Frist: ${_formatFullDate(deadlineDay)}${isOverdue ? ' (überfällig)' : ''}';
+    String? deadlineLabel;
+    Color deadlineColor = colors.textSecondary;
+    var deadlineBold = false;
+    if (group.anyOpen && deadline != null) {
+      final deadlineDay =
+          DateTime(deadline!.year, deadline!.month, deadline!.day);
+      final isOverdue = deadlineDay.isBefore(today);
+      final isSoon = !isOverdue && deadlineDay.difference(today).inDays <= 2;
+      deadlineColor = isOverdue
+          ? colors.signalDanger
+          : (isSoon ? colors.signalChange : colors.textSecondary);
+      deadlineBold = isOverdue || isSoon;
+      deadlineLabel =
+          'Frist: ${_formatFullDate(deadlineDay)}${isOverdue ? ' (überfällig)' : ''}';
+    }
 
     return InkWell(
       onTap: onToggle,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 10, 14, 10),
+        padding: const EdgeInsets.fromLTRB(6, 12, 14, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -921,56 +1278,77 @@ class _AbsenceListTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: colors.textPrimary,
-                          ),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              dateLabel,
+                              style: tabularStyle(
+                                TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceNested,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: colors.border),
+                              ),
+                              child: Text(
+                                durationLabel,
+                                style: tabularStyle(
+                                  TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _AbsenceStatusBadge(isExcused: absence.isExcused),
+                      _AbsenceStatusBadge(isExcused: !group.anyOpen),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 5),
                   Text(
-                    '$dateText · $timeText',
-                    style: tabularStyle(
-                      TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: colors.textSecondary,
-                      ),
+                    reasonLabel,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: hasReason ? FontWeight.w500 : FontWeight.w400,
+                      color:
+                          hasReason ? colors.textPrimary : colors.textSecondary,
                     ),
                   ),
-                  if (showNote) ...[
-                    const SizedBox(height: 2),
+                  if (deadlineLabel != null) ...[
+                    const SizedBox(height: 4),
                     Text(
-                      note,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: colors.textSecondary,
+                      deadlineLabel,
+                      style: tabularStyle(
+                        TextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                              deadlineBold ? FontWeight.w600 : FontWeight.w500,
+                          color: deadlineColor,
+                        ),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                    deadlineLabel,
-                    style: tabularStyle(
-                      TextStyle(
-                        fontSize: 12,
-                        fontWeight: isOverdue || isSoon
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: deadlineColor,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -1110,13 +1488,4 @@ String _formatFullDate(DateTime date) {
   final day = date.day.toString().padLeft(2, '0');
   final month = date.month.toString().padLeft(2, '0');
   return '$day.$month.${date.year}';
-}
-
-String _formatAbsenceDateRange(UntisAbsence absence) {
-  final start = parseUntisDate(absence.startDate);
-  final end =
-      parseUntisDate(absence.endDate > 0 ? absence.endDate : absence.startDate);
-  final s = _formatFullDate(start);
-  final e = _formatFullDate(end);
-  return s == e ? s : '$s – $e';
 }

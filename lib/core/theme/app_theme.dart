@@ -97,6 +97,139 @@ class AppColors extends ThemeExtension<AppColors> {
   }
 }
 
+/// Muted, deterministic subject color tokens for calendar/timetable scanning.
+class SubjectTint {
+  const SubjectTint({
+    required this.stripe,
+    required this.surface,
+    required this.text,
+  });
+
+  final Color stripe;
+  final Color surface;
+  final Color text;
+}
+
+const List<SubjectTint> _lightSubjectPalette = [
+  // Cobalt
+  SubjectTint(
+    stripe: Color(0xFF2563EB),
+    surface: Color(0x142563EB),
+    text: Color(0xFF1E40AF),
+  ),
+  // Indigo
+  SubjectTint(
+    stripe: Color(0xFF4F46E5),
+    surface: Color(0x144F46E5),
+    text: Color(0xFF3730A3),
+  ),
+  // Teal
+  SubjectTint(
+    stripe: Color(0xFF0D9488),
+    surface: Color(0x140D9488),
+    text: Color(0xFF115E59),
+  ),
+  // Emerald
+  SubjectTint(
+    stripe: Color(0xFF059669),
+    surface: Color(0x14059669),
+    text: Color(0xFF065F46),
+  ),
+  // Amber
+  SubjectTint(
+    stripe: Color(0xFFD97706),
+    surface: Color(0x14D97706),
+    text: Color(0xFF92400E),
+  ),
+  // Rose
+  SubjectTint(
+    stripe: Color(0xFFE11D48),
+    surface: Color(0x14E11D48),
+    text: Color(0xFF9F1239),
+  ),
+  // Violet
+  SubjectTint(
+    stripe: Color(0xFF7C3AED),
+    surface: Color(0x147C3AED),
+    text: Color(0xFF5B21B6),
+  ),
+  // Slate
+  SubjectTint(
+    stripe: Color(0xFF475569),
+    surface: Color(0x14475569),
+    text: Color(0xFF334155),
+  ),
+];
+
+const List<SubjectTint> _darkSubjectPalette = [
+  // Cobalt
+  SubjectTint(
+    stripe: Color(0xFF60A5FA),
+    surface: Color(0x2460A5FA),
+    text: Color(0xFF93C5FD),
+  ),
+  // Indigo
+  SubjectTint(
+    stripe: Color(0xFF818CF8),
+    surface: Color(0x24818CF8),
+    text: Color(0xFFA5B4FC),
+  ),
+  // Teal
+  SubjectTint(
+    stripe: Color(0xFF2DD4BF),
+    surface: Color(0x242DD4BF),
+    text: Color(0xFF5EEAD4),
+  ),
+  // Emerald
+  SubjectTint(
+    stripe: Color(0xFF34D399),
+    surface: Color(0x2434D399),
+    text: Color(0xFF6EE7B7),
+  ),
+  // Amber
+  SubjectTint(
+    stripe: Color(0xFFFBBF24),
+    surface: Color(0x24FBBF24),
+    text: Color(0xFFFCD34D),
+  ),
+  // Rose
+  SubjectTint(
+    stripe: Color(0xFFFB7185),
+    surface: Color(0x24FB7185),
+    text: Color(0xFFFDA4AF),
+  ),
+  // Violet
+  SubjectTint(
+    stripe: Color(0xFFA78BFA),
+    surface: Color(0x24A78BFA),
+    text: Color(0xFFC4B5FD),
+  ),
+  // Slate
+  SubjectTint(
+    stripe: Color(0xFF94A3B8),
+    surface: Color(0x2494A3B8),
+    text: Color(0xFFCBD5E1),
+  ),
+];
+
+/// Returns a deterministic, calm subject tint from 8 Linear/Apple-Calendar hues.
+SubjectTint subjectTintFor(String subjectKey, Brightness brightness) {
+  final palette = brightness == Brightness.dark
+      ? _darkSubjectPalette
+      : _lightSubjectPalette;
+  final normalized = subjectKey.trim().toUpperCase();
+  if (normalized.isEmpty) {
+    return palette.last;
+  }
+  // FNV-1a 32-bit hash for stable cross-platform tint assignment.
+  var hash = 0x811C9DC5;
+  for (final codeUnit in normalized.codeUnits) {
+    hash ^= codeUnit;
+    hash = (hash * 0x01000193) & 0xFFFFFFFF;
+  }
+  return palette[hash % palette.length];
+}
+
 /// Application light and dark [ThemeData] definitions.
 class AppTheme {
   const AppTheme._();
@@ -127,8 +260,12 @@ class AppTheme {
     );
 
     final baseBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       borderSide: BorderSide(color: colors.border, width: 1),
+    );
+
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
     );
 
     return ThemeData(
@@ -137,6 +274,44 @@ class AppTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colors.canvas,
       dividerColor: colors.border,
+      textTheme: TextTheme(
+        headlineLarge: TextStyle(
+          fontSize: 30,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.7,
+          color: colors.textPrimary,
+        ),
+        headlineMedium: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+          color: colors.textPrimary,
+        ),
+        headlineSmall: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
+          color: colors.textPrimary,
+        ),
+        titleLarge: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.35,
+          color: colors.textPrimary,
+        ),
+        titleMedium: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.2,
+          color: colors.textPrimary,
+        ),
+        titleSmall: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+          color: colors.textPrimary,
+        ),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: colors.canvas,
         foregroundColor: colors.textPrimary,
@@ -151,6 +326,89 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: colors.border, width: 1),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          elevation: 0,
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          shape: buttonShape,
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          foregroundColor: colors.textPrimary,
+          side: BorderSide(color: colors.border, width: 1),
+          shape: buttonShape,
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          shape: buttonShape,
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: WidgetStatePropertyAll(buttonShape),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: colors.border, width: 1),
+          ),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return colors.accent.withValues(alpha: isDark ? 0.18 : 0.10);
+            }
+            return colors.surface;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return colors.accent;
+            }
+            return colors.textSecondary;
+          }),
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.1,
+            ),
+          ),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: colors.border, width: 1),
         ),
       ),
@@ -196,15 +454,15 @@ class AppTheme {
         border: baseBorder,
         enabledBorder: baseBorder,
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(color: colors.accent, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(color: colors.signalDanger, width: 1),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(color: colors.signalDanger, width: 1.5),
         ),
         hintStyle: TextStyle(color: colors.textSecondary),

@@ -1067,12 +1067,29 @@ class _WeekColumnHeaders extends StatelessWidget {
     final colors = context.colors;
     return Container(
       decoration: BoxDecoration(
-        color: colors.canvas,
+        color: colors.surface,
         border: Border(bottom: BorderSide(color: colors.border, width: 1)),
       ),
       child: Row(
         children: [
-          SizedBox(width: axisWidth),
+          SizedBox(
+            width: axisWidth,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Text(
+                  'ZEIT',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.6,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -1082,27 +1099,30 @@ class _WeekColumnHeaders extends StatelessWidget {
               child: Row(
                 children: [
                   for (var i = 0; i < days.length; i++)
-                    Container(
-                      width: columnWidth,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        border: i < days.length - 1
-                            ? Border(
-                                right: BorderSide(
-                                  color: colors.border,
-                                  width: 1,
-                                ),
-                              )
-                            : null,
-                      ),
-                      child: Builder(
-                        builder: (context) {
-                          final day = days[i];
-                          final isToday = formatUntisDate(day) == todayInt;
-                          return Text(
+                    Builder(
+                      builder: (context) {
+                        final day = days[i];
+                        final isToday = formatUntisDate(day) == todayInt;
+                        return Container(
+                          width: columnWidth,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isToday
+                                ? colors.accent.withValues(alpha: 0.05)
+                                : null,
+                            border: i < days.length - 1
+                                ? Border(
+                                    right: BorderSide(
+                                      color: colors.border,
+                                      width: 1,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          child: Text(
                             '${_weekdaysShort[day.weekday - 1]}, ${day.day.toString().padLeft(2, '0')}.${day.month.toString().padLeft(2, '0')}.',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1111,14 +1131,15 @@ class _WeekColumnHeaders extends StatelessWidget {
                                 fontSize: 12,
                                 fontWeight:
                                     isToday ? FontWeight.w700 : FontWeight.w600,
+                                letterSpacing: -0.1,
                                 color: isToday
                                     ? colors.accent
                                     : colors.textSecondary,
                               ),
                             ),
-                          );
-                        },
-                      ),
+                          ),
+                        );
+                      },
                     ),
                 ],
               ),
@@ -1151,8 +1172,8 @@ class _TimeAxisColumn extends StatelessWidget {
       final hh = (m ~/ 60).toString().padLeft(2, '0');
       labels.add(
         Positioned(
-          top: math.max(0, top - 8),
-          right: 8,
+          top: math.max(0, top - 7),
+          right: 10,
           child: Text(
             '$hh:00',
             style: tabularStyle(
@@ -1408,21 +1429,35 @@ class _TimetableLessonBlock extends StatelessWidget {
     final timeRange =
         '${formatUntisTime(lesson.startTime)}–${formatUntisTime(lesson.endTime)}';
 
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    final tint = subjectTintFor(displaySubject, brightness);
+
     final bgColor = spec.isCancelled
-        ? colors.signalDanger.withValues(alpha: 0.06)
+        ? Color.alphaBlend(
+            colors.signalDanger.withValues(alpha: 0.07),
+            colors.surface,
+          )
         : (spec.hasBadge
-            ? spec.color.withValues(alpha: 0.08)
-            : colors.surface);
-    final stripeColor = spec.hasBadge ? spec.color : colors.accent;
+            ? Color.alphaBlend(
+                spec.color.withValues(alpha: 0.09),
+                colors.surface,
+              )
+            : Color.alphaBlend(tint.surface, colors.surface));
+    final stripeColor = spec.hasBadge ? spec.color : tint.stripe;
+    final borderColor = spec.hasBadge
+        ? spec.color.withValues(alpha: 0.38)
+        : tint.stripe.withValues(alpha: isDark ? 0.28 : 0.22);
+    final subjectColor = spec.isCancelled
+        ? colors.textSecondary
+        : (spec.hasBadge ? colors.textPrimary : tint.text);
 
     return Material(
       color: bgColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(
-          color: spec.hasBadge
-              ? spec.color.withValues(alpha: 0.38)
-              : colors.border,
+          color: borderColor,
           width: 1,
         ),
       ),
@@ -1464,9 +1499,7 @@ class _TimetableLessonBlock extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
-                                    color: spec.isCancelled
-                                        ? colors.textSecondary
-                                        : colors.textPrimary,
+                                    color: subjectColor,
                                     decoration: spec.isCancelled
                                         ? TextDecoration.lineThrough
                                         : null,

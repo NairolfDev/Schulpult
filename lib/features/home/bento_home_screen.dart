@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
-import 'package:units/core/services/excuse_pdf_service.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/theme/app_theme.dart';
+import 'package:units/features/absences/absences_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
 import 'package:units/features/timetable/timetable_screen.dart';
 import 'package:units/state/app_controller.dart';
@@ -15,9 +16,11 @@ class BentoHomeScreen extends StatelessWidget {
   const BentoHomeScreen({
     super.key,
     this.nowOverride,
+    this.onPrintOverride,
   });
 
   final DateTime? nowOverride;
+  final Future<void> Function(Uint8List pdfBytes)? onPrintOverride;
 
   DateTime get _now => nowOverride ?? DateTime.now();
 
@@ -43,6 +46,7 @@ class BentoHomeScreen extends StatelessWidget {
         final absencesCard = _AbsencesCard(
           controller: controller,
           now: now,
+          onPrintOverride: onPrintOverride,
         );
         final todayCard = _TodayLessonsCard(
           lessons: controller.todayLessons,
@@ -295,6 +299,7 @@ class _FunctionalHeader extends StatelessWidget {
 
 class _BentoCard extends StatelessWidget {
   const _BentoCard({
+    super.key,
     required this.child,
     this.onTap,
   });
@@ -329,10 +334,13 @@ class _HeroLessonCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final activeLesson = status.currentLesson ?? status.nextLesson;
 
+    final Widget content;
     if (activeLesson == null) {
-      return _BentoCard(
+      content = _BentoCard(
+        key: const ValueKey('hero_empty'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -345,163 +353,231 @@ class _HeroLessonCard extends StatelessWidget {
             Text(
               'Keine weiteren Stunden heute',
               style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
                 color: colors.textPrimary,
               ),
             ),
           ],
         ),
       );
+    } else {
+      final isLive = status.currentLesson != null;
+      final eyebrow = isLive ? 'Jetzt' : 'Nächste Stunde';
+      final countdownText = isLive
+          ? 'noch ${status.remainingMinutes ?? 0} min'
+          : (status.isInBreak
+              ? 'Pause · noch ${status.minutesUntilNext ?? 0} min'
+              : 'in ${status.minutesUntilNext ?? 0} min');
+
+      final subjectShort = formatLessonEntities(activeLesson.subjects);
+      final subjectLong =
+          formatLessonEntities(activeLesson.subjects, preferLong: true);
+      final subjectTitle = subjectShort.isNotEmpty
+          ? subjectShort
+          : (activeLesson.lessonText?.trim().isNotEmpty == true
+              ? activeLesson.lessonText!.trim()
+              : 'Stunde');
+      final room = formatLessonEntities(activeLesson.rooms);
+      final teacher = formatLessonEntities(activeLesson.teachers);
+      final timeRange =
+          '${formatUntisTime(activeLesson.startTime)} – ${formatUntisTime(activeLesson.endTime)}';
+      final spec = resolveLessonStatus(activeLesson, colors, isCurrent: isLive);
+      final tint = subjectTintFor(subjectTitle, Theme.of(context).brightness);
+
+      content = _BentoCard(
+        key: ValueKey('hero_${activeLesson.id}_$isLive'),
+        onTap: () => onLessonTap(activeLesson),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _StatusEyebrow(
+                  label: eyebrow,
+                  color: spec.hasBadge
+                      ? spec.color
+                      : (isLive ? colors.accent : colors.textSecondary),
+                  icon: isLive
+                      ? Icons.play_circle_outline
+                      : Icons.upcoming_outlined,
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (isLive ? colors.accent : colors.surfaceNested)
+                        .withValues(alpha: isLive ? 0.12 : 1.0),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: isLive
+                          ? colors.accent.withValues(alpha: 0.35)
+                          : colors.border,
+                    ),
+                  ),
+                  child: Text(
+                    countdownText,
+                    style: tabularStyle(
+                      TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isLive ? colors.accent : colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+                if (spec.hasBadge) LessonStatusBadge(spec: spec, compact: true),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 4,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: spec.hasBadge ? spec.color : tint.stripe,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    subjectTitle,
+                    style: tabularStyle(
+                      TextStyle(
+                        fontSize: 28,
+                        height: 1.12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.6,
+                        color: spec.isCancelled
+                            ? colors.textSecondary
+                            : colors.textPrimary,
+                        decoration: spec.isCancelled
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+                if (!spec.hasBadge && room.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tint.surface,
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(
+                        color: tint.stripe.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Text(
+                      room,
+                      style: tabularStyle(
+                        TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: tint.text,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (subjectLong.isNotEmpty && subjectLong != subjectTitle) ...[
+              const SizedBox(height: 4),
+              Text(
+                subjectLong,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _MetaChip(
+                  icon: Icons.schedule_outlined,
+                  text: timeRange,
+                  isTabular: true,
+                ),
+                if (room.isNotEmpty && spec.hasBadge)
+                  _MetaChip(
+                    icon: Icons.meeting_room_outlined,
+                    text: room,
+                  ),
+                if (teacher.isNotEmpty)
+                  _MetaChip(
+                    icon: Icons.person_outline,
+                    text: teacher,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: status.progress,
+                minHeight: 6,
+                backgroundColor: colors.surfaceNested,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  spec.hasBadge ? spec.color : colors.accent,
+                ),
+              ),
+            ),
+            if (isLive && status.nextLesson != null) ...[
+              const SizedBox(height: 10),
+              Builder(
+                builder: (context) {
+                  final next = status.nextLesson!;
+                  final nextSubject = formatLessonEntities(next.subjects);
+                  final nextRoom = formatLessonEntities(next.rooms);
+                  final nextTime = formatUntisTime(next.startTime);
+                  final parts = [
+                    'Danach:',
+                    if (nextSubject.isNotEmpty) nextSubject,
+                    if (nextRoom.isNotEmpty) nextRoom,
+                    'ab $nextTime',
+                  ];
+                  return Text(
+                    parts.join(' · '),
+                    style: tabularStyle(
+                      TextStyle(
+                        fontSize: 12,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
+        ),
+      );
     }
 
-    final isLive = status.currentLesson != null;
-    final eyebrow = isLive ? 'Jetzt' : 'Nächste Stunde';
-    final countdownText = isLive
-        ? 'noch ${status.remainingMinutes ?? 0} min'
-        : (status.isInBreak
-            ? 'Pause · noch ${status.minutesUntilNext ?? 0} min'
-            : 'in ${status.minutesUntilNext ?? 0} min');
-
-    final subjectShort = formatLessonEntities(activeLesson.subjects);
-    final subjectLong =
-        formatLessonEntities(activeLesson.subjects, preferLong: true);
-    final subjectTitle = subjectShort.isNotEmpty
-        ? subjectShort
-        : (activeLesson.lessonText?.trim().isNotEmpty == true
-            ? activeLesson.lessonText!.trim()
-            : 'Stunde');
-    final room = formatLessonEntities(activeLesson.rooms);
-    final teacher = formatLessonEntities(activeLesson.teachers);
-    final timeRange =
-        '${formatUntisTime(activeLesson.startTime)} – ${formatUntisTime(activeLesson.endTime)}';
-    final spec = resolveLessonStatus(activeLesson, colors, isCurrent: isLive);
-
-    return _BentoCard(
-      onTap: () => onLessonTap(activeLesson),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _StatusEyebrow(
-                label: eyebrow,
-                color: isLive ? colors.accent : colors.textSecondary,
-                icon: isLive
-                    ? Icons.play_circle_outline
-                    : Icons.upcoming_outlined,
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: (isLive ? colors.accent : colors.surfaceNested)
-                      .withValues(alpha: isLive ? 0.12 : 1.0),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: isLive
-                        ? colors.accent.withValues(alpha: 0.35)
-                        : colors.border,
-                  ),
-                ),
-                child: Text(
-                  countdownText,
-                  style: tabularStyle(
-                    TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isLive ? colors.accent : colors.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-              if (spec.hasBadge) LessonStatusBadge(spec: spec, compact: true),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            subjectTitle,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
-              color: colors.textPrimary,
-            ),
-          ),
-          if (subjectLong.isNotEmpty && subjectLong != subjectTitle) ...[
-            const SizedBox(height: 2),
-            Text(
-              subjectLong,
-              style: TextStyle(
-                fontSize: 13,
-                color: colors.textSecondary,
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _MetaChip(
-                icon: Icons.schedule_outlined,
-                text: timeRange,
-                isTabular: true,
-              ),
-              if (room.isNotEmpty)
-                _MetaChip(
-                  icon: Icons.meeting_room_outlined,
-                  text: room,
-                ),
-              if (teacher.isNotEmpty)
-                _MetaChip(
-                  icon: Icons.person_outline,
-                  text: teacher,
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: status.progress,
-              minHeight: 6,
-              backgroundColor: colors.surfaceNested,
-              valueColor: AlwaysStoppedAnimation<Color>(colors.accent),
-            ),
-          ),
-          if (isLive && status.nextLesson != null) ...[
-            const SizedBox(height: 10),
-            Builder(
-              builder: (context) {
-                final next = status.nextLesson!;
-                final nextSubject = formatLessonEntities(next.subjects);
-                final nextRoom = formatLessonEntities(next.rooms);
-                final nextTime = formatUntisTime(next.startTime);
-                final parts = [
-                  'Danach:',
-                  if (nextSubject.isNotEmpty) nextSubject,
-                  if (nextRoom.isNotEmpty) nextRoom,
-                  'ab $nextTime',
-                ];
-                return Text(
-                  parts.join(' · '),
-                  style: tabularStyle(
-                    TextStyle(
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ],
-      ),
+    return AnimatedSwitcher(
+      duration: disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: content,
     );
   }
 }
@@ -576,58 +652,26 @@ class _AbsencesCard extends StatefulWidget {
   const _AbsencesCard({
     required this.controller,
     required this.now,
+    this.onPrintOverride,
   });
 
   final AppController controller;
   final DateTime now;
+  final Future<void> Function(Uint8List pdfBytes)? onPrintOverride;
 
   @override
   State<_AbsencesCard> createState() => _AbsencesCardState();
 }
 
 class _AbsencesCardState extends State<_AbsencesCard> {
-  bool _isPrinting = false;
-
   Future<void> _handleQuickPrint() async {
-    if (_isPrinting) return;
-    setState(() => _isPrinting = true);
-    final controller = widget.controller;
-
-    try {
-      final targetAbsences = controller.openAbsences.isNotEmpty
-          ? controller.openAbsences
-          : controller.absences;
-      final studentName = controller.studentDisplayName.isNotEmpty
-          ? controller.studentDisplayName
-          : 'Schüler/in';
-      final bytes = await ExcusePdfService.buildExcusePdf(
-        studentName: studentName,
-        className: controller.classDisplayName,
-        absences: targetAbsences,
-        settings: controller.settings,
-        issueDate: widget.now,
-      );
-      try {
-        await ExcusePdfService.printOrShareExcusePdf(bytes);
-      } catch (_) {
-        if (!mounted) return;
-        final router = GoRouter.maybeOf(context);
-        if (router != null) {
-          controller.setPendingAction('quickprint');
-          router.go('/absences?action=quickprint');
-        } else {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            const SnackBar(
-              content: Text('Entschuldigungs-PDF erstellt.'),
-            ),
-          );
-        }
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isPrinting = false);
-      }
-    }
+    await showQuickPrintExcuseSheet(
+      context: context,
+      controller: widget.controller,
+      absences: widget.controller.openAbsences,
+      onPrintOverride: widget.onPrintOverride,
+      issueDate: widget.now,
+    );
   }
 
   void _handleReport() {
@@ -678,6 +722,7 @@ class _AbsencesCardState extends State<_AbsencesCard> {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
                   color: colors.textPrimary,
                 ),
               ),
@@ -702,6 +747,20 @@ class _AbsencesCardState extends State<_AbsencesCard> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
+                '${openAbsences.length}',
+                style: tabularStyle(
+                  TextStyle(
+                    fontSize: 30,
+                    height: 1.05,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.6,
+                    color: openAbsences.isNotEmpty
+                        ? colors.signalDanger
+                        : colors.textPrimary,
+                  ),
+                ),
+              ),
+              Text(
                 'Entschuldigt: $excusedCount',
                 style: tabularStyle(
                   TextStyle(
@@ -710,18 +769,20 @@ class _AbsencesCardState extends State<_AbsencesCard> {
                   ),
                 ),
               ),
-              if (nearestDeadline != null && deadlineDaysLeft != null)
-                _StatusPill(
-                  icon: Icons.event_outlined,
-                  label: deadlineDaysLeft < 0
-                      ? 'Frist überfällig (${nearestDeadline.day.toString().padLeft(2, '0')}.${nearestDeadline.month.toString().padLeft(2, '0')}.)'
-                      : 'Frist ${nearestDeadline.day.toString().padLeft(2, '0')}.${nearestDeadline.month.toString().padLeft(2, '0')}. ($deadlineDaysLeft T.)',
-                  color: deadlineDaysLeft <= 2
-                      ? colors.signalDanger
-                      : colors.signalChange,
-                ),
             ],
           ),
+          if (nearestDeadline != null && deadlineDaysLeft != null) ...[
+            const SizedBox(height: 8),
+            _StatusPill(
+              icon: Icons.event_outlined,
+              label: deadlineDaysLeft < 0
+                  ? 'Frist überfällig (${nearestDeadline.day.toString().padLeft(2, '0')}.${nearestDeadline.month.toString().padLeft(2, '0')}.)'
+                  : 'Frist ${nearestDeadline.day.toString().padLeft(2, '0')}.${nearestDeadline.month.toString().padLeft(2, '0')}. ($deadlineDaysLeft T.)',
+              color: deadlineDaysLeft <= 2
+                  ? colors.signalDanger
+                  : colors.signalChange,
+            ),
+          ],
           if (permissionNotice != null && permissionNotice.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
@@ -738,38 +799,14 @@ class _AbsencesCardState extends State<_AbsencesCard> {
             runSpacing: 8,
             children: [
               FilledButton.icon(
-                onPressed: _isPrinting ? null : _handleQuickPrint,
-                icon: _isPrinting
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.print_outlined, size: 17),
+                onPressed: () => unawaited(_handleQuickPrint()),
+                icon: const Icon(Icons.print_outlined, size: 17),
                 label: const Text('Schnelldruck'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
               ),
               OutlinedButton.icon(
                 onPressed: _handleReport,
                 icon: const Icon(Icons.edit_calendar_outlined, size: 17),
                 label: const Text('Melden'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
               ),
             ],
           ),
@@ -922,6 +959,10 @@ class _TodayLessonRow extends StatelessWidget {
         : (lesson.lessonText?.trim().isNotEmpty == true
             ? lesson.lessonText!.trim()
             : 'Stunde');
+    final tint = subjectTintFor(displaySubject, Theme.of(context).brightness);
+    final barColor = spec.hasBadge
+        ? spec.color
+        : (isCurrent ? colors.accent : tint.stripe);
     final room = formatLessonEntities(lesson.rooms);
     final teacher = formatLessonEntities(lesson.teachers);
     final subtitleParts = [
@@ -941,7 +982,7 @@ class _TodayLessonRow extends StatelessWidget {
               Container(
                 width: 3.5,
                 decoration: BoxDecoration(
-                  color: spec.color,
+                  color: barColor,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -982,19 +1023,39 @@ class _TodayLessonRow extends StatelessWidget {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          displaySubject,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: spec.isCancelled
-                                ? colors.textSecondary
-                                : colors.textPrimary,
-                            decoration: spec.isCancelled
-                                ? TextDecoration.lineThrough
-                                : null,
+                        if (!spec.hasBadge)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tint.surface,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              displaySubject,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: tint.text,
+                              ),
+                            ),
+                          )
+                        else
+                          Text(
+                            displaySubject,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: spec.isCancelled
+                                  ? colors.textSecondary
+                                  : colors.textPrimary,
+                              decoration: spec.isCancelled
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
                           ),
-                        ),
                         if (spec.hasBadge)
                           LessonStatusBadge(spec: spec, compact: true),
                       ],

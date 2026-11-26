@@ -24,6 +24,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const int _maxDeadlineDays = 30;
   static const List<int> _syncIntervals = [15, 30, 60];
 
+  final _fullNameController = TextEditingController();
+  final _fullNameFocusNode = FocusNode();
   final _teacherController = TextEditingController();
   final _teacherFocusNode = FocusNode();
   final _proxyController = TextEditingController();
@@ -37,6 +39,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    _fullNameController.dispose();
+    _fullNameFocusNode.dispose();
     _teacherController.dispose();
     _teacherFocusNode.dispose();
     _proxyController.dispose();
@@ -46,10 +50,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _syncTextFields(UserSettings settings) {
     if (!_initializedFields) {
+      _fullNameController.text = settings.studentFullName;
       _teacherController.text = settings.classTeacherName;
       _proxyController.text = settings.corsProxyUrl;
       _initializedFields = true;
       return;
+    }
+    if (!_fullNameFocusNode.hasFocus &&
+        _fullNameController.text != settings.studentFullName) {
+      _fullNameController.text = settings.studentFullName;
     }
     if (!_teacherFocusNode.hasFocus &&
         _teacherController.text != settings.classTeacherName) {
@@ -210,32 +219,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         children: [
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                            child: TextField(
-                              controller: _teacherController,
-                              focusNode: _teacherFocusNode,
-                              textInputAction: TextInputAction.done,
-                              decoration: const InputDecoration(
-                                labelText: 'Klassenvorstand',
-                                hintText: 'z. B. Mag. Muster',
-                              ),
-                              onChanged: (value) {
-                                unawaited(
-                                  controller.updateSettings(
-                                    settings.copyWith(
-                                      classTeacherName: value.trim(),
-                                    ),
+                            child: Column(
+                              children: [
+                                TextField(
+                                  controller: _fullNameController,
+                                  focusNode: _fullNameFocusNode,
+                                  textInputAction: TextInputAction.next,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Vollständiger Name (PDF)',
+                                    hintText: 'z. B. Max Mustermann',
                                   ),
-                                );
-                              },
-                              onSubmitted: (value) {
-                                unawaited(
-                                  controller.updateSettings(
-                                    settings.copyWith(
-                                      classTeacherName: value.trim(),
-                                    ),
+                                  onChanged: (value) {
+                                    unawaited(
+                                      controller.updateSettings(
+                                        controller.settings.copyWith(
+                                          studentFullName: value.trim(),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  onSubmitted: (value) {
+                                    unawaited(
+                                      controller.updateSettings(
+                                        controller.settings.copyWith(
+                                          studentFullName: value.trim(),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _teacherController,
+                                  focusNode: _teacherFocusNode,
+                                  textInputAction: TextInputAction.done,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Klassenlehrkraft (PDF)',
+                                    hintText: 'z. B. Mag. Muster',
                                   ),
-                                );
-                              },
+                                  onChanged: (value) {
+                                    unawaited(
+                                      controller.updateSettings(
+                                        controller.settings.copyWith(
+                                          classTeacherName: value.trim(),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  onSubmitted: (value) {
+                                    unawaited(
+                                      controller.updateSettings(
+                                        controller.settings.copyWith(
+                                          classTeacherName: value.trim(),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
                           ),
                           Divider(height: 1, thickness: 1, color: colors.border),
