@@ -8,4 +8,5 @@
     <color name="widget_accent_text">#0B1220</color>
     <color name="widget_danger">#F87171</color>
     <color name="widget_btn_secondary_bg">#1E232E</color>
+    <color name="ic_launcher_background">#162C75</color>
 </resources>
