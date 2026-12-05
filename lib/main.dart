@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/background_sync.dart';
+import 'package:units/core/services/watch_sync_service.dart';
 import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
@@ -82,6 +83,7 @@ class _UnitsAppState extends State<UnitsApp> {
   Future<void> _onDataSynced() async {
     _ticker.tick();
     await WidgetSyncService.syncFromController(_controller);
+    await WatchSyncService.syncFromController(_controller);
   }
 
   Future<void> _onSettingsChanged(UserSettings previous, UserSettings next) async {
@@ -100,6 +102,11 @@ class _UnitsAppState extends State<UnitsApp> {
         previous.dimPastLessons != next.dimPastLessons ||
         previous.languageCode != next.languageCode) {
       await WidgetSyncService.syncFromController(_controller);
+    }
+    if (previous.mergeDoubleLessons != next.mergeDoubleLessons ||
+        previous.languageCode != next.languageCode ||
+        (next.syncToWatch && !previous.syncToWatch)) {
+      await WatchSyncService.syncFromController(_controller);
     }
   }
 

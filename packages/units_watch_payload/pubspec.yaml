@@ -1,0 +1,7 @@
+name: units_watch_payload
+description: Timetable snapshot the Units phone app sends to its Wear OS and watchOS apps.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.8.0 <4.0.0"

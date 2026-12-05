@@ -106,5 +106,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Watch companion apps: lets watch_connectivity see a paired watch
+             (the plugin itself only declares the older Wear OS app). -->
+        <package android:name="com.google.android.apps.wear.companion" />
+        <package android:name="com.google.android.wearable.app" />
+        <package android:name="com.samsung.android.app.watchmanager" />
     </queries>
 </manifest>
