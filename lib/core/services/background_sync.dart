@@ -7,6 +7,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/absence_stats.dart';
+import 'package:units/core/services/notification_service.dart';
+import 'package:units/core/services/reminder_planner.dart';
+import 'package:units/core/services/reminder_scheduler.dart';
 import 'package:units/core/services/schedule_utils.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/services/widget_sync_service.dart';
@@ -14,6 +17,8 @@ import 'package:units/core/storage/local_cache.dart';
 import 'package:units/features/timetable/week_grid.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:units/state/planner_store.dart';
+import 'package:units/state/reminder_coordinator.dart';
 import 'package:workmanager/workmanager.dart';
 
 const _bgTaskUniqueName = 'units_timetable_sync_periodic';
@@ -48,10 +53,8 @@ class ChangeNotice {
 class BackgroundSync {
   const BackgroundSync._();
 
-  static final FlutterLocalNotificationsPlugin _notifications =
-      FlutterLocalNotificationsPlugin();
+  static FlutterLocalNotificationsPlugin get _notifications => NotificationService.plugin;
   static bool _workmanagerInitialized = false;
-  static bool _notificationsInitialized = false;
 
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -87,14 +90,7 @@ class BackgroundSync {
   /// notifications may be shown.
   static Future<bool> requestNotificationPermission() async {
     if (!_isAndroid) return false;
-    try {
-      await _initNotifications();
-      final android = _notifications.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      return await android?.requestNotificationsPermission() ?? false;
-    } catch (_) {
-      return false;
-    }
+    return NotificationService.requestPermission();
   }
 
   /// Updates the periodic schedule (Android minimum: 15 minutes).
@@ -117,12 +113,7 @@ class BackgroundSync {
   }
 
   static Future<void> _initNotifications() async {
-    if (_notificationsInitialized) return;
-    const settings = InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-    );
-    await _notifications.initialize(settings: settings);
-    _notificationsInitialized = true;
+    await NotificationService.init();
   }
 
   /// One background run: log in with the last used profile, diff the
@@ -254,6 +245,28 @@ class BackgroundSync {
           for (final e in exams) TimetableDisplayOptions.keyOf(e.date, e.subject.toUpperCase()),
         },
       ));
+
+      // --- Reminders from the fresh data ------------------------------------
+      if (settings.anyReminder) {
+        try {
+          final reminders = ReminderPlanner.plan(
+            reminderInputFromCache(
+              now: now,
+              settings: settings,
+              lessons: lessons,
+              exams: exams,
+              homeworks: _decode(await store.loadSnapshot(scope, 'homeworks'), UntisHomework.fromJson),
+              absences: absences,
+              master: master,
+              plannerJson: await store.loadSnapshot(scope, PlannerStore.snapshotKey),
+            ),
+            l10n,
+          );
+          await ReminderScheduler.apply(reminders, l10n);
+        } catch (_) {
+          // Reminders are best effort in the background.
+        }
+      }
     } finally {
       client.close();
     }

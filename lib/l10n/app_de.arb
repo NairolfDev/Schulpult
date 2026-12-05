@@ -1457,5 +1457,196 @@
   "csvGradesHeader": "Datum;Fach;Kategorie;Titel;Einschätzung;Ergebnis;Status",
   "csvAbsencesHeader": "Datum;Von;Bis;Bis Datum;Stunden;Grund;Notiz;Entschuldigt",
   "settingsPasteInstead": "Text einfügen",
-  "settingsImportChoose": "Datei wählen"
+  "settingsImportChoose": "Datei wählen",
+  "reminderBriefingTitle": "{weekday}: {count, plural, =1{1 Stunde} other{{count} Stunden}}",
+  "@reminderBriefingTitle": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderBriefingAllCancelled": "{weekday}: Alle Stunden entfallen",
+  "@reminderBriefingAllCancelled": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBriefingStart": "Beginn {details}",
+  "@reminderBriefingStart": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBriefingCancelled": "{count, plural, =1{1 Entfall} other{{count} Entfälle}}",
+  "@reminderBriefingCancelled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderBriefingChanges": "{count, plural, =1{1 Änderung} other{{count} Änderungen}}",
+  "@reminderBriefingChanges": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderBriefingHomework": "HÜ fällig: {subjects}",
+  "@reminderBriefingHomework": {
+    "placeholders": {
+      "subjects": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBriefingExam": "Prüfung: {subjects}",
+  "@reminderBriefingExam": {
+    "placeholders": {
+      "subjects": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBriefingTodos": "{count, plural, =1{1 Aufgabe fällig} other{{count} Aufgaben fällig}}",
+  "@reminderBriefingTodos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderNextTitle": "{subject} in {minutes} min",
+  "@reminderNextTitle": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderLiveUntil": "bis {time}",
+  "@reminderLiveUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderLiveNext": "danach {lesson}",
+  "@reminderLiveNext": {
+    "placeholders": {
+      "lesson": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderExamTomorrow": "Morgen Prüfung: {subject}",
+  "@reminderExamTomorrow": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderExamInDays": "In {days} Tagen Prüfung: {subject}",
+  "@reminderExamInDays": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderHomeworkTitle": "Morgen fällig: {subjects}",
+  "@reminderHomeworkTitle": {
+    "placeholders": {
+      "subjects": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderExcuseTitle": "{count, plural, =1{Entschuldigung bis morgen abgeben} other{{count} Entschuldigungen bis morgen abgeben}}",
+  "@reminderExcuseTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderChannelBriefing": "Morgen-Übersicht",
+  "reminderChannelLessons": "Nächste Stunde",
+  "reminderChannelPlanner": "Prüfungen, HÜ und Aufgaben",
+  "reminderChannelLive": "Laufende Stunde",
+  "reminderChannelExcuse": "Entschuldigungsfristen",
+  "settingsSectionReminders": "Erinnerungen",
+  "settingsRemindersHint": "Werden lokal auf diesem Gerät geplant und nach jedem Abgleich aktualisiert.",
+  "settingsRemindersLinuxHint": "Unter Linux erscheinen Erinnerungen nur, solange Units läuft.",
+  "settingsRemindBriefing": "Morgen-Übersicht",
+  "settingsRemindBriefingHint": "Stunden, erster Raum, Entfälle, HÜ und Prüfungen des Tages",
+  "settingsRemindAt": "Um {time}",
+  "@settingsRemindAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRemindNextLesson": "Vor jeder Stunde",
+  "settingsRemindNextLessonHint": "{minutes} Minuten vorher, mit Raum",
+  "@settingsRemindNextLessonHint": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRemindExams": "Vor Prüfungen",
+  "settingsRemindExamDays": "{days, plural, =1{Am Abend davor} other{{days} Tage vorher}}",
+  "@settingsRemindExamDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRemindHomework": "HÜ am Vorabend",
+  "settingsRemindTodos": "Eigene Aufgaben",
+  "settingsRemindTodosHint": "Zur Erinnerungszeit der Aufgabe",
+  "settingsRemindExcuse": "Entschuldigungsfrist",
+  "settingsRemindExcuseHint": "Am Abend vor Fristende",
+  "settingsRemindEvening": "Uhrzeit für Abend-Erinnerungen",
+  "settingsLiveLesson": "Live-Stunde",
+  "settingsLiveLessonHint": "Laufende Benachrichtigung mit Restzeit und nächster Stunde",
+  "settingsRemindTest": "Test-Erinnerung senden",
+  "settingsRemindTestBody": "So sehen Erinnerungen von Units aus.",
+  "settingsRemindPlanned": "{count, plural, =0{Keine Erinnerung geplant} =1{1 Erinnerung geplant} other{{count} Erinnerungen geplant}}",
+  "@settingsRemindPlanned": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRemindDaysShort": "{days, plural, =1{1 Tag} other{{days} Tage}}",
+  "@settingsRemindDaysShort": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  }
 }

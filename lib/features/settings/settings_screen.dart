@@ -9,6 +9,9 @@ import 'package:units/core/models/user_settings.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/backup_codec.dart';
 import 'package:units/core/services/csv_export.dart';
+import 'package:units/core/services/notification_service.dart';
+import 'package:units/core/services/reminder_planner.dart';
+import 'package:units/core/services/reminder_scheduler.dart';
 import 'package:units/core/services/share_service.dart';
 import 'package:units/core/services/update_service.dart';
 import 'package:units/core/theme/app_theme.dart';
@@ -23,6 +26,7 @@ import 'package:units/features/update/update_prompt.dart';
 import 'package:units/features/home/home_customizer.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:units/state/reminder_coordinator.dart';
 
 /// Installed version, read once from the platform's package metadata.
 final Future<String> _installedVersion = UpdateService.installedVersion();
@@ -363,6 +367,125 @@ class SettingsScreen extends StatelessWidget {
             ),
         ],
       ),
+      if (NotificationService.isSupported)
+        _Section(
+          title: l10n.settingsSectionReminders,
+          icon: Icons.alarm_outlined,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                NotificationService.canSchedule
+                    ? l10n.settingsRemindersHint
+                    : '${l10n.settingsRemindersHint} ${l10n.settingsRemindersLinuxHint}',
+                style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
+              ),
+            ),
+            _Switch(
+              title: l10n.settingsRemindBriefing,
+              subtitle: l10n.settingsRemindBriefingHint,
+              value: settings.remindBriefing,
+              onChanged: (v) => update(settings.copyWith(remindBriefing: v)),
+            ),
+            if (settings.remindBriefing)
+              _TimeTile(
+                title: l10n.settingsRemindAt(_hhmm(settings.remindBriefingMinutes)),
+                minutes: settings.remindBriefingMinutes,
+                onChanged: (m) => update(settings.copyWith(remindBriefingMinutes: m)),
+              ),
+            _Switch(
+              title: l10n.settingsRemindNextLesson,
+              subtitle: l10n.settingsRemindNextLessonHint(settings.remindNextLessonLead),
+              value: settings.remindNextLesson,
+              onChanged: (v) => update(settings.copyWith(remindNextLesson: v)),
+            ),
+            if (settings.remindNextLesson)
+              _Tile(
+                title: l10n.settingsRemindNextLessonHint(settings.remindNextLessonLead),
+                trailing: DropdownButton<int>(
+                  value: const [2, 5, 10, 15].contains(settings.remindNextLessonLead)
+                      ? settings.remindNextLessonLead
+                      : 5,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final m in const [2, 5, 10, 15])
+                      DropdownMenuItem(value: m, child: Text('$m min')),
+                  ],
+                  onChanged: (v) => update(settings.copyWith(remindNextLessonLead: v)),
+                ),
+              ),
+            if (NotificationService.isAndroid)
+              _Switch(
+                title: l10n.settingsLiveLesson,
+                subtitle: l10n.settingsLiveLessonHint,
+                value: settings.liveLesson,
+                onChanged: (v) => update(settings.copyWith(liveLesson: v)),
+              ),
+            _Switch(
+              title: l10n.settingsRemindExams,
+              subtitle: l10n.settingsRemindExamDays(settings.remindExamDays),
+              value: settings.remindExams,
+              onChanged: (v) => update(settings.copyWith(remindExams: v)),
+            ),
+            if (settings.remindExams)
+              _Tile(
+                title: l10n.settingsRemindExamDays(settings.remindExamDays),
+                trailing: DropdownButton<int>(
+                  value: const [1, 2, 3, 5, 7].contains(settings.remindExamDays) ? settings.remindExamDays : 1,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final d in const [1, 2, 3, 5, 7])
+                      DropdownMenuItem(value: d, child: Text(l10n.settingsRemindDaysShort(d))),
+                  ],
+                  onChanged: (v) => update(settings.copyWith(remindExamDays: v)),
+                ),
+              ),
+            _Switch(
+              title: l10n.settingsRemindHomework,
+              value: settings.remindHomework,
+              onChanged: (v) => update(settings.copyWith(remindHomework: v)),
+            ),
+            _Switch(
+              title: l10n.settingsRemindTodos,
+              subtitle: l10n.settingsRemindTodosHint,
+              value: settings.remindTodos,
+              onChanged: (v) => update(settings.copyWith(remindTodos: v)),
+            ),
+            _Switch(
+              title: l10n.settingsRemindExcuse,
+              subtitle: l10n.settingsRemindExcuseHint,
+              value: settings.remindExcuse,
+              onChanged: (v) => update(settings.copyWith(remindExcuse: v)),
+            ),
+            if (settings.remindExams || settings.remindHomework || settings.remindExcuse)
+              _TimeTile(
+                title: l10n.settingsRemindEvening,
+                minutes: settings.remindEveningMinutes,
+                onChanged: (m) => update(settings.copyWith(remindEveningMinutes: m)),
+              ),
+            _Tile(
+              title: l10n.settingsRemindTest,
+              subtitle: l10n.settingsRemindPlanned(
+                ReminderPlanner.plan(ReminderCoordinator.inputFor(controller), l10n).length,
+              ),
+              leading: Icons.notifications_active_outlined,
+              onTap: () async {
+                await NotificationService.requestPermission();
+                await ReminderScheduler.showNow(
+                  PlannedReminder(
+                    id: ReminderPlanner.idFor(ReminderKind.briefing, 'test'),
+                    kind: ReminderKind.briefing,
+                    at: controller.now,
+                    title: 'Units',
+                    body: l10n.settingsRemindTestBody,
+                    payload: 'units://home',
+                  ),
+                  l10n,
+                );
+              },
+            ),
+          ],
+        ),
       _Section(
         title: l10n.settingsSectionData,
         icon: Icons.storage_outlined,
@@ -925,6 +1048,34 @@ class _Tile extends StatelessWidget {
       trailing:
           trailing ?? (onTap != null ? const Icon(Icons.chevron_right) : null),
       onTap: onTap,
+    );
+  }
+}
+
+String _hhmm(int minutes) =>
+    '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
+
+/// A time of day setting (minutes after midnight).
+class _TimeTile extends StatelessWidget {
+  const _TimeTile({required this.title, required this.minutes, required this.onChanged});
+
+  final String title;
+  final int minutes;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Tile(
+      title: title,
+      leading: Icons.schedule_outlined,
+      trailing: Text(_hhmm(minutes), style: Theme.of(context).textTheme.titleSmall),
+      onTap: () async {
+        final picked = await showTimePicker(
+          context: context,
+          initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
+        );
+        if (picked != null) onChanged(picked.hour * 60 + picked.minute);
+      },
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/background_sync.dart';
+import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/watch_sync_service.dart';
 import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/core/theme/app_theme.dart';
@@ -22,6 +23,7 @@ import 'package:units/features/timetable/timetable_screen.dart';
 import 'package:units/features/update/update_prompt.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:units/state/reminder_coordinator.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,6 +55,8 @@ class _UnitsAppState extends State<UnitsApp> {
   late final NowTicker _ticker;
   late final GoRouter _router;
   StreamSubscription<Uri?>? _widgetClickSub;
+  StreamSubscription<Uri>? _notificationTapSub;
+  late final ReminderCoordinator _reminders;
 
   @override
   void initState() {
@@ -63,6 +67,8 @@ class _UnitsAppState extends State<UnitsApp> {
     if (widget.ticker == null) _ticker.start();
     _controller.onDataSynced = _onDataSynced;
     _controller.onSettingsChanged = _onSettingsChanged;
+    _reminders = ReminderCoordinator(_controller);
+    _controller.planner.addListener(_reminders.scheduleSoon);
     _router = createAppRouter(
       _controller,
       homeBuilder: (_) => const HomeScreen(),
@@ -76,6 +82,7 @@ class _UnitsAppState extends State<UnitsApp> {
     );
 
     _widgetClickSub = WidgetSyncService.widgetClickStream.listen(_handleWidgetUri);
+    _notificationTapSub = NotificationService.taps.listen(_handleWidgetUri);
 
     if (widget.autoInitialize) unawaited(_bootstrap());
   }
@@ -84,9 +91,32 @@ class _UnitsAppState extends State<UnitsApp> {
     _ticker.tick();
     await WidgetSyncService.syncFromController(_controller);
     await WatchSyncService.syncFromController(_controller);
+    _reminders.scheduleSoon();
   }
 
+  static bool _remindersDiffer(UserSettings a, UserSettings b) =>
+      a.remindBriefing != b.remindBriefing ||
+      a.remindBriefingMinutes != b.remindBriefingMinutes ||
+      a.remindNextLesson != b.remindNextLesson ||
+      a.remindNextLessonLead != b.remindNextLessonLead ||
+      a.remindExams != b.remindExams ||
+      a.remindExamDays != b.remindExamDays ||
+      a.remindHomework != b.remindHomework ||
+      a.remindTodos != b.remindTodos ||
+      a.remindExcuse != b.remindExcuse ||
+      a.remindEveningMinutes != b.remindEveningMinutes ||
+      a.liveLesson != b.liveLesson ||
+      a.excuseDeadlineDays != b.excuseDeadlineDays ||
+      a.mergeDoubleLessons != b.mergeDoubleLessons ||
+      a.languageCode != b.languageCode;
+
   Future<void> _onSettingsChanged(UserSettings previous, UserSettings next) async {
+    if (_remindersDiffer(previous, next)) {
+      _reminders.scheduleSoon();
+      if (next.anyReminder && !previous.anyReminder) {
+        unawaited(NotificationService.requestPermission());
+      }
+    }
     if (previous.backgroundSyncEnabled != next.backgroundSyncEnabled ||
         previous.syncIntervalMinutes != next.syncIntervalMinutes ||
         previous.anyChangeNotification != next.anyChangeNotification) {
@@ -124,6 +154,9 @@ class _UnitsAppState extends State<UnitsApp> {
 
     final initialUri = await WidgetSyncService.initiallyLaunchedFromHomeWidget();
     if (mounted && initialUri != null) _handleWidgetUri(initialUri);
+    final notificationUri = await NotificationService.launchLink();
+    if (mounted && notificationUri != null) _handleWidgetUri(notificationUri);
+    _reminders.scheduleSoon();
 
     if (!kIsWeb && _controller.settings.checkForUpdates) {
       // A moment after start, so the first frame and sync come first.
@@ -183,6 +216,9 @@ class _UnitsAppState extends State<UnitsApp> {
   @override
   void dispose() {
     unawaited(_widgetClickSub?.cancel());
+    unawaited(_notificationTapSub?.cancel());
+    _controller.planner.removeListener(_reminders.scheduleSoon);
+    _reminders.dispose();
     _router.dispose();
     if (widget.ticker == null) _ticker.dispose();
     if (_ownsController) _controller.dispose();

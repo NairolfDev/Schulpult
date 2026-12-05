@@ -4027,6 +4027,258 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Datei wählen'**
   String get settingsImportChoose;
+
+  /// No description provided for @reminderBriefingTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'{weekday}: {count, plural, =1{1 Stunde} other{{count} Stunden}}'**
+  String reminderBriefingTitle(String weekday, int count);
+
+  /// No description provided for @reminderBriefingAllCancelled.
+  ///
+  /// In de, this message translates to:
+  /// **'{weekday}: Alle Stunden entfallen'**
+  String reminderBriefingAllCancelled(String weekday);
+
+  /// No description provided for @reminderBriefingStart.
+  ///
+  /// In de, this message translates to:
+  /// **'Beginn {details}'**
+  String reminderBriefingStart(String details);
+
+  /// No description provided for @reminderBriefingCancelled.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Entfall} other{{count} Entfälle}}'**
+  String reminderBriefingCancelled(int count);
+
+  /// No description provided for @reminderBriefingChanges.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Änderung} other{{count} Änderungen}}'**
+  String reminderBriefingChanges(int count);
+
+  /// No description provided for @reminderBriefingHomework.
+  ///
+  /// In de, this message translates to:
+  /// **'HÜ fällig: {subjects}'**
+  String reminderBriefingHomework(String subjects);
+
+  /// No description provided for @reminderBriefingExam.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfung: {subjects}'**
+  String reminderBriefingExam(String subjects);
+
+  /// No description provided for @reminderBriefingTodos.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Aufgabe fällig} other{{count} Aufgaben fällig}}'**
+  String reminderBriefingTodos(int count);
+
+  /// No description provided for @reminderNextTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'{subject} in {minutes} min'**
+  String reminderNextTitle(String subject, int minutes);
+
+  /// No description provided for @reminderLiveUntil.
+  ///
+  /// In de, this message translates to:
+  /// **'bis {time}'**
+  String reminderLiveUntil(String time);
+
+  /// No description provided for @reminderLiveNext.
+  ///
+  /// In de, this message translates to:
+  /// **'danach {lesson}'**
+  String reminderLiveNext(String lesson);
+
+  /// No description provided for @reminderExamTomorrow.
+  ///
+  /// In de, this message translates to:
+  /// **'Morgen Prüfung: {subject}'**
+  String reminderExamTomorrow(String subject);
+
+  /// No description provided for @reminderExamInDays.
+  ///
+  /// In de, this message translates to:
+  /// **'In {days} Tagen Prüfung: {subject}'**
+  String reminderExamInDays(String subject, int days);
+
+  /// No description provided for @reminderHomeworkTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Morgen fällig: {subjects}'**
+  String reminderHomeworkTitle(String subjects);
+
+  /// No description provided for @reminderExcuseTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Entschuldigung bis morgen abgeben} other{{count} Entschuldigungen bis morgen abgeben}}'**
+  String reminderExcuseTitle(int count);
+
+  /// No description provided for @reminderChannelBriefing.
+  ///
+  /// In de, this message translates to:
+  /// **'Morgen-Übersicht'**
+  String get reminderChannelBriefing;
+
+  /// No description provided for @reminderChannelLessons.
+  ///
+  /// In de, this message translates to:
+  /// **'Nächste Stunde'**
+  String get reminderChannelLessons;
+
+  /// No description provided for @reminderChannelPlanner.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfungen, HÜ und Aufgaben'**
+  String get reminderChannelPlanner;
+
+  /// No description provided for @reminderChannelLive.
+  ///
+  /// In de, this message translates to:
+  /// **'Laufende Stunde'**
+  String get reminderChannelLive;
+
+  /// No description provided for @reminderChannelExcuse.
+  ///
+  /// In de, this message translates to:
+  /// **'Entschuldigungsfristen'**
+  String get reminderChannelExcuse;
+
+  /// No description provided for @settingsSectionReminders.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnerungen'**
+  String get settingsSectionReminders;
+
+  /// No description provided for @settingsRemindersHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Werden lokal auf diesem Gerät geplant und nach jedem Abgleich aktualisiert.'**
+  String get settingsRemindersHint;
+
+  /// No description provided for @settingsRemindersLinuxHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Unter Linux erscheinen Erinnerungen nur, solange Units läuft.'**
+  String get settingsRemindersLinuxHint;
+
+  /// No description provided for @settingsRemindBriefing.
+  ///
+  /// In de, this message translates to:
+  /// **'Morgen-Übersicht'**
+  String get settingsRemindBriefing;
+
+  /// No description provided for @settingsRemindBriefingHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Stunden, erster Raum, Entfälle, HÜ und Prüfungen des Tages'**
+  String get settingsRemindBriefingHint;
+
+  /// No description provided for @settingsRemindAt.
+  ///
+  /// In de, this message translates to:
+  /// **'Um {time}'**
+  String settingsRemindAt(String time);
+
+  /// No description provided for @settingsRemindNextLesson.
+  ///
+  /// In de, this message translates to:
+  /// **'Vor jeder Stunde'**
+  String get settingsRemindNextLesson;
+
+  /// No description provided for @settingsRemindNextLessonHint.
+  ///
+  /// In de, this message translates to:
+  /// **'{minutes} Minuten vorher, mit Raum'**
+  String settingsRemindNextLessonHint(int minutes);
+
+  /// No description provided for @settingsRemindExams.
+  ///
+  /// In de, this message translates to:
+  /// **'Vor Prüfungen'**
+  String get settingsRemindExams;
+
+  /// No description provided for @settingsRemindExamDays.
+  ///
+  /// In de, this message translates to:
+  /// **'{days, plural, =1{Am Abend davor} other{{days} Tage vorher}}'**
+  String settingsRemindExamDays(int days);
+
+  /// No description provided for @settingsRemindHomework.
+  ///
+  /// In de, this message translates to:
+  /// **'HÜ am Vorabend'**
+  String get settingsRemindHomework;
+
+  /// No description provided for @settingsRemindTodos.
+  ///
+  /// In de, this message translates to:
+  /// **'Eigene Aufgaben'**
+  String get settingsRemindTodos;
+
+  /// No description provided for @settingsRemindTodosHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Zur Erinnerungszeit der Aufgabe'**
+  String get settingsRemindTodosHint;
+
+  /// No description provided for @settingsRemindExcuse.
+  ///
+  /// In de, this message translates to:
+  /// **'Entschuldigungsfrist'**
+  String get settingsRemindExcuse;
+
+  /// No description provided for @settingsRemindExcuseHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Am Abend vor Fristende'**
+  String get settingsRemindExcuseHint;
+
+  /// No description provided for @settingsRemindEvening.
+  ///
+  /// In de, this message translates to:
+  /// **'Uhrzeit für Abend-Erinnerungen'**
+  String get settingsRemindEvening;
+
+  /// No description provided for @settingsLiveLesson.
+  ///
+  /// In de, this message translates to:
+  /// **'Live-Stunde'**
+  String get settingsLiveLesson;
+
+  /// No description provided for @settingsLiveLessonHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Laufende Benachrichtigung mit Restzeit und nächster Stunde'**
+  String get settingsLiveLessonHint;
+
+  /// No description provided for @settingsRemindTest.
+  ///
+  /// In de, this message translates to:
+  /// **'Test-Erinnerung senden'**
+  String get settingsRemindTest;
+
+  /// No description provided for @settingsRemindTestBody.
+  ///
+  /// In de, this message translates to:
+  /// **'So sehen Erinnerungen von Units aus.'**
+  String get settingsRemindTestBody;
+
+  /// No description provided for @settingsRemindPlanned.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =0{Keine Erinnerung geplant} =1{1 Erinnerung geplant} other{{count} Erinnerungen geplant}}'**
+  String settingsRemindPlanned(int count);
+
+  /// No description provided for @settingsRemindDaysShort.
+  ///
+  /// In de, this message translates to:
+  /// **'{days, plural, =1{1 Tag} other{{days} Tage}}'**
+  String settingsRemindDaysShort(int days);
 }
 
 class _AppLocalizationsDelegate

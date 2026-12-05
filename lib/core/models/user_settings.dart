@@ -28,6 +28,17 @@ class UserSettings {
     this.syncToWatch = true,
     this.homeCardOrder = homeCardIds,
     this.homeHiddenCards = const [],
+    this.remindBriefing = false,
+    this.remindBriefingMinutes = 405,
+    this.remindNextLesson = false,
+    this.remindNextLessonLead = 5,
+    this.remindExams = true,
+    this.remindExamDays = 1,
+    this.remindHomework = true,
+    this.remindTodos = true,
+    this.remindExcuse = true,
+    this.remindEveningMinutes = 1080,
+    this.liveLesson = false,
   });
 
   static const themeModes = ['system', 'light', 'dark'];
@@ -122,11 +133,53 @@ class UserSettings {
   /// Home cards the user switched off.
   final List<String> homeHiddenCards;
 
+  /// Morning summary of the school day.
+  final bool remindBriefing;
+
+  /// Time of the morning summary (minutes after midnight).
+  final int remindBriefingMinutes;
+
+  /// Notification shortly before each lesson.
+  final bool remindNextLesson;
+
+  /// Minutes before a lesson.
+  final int remindNextLessonLead;
+
+  /// Reminder before exams.
+  final bool remindExams;
+
+  /// Days before an exam.
+  final int remindExamDays;
+
+  /// Evening reminder for homework due the next day.
+  final bool remindHomework;
+
+  /// Reminders of personal tasks.
+  final bool remindTodos;
+
+  /// Reminder the evening before an excuse is due.
+  final bool remindExcuse;
+
+  /// Time of evening reminders (minutes after midnight).
+  final int remindEveningMinutes;
+
+  /// Android: ongoing notification with a countdown during lessons.
+  final bool liveLesson;
+
   bool get anyChangeNotification =>
       notifyCancellations ||
       notifySubstitutions ||
       notifyRoomChanges ||
       notifyNewExams;
+
+  bool get anyReminder =>
+      remindBriefing ||
+      remindNextLesson ||
+      remindExams ||
+      remindHomework ||
+      remindTodos ||
+      remindExcuse ||
+      liveLesson;
 
   factory UserSettings.fromJson(Map<String, dynamic> json) {
     String pick(String key, List<String> allowed, String fallback) {
@@ -181,6 +234,17 @@ class UserSettings {
       syncToWatch: flag('syncToWatch', true),
       homeCardOrder: homeOrder(json['homeCardOrder']),
       homeHiddenCards: stringList(json['homeHiddenCards']).where(homeCardIds.contains).toList(growable: false),
+      remindBriefing: flag('remindBriefing', false),
+      remindBriefingMinutes: number('remindBriefingMinutes', 405, min: 0, max: 24 * 60 - 1),
+      remindNextLesson: flag('remindNextLesson', false),
+      remindNextLessonLead: number('remindNextLessonLead', 5, min: 1, max: 30),
+      remindExams: flag('remindExams', true),
+      remindExamDays: number('remindExamDays', 1, min: 1, max: 7),
+      remindHomework: flag('remindHomework', true),
+      remindTodos: flag('remindTodos', true),
+      remindExcuse: flag('remindExcuse', true),
+      remindEveningMinutes: number('remindEveningMinutes', 1080, min: 0, max: 24 * 60 - 1),
+      liveLesson: flag('liveLesson', false),
     );
   }
 
@@ -211,6 +275,17 @@ class UserSettings {
         'syncToWatch': syncToWatch,
         'homeCardOrder': homeCardOrder,
         'homeHiddenCards': homeHiddenCards,
+        'remindBriefing': remindBriefing,
+        'remindBriefingMinutes': remindBriefingMinutes,
+        'remindNextLesson': remindNextLesson,
+        'remindNextLessonLead': remindNextLessonLead,
+        'remindExams': remindExams,
+        'remindExamDays': remindExamDays,
+        'remindHomework': remindHomework,
+        'remindTodos': remindTodos,
+        'remindExcuse': remindExcuse,
+        'remindEveningMinutes': remindEveningMinutes,
+        'liveLesson': liveLesson,
       };
 
   UserSettings copyWith({
@@ -240,6 +315,17 @@ class UserSettings {
     bool? syncToWatch,
     List<String>? homeCardOrder,
     List<String>? homeHiddenCards,
+    bool? remindBriefing,
+    int? remindBriefingMinutes,
+    bool? remindNextLesson,
+    int? remindNextLessonLead,
+    bool? remindExams,
+    int? remindExamDays,
+    bool? remindHomework,
+    bool? remindTodos,
+    bool? remindExcuse,
+    int? remindEveningMinutes,
+    bool? liveLesson,
   }) {
     return UserSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -271,6 +357,17 @@ class UserSettings {
       syncToWatch: syncToWatch ?? this.syncToWatch,
       homeCardOrder: homeCardOrder ?? this.homeCardOrder,
       homeHiddenCards: homeHiddenCards ?? this.homeHiddenCards,
+      remindBriefing: remindBriefing ?? this.remindBriefing,
+      remindBriefingMinutes: remindBriefingMinutes ?? this.remindBriefingMinutes,
+      remindNextLesson: remindNextLesson ?? this.remindNextLesson,
+      remindNextLessonLead: remindNextLessonLead ?? this.remindNextLessonLead,
+      remindExams: remindExams ?? this.remindExams,
+      remindExamDays: remindExamDays ?? this.remindExamDays,
+      remindHomework: remindHomework ?? this.remindHomework,
+      remindTodos: remindTodos ?? this.remindTodos,
+      remindExcuse: remindExcuse ?? this.remindExcuse,
+      remindEveningMinutes: remindEveningMinutes ?? this.remindEveningMinutes,
+      liveLesson: liveLesson ?? this.liveLesson,
     );
   }
 }

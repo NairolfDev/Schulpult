@@ -2419,4 +2419,223 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsImportChoose => 'Choose file';
+
+  @override
+  String reminderBriefingTitle(String weekday, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lessons',
+      one: '1 lesson',
+    );
+    return '$weekday: $_temp0';
+  }
+
+  @override
+  String reminderBriefingAllCancelled(String weekday) {
+    return '$weekday: all lessons cancelled';
+  }
+
+  @override
+  String reminderBriefingStart(String details) {
+    return 'Starts $details';
+  }
+
+  @override
+  String reminderBriefingCancelled(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count cancellations',
+      one: '1 cancellation',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reminderBriefingChanges(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reminderBriefingHomework(String subjects) {
+    return 'Homework due: $subjects';
+  }
+
+  @override
+  String reminderBriefingExam(String subjects) {
+    return 'Exam: $subjects';
+  }
+
+  @override
+  String reminderBriefingTodos(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tasks due',
+      one: '1 task due',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reminderNextTitle(String subject, int minutes) {
+    return '$subject in $minutes min';
+  }
+
+  @override
+  String reminderLiveUntil(String time) {
+    return 'until $time';
+  }
+
+  @override
+  String reminderLiveNext(String lesson) {
+    return 'then $lesson';
+  }
+
+  @override
+  String reminderExamTomorrow(String subject) {
+    return 'Exam tomorrow: $subject';
+  }
+
+  @override
+  String reminderExamInDays(String subject, int days) {
+    return 'Exam in $days days: $subject';
+  }
+
+  @override
+  String reminderHomeworkTitle(String subjects) {
+    return 'Due tomorrow: $subjects';
+  }
+
+  @override
+  String reminderExcuseTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Hand in $count excuses by tomorrow',
+      one: 'Hand in your excuse by tomorrow',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reminderChannelBriefing => 'Morning summary';
+
+  @override
+  String get reminderChannelLessons => 'Next lesson';
+
+  @override
+  String get reminderChannelPlanner => 'Exams, homework and tasks';
+
+  @override
+  String get reminderChannelLive => 'Current lesson';
+
+  @override
+  String get reminderChannelExcuse => 'Excuse deadlines';
+
+  @override
+  String get settingsSectionReminders => 'Reminders';
+
+  @override
+  String get settingsRemindersHint =>
+      'Scheduled locally on this device and updated after every sync.';
+
+  @override
+  String get settingsRemindersLinuxHint =>
+      'On Linux, reminders only appear while Units is running.';
+
+  @override
+  String get settingsRemindBriefing => 'Morning summary';
+
+  @override
+  String get settingsRemindBriefingHint =>
+      'Lessons, first room, cancellations, homework and exams of the day';
+
+  @override
+  String settingsRemindAt(String time) {
+    return 'At $time';
+  }
+
+  @override
+  String get settingsRemindNextLesson => 'Before every lesson';
+
+  @override
+  String settingsRemindNextLessonHint(int minutes) {
+    return '$minutes minutes before, with room';
+  }
+
+  @override
+  String get settingsRemindExams => 'Before exams';
+
+  @override
+  String settingsRemindExamDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days before',
+      one: 'The evening before',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsRemindHomework => 'Homework the evening before';
+
+  @override
+  String get settingsRemindTodos => 'Personal tasks';
+
+  @override
+  String get settingsRemindTodosHint => 'At the task\'s reminder time';
+
+  @override
+  String get settingsRemindExcuse => 'Excuse deadline';
+
+  @override
+  String get settingsRemindExcuseHint => 'The evening before the deadline';
+
+  @override
+  String get settingsRemindEvening => 'Time of evening reminders';
+
+  @override
+  String get settingsLiveLesson => 'Live lesson';
+
+  @override
+  String get settingsLiveLessonHint =>
+      'Ongoing notification with time left and the next lesson';
+
+  @override
+  String get settingsRemindTest => 'Send test reminder';
+
+  @override
+  String get settingsRemindTestBody => 'This is how Units reminders look.';
+
+  @override
+  String settingsRemindPlanned(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count reminders scheduled',
+      one: '1 reminder scheduled',
+      zero: 'No reminders scheduled',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsRemindDaysShort(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
 }
