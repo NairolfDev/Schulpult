@@ -54,7 +54,8 @@ flutter_launcher_icons:
   adaptive_icon_foreground: "assets/brand/app_icon_foreground.png"
   adaptive_icon_monochrome: "assets/brand/app_icon_monochrome.png"
   adaptive_icon_foreground_inset: 0
-  ios: false
+  ios: true
+  remove_alpha_ios: true
   windows:
     generate: true
     image_path: "assets/brand/app_icon.png"

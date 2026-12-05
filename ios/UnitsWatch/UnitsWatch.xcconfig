@@ -1,0 +1,7 @@
+// The watch app must carry the same version as the iPhone app.
+// Generated.xcconfig is written by `flutter pub get` / `flutter build ios`.
+#include? "../Flutter/Generated.xcconfig"
+#include "../Signing.xcconfig"
+
+MARKETING_VERSION = $(FLUTTER_BUILD_NAME)
+CURRENT_PROJECT_VERSION = $(FLUTTER_BUILD_NUMBER)
