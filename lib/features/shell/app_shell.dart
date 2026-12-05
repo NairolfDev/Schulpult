@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
+import 'package:units/core/widgets/search_launcher.dart';
 import 'package:units/core/widgets/units_logo.dart';
 import 'package:units/features/auth/login_screen.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
 import 'package:units/features/onboarding/school_search_screen.dart';
 import 'package:units/features/onboarding/welcome_screen.dart';
 import 'package:units/features/profiles/profile_picker_screen.dart';
+import 'package:units/features/search/global_search.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
@@ -56,10 +58,14 @@ class AppShell extends StatefulWidget {
     required this.child,
     this.currentLocation = '/home',
     this.onNavigate,
+    this.openSearch = false,
   });
 
   final Widget child;
   final String currentLocation;
+
+  /// `?action=search` (e.g. app shortcut): opens the search once.
+  final bool openSearch;
   final ValueChanged<String>? onNavigate;
 
   @override
@@ -82,9 +88,50 @@ class _AppShellState extends State<AppShell> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+    if (widget.openSearch) _scheduleSearch();
+  }
+
+  @override
+  void didUpdateWidget(AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.openSearch && !oldWidget.openSearch) _scheduleSearch();
+  }
+
+  void _scheduleSearch() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openSearch();
+      _navigate(widget.currentLocation);
+    });
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _controller?.removeListener(_maybeShowPrompts);
     super.dispose();
+  }
+
+  Map<ShortcutActivator, VoidCallback> _bindings = const {};
+
+  /// App-wide shortcuts, independent of which widget has focus. Ignored while
+  /// a dialog, sheet or menu is open.
+  bool _onKey(KeyEvent event) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return false;
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext != null && focusContext.mounted && ModalRoute.of(focusContext) is PopupRoute) {
+      return false;
+    }
+    for (final entry in _bindings.entries) {
+      if (entry.key.accepts(event, HardwareKeyboard.instance)) {
+        entry.value();
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Grade questions appear once per session after the first sync.
@@ -127,7 +174,7 @@ class _AppShellState extends State<AppShell> {
     final controller = AppScope.of(context);
     final active = widget.currentLocation;
 
-    final bindings = <ShortcutActivator, VoidCallback>{
+    _bindings = <ShortcutActivator, VoidCallback>{
       for (var i = 0; i < _destinations.length; i++)
         SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i)): () =>
             _shortcut(() => _navigate(_destinations[i].path)),
@@ -143,6 +190,9 @@ class _AppShellState extends State<AppShell> {
           }),
       const SingleActivator(LogicalKeyboardKey.comma, control: true): () =>
           _navigate('/settings'),
+      const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openSearch,
+      const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openSearch,
+      const CharacterActivator('/'): () => _shortcut(_openSearch),
       const CharacterActivator('?'): () =>
           _shortcut(() => showShortcutsHelp(context)),
       const SingleActivator(LogicalKeyboardKey.slash, shift: true): () =>
@@ -170,26 +220,34 @@ class _AppShellState extends State<AppShell> {
       ],
     );
 
-    return CallbackShortcuts(
-      bindings: bindings,
-      child: Focus(
-        autofocus: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 600) {
-              return _buildMobile(context, controller, content, active);
-            }
-            return _buildRail(
-              context,
-              controller,
-              content,
-              active,
-              extended: constraints.maxWidth >= 1200,
-            );
-          },
+    return SearchLauncher(
+        onOpen: _openSearch,
+        child: Focus(
+          autofocus: true,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 600) {
+                return _buildMobile(context, controller, content, active);
+              }
+              return _buildRail(
+                context,
+                controller,
+                content,
+                active,
+                extended: constraints.maxWidth >= 1200,
+              );
+            },
+          ),
         ),
-      ),
     );
+  }
+
+  bool _searchOpen = false;
+
+  void _openSearch() {
+    if (_searchOpen) return;
+    _searchOpen = true;
+    showGlobalSearch(context).whenComplete(() => _searchOpen = false);
   }
 
   Widget _badged(Widget icon, int count) =>
@@ -331,8 +389,33 @@ class _AppShellState extends State<AppShell> {
             selectedIndex: index >= 0 ? index : null,
             labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
             leading: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-              child: extended ? const UnitsWordmark(size: 32) : const UnitsLogo(size: 36),
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+              child: Column(
+                children: [
+                  extended ? const UnitsWordmark(size: 32) : const UnitsLogo(size: 36),
+                  const SizedBox(height: 8),
+                  if (extended)
+                    SizedBox(
+                      width: 200,
+                      child: OutlinedButton.icon(
+                        onPressed: _openSearch,
+                        icon: const Icon(Icons.search_rounded, size: 18),
+                        label: Row(
+                          children: [
+                            Expanded(child: Text(l10n.searchTitle)),
+                            Text('Ctrl K', style: TextStyle(fontSize: 11, color: colors.textTertiary)),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    IconButton(
+                      tooltip: '${l10n.searchTitle} (Ctrl+K)',
+                      onPressed: _openSearch,
+                      icon: const Icon(Icons.search_rounded),
+                    ),
+                ],
+              ),
             ),
             onDestinationSelected: (i) => _navigate(_destinations[i].path),
             destinations: [
@@ -568,6 +651,7 @@ Future<void> showShortcutsHelp(BuildContext context) {
             row('V', l10n.shortcutViewToggle),
             row('R F5', l10n.shortcutRefresh),
             row('P', l10n.shortcutPrint),
+            row('Ctrl+K /', l10n.shortcutSearch),
             row('Ctrl+,', l10n.navSettings),
             row('Esc', l10n.commonClose),
             row('?', l10n.shortcutHelp),
@@ -698,6 +782,7 @@ GoRouter createAppRouter(
       ShellRoute(
         builder: (context, state, child) => AppShell(
           currentLocation: state.uri.path,
+          openSearch: state.uri.queryParameters['action'] == 'search',
           onNavigate: (path) => context.go(path),
           child: child,
         ),

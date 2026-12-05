@@ -1834,17 +1834,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGradeKey => 'Grading scale';
 
   @override
-  String get settingsExportGrades => 'Export grades';
+  String get settingsExportGrades => 'Export backup';
 
   @override
-  String get settingsImportGrades => 'Import grades';
+  String get settingsImportGrades => 'Import backup';
 
   @override
-  String get settingsImportGradesHint => 'Paste the exported JSON text here.';
+  String get settingsImportGradesHint =>
+      'Paste the content of the backup file (JSON) here.';
 
   @override
-  String get settingsImportFailed =>
-      'That doesn\'t look like a Units grade export.';
+  String get settingsImportFailed => 'That doesn\'t look like a Units backup.';
 
   @override
   String settingsImported(int count) {
@@ -2235,4 +2235,188 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeHolidayTitle => 'Holidays';
+
+  @override
+  String get searchTitle => 'Search';
+
+  @override
+  String get searchHint => 'Subjects, teachers, rooms, tasks …';
+
+  @override
+  String searchNoResults(String query) {
+    return 'No results for “$query”';
+  }
+
+  @override
+  String get searchQuick => 'Quick access';
+
+  @override
+  String get searchGroupAction => 'Actions';
+
+  @override
+  String get searchGroupTodo => 'My tasks';
+
+  @override
+  String get searchGroupExam => 'Exams';
+
+  @override
+  String get searchGroupHomework => 'Homework';
+
+  @override
+  String get searchGroupSubject => 'Subjects';
+
+  @override
+  String get searchGroupTeacher => 'Teachers';
+
+  @override
+  String get searchGroupRoom => 'Rooms';
+
+  @override
+  String get searchGroupClass => 'Classes';
+
+  @override
+  String get searchGroupMessage => 'Messages';
+
+  @override
+  String get searchGroupNote => 'Notes';
+
+  @override
+  String get searchGroupGrade => 'Grades';
+
+  @override
+  String get searchGroupSetting => 'Pages & settings';
+
+  @override
+  String get searchActionPrint => 'Print excuse note';
+
+  @override
+  String get searchActionReport => 'Report absence';
+
+  @override
+  String get searchKeywordsAppearance =>
+      'design theme dark light color accent font';
+
+  @override
+  String get searchKeywordsTimetable =>
+      'timetable grid view double lessons legend';
+
+  @override
+  String get searchKeywordsNotifications => 'notification reminder push sound';
+
+  @override
+  String get searchKeywordsData => 'cache export import backup delete storage';
+
+  @override
+  String get searchKeywordsGrades => 'grades average calculator weighting';
+
+  @override
+  String get searchKeywordsAbsences => 'absences limit deadline excuse';
+
+  @override
+  String get shortcutSearch => 'Search';
+
+  @override
+  String get homeCustomize => 'Customize home';
+
+  @override
+  String get homeCustomizeHint =>
+      'Drag the cards into your order and hide what you don\'t need.';
+
+  @override
+  String get homeCardNow => 'Now & next';
+
+  @override
+  String get homeCardDay => 'Today';
+
+  @override
+  String get homeCardAbsences => 'Absences';
+
+  @override
+  String get homeCardDue => 'Due today';
+
+  @override
+  String get homeCardNews => 'Today at school';
+
+  @override
+  String get homeCardExams => 'Next exam';
+
+  @override
+  String get homeCardChanges => 'Changes';
+
+  @override
+  String get homeCardHomework => 'Homework';
+
+  @override
+  String get homeCardHolidays => 'Holiday countdown';
+
+  @override
+  String get homeCardMessages => 'Unread messages';
+
+  @override
+  String get timetableJumpToDate => 'Go to date';
+
+  @override
+  String get timetableShareImage => 'Share week as image';
+
+  @override
+  String get timetableShareImageFailed => 'The image could not be created.';
+
+  @override
+  String get shareLesson => 'Share lesson';
+
+  @override
+  String get shareExam => 'Share exam';
+
+  @override
+  String shareRoom(String room) {
+    return 'Room $room';
+  }
+
+  @override
+  String get gradesCategoryAverages => 'Average by category';
+
+  @override
+  String get gradesExportCsv => 'Export grades as CSV';
+
+  @override
+  String get absencesExportCsv => 'Export absences as CSV';
+
+  @override
+  String get settingsImportFromFile => 'Import from file';
+
+  @override
+  String get settingsBackup => 'Backup (grades, planner, notes)';
+
+  @override
+  String get settingsBackupHint =>
+      'Exports everything that is only stored on this device as a file.';
+
+  @override
+  String get settingsBackupExport => 'Export backup';
+
+  @override
+  String get settingsBackupImport => 'Import backup';
+
+  @override
+  String get settingsStartTabTasks => 'Planner';
+
+  @override
+  String get settingsStartTabMessages => 'Messages';
+
+  @override
+  String get settingsStartTabFilter => 'Search & filter';
+
+  @override
+  String get csvGradesHeader =>
+      'Date;Subject;Category;Title;Estimate;Result;Status';
+
+  @override
+  String get csvAbsencesHeader =>
+      'Date;From;To;Until;Hours;Reason;Note;Excused';
+
+  @override
+  String get settingsPasteInstead => 'Paste text';
+
+  @override
+  String get settingsImportChoose => 'Choose file';
 }

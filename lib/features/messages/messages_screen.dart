@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
@@ -18,6 +19,34 @@ class MessagesScreen extends StatefulWidget {
 
 class _MessagesScreenState extends State<MessagesScreen> {
   int? _selectedId;
+  String? _handledLink;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    String? raw;
+    try {
+      raw = GoRouterState.of(context).uri.queryParameters['id'];
+    } catch (_) {}
+    final id = int.tryParse(raw ?? '');
+    if (id == null || raw == _handledLink) return;
+    _handledLink = raw;
+    _selectedId = id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (MediaQuery.sizeOf(context).width < 900) _openDetail(id);
+      GoRouter.maybeOf(context)?.go('/messages');
+    });
+  }
+
+  void _openDetail(int id) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(),
+        body: _MessageDetail(messageId: id),
+      ),
+    ));
+  }
 
   static List<UntisMessage> _sorted(List<UntisMessage> source) {
     final list = List.of(source);
@@ -67,14 +96,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   selected: wide && message.id == selected?.id,
                   onTap: () {
                     setState(() => _selectedId = message.id);
-                    if (!wide) {
-                      Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => Scaffold(
-                          appBar: AppBar(),
-                          body: _MessageDetail(messageId: message.id),
-                        ),
-                      ));
-                    }
+                    if (!wide) _openDetail(message.id);
                   },
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/services/share_service.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
@@ -11,6 +12,7 @@ import 'package:units/core/widgets/common.dart';
 import 'package:units/features/timetable/lesson_style.dart';
 import 'package:units/features/planner/lesson_planner_section.dart';
 import 'package:units/l10n/l10n.dart';
+import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
 
 /// Opens the details of [lesson] as an overlay that closes on outside tap,
@@ -170,10 +172,20 @@ Future<void> showLessonContextMenu(
             dense: true,
           ),
         ),
+      PopupMenuItem(
+        value: 'share',
+        child: ListTile(
+          leading: const Icon(Icons.ios_share),
+          title: Text(l10n.shareLesson),
+          dense: true,
+        ),
+      ),
     ],
   );
   if (!context.mounted || selected == null) return;
   switch (selected) {
+    case 'share':
+      await ShareService.text(lessonShareText(context, AppScope.read(context), lesson));
     case 'details':
       await showLessonDetails(context, lesson, anchor: anchor);
     case 'teacher':
@@ -183,6 +195,22 @@ Future<void> showLessonContextMenu(
     case 'class':
       _openEntityPlan(context, klass!, 1);
   }
+}
+
+/// Plain text describing [lesson] for sharing.
+String lessonShareText(BuildContext context, AppController controller, UntisLesson lesson) {
+  final l10n = context.l10n;
+  final dates = Dates.of(context);
+  final room = formatEntities(lesson.rooms);
+  final teacher = formatEntities(lesson.teachers, long: controller.settings.preferLongTeacherNames);
+  final kind = lessonKindOf(lesson);
+  return [
+    controller.subjectName(lesson),
+    '${dates.full(lesson.day)} · ${formatUntisTime(lesson.startTime)}–${formatUntisTime(lesson.endTime)}',
+    [if (room.isNotEmpty) l10n.shareRoom(room), if (teacher.isNotEmpty) teacher].join(' · '),
+    if (kind.isNotable) kind.label(l10n),
+    if ((lesson.substText ?? '').isNotEmpty) lesson.substText!,
+  ].where((line) => line.isNotEmpty).join('\n');
 }
 
 /// Opens the week plan of a teacher (2), class (1) or room (4) in Filter.
@@ -325,6 +353,11 @@ class LessonDetailsContent extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              tooltip: l10n.shareLesson,
+              icon: const Icon(Icons.ios_share, size: 20),
+              onPressed: () => ShareService.text(lessonShareText(context, controller, lesson)),
             ),
             if (showClose)
               IconButton(

@@ -32,6 +32,7 @@ dependencies:
   watch_connectivity: ^0.2.11
   units_watch_payload:
     path: packages/units_watch_payload
+  file_picker: ^13.4.1
 
 dev_dependencies:
   flutter_test:

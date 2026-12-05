@@ -8,8 +8,10 @@ import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
+import 'package:units/core/widgets/search_launcher.dart';
 import 'package:units/features/absences/absence_gauge.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
+import 'package:units/features/home/home_customizer.dart';
 import 'package:units/features/home/planner_cards.dart';
 import 'package:units/features/timetable/lesson_details.dart';
 import 'package:units/features/timetable/lesson_style.dart';
@@ -31,20 +33,34 @@ class HomeScreen extends StatelessWidget {
     final twoColumns = width >= 900;
     final summary = controller.absenceSummary;
 
+    Widget? card(String id) => switch (id) {
+          'now' => _NowCard(controller: controller, now: now),
+          'day' => _DayCard(controller: controller, now: now),
+          'absences' => _AbsenceCard(summary: summary),
+          'due' => DueTodayCard(controller: controller, now: now),
+          'news' => NewsCard(controller: controller),
+          'exams' => _ExamCard(controller: controller, now: now),
+          'changes' => _ChangesCard(controller: controller, now: now),
+          'homework' => _HomeworkCard(controller: controller, now: now),
+          'holidays' => HolidayCard(controller: controller, now: now),
+          'messages' => controller.unreadMessageCount > 0
+              ? _MessagesCard(count: controller.unreadMessageCount)
+              : null,
+          _ => null,
+        };
+    const mainIds = {'now', 'day'};
+    final visible = controller.settings.visibleHomeCards;
+    final prompt = controller.gradePrompts.isNotEmpty ? _GradePromptCard(controller: controller) : null;
     final mainCards = <Widget>[
-      _NowCard(controller: controller, now: now),
-      _DayCard(controller: controller, now: now),
+      for (final id in visible.where(mainIds.contains)) ?card(id),
     ];
     final sideCards = <Widget>[
-      if (controller.gradePrompts.isNotEmpty) _GradePromptCard(controller: controller),
-      _AbsenceCard(summary: summary),
-      DueTodayCard(controller: controller, now: now),
-      NewsCard(controller: controller),
-      _ExamCard(controller: controller, now: now),
-      _ChangesCard(controller: controller, now: now),
-      _HomeworkCard(controller: controller, now: now),
-      HolidayCard(controller: controller, now: now),
-      if (controller.unreadMessageCount > 0) _MessagesCard(count: controller.unreadMessageCount),
+      ?prompt,
+      for (final id in visible.where((id) => !mainIds.contains(id))) ?card(id),
+    ];
+    final allCards = <Widget>[
+      ?prompt,
+      for (final id in visible) ?card(id),
     ];
 
     Widget column(List<Widget> cards) => Column(
@@ -75,7 +91,7 @@ class HomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (twoColumns)
+                    if (twoColumns && mainCards.isNotEmpty)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -85,7 +101,14 @@ class HomeScreen extends StatelessWidget {
                         ],
                       )
                     else
-                      column([...mainCards, ...sideCards]),
+                      column(allCards),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: () => showHomeCustomizer(context, controller),
+                        icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
+                        label: Text(context.l10n.homeCustomize),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -147,6 +170,7 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          const SearchIconButton(),
           IconButton(
             tooltip: l10n.timetableRefresh,
             onPressed: controller.isSyncing ? null : controller.refreshAll,

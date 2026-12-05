@@ -228,6 +228,21 @@ class GradeCalculator {
     );
   }
 
+  /// Mean result per category (only categories with results), best first.
+  static List<(GradeCategory, double, int)> categoryAverages(GradeBook book) {
+    final sums = <GradeCategory, (double, int)>{};
+    for (final entry in book.entries) {
+      if (entry.status == GradeEntryStatus.skipped) continue;
+      final grade = entry.resultGrade(book.keyFor(entry.subject));
+      if (grade == null) continue;
+      final (sum, n) = sums[entry.category] ?? (0.0, 0);
+      sums[entry.category] = (sum + grade, n + 1);
+    }
+    return [
+      for (final e in sums.entries) (e.key, e.value.$1 / e.value.$2, e.value.$2),
+    ]..sort((a, b) => a.$2.compareTo(b.$2));
+  }
+
   static SelfAssessmentStats selfAssessment(GradeBook book) {
     final pairs = <(double, double, GradeEntry)>[];
     for (final entry in book.entries) {

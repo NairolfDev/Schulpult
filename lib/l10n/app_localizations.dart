@@ -3017,25 +3017,25 @@ abstract class AppLocalizations {
   /// No description provided for @settingsExportGrades.
   ///
   /// In de, this message translates to:
-  /// **'Noten exportieren'**
+  /// **'Sicherung exportieren'**
   String get settingsExportGrades;
 
   /// No description provided for @settingsImportGrades.
   ///
   /// In de, this message translates to:
-  /// **'Noten importieren'**
+  /// **'Sicherung importieren'**
   String get settingsImportGrades;
 
   /// No description provided for @settingsImportGradesHint.
   ///
   /// In de, this message translates to:
-  /// **'Füge hier den exportierten JSON-Text ein.'**
+  /// **'Füge hier den Inhalt der Sicherungsdatei (JSON) ein.'**
   String get settingsImportGradesHint;
 
   /// No description provided for @settingsImportFailed.
   ///
   /// In de, this message translates to:
-  /// **'Das sieht nicht nach einem Units-Notenexport aus.'**
+  /// **'Das sieht nicht nach einer Units-Sicherung aus.'**
   String get settingsImportFailed;
 
   /// No description provided for @settingsImported.
@@ -3679,6 +3679,354 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Ferien'**
   String get homeHolidayTitle;
+
+  /// No description provided for @searchTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Suche'**
+  String get searchTitle;
+
+  /// No description provided for @searchHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Fächer, Lehrkräfte, Räume, Aufgaben …'**
+  String get searchHint;
+
+  /// No description provided for @searchNoResults.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Treffer für „{query}“'**
+  String searchNoResults(String query);
+
+  /// No description provided for @searchQuick.
+  ///
+  /// In de, this message translates to:
+  /// **'Schnellzugriff'**
+  String get searchQuick;
+
+  /// No description provided for @searchGroupAction.
+  ///
+  /// In de, this message translates to:
+  /// **'Aktionen'**
+  String get searchGroupAction;
+
+  /// No description provided for @searchGroupTodo.
+  ///
+  /// In de, this message translates to:
+  /// **'Meine Aufgaben'**
+  String get searchGroupTodo;
+
+  /// No description provided for @searchGroupExam.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfungen'**
+  String get searchGroupExam;
+
+  /// No description provided for @searchGroupHomework.
+  ///
+  /// In de, this message translates to:
+  /// **'Hausübungen'**
+  String get searchGroupHomework;
+
+  /// No description provided for @searchGroupSubject.
+  ///
+  /// In de, this message translates to:
+  /// **'Fächer'**
+  String get searchGroupSubject;
+
+  /// No description provided for @searchGroupTeacher.
+  ///
+  /// In de, this message translates to:
+  /// **'Lehrkräfte'**
+  String get searchGroupTeacher;
+
+  /// No description provided for @searchGroupRoom.
+  ///
+  /// In de, this message translates to:
+  /// **'Räume'**
+  String get searchGroupRoom;
+
+  /// No description provided for @searchGroupClass.
+  ///
+  /// In de, this message translates to:
+  /// **'Klassen'**
+  String get searchGroupClass;
+
+  /// No description provided for @searchGroupMessage.
+  ///
+  /// In de, this message translates to:
+  /// **'Nachrichten'**
+  String get searchGroupMessage;
+
+  /// No description provided for @searchGroupNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Notizen'**
+  String get searchGroupNote;
+
+  /// No description provided for @searchGroupGrade.
+  ///
+  /// In de, this message translates to:
+  /// **'Noten'**
+  String get searchGroupGrade;
+
+  /// No description provided for @searchGroupSetting.
+  ///
+  /// In de, this message translates to:
+  /// **'Seiten & Einstellungen'**
+  String get searchGroupSetting;
+
+  /// No description provided for @searchActionPrint.
+  ///
+  /// In de, this message translates to:
+  /// **'Entschuldigung drucken'**
+  String get searchActionPrint;
+
+  /// No description provided for @searchActionReport.
+  ///
+  /// In de, this message translates to:
+  /// **'Abwesenheit melden'**
+  String get searchActionReport;
+
+  /// No description provided for @searchKeywordsAppearance.
+  ///
+  /// In de, this message translates to:
+  /// **'design theme dunkel hell farbe akzent schrift dark mode'**
+  String get searchKeywordsAppearance;
+
+  /// No description provided for @searchKeywordsTimetable.
+  ///
+  /// In de, this message translates to:
+  /// **'stundenplan raster anzeige doppelstunden legende'**
+  String get searchKeywordsTimetable;
+
+  /// No description provided for @searchKeywordsNotifications.
+  ///
+  /// In de, this message translates to:
+  /// **'benachrichtigung erinnerung push ton'**
+  String get searchKeywordsNotifications;
+
+  /// No description provided for @searchKeywordsData.
+  ///
+  /// In de, this message translates to:
+  /// **'cache export import backup löschen speicher'**
+  String get searchKeywordsData;
+
+  /// No description provided for @searchKeywordsGrades.
+  ///
+  /// In de, this message translates to:
+  /// **'noten schnitt rechner gewichtung'**
+  String get searchKeywordsGrades;
+
+  /// No description provided for @searchKeywordsAbsences.
+  ///
+  /// In de, this message translates to:
+  /// **'fehlstunden grenze frist entschuldigung'**
+  String get searchKeywordsAbsences;
+
+  /// No description provided for @shortcutSearch.
+  ///
+  /// In de, this message translates to:
+  /// **'Suchen'**
+  String get shortcutSearch;
+
+  /// No description provided for @homeCustomize.
+  ///
+  /// In de, this message translates to:
+  /// **'Startseite anpassen'**
+  String get homeCustomize;
+
+  /// No description provided for @homeCustomizeHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Ziehe die Karten in deine Reihenfolge und blende aus, was du nicht brauchst.'**
+  String get homeCustomizeHint;
+
+  /// No description provided for @homeCardNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt & Nächste'**
+  String get homeCardNow;
+
+  /// No description provided for @homeCardDay.
+  ///
+  /// In de, this message translates to:
+  /// **'Heute'**
+  String get homeCardDay;
+
+  /// No description provided for @homeCardAbsences.
+  ///
+  /// In de, this message translates to:
+  /// **'Fehlstunden'**
+  String get homeCardAbsences;
+
+  /// No description provided for @homeCardDue.
+  ///
+  /// In de, this message translates to:
+  /// **'Heute fällig'**
+  String get homeCardDue;
+
+  /// No description provided for @homeCardNews.
+  ///
+  /// In de, this message translates to:
+  /// **'Heute an der Schule'**
+  String get homeCardNews;
+
+  /// No description provided for @homeCardExams.
+  ///
+  /// In de, this message translates to:
+  /// **'Nächste Prüfung'**
+  String get homeCardExams;
+
+  /// No description provided for @homeCardChanges.
+  ///
+  /// In de, this message translates to:
+  /// **'Änderungen'**
+  String get homeCardChanges;
+
+  /// No description provided for @homeCardHomework.
+  ///
+  /// In de, this message translates to:
+  /// **'Hausübungen'**
+  String get homeCardHomework;
+
+  /// No description provided for @homeCardHolidays.
+  ///
+  /// In de, this message translates to:
+  /// **'Ferien-Countdown'**
+  String get homeCardHolidays;
+
+  /// No description provided for @homeCardMessages.
+  ///
+  /// In de, this message translates to:
+  /// **'Ungelesene Nachrichten'**
+  String get homeCardMessages;
+
+  /// No description provided for @timetableJumpToDate.
+  ///
+  /// In de, this message translates to:
+  /// **'Datum wählen'**
+  String get timetableJumpToDate;
+
+  /// No description provided for @timetableShareImage.
+  ///
+  /// In de, this message translates to:
+  /// **'Woche als Bild teilen'**
+  String get timetableShareImage;
+
+  /// No description provided for @timetableShareImageFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Bild konnte nicht erstellt werden.'**
+  String get timetableShareImageFailed;
+
+  /// No description provided for @shareLesson.
+  ///
+  /// In de, this message translates to:
+  /// **'Stunde teilen'**
+  String get shareLesson;
+
+  /// No description provided for @shareExam.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfung teilen'**
+  String get shareExam;
+
+  /// No description provided for @shareRoom.
+  ///
+  /// In de, this message translates to:
+  /// **'Raum {room}'**
+  String shareRoom(String room);
+
+  /// No description provided for @gradesCategoryAverages.
+  ///
+  /// In de, this message translates to:
+  /// **'Schnitt nach Kategorie'**
+  String get gradesCategoryAverages;
+
+  /// No description provided for @gradesExportCsv.
+  ///
+  /// In de, this message translates to:
+  /// **'Noten als CSV exportieren'**
+  String get gradesExportCsv;
+
+  /// No description provided for @absencesExportCsv.
+  ///
+  /// In de, this message translates to:
+  /// **'Fehlzeiten als CSV exportieren'**
+  String get absencesExportCsv;
+
+  /// No description provided for @settingsImportFromFile.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus Datei importieren'**
+  String get settingsImportFromFile;
+
+  /// No description provided for @settingsBackup.
+  ///
+  /// In de, this message translates to:
+  /// **'Sicherung (Noten, Planer, Notizen)'**
+  String get settingsBackup;
+
+  /// No description provided for @settingsBackupHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Exportiert alles, was nur auf diesem Gerät liegt, als Datei.'**
+  String get settingsBackupHint;
+
+  /// No description provided for @settingsBackupExport.
+  ///
+  /// In de, this message translates to:
+  /// **'Sicherung exportieren'**
+  String get settingsBackupExport;
+
+  /// No description provided for @settingsBackupImport.
+  ///
+  /// In de, this message translates to:
+  /// **'Sicherung importieren'**
+  String get settingsBackupImport;
+
+  /// No description provided for @settingsStartTabTasks.
+  ///
+  /// In de, this message translates to:
+  /// **'Planer'**
+  String get settingsStartTabTasks;
+
+  /// No description provided for @settingsStartTabMessages.
+  ///
+  /// In de, this message translates to:
+  /// **'Nachrichten'**
+  String get settingsStartTabMessages;
+
+  /// No description provided for @settingsStartTabFilter.
+  ///
+  /// In de, this message translates to:
+  /// **'Suche & Filter'**
+  String get settingsStartTabFilter;
+
+  /// No description provided for @csvGradesHeader.
+  ///
+  /// In de, this message translates to:
+  /// **'Datum;Fach;Kategorie;Titel;Einschätzung;Ergebnis;Status'**
+  String get csvGradesHeader;
+
+  /// No description provided for @csvAbsencesHeader.
+  ///
+  /// In de, this message translates to:
+  /// **'Datum;Von;Bis;Bis Datum;Stunden;Grund;Notiz;Entschuldigt'**
+  String get csvAbsencesHeader;
+
+  /// No description provided for @settingsPasteInstead.
+  ///
+  /// In de, this message translates to:
+  /// **'Text einfügen'**
+  String get settingsPasteInstead;
+
+  /// No description provided for @settingsImportChoose.
+  ///
+  /// In de, this message translates to:
+  /// **'Datei wählen'**
+  String get settingsImportChoose;
 }
 
 class _AppLocalizationsDelegate

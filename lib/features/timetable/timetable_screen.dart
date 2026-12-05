@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/services/share_service.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
@@ -53,10 +57,13 @@ class _TimetableScreenState extends State<TimetableScreen> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'timetable');
   bool? _dayViewOverride;
   bool _initialized = false;
+  final GlobalKey _captureKey = GlobalKey(debugLabel: 'timetable-capture');
+  String? _handledDateLink;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _handleDateLink();
     if (_initialized) return;
     _initialized = true;
     final controller = AppScope.read(context);
@@ -70,6 +77,64 @@ class _TimetableScreenState extends State<TimetableScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(controller.loadWeek(_baseMonday));
       });
+    }
+  }
+
+  /// `/timetable?date=yyyymmdd` (e.g. from the search) jumps to that day.
+  void _handleDateLink() {
+    String? raw;
+    try {
+      raw = GoRouterState.of(context).uri.queryParameters['date'];
+    } catch (_) {}
+    if (raw == null || raw == _handledDateLink) return;
+    _handledDateLink = raw;
+    final date = int.tryParse(raw);
+    if (date == null || date < 19000101) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _jumpTo(AppScope.read(context), parseUntisDate(date));
+    });
+  }
+
+  void _jumpTo(AppController controller, DateTime day) {
+    final monday = AppController.mondayOf(day);
+    unawaited(controller.loadWeek(monday));
+    if (_isDayView(controller)) {
+      if (_dayPager.hasClients) _dayPager.jumpToPage(_dayPageFor(day));
+    } else if (_weekPager.hasClients) {
+      _weekPager.jumpToPage(_pageForMonday(monday));
+    }
+  }
+
+  Future<void> _pickDate(AppController controller) async {
+    final now = controller.now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: controller.selectedWeekStart,
+      firstDate: DateTime(now.year - 2),
+      lastDate: DateTime(now.year + 2),
+    );
+    if (picked != null && mounted) _jumpTo(controller, picked);
+  }
+
+  Future<void> _shareImage(AppController controller) async {
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final boundary = _captureKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) throw StateError('not rendered');
+      final image = await boundary.toImage(pixelRatio: 2.5);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (data == null) throw StateError('no data');
+      final week = isoWeekNumber(controller.selectedWeekStart);
+      await ShareService.bytes(
+        data.buffer.asUint8List(),
+        name: 'units-kw$week.png',
+        mimeType: 'image/png',
+        subject: l10n.weekLabel(week),
+      );
+    } catch (_) {
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.timetableShareImageFailed)));
     }
   }
 
@@ -240,6 +305,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
       onLegend: () => showLegendSheet(context, subjects),
       onRefresh: () => controller.loadWeek(selected, force: true),
       onExport: () => exportCalendar(context, controller),
+      onPickDate: () => _pickDate(controller),
+      onShareImage: () => _shareImage(controller),
     );
 
     final weekPager = PageView.builder(
@@ -377,7 +444,10 @@ class _TimetableScreenState extends State<TimetableScreen> {
                       padding: EdgeInsets.only(
                         left: windowSize == WindowSize.compact ? 2 : 8,
                       ),
-                      child: body,
+                      child: RepaintBoundary(
+                        key: _captureKey,
+                        child: ColoredBox(color: colors.canvas, child: body),
+                      ),
                     ),
                   ),
                   if (showSidePanel)
@@ -419,6 +489,8 @@ class _Header extends StatelessWidget {
     required this.onLegend,
     required this.onRefresh,
     required this.onExport,
+    required this.onPickDate,
+    required this.onShareImage,
   });
 
   final String title;
@@ -434,6 +506,8 @@ class _Header extends StatelessWidget {
   final VoidCallback onLegend;
   final VoidCallback onRefresh;
   final VoidCallback onExport;
+  final VoidCallback onPickDate;
+  final VoidCallback onShareImage;
 
   @override
   Widget build(BuildContext context) {
@@ -548,9 +622,29 @@ class _Header extends StatelessWidget {
                   onRefresh();
                 case 'export':
                   onExport();
+                case 'date':
+                  onPickDate();
+                case 'image':
+                  onShareImage();
               }
             },
             itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'date',
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.edit_calendar_outlined),
+                  title: Text(l10n.timetableJumpToDate),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'image',
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.image_outlined),
+                  title: Text(l10n.timetableShareImage),
+                ),
+              ),
               PopupMenuItem(
                 value: 'legend',
                 child: ListTile(

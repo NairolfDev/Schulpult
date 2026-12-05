@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
+import 'package:units/core/widgets/search_launcher.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 
@@ -595,6 +596,7 @@ class PageHeader extends StatelessWidget {
             ),
           ),
           ...actions,
+          const SearchIconButton(),
         ],
       ),
     );

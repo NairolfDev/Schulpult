@@ -1844,18 +1844,18 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsGradeKey => 'Notenschlüssel';
 
   @override
-  String get settingsExportGrades => 'Noten exportieren';
+  String get settingsExportGrades => 'Sicherung exportieren';
 
   @override
-  String get settingsImportGrades => 'Noten importieren';
+  String get settingsImportGrades => 'Sicherung importieren';
 
   @override
   String get settingsImportGradesHint =>
-      'Füge hier den exportierten JSON-Text ein.';
+      'Füge hier den Inhalt der Sicherungsdatei (JSON) ein.';
 
   @override
   String get settingsImportFailed =>
-      'Das sieht nicht nach einem Units-Notenexport aus.';
+      'Das sieht nicht nach einer Units-Sicherung aus.';
 
   @override
   String settingsImported(int count) {
@@ -2247,4 +2247,192 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get homeHolidayTitle => 'Ferien';
+
+  @override
+  String get searchTitle => 'Suche';
+
+  @override
+  String get searchHint => 'Fächer, Lehrkräfte, Räume, Aufgaben …';
+
+  @override
+  String searchNoResults(String query) {
+    return 'Keine Treffer für „$query“';
+  }
+
+  @override
+  String get searchQuick => 'Schnellzugriff';
+
+  @override
+  String get searchGroupAction => 'Aktionen';
+
+  @override
+  String get searchGroupTodo => 'Meine Aufgaben';
+
+  @override
+  String get searchGroupExam => 'Prüfungen';
+
+  @override
+  String get searchGroupHomework => 'Hausübungen';
+
+  @override
+  String get searchGroupSubject => 'Fächer';
+
+  @override
+  String get searchGroupTeacher => 'Lehrkräfte';
+
+  @override
+  String get searchGroupRoom => 'Räume';
+
+  @override
+  String get searchGroupClass => 'Klassen';
+
+  @override
+  String get searchGroupMessage => 'Nachrichten';
+
+  @override
+  String get searchGroupNote => 'Notizen';
+
+  @override
+  String get searchGroupGrade => 'Noten';
+
+  @override
+  String get searchGroupSetting => 'Seiten & Einstellungen';
+
+  @override
+  String get searchActionPrint => 'Entschuldigung drucken';
+
+  @override
+  String get searchActionReport => 'Abwesenheit melden';
+
+  @override
+  String get searchKeywordsAppearance =>
+      'design theme dunkel hell farbe akzent schrift dark mode';
+
+  @override
+  String get searchKeywordsTimetable =>
+      'stundenplan raster anzeige doppelstunden legende';
+
+  @override
+  String get searchKeywordsNotifications =>
+      'benachrichtigung erinnerung push ton';
+
+  @override
+  String get searchKeywordsData =>
+      'cache export import backup löschen speicher';
+
+  @override
+  String get searchKeywordsGrades => 'noten schnitt rechner gewichtung';
+
+  @override
+  String get searchKeywordsAbsences =>
+      'fehlstunden grenze frist entschuldigung';
+
+  @override
+  String get shortcutSearch => 'Suchen';
+
+  @override
+  String get homeCustomize => 'Startseite anpassen';
+
+  @override
+  String get homeCustomizeHint =>
+      'Ziehe die Karten in deine Reihenfolge und blende aus, was du nicht brauchst.';
+
+  @override
+  String get homeCardNow => 'Jetzt & Nächste';
+
+  @override
+  String get homeCardDay => 'Heute';
+
+  @override
+  String get homeCardAbsences => 'Fehlstunden';
+
+  @override
+  String get homeCardDue => 'Heute fällig';
+
+  @override
+  String get homeCardNews => 'Heute an der Schule';
+
+  @override
+  String get homeCardExams => 'Nächste Prüfung';
+
+  @override
+  String get homeCardChanges => 'Änderungen';
+
+  @override
+  String get homeCardHomework => 'Hausübungen';
+
+  @override
+  String get homeCardHolidays => 'Ferien-Countdown';
+
+  @override
+  String get homeCardMessages => 'Ungelesene Nachrichten';
+
+  @override
+  String get timetableJumpToDate => 'Datum wählen';
+
+  @override
+  String get timetableShareImage => 'Woche als Bild teilen';
+
+  @override
+  String get timetableShareImageFailed =>
+      'Das Bild konnte nicht erstellt werden.';
+
+  @override
+  String get shareLesson => 'Stunde teilen';
+
+  @override
+  String get shareExam => 'Prüfung teilen';
+
+  @override
+  String shareRoom(String room) {
+    return 'Raum $room';
+  }
+
+  @override
+  String get gradesCategoryAverages => 'Schnitt nach Kategorie';
+
+  @override
+  String get gradesExportCsv => 'Noten als CSV exportieren';
+
+  @override
+  String get absencesExportCsv => 'Fehlzeiten als CSV exportieren';
+
+  @override
+  String get settingsImportFromFile => 'Aus Datei importieren';
+
+  @override
+  String get settingsBackup => 'Sicherung (Noten, Planer, Notizen)';
+
+  @override
+  String get settingsBackupHint =>
+      'Exportiert alles, was nur auf diesem Gerät liegt, als Datei.';
+
+  @override
+  String get settingsBackupExport => 'Sicherung exportieren';
+
+  @override
+  String get settingsBackupImport => 'Sicherung importieren';
+
+  @override
+  String get settingsStartTabTasks => 'Planer';
+
+  @override
+  String get settingsStartTabMessages => 'Nachrichten';
+
+  @override
+  String get settingsStartTabFilter => 'Suche & Filter';
+
+  @override
+  String get csvGradesHeader =>
+      'Datum;Fach;Kategorie;Titel;Einschätzung;Ergebnis;Status';
+
+  @override
+  String get csvAbsencesHeader =>
+      'Datum;Von;Bis;Bis Datum;Stunden;Grund;Notiz;Entschuldigt';
+
+  @override
+  String get settingsPasteInstead => 'Text einfügen';
+
+  @override
+  String get settingsImportChoose => 'Datei wählen';
 }

@@ -1141,10 +1141,10 @@
   "settingsGradePrompts": "Nach Prüfungen fragen",
   "settingsGradePromptsHint": "„Wie ist es gelaufen?“ beim nächsten Öffnen der App",
   "settingsGradeKey": "Notenschlüssel",
-  "settingsExportGrades": "Noten exportieren",
-  "settingsImportGrades": "Noten importieren",
-  "settingsImportGradesHint": "Füge hier den exportierten JSON-Text ein.",
-  "settingsImportFailed": "Das sieht nicht nach einem Units-Notenexport aus.",
+  "settingsExportGrades": "Sicherung exportieren",
+  "settingsImportGrades": "Sicherung importieren",
+  "settingsImportGradesHint": "Füge hier den Inhalt der Sicherungsdatei (JSON) ein.",
+  "settingsImportFailed": "Das sieht nicht nach einer Units-Sicherung aus.",
   "settingsImported": "{count, plural, =1{1 Eintrag importiert} other{{count} Einträge importiert}}",
   "@settingsImported": {
     "placeholders": {
@@ -1385,5 +1385,77 @@
       }
     }
   },
-  "homeHolidayTitle": "Ferien"
+  "homeHolidayTitle": "Ferien",
+  "searchTitle": "Suche",
+  "searchHint": "Fächer, Lehrkräfte, Räume, Aufgaben …",
+  "searchNoResults": "Keine Treffer für „{query}“",
+  "@searchNoResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "searchQuick": "Schnellzugriff",
+  "searchGroupAction": "Aktionen",
+  "searchGroupTodo": "Meine Aufgaben",
+  "searchGroupExam": "Prüfungen",
+  "searchGroupHomework": "Hausübungen",
+  "searchGroupSubject": "Fächer",
+  "searchGroupTeacher": "Lehrkräfte",
+  "searchGroupRoom": "Räume",
+  "searchGroupClass": "Klassen",
+  "searchGroupMessage": "Nachrichten",
+  "searchGroupNote": "Notizen",
+  "searchGroupGrade": "Noten",
+  "searchGroupSetting": "Seiten & Einstellungen",
+  "searchActionPrint": "Entschuldigung drucken",
+  "searchActionReport": "Abwesenheit melden",
+  "searchKeywordsAppearance": "design theme dunkel hell farbe akzent schrift dark mode",
+  "searchKeywordsTimetable": "stundenplan raster anzeige doppelstunden legende",
+  "searchKeywordsNotifications": "benachrichtigung erinnerung push ton",
+  "searchKeywordsData": "cache export import backup löschen speicher",
+  "searchKeywordsGrades": "noten schnitt rechner gewichtung",
+  "searchKeywordsAbsences": "fehlstunden grenze frist entschuldigung",
+  "shortcutSearch": "Suchen",
+  "homeCustomize": "Startseite anpassen",
+  "homeCustomizeHint": "Ziehe die Karten in deine Reihenfolge und blende aus, was du nicht brauchst.",
+  "homeCardNow": "Jetzt & Nächste",
+  "homeCardDay": "Heute",
+  "homeCardAbsences": "Fehlstunden",
+  "homeCardDue": "Heute fällig",
+  "homeCardNews": "Heute an der Schule",
+  "homeCardExams": "Nächste Prüfung",
+  "homeCardChanges": "Änderungen",
+  "homeCardHomework": "Hausübungen",
+  "homeCardHolidays": "Ferien-Countdown",
+  "homeCardMessages": "Ungelesene Nachrichten",
+  "timetableJumpToDate": "Datum wählen",
+  "timetableShareImage": "Woche als Bild teilen",
+  "timetableShareImageFailed": "Das Bild konnte nicht erstellt werden.",
+  "shareLesson": "Stunde teilen",
+  "shareExam": "Prüfung teilen",
+  "shareRoom": "Raum {room}",
+  "@shareRoom": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesCategoryAverages": "Schnitt nach Kategorie",
+  "gradesExportCsv": "Noten als CSV exportieren",
+  "absencesExportCsv": "Fehlzeiten als CSV exportieren",
+  "settingsImportFromFile": "Aus Datei importieren",
+  "settingsBackup": "Sicherung (Noten, Planer, Notizen)",
+  "settingsBackupHint": "Exportiert alles, was nur auf diesem Gerät liegt, als Datei.",
+  "settingsBackupExport": "Sicherung exportieren",
+  "settingsBackupImport": "Sicherung importieren",
+  "settingsStartTabTasks": "Planer",
+  "settingsStartTabMessages": "Nachrichten",
+  "settingsStartTabFilter": "Suche & Filter",
+  "csvGradesHeader": "Datum;Fach;Kategorie;Titel;Einschätzung;Ergebnis;Status",
+  "csvAbsencesHeader": "Datum;Von;Bis;Bis Datum;Stunden;Grund;Notiz;Entschuldigt",
+  "settingsPasteInstead": "Text einfügen",
+  "settingsImportChoose": "Datei wählen"
 }

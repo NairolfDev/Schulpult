@@ -759,6 +759,7 @@ class _StatsTab extends StatelessWidget {
           (e.date, e.resultGrade(book.keyFor(e.subject))!, e),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
+    final categories = GradeCalculator.categoryAverages(book);
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
     final cards = <Widget>[
@@ -776,8 +777,10 @@ class _StatsTab extends StatelessWidget {
         _DeviationCard(stats: stats),
         _PerSubjectCard(stats: stats, controller: controller),
         _RecentCard(stats: stats, book: book),
+        if (stats.pairs.length >= 2) _ScatterCard(stats: stats),
       ],
       if (results.length >= 2) _TrendCard(results: results),
+      if (categories.length >= 2) _CategoryCard(averages: categories),
     ];
 
     return ListView(
@@ -1310,4 +1313,191 @@ String _oneDecimal(BuildContext context, double value) {
   return context.localeTag.startsWith('de')
       ? fixed.replaceAll('.', ',')
       : fixed;
+}
+
+/// Estimate (x) vs. result (y); dots on the diagonal were estimated exactly.
+/// Repeated pairs grow the dot instead of hiding each other.
+class _ScatterCard extends StatelessWidget {
+  const _ScatterCard({required this.stats});
+
+  final SelfAssessmentStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.colors;
+    final labelStyle = TextStyle(fontSize: 11, color: colors.textSecondary);
+    final counts = <(double, double), int>{};
+    for (final (estimate, actual, _) in stats.pairs) {
+      final key = ((estimate * 4).round() / 4, (actual * 4).round() / 4);
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    final points = counts.entries.toList();
+    final dots = [for (final p in points) FlSpot(p.key.$1, p.key.$2)];
+
+    Widget axisLabel(double value, TitleMeta meta) {
+      if (value < 1 || value > 5 || value != value.roundToDouble()) {
+        return const SizedBox.shrink();
+      }
+      return SideTitleWidget(meta: meta, child: Text('${value.toInt()}', style: labelStyle));
+    }
+
+    return SectionCard(
+      title: l10n.gradesStatsScatter,
+      icon: Icons.scatter_plot_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.gradesStatsScatterHint,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          AspectRatio(
+            aspectRatio: 1.5,
+            child: Semantics(
+              label: '${l10n.gradesStatsScatter}: ${stats.pairs.length}',
+              child: LineChart(
+                LineChartData(
+                  minX: 0.6,
+                  maxX: 5.4,
+                  minY: 0.6,
+                  maxY: 5.4,
+                  borderData: FlBorderData(show: false),
+                  gridData: FlGridData(
+                    horizontalInterval: 1,
+                    verticalInterval: 1,
+                    getDrawingHorizontalLine: (_) => FlLine(color: colors.border, strokeWidth: 1),
+                    getDrawingVerticalLine: (_) => FlLine(color: colors.border, strokeWidth: 1),
+                  ),
+                  titlesData: FlTitlesData(
+                    topTitles: const AxisTitles(),
+                    rightTitles: const AxisTitles(),
+                    leftTitles: AxisTitles(
+                      axisNameWidget: Text(l10n.gradesResult, style: labelStyle),
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 22,
+                        interval: 1,
+                        getTitlesWidget: axisLabel,
+                      ),
+                    ),
+                    bottomTitles: AxisTitles(
+                      axisNameWidget: Text(l10n.gradesEstimate, style: labelStyle),
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 22,
+                        interval: 1,
+                        getTitlesWidget: axisLabel,
+                      ),
+                    ),
+                  ),
+                  lineTouchData: LineTouchData(
+                    touchSpotThreshold: 16,
+                    touchTooltipData: LineTouchTooltipData(
+                      getTooltipColor: (_) => colors.textPrimary,
+                      getTooltipItems: (spots) => [
+                        for (final s in spots)
+                          if (s.barIndex == 1)
+                            LineTooltipItem(
+                              '${l10n.gradesEstimate} ${gradeText(context, s.x)} → ${gradeText(context, s.y)}'
+                              '${points[s.spotIndex].value > 1 ? ' ×${points[s.spotIndex].value}' : ''}',
+                              TextStyle(color: colors.surface, fontSize: 12, fontWeight: FontWeight.w600),
+                            )
+                          else
+                            null,
+                      ],
+                    ),
+                  ),
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: const [FlSpot(1, 1), FlSpot(5, 5)],
+                      color: colors.textTertiary,
+                      barWidth: 1.5,
+                      dashArray: const [4, 4],
+                      dotData: const FlDotData(show: false),
+                    ),
+                    LineChartBarData(
+                      spots: dots,
+                      barWidth: 0,
+                      color: Colors.transparent,
+                      dotData: FlDotData(
+                        getDotPainter: (spot, _, _, index) => FlDotCirclePainter(
+                          radius: 4.0 + 2.0 * math.min(points[index].value - 1, 4),
+                          color: colors.accent.withValues(alpha: 0.85),
+                          strokeColor: colors.surface,
+                          strokeWidth: 2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryCard extends StatelessWidget {
+  const _CategoryCard({required this.averages});
+
+  final List<(GradeCategory, double, int)> averages;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    return SectionCard(
+      title: l10n.gradesCategoryAverages,
+      icon: Icons.category_outlined,
+      child: Column(
+        children: [
+          for (final (category, average, count) in averages)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(categoryIcon(category), size: 18, color: colors.textSecondary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      '${categoryLabel(l10n, category)} ($count)',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 4,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        // Grade 1 fills the bar, grade 5 leaves a sliver.
+                        value: ((5.5 - average) / 4.5).clamp(0.05, 1.0),
+                        minHeight: 8,
+                        backgroundColor: colors.border,
+                        color: gradeColor(average),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      gradeText(context, average),
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

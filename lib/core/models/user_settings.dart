@@ -26,6 +26,8 @@ class UserSettings {
     this.corsProxyUrl = '',
     this.checkForUpdates = true,
     this.syncToWatch = true,
+    this.homeCardOrder = homeCardIds,
+    this.homeHiddenCards = const [],
   });
 
   static const themeModes = ['system', 'light', 'dark'];
@@ -38,7 +40,42 @@ class UserSettings {
     'orange',
     'pink',
   ];
-  static const startTabs = ['/home', '/timetable', '/grades', '/absences'];
+  static const startTabs = [
+    '/home',
+    '/timetable',
+    '/grades',
+    '/absences',
+    '/tasks',
+    '/messages',
+    '/filter',
+  ];
+
+  /// Home cards in their default order.
+  static const homeCardIds = [
+    'now',
+    'day',
+    'due',
+    'news',
+    'absences',
+    'exams',
+    'changes',
+    'homework',
+    'holidays',
+    'messages',
+  ];
+
+  /// Known ids from [raw] in that order, followed by any missing ones.
+  static List<String> homeOrder(Object? raw) {
+    final known = stringList(raw).where(homeCardIds.contains).toSet().toList();
+    return List.unmodifiable([...known, ...homeCardIds.where((id) => !known.contains(id))]);
+  }
+
+  static List<String> stringList(Object? raw) =>
+      raw is List ? raw.map((e) => e.toString()).toList(growable: false) : const [];
+
+  /// Visible home cards in the user's order.
+  List<String> get visibleHomeCards =>
+      homeCardOrder.where((id) => !homeHiddenCards.contains(id)).toList(growable: false);
 
   final String themeMode;
 
@@ -78,6 +115,12 @@ class UserSettings {
 
   /// Send today's and the next days' plan to a paired Wear OS / Apple Watch.
   final bool syncToWatch;
+
+  /// Order of the home cards (all known ids).
+  final List<String> homeCardOrder;
+
+  /// Home cards the user switched off.
+  final List<String> homeHiddenCards;
 
   bool get anyChangeNotification =>
       notifyCancellations ||
@@ -136,6 +179,8 @@ class UserSettings {
       corsProxyUrl: json['corsProxyUrl']?.toString() ?? '',
       checkForUpdates: flag('checkForUpdates', true),
       syncToWatch: flag('syncToWatch', true),
+      homeCardOrder: homeOrder(json['homeCardOrder']),
+      homeHiddenCards: stringList(json['homeHiddenCards']).where(homeCardIds.contains).toList(growable: false),
     );
   }
 
@@ -164,6 +209,8 @@ class UserSettings {
         'corsProxyUrl': corsProxyUrl,
         'checkForUpdates': checkForUpdates,
         'syncToWatch': syncToWatch,
+        'homeCardOrder': homeCardOrder,
+        'homeHiddenCards': homeHiddenCards,
       };
 
   UserSettings copyWith({
@@ -191,6 +238,8 @@ class UserSettings {
     String? corsProxyUrl,
     bool? checkForUpdates,
     bool? syncToWatch,
+    List<String>? homeCardOrder,
+    List<String>? homeHiddenCards,
   }) {
     return UserSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -220,6 +269,8 @@ class UserSettings {
       corsProxyUrl: corsProxyUrl ?? this.corsProxyUrl,
       checkForUpdates: checkForUpdates ?? this.checkForUpdates,
       syncToWatch: syncToWatch ?? this.syncToWatch,
+      homeCardOrder: homeCardOrder ?? this.homeCardOrder,
+      homeHiddenCards: homeHiddenCards ?? this.homeHiddenCards,
     );
   }
 }

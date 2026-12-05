@@ -3,19 +3,24 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:units/core/models/grades.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:units/core/models/school_profile.dart';
 import 'package:units/core/models/user_settings.dart';
+import 'package:units/core/services/absence_stats.dart';
+import 'package:units/core/services/backup_codec.dart';
+import 'package:units/core/services/csv_export.dart';
+import 'package:units/core/services/share_service.dart';
 import 'package:units/core/services/update_service.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/core/widgets/units_logo.dart';
 import 'package:units/features/auth/login_screen.dart';
 import 'package:units/features/grades/grade_entry_editor.dart';
+import 'package:units/features/grades/grade_widgets.dart';
 import 'package:units/features/profiles/profile_picker_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
 import 'package:units/features/update/update_prompt.dart';
+import 'package:units/features/home/home_customizer.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 
@@ -158,12 +163,22 @@ class SettingsScreen extends StatelessWidget {
                       '/timetable' => l10n.navTimetable,
                       '/grades' => l10n.navGrades,
                       '/absences' => l10n.navAbsences,
+                      '/tasks' => l10n.settingsStartTabTasks,
+                      '/messages' => l10n.settingsStartTabMessages,
+                      '/filter' => l10n.settingsStartTabFilter,
                       _ => l10n.navHome,
                     }),
                   ),
               ],
               onChanged: (v) => update(settings.copyWith(startTab: v)),
             ),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.dashboard_customize_outlined),
+            title: Text(l10n.homeCustomize),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showHomeCustomizer(context, controller),
           ),
         ],
       ),
@@ -234,14 +249,37 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           _Tile(
-            title: l10n.settingsExportGrades,
-            leading: Icons.upload_outlined,
-            onTap: () => _exportGrades(context, controller),
+            title: l10n.gradesExportCsv,
+            leading: Icons.table_chart_outlined,
+            onTap: () => _exportGradesCsv(context, controller),
+          ),
+        ],
+      ),
+      _Section(
+        title: l10n.settingsBackup,
+        icon: Icons.save_alt_outlined,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              l10n.settingsBackupHint,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
           _Tile(
-            title: l10n.settingsImportGrades,
+            title: l10n.settingsBackupExport,
+            leading: Icons.upload_outlined,
+            onTap: () => _exportBackup(controller),
+          ),
+          _Tile(
+            title: l10n.settingsBackupImport,
             leading: Icons.download_outlined,
-            onTap: () => _importGrades(context, controller),
+            onTap: () => _importBackup(context, controller),
+          ),
+          _Tile(
+            title: l10n.absencesExportCsv,
+            leading: Icons.table_chart_outlined,
+            onTap: () => _exportAbsencesCsv(context, controller),
           ),
         ],
       ),
@@ -471,50 +509,139 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  static Future<void> _exportGrades(
-    BuildContext context,
-    AppController controller,
-  ) async {
-    final json = const JsonEncoder.withIndent('  ').convert({
-      'format': 'units-grades',
-      'version': 1,
-      'gradeBook': controller.gradeBook.toJson(),
-    });
-    final bytes = Uint8List.fromList(utf8.encode(json));
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [
-          XFile.fromData(
-            bytes,
-            mimeType: 'application/json',
-            name: 'units-noten.json',
-          ),
-        ],
-        fileNameOverrides: const ['units-noten.json'],
-        downloadFallbackEnabled: true,
-      ),
+  static Future<void> _exportBackup(AppController controller) async {
+    final json = BackupCodec.encode(
+      gradeBook: controller.gradeBook,
+      planner: controller.planner.data,
+      now: controller.now,
+    );
+    await ShareService.bytes(
+      Uint8List.fromList(utf8.encode(json)),
+      name: 'units-backup.json',
+      mimeType: 'application/json',
     );
   }
 
-  static Future<void> _importGrades(
+  static Future<void> _exportGradesCsv(
+    BuildContext context,
+    AppController controller,
+  ) async {
+    final l10n = context.l10n;
+    final csv = CsvExport.grades(
+      controller.gradeBook,
+      header: l10n.csvGradesHeader.split(';'),
+      category: (e) => categoryLabel(l10n, e.category),
+      status: (e) => e.hasResult ? '' : l10n.gradesPendingCount(1),
+      decimal: Localizations.localeOf(context).languageCode == 'de' ? ',' : '.',
+    );
+    await ShareService.bytes(
+      Uint8List.fromList(utf8.encode(csv)),
+      name: 'units-noten.csv',
+      mimeType: 'text/csv',
+    );
+  }
+
+  static Future<void> _exportAbsencesCsv(
+    BuildContext context,
+    AppController controller,
+  ) async {
+    final l10n = context.l10n;
+    final csv = CsvExport.absences(
+      controller.absences,
+      header: l10n.csvAbsencesHeader.split(';'),
+      hours: (a) => AbsenceStats.lessonUnits(
+        a,
+        controller.masterData.timegrid,
+        holidays: controller.holidays,
+      ),
+      yes: l10n.commonYes,
+      no: l10n.commonNo,
+    );
+    await ShareService.bytes(
+      Uint8List.fromList(utf8.encode(csv)),
+      name: 'units-fehlzeiten.csv',
+      mimeType: 'text/csv',
+    );
+  }
+
+  /// Reads a backup from a file; falls back to pasting the text.
+  static Future<void> _importBackup(
     BuildContext context,
     AppController controller,
   ) async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    String? raw;
+    final source = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.settingsBackupImport),
+        content: Text(l10n.settingsImportGradesHint),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.commonCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'paste'),
+            child: Text(l10n.settingsPasteInstead),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, 'file'),
+            icon: const Icon(Icons.folder_open_outlined),
+            label: Text(l10n.settingsImportChoose),
+          ),
+        ],
+      ),
+    );
+    if (source == null || !context.mounted) return;
+    if (source == 'file') {
+      try {
+        final file = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: const ['json'],
+        );
+        if (file == null) return;
+        raw = await file.xFile.readAsString();
+      } catch (_) {
+        messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImportFailed)));
+        return;
+      }
+    } else {
+      raw = await _pasteDialog(context);
+    }
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
+      final contents = BackupCodec.decode(raw);
+      final book = contents.gradeBook;
+      if (book != null) {
+        await controller.updateGradeBook(BackupCodec.mergeGrades(controller.gradeBook, book));
+      }
+      final planner = contents.planner;
+      if (planner != null) {
+        await controller.planner.replace(BackupCodec.mergePlanner(controller.planner.data, planner));
+      }
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.settingsImported(contents.itemCount))),
+      );
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImportFailed)));
+    }
+  }
+
+  static Future<String?> _pasteDialog(BuildContext context) async {
+    final l10n = context.l10n;
     final text = TextEditingController();
     final raw = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(l10n.settingsImportGrades),
+        title: Text(l10n.settingsBackupImport),
         content: SizedBox(
           width: 420,
           child: TextField(
             controller: text,
             maxLines: 8,
-            decoration: InputDecoration(
-              hintText: l10n.settingsImportGradesHint,
-            ),
+            decoration: InputDecoration(hintText: l10n.settingsImportGradesHint),
           ),
         ),
         actions: [
@@ -530,32 +657,7 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
     text.dispose();
-    if (raw == null || raw.trim().isEmpty) return;
-    try {
-      final decoded = jsonDecode(raw);
-      final map = decoded is Map && decoded['gradeBook'] is Map
-          ? decoded['gradeBook']
-          : decoded;
-      if (map is! Map || map['entries'] is! List) throw const FormatException();
-      final imported = GradeBook.fromJson(Map<String, dynamic>.from(map));
-      var book = controller.gradeBook;
-      for (final entry in imported.entries) {
-        book = book.upsert(entry);
-      }
-      book = book.copyWith(
-        gradeKey: imported.gradeKey,
-        subjectWeights: {...book.subjectWeights, ...imported.subjectWeights},
-        targetGrades: {...book.targetGrades, ...imported.targetGrades},
-      );
-      await controller.updateGradeBook(book);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.settingsImported(imported.entries.length))),
-      );
-    } catch (_) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.settingsImportFailed)),
-      );
-    }
+    return raw;
   }
 
   static Future<void> _diagnostics(

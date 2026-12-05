@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/grade_calculator.dart';
+import 'package:units/core/services/share_service.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/attachment_chip.dart';
@@ -184,6 +185,16 @@ String _countdown(AppLocalizations l10n, int days) => switch (days) {
       _ => l10n.tasksExamCountdownDays(days),
     };
 
+void _shareExam(BuildContext context, AppController controller, UntisExam exam) {
+  final subject = controller.subjectLongName(exam.subject);
+  unawaited(ShareService.text(examShareText(
+    context.l10n,
+    Dates.of(context),
+    exam,
+    subject.isNotEmpty ? subject : exam.subject,
+  )));
+}
+
 String _examTitle(AppController controller, UntisExam exam) {
   final subject = controller.subjectLongName(exam.subject);
   final name = exam.name.isNotEmpty ? exam.name : exam.examType;
@@ -263,11 +274,17 @@ class _ExamHero extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(exam.text, style: Theme.of(context).textTheme.bodyMedium),
                 ],
-                if (days > 0)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: StudyPlanButton(exam: exam, controller: controller),
-                  ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (days > 0) StudyPlanButton(exam: exam, controller: controller),
+                    IconButton(
+                      tooltip: l10n.shareExam,
+                      icon: const Icon(Icons.ios_share, size: 20),
+                      onPressed: () => _shareExam(context, controller, exam),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -351,10 +368,17 @@ class _ExamTile extends StatelessWidget {
                         ? l10n.studyPlanRemove
                         : l10n.studyPlanCreate),
                   ),
+                  PopupMenuItem(value: 1, child: Text(l10n.shareExam)),
                 ],
-                onSelected: (_) => controller.planner.hasStudyPlan(exam.id)
-                    ? controller.planner.deleteStudyPlan(exam.id)
-                    : showStudyPlanDialog(context, controller, exam),
+                onSelected: (value) {
+                  if (value == 1) {
+                    _shareExam(context, controller, exam);
+                  } else if (controller.planner.hasStudyPlan(exam.id)) {
+                    controller.planner.deleteStudyPlan(exam.id);
+                  } else {
+                    showStudyPlanDialog(context, controller, exam);
+                  }
+                },
               ),
             ]
             else if (prompt != null)
