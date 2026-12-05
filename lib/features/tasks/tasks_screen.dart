@@ -1,665 +1,498 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/services/grade_calculator.dart';
 import 'package:units/core/theme/app_theme.dart';
-import 'package:units/features/shell/app_shell.dart';
+import 'package:units/core/time/now_ticker.dart';
+import 'package:units/core/widgets/common.dart';
+import 'package:units/features/grades/grade_prompt_sheet.dart';
+import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:units/state/app_scope.dart';
 
-enum _TasksTab {
-  exams,
-  homeworks,
-  classReg,
-}
-
-/// Displays exams, homeworks, and class register events in a segmented view.
-class TasksScreen extends StatefulWidget {
-  const TasksScreen({
-    super.key,
-    this.controller,
-  });
-
-  final AppController? controller;
-
-  @override
-  State<TasksScreen> createState() => _TasksScreenState();
-}
-
-class _TasksScreenState extends State<TasksScreen> {
-  _TasksTab _selectedTab = _TasksTab.exams;
-
-  AppController _resolveController(BuildContext context) {
-    return widget.controller ?? AppScope.of(context);
-  }
+/// Exams (with countdown), homework and class register entries.
+class TasksScreen extends StatelessWidget {
+  const TasksScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final controller = _resolveController(context);
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => _buildContent(context, controller),
+    final controller = AppScope.of(context);
+    final l10n = context.l10n;
+    final openHomework = controller.homeworks.where((h) => !h.completed).length;
+
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        body: Column(
+          children: [
+            ContentWidth(child: PageHeader(title: l10n.tasksTitle)),
+            ContentWidth(
+              child: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  Tab(text: '${l10n.tasksTabExams} (${controller.upcomingExams.length})'),
+                  Tab(text: '${l10n.tasksTabHomework} ($openHomework)'),
+                  Tab(text: l10n.tasksTabClassReg),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _ExamsTab(controller: controller),
+                  _HomeworkTab(controller: controller),
+                  _ClassRegTab(controller: controller),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
+}
 
-  Widget _buildContent(BuildContext context, AppController controller) {
-    final colors = context.colors;
-    final permissionKey = switch (_selectedTab) {
-      _TasksTab.exams => 'exams',
-      _TasksTab.homeworks => 'homeworks',
-      _TasksTab.classReg => 'classreg',
-    };
-    final permissionNotice = controller.permissionNotices[permissionKey];
+Widget _issue(AppController controller, String module) {
+  final issue = controller.issueFor(module);
+  if (issue == null) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: ModuleIssueNotice(issue: issue, onRetry: controller.refreshAll),
+  );
+}
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Aufgaben',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                        color: colors.textPrimary,
-                      ),
-                    ),
+class _ExamsTab extends StatelessWidget {
+  const _ExamsTab({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final now = NowScope.of(context);
+    final upcoming = controller.upcomingExams;
+    final upcomingIds = upcoming.map((e) => e.id).toSet();
+    final past = controller.exams.where((e) => !upcomingIds.contains(e.id)).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final prompts = controller.gradePrompts;
+
+    return RefreshIndicator(
+      onRefresh: controller.refreshAll,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          ContentWidth(
+            maxWidth: 760,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _issue(controller, AppModules.exams),
+                if (upcoming.isEmpty && past.isEmpty)
+                  EmptyState(
+                    icon: Icons.event_available_outlined,
+                    title: l10n.tasksExamsEmpty,
+                    message: l10n.tasksExamsEmptyHint,
                   ),
-                  if (controller.isLoading)
+                if (upcoming.isNotEmpty) ...[
+                  _ExamHero(exam: upcoming.first, now: now, controller: controller),
+                  const SizedBox(height: 12),
+                  for (final exam in upcoming.skip(1))
+                    _ExamTile(exam: exam, now: now, controller: controller),
+                ],
+                if (past.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(l10n.tasksPast, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  for (final exam in past.take(20))
+                    _ExamTile(
+                      exam: exam,
+                      now: now,
+                      controller: controller,
+                      past: true,
+                      prompt: prompts.where((p) => p.entry.examId == exam.id).firstOrNull,
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _countdown(AppLocalizations l10n, int days) => switch (days) {
+      <= 0 => l10n.tasksExamCountdownToday,
+      1 => l10n.tasksExamCountdownTomorrow,
+      _ => l10n.tasksExamCountdownDays(days),
+    };
+
+String _examTitle(AppController controller, UntisExam exam) {
+  final subject = controller.subjectLongNames[exam.subject.toUpperCase()] ?? '';
+  final name = exam.name.isNotEmpty ? exam.name : exam.examType;
+  return [if (subject.isNotEmpty) subject else exam.subject, if (name.isNotEmpty) name]
+      .where((s) => s.isNotEmpty)
+      .join(' · ');
+}
+
+class _ExamHero extends StatelessWidget {
+  const _ExamHero({required this.exam, required this.now, required this.controller});
+
+  final UntisExam exam;
+  final DateTime now;
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.colors;
+    final dates = Dates.of(context);
+    final day = parseUntisDate(exam.date);
+    final days = day.difference(DateTime(now.year, now.month, now.day)).inDays;
+    final color = colors.statusExam;
+
+    return SectionCard(
+      color: color.withValues(alpha: 0.08),
+      borderColor: color.withValues(alpha: 0.35),
+      child: Row(
+        children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
+            alignment: Alignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  days <= 0 ? '!' : '$days',
+                  style: tabularStyle(const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
+                  )),
+                ),
+                if (days > 0)
+                  Text(
+                    l10n.commonDays(days),
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _countdown(l10n, days).toUpperCase(),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1, color: color),
+                ),
+                const SizedBox(height: 4),
+                Text(_examTitle(controller, exam), style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    dates.full(day),
+                    if (exam.startTime > 0)
+                      l10n.tasksExamTime(formatUntisTime(exam.startTime), formatUntisTime(exam.endTime)),
+                    if (exam.rooms.isNotEmpty) exam.rooms.join(', '),
+                  ].join(' · '),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (exam.text.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(exam.text, style: Theme.of(context).textTheme.bodyMedium),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExamTile extends StatelessWidget {
+  const _ExamTile({
+    required this.exam,
+    required this.now,
+    required this.controller,
+    this.past = false,
+    this.prompt,
+  });
+
+  final UntisExam exam;
+  final DateTime now;
+  final AppController controller;
+  final bool past;
+  final GradePrompt? prompt;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.colors;
+    final dates = Dates.of(context);
+    final theme = Theme.of(context);
+    final day = parseUntisDate(exam.date);
+    final days = day.difference(DateTime(now.year, now.month, now.day)).inDays;
+    final entry = controller.gradeBook.entries.where((e) => e.examId == exam.id).firstOrNull;
+    final grade = entry?.resultGrade(controller.gradeBook.keyFor(entry.subject));
+
+    Widget tile = Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SectionCard(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.statusExam.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    '${day.day}',
+                    style: tabularStyle(TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: colors.statusExam,
+                      height: 1.1,
+                    )),
+                  ),
+                  Text(dates.weekdayShort(day), style: TextStyle(fontSize: 11, color: colors.statusExam)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _examTitle(controller, exam),
+                    style: theme.textTheme.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    [
+                      dates.medium(day),
+                      if (exam.startTime > 0) formatUntisTime(exam.startTime),
+                      if (exam.rooms.isNotEmpty) exam.rooms.join(', '),
+                    ].join(' · '),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            if (!past)
+              Pill(label: _countdown(l10n, days), color: colors.statusExam, dense: true)
+            else if (prompt != null)
+              TextButton(
+                onPressed: () => unawaited(showGradePromptSheet(context, [prompt!])),
+                child: Text(l10n.tasksExamRate),
+              )
+            else if (grade != null)
+              Pill(label: formatGradeValue(grade, context.localeTag), color: colors.accent, dense: true),
+          ],
+        ),
+      ),
+    );
+    if (past && controller.settings.dimPastLessons) {
+      tile = Opacity(opacity: 0.7, child: tile);
+    }
+    return tile;
+  }
+}
+
+class _HomeworkTab extends StatelessWidget {
+  const _HomeworkTab({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final dates = Dates.of(context);
+    final today = formatUntisDate(NowScope.of(context));
+    final all = List.of(controller.homeworks)..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    final upcoming = all.where((h) => h.dueDate >= today).toList();
+    final past = all.where((h) => h.dueDate < today).toList().reversed.toList();
+
+    Widget tile(UntisHomework hw) {
+      final overdue = !hw.completed && hw.dueDate < today;
+      final subject = controller.subjectLongNames[hw.subject.toUpperCase()] ?? '';
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Opacity(
+          opacity: hw.completed ? 0.6 : 1,
+          child: SectionCard(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  hw.completed ? Icons.check_circle : Icons.radio_button_unchecked,
+                  color: hw.completed ? colors.signalSuccess : colors.statusHomework,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        subject.isNotEmpty ? '$subject (${hw.subject})' : hw.subject,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      if (hw.text.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(hw.text, style: theme.textTheme.bodyMedium),
+                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          l10n.tasksDue(dates.medium(parseUntisDate(hw.dueDate))),
+                          if (hw.completed) l10n.tasksDone,
+                          if (overdue) l10n.tasksOverdue,
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: overdue ? FontWeight.w700 : FontWeight.w500,
+                          color: overdue ? colors.signalDanger : colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: controller.refreshAll,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          ContentWidth(
+            maxWidth: 760,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _issue(controller, AppModules.homeworks),
+                if (all.isEmpty)
+                  EmptyState(
+                    icon: Icons.edit_note_rounded,
+                    title: l10n.tasksHomeworkEmpty,
+                    message: l10n.tasksHomeworkEmptyHint,
+                  ),
+                if (upcoming.isNotEmpty) ...[
+                  Text(l10n.tasksUpcoming, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  for (final hw in upcoming) tile(hw),
+                ],
+                if (past.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(l10n.tasksPast, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  for (final hw in past.take(30)) tile(hw),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClassRegTab extends StatelessWidget {
+  const _ClassRegTab({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final dates = Dates.of(context);
+    final events = List.of(controller.classRegEvents)..sort((a, b) => b.date.compareTo(a.date));
+    final issue = controller.issueFor(AppModules.classreg);
+
+    return RefreshIndicator(
+      onRefresh: controller.refreshAll,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          ContentWidth(
+            maxWidth: 760,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // An unavailable class register is normal for many schools:
+                // show it as a quiet empty state instead of an error.
+                if (issue != null && issue.kind != ModuleIssueKind.unavailable)
+                  _issue(controller, AppModules.classreg),
+                if (events.isEmpty)
+                  EmptyState(
+                    icon: Icons.menu_book_outlined,
+                    title: l10n.tasksClassRegEmpty,
+                    message: issue?.kind == ModuleIssueKind.unavailable
+                        ? l10n.issueUnavailable
+                        : l10n.tasksClassRegEmptyHint,
+                  )
+                else
+                  for (final event in events)
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colors.accent,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SectionCard(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.bookmark_outline, color: colors.statusSpecial),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    [
+                                      if (event.category.isNotEmpty) event.category,
+                                      if (event.subject.isNotEmpty) event.subject,
+                                    ].join(' · '),
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                  if (event.text.isNotEmpty) Text(event.text, style: theme.textTheme.bodyMedium),
+                                  Text(dates.medium(parseUntisDate(event.date)), style: theme.textTheme.bodySmall),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  IconButton(
-                    tooltip: 'Aktualisieren',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    onPressed:
-                        controller.isLoading ? null : controller.refreshAll,
-                    icon: Icon(
-                      Icons.refresh,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SegmentedButton<_TasksTab>(
-                showSelectedIcon: false,
-                style: ButtonStyle(
-                  minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  side: WidgetStatePropertyAll(
-                    BorderSide(color: colors.border),
-                  ),
-                  backgroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.selected)) {
-                      return colors.accent.withValues(alpha: 0.12);
-                    }
-                    return colors.surface;
-                  }),
-                  foregroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.selected)) {
-                      return colors.accent;
-                    }
-                    return colors.textSecondary;
-                  }),
-                ),
-                segments: const [
-                  ButtonSegment<_TasksTab>(
-                    value: _TasksTab.exams,
-                    label: Text('Prüfungen'),
-                  ),
-                  ButtonSegment<_TasksTab>(
-                    value: _TasksTab.homeworks,
-                    label: Text('Hausübungen'),
-                  ),
-                  ButtonSegment<_TasksTab>(
-                    value: _TasksTab.classReg,
-                    label: Text('Klassenbuch'),
-                  ),
-                ],
-                selected: {_selectedTab},
-                onSelectionChanged: (selection) {
-                  if (selection.isEmpty) return;
-                  setState(() {
-                    _selectedTab = selection.first;
-                  });
-                },
-              ),
-            ],
-          ),
-        ),
-        Divider(height: 1, thickness: 1, color: colors.border),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: controller.refreshAll,
-            child: _buildTabBody(context, controller, permissionNotice),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTabBody(
-    BuildContext context,
-    AppController controller,
-    String? permissionNotice,
-  ) {
-    final items = switch (_selectedTab) {
-      _TasksTab.exams => _sortedExams(controller.exams)
-          .map<Widget>((exam) => _ExamCard(exam: exam))
-          .toList(growable: false),
-      _TasksTab.homeworks => _sortedHomeworks(controller.homeworks)
-          .map<Widget>((hw) => _HomeworkCard(homework: hw))
-          .toList(growable: false),
-      _TasksTab.classReg => _sortedClassRegEvents(controller.classRegEvents)
-          .map<Widget>((event) => _ClassRegCard(event: event))
-          .toList(growable: false),
-    };
-
-    final hasNotice = permissionNotice != null && permissionNotice.isNotEmpty;
-
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-      children: [
-        if (hasNotice) ...[
-          _PermissionNoticeBanner(message: permissionNotice),
-          const SizedBox(height: 12),
-        ],
-        if (items.isEmpty && !hasNotice)
-          _EmptyTasksState(tab: _selectedTab)
-        else
-          for (var i = 0; i < items.length; i++) ...[
-            items[i],
-            if (i < items.length - 1) const SizedBox(height: 10),
-          ],
-      ],
-    );
-  }
-}
-
-List<UntisExam> _sortedExams(List<UntisExam> source) {
-  final copy = List<UntisExam>.from(source);
-  copy.sort((a, b) {
-    final dateCmp = a.date.compareTo(b.date);
-    if (dateCmp != 0) return dateCmp;
-    final timeCmp = a.startTime.compareTo(b.startTime);
-    if (timeCmp != 0) return timeCmp;
-    return a.id.compareTo(b.id);
-  });
-  return copy;
-}
-
-List<UntisHomework> _sortedHomeworks(List<UntisHomework> source) {
-  final copy = List<UntisHomework>.from(source);
-  copy.sort((a, b) {
-    final dueCmp = a.dueDate.compareTo(b.dueDate);
-    if (dueCmp != 0) return dueCmp;
-    final dateCmp = a.date.compareTo(b.date);
-    if (dateCmp != 0) return dateCmp;
-    return a.id.compareTo(b.id);
-  });
-  return copy;
-}
-
-List<UntisClassRegEvent> _sortedClassRegEvents(
-  List<UntisClassRegEvent> source,
-) {
-  final copy = List<UntisClassRegEvent>.from(source);
-  copy.sort((a, b) {
-    final dateCmp = a.date.compareTo(b.date);
-    if (dateCmp != 0) return dateCmp;
-    return a.id.compareTo(b.id);
-  });
-  return copy;
-}
-
-class _ExamCard extends StatelessWidget {
-  const _ExamCard({required this.exam});
-
-  final UntisExam exam;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final subjectLabel =
-        exam.subject.isNotEmpty ? exam.subject : (exam.name.isNotEmpty ? exam.name : 'Prüfung');
-    final dateText = _formatUntisDateDisplay(exam.date);
-    final hasTime = exam.startTime > 0 || exam.endTime > 0;
-    final timeRange = hasTime
-        ? '${formatUntisTime(exam.startTime)}–${formatUntisTime(exam.endTime)}'
-        : '';
-    final roomsText = exam.rooms.join(', ');
-    final teachersText = exam.teachers.join(', ');
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _BadgePill(
-                  label: subjectLabel,
-                  foreground: colors.accent,
-                  background: colors.accent.withValues(alpha: 0.12),
-                  borderColor: colors.accent.withValues(alpha: 0.28),
-                ),
-                if (exam.examType.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  _BadgePill(
-                    label: exam.examType,
-                    foreground: colors.textSecondary,
-                    background: colors.surfaceNested,
-                    borderColor: colors.border,
-                  ),
-                ],
-                const Spacer(),
-                Text(
-                  dateText,
-                  style: tabularStyle(
-                    TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
               ],
-            ),
-            if (exam.name.isNotEmpty && exam.name != subjectLabel) ...[
-              const SizedBox(height: 10),
-              Text(
-                exam.name,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ],
-            if (timeRange.isNotEmpty ||
-                roomsText.isNotEmpty ||
-                teachersText.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 14,
-                runSpacing: 6,
-                children: [
-                  if (timeRange.isNotEmpty)
-                    _MetaItem(
-                      icon: Icons.schedule_outlined,
-                      text: timeRange,
-                      isTabular: true,
-                    ),
-                  if (roomsText.isNotEmpty)
-                    _MetaItem(
-                      icon: Icons.meeting_room_outlined,
-                      text: roomsText,
-                    ),
-                  if (teachersText.isNotEmpty)
-                    _MetaItem(
-                      icon: Icons.person_outline,
-                      text: teachersText,
-                    ),
-                ],
-              ),
-            ],
-            if (exam.text.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                exam.text,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.4,
-                  color: colors.textSecondary,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeworkCard extends StatelessWidget {
-  const _HomeworkCard({required this.homework});
-
-  final UntisHomework homework;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final subjectLabel =
-        homework.subject.isNotEmpty ? homework.subject : 'Hausübung';
-    final statusColor =
-        homework.completed ? colors.signalSuccess : colors.signalChange;
-    final statusLabel = homework.completed ? '✓ Erledigt' : 'Offen';
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _BadgePill(
-                  label: subjectLabel,
-                  foreground: colors.accent,
-                  background: colors.accent.withValues(alpha: 0.12),
-                  borderColor: colors.accent.withValues(alpha: 0.28),
-                ),
-                const Spacer(),
-                _BadgePill(
-                  label: statusLabel,
-                  foreground: statusColor,
-                  background: statusColor.withValues(alpha: 0.12),
-                  borderColor: statusColor.withValues(alpha: 0.3),
-                ),
-              ],
-            ),
-            if (homework.text.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                homework.text,
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.4,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                if (homework.dueDate > 0)
-                  _MetaItem(
-                    icon: Icons.event_available_outlined,
-                    text: 'Fällig: ${_formatUntisDateDisplay(homework.dueDate)}',
-                    isTabular: true,
-                  ),
-                if (homework.date > 0)
-                  _MetaItem(
-                    icon: Icons.edit_calendar_outlined,
-                    text: 'Aufgegeben: ${_formatUntisDateDisplay(homework.date)}',
-                    isTabular: true,
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ClassRegCard extends StatelessWidget {
-  const _ClassRegCard({required this.event});
-
-  final UntisClassRegEvent event;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final hasCategory = event.category.isNotEmpty;
-    final hasSubject = event.subject.isNotEmpty;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                if (hasSubject) ...[
-                  _BadgePill(
-                    label: event.subject,
-                    foreground: colors.accent,
-                    background: colors.accent.withValues(alpha: 0.12),
-                    borderColor: colors.accent.withValues(alpha: 0.28),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                if (hasCategory)
-                  _BadgePill(
-                    label: event.category,
-                    foreground: colors.textSecondary,
-                    background: colors.surfaceNested,
-                    borderColor: colors.border,
-                  ),
-                const Spacer(),
-                if (event.date > 0)
-                  Text(
-                    _formatUntisDateDisplay(event.date),
-                    style: tabularStyle(
-                      TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            if (event.text.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                event.text,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.4,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BadgePill extends StatelessWidget {
-  const _BadgePill({
-    required this.label,
-    required this.foreground,
-    required this.background,
-    required this.borderColor,
-  });
-
-  final String label;
-  final Color foreground;
-  final Color background;
-  final Color borderColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: borderColor),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: foreground,
-        ),
-      ),
-    );
-  }
-}
-
-class _MetaItem extends StatelessWidget {
-  const _MetaItem({
-    required this.icon,
-    required this.text,
-    this.isTabular = false,
-  });
-
-  final IconData icon;
-  final String text;
-  final bool isTabular;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final style = TextStyle(
-      fontSize: 13,
-      color: colors.textSecondary,
-    );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 15, color: colors.textSecondary),
-        const SizedBox(width: 5),
-        Text(
-          text,
-          style: isTabular ? tabularStyle(style) : style,
-        ),
-      ],
-    );
-  }
-}
-
-class _PermissionNoticeBanner extends StatelessWidget {
-  const _PermissionNoticeBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.signalChange.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.signalChange.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.lock_outline,
-            size: 18,
-            color: colors.signalChange,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.35,
-                color: colors.textPrimary,
-              ),
             ),
           ),
         ],
       ),
     );
   }
-}
-
-class _EmptyTasksState extends StatelessWidget {
-  const _EmptyTasksState({required this.tab});
-
-  final _TasksTab tab;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final (icon, title, subtitle) = switch (tab) {
-      _TasksTab.exams => (
-          Icons.assignment_turned_in_outlined,
-          'Keine Prüfungen eingetragen',
-          'Für den gewählten Zeitraum liegen keine Prüfungstermine vor.',
-        ),
-      _TasksTab.homeworks => (
-          Icons.checklist_outlined,
-          'Keine Hausübungen vorhanden',
-          'Aktuell sind keine Hausübungen in WebUntis eingetragen.',
-        ),
-      _TasksTab.classReg => (
-          Icons.menu_book_outlined,
-          'Keine Klassenbucheinträge',
-          'Im gewählten Zeitraum wurden keine Einträge gefunden.',
-        ),
-    };
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: colors.surfaceNested,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: colors.border),
-            ),
-            child: Icon(icon, size: 26, color: colors.textSecondary),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: colors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: colors.textSecondary,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-String _formatUntisDateDisplay(int yyyymmdd) {
-  if (yyyymmdd <= 0) return '–';
-  final date = parseUntisDate(yyyymmdd);
-  final day = date.day.toString().padLeft(2, '0');
-  final month = date.month.toString().padLeft(2, '0');
-  const weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  final weekday = weekdays[date.weekday - 1];
-  return '$weekday, $day.$month.${date.year}';
 }

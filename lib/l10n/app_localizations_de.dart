@@ -1,0 +1,1933 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for German (`de`).
+class AppLocalizationsDe extends AppLocalizations {
+  AppLocalizationsDe([String locale = 'de']) : super(locale);
+
+  @override
+  String get appName => 'Units';
+
+  @override
+  String get appTagline => 'Dein Stundenplan. Klar, schnell, überall.';
+
+  @override
+  String get commonCancel => 'Abbrechen';
+
+  @override
+  String get commonSave => 'Speichern';
+
+  @override
+  String get commonDelete => 'Löschen';
+
+  @override
+  String get commonClose => 'Schließen';
+
+  @override
+  String get commonBack => 'Zurück';
+
+  @override
+  String get commonNext => 'Weiter';
+
+  @override
+  String get commonDone => 'Fertig';
+
+  @override
+  String get commonRetry => 'Erneut versuchen';
+
+  @override
+  String get commonEdit => 'Bearbeiten';
+
+  @override
+  String get commonAdd => 'Hinzufügen';
+
+  @override
+  String get commonReset => 'Zurücksetzen';
+
+  @override
+  String get commonSkip => 'Überspringen';
+
+  @override
+  String get commonDetails => 'Details';
+
+  @override
+  String get commonShare => 'Teilen';
+
+  @override
+  String get commonToday => 'Heute';
+
+  @override
+  String get commonTomorrow => 'Morgen';
+
+  @override
+  String get commonYesterday => 'Gestern';
+
+  @override
+  String get commonNow => 'Jetzt';
+
+  @override
+  String get commonNone => 'Keine';
+
+  @override
+  String get commonUnknown => 'Unbekannt';
+
+  @override
+  String get commonAutomatic => 'Automatisch';
+
+  @override
+  String get commonOn => 'An';
+
+  @override
+  String get commonOff => 'Aus';
+
+  @override
+  String get commonSearch => 'Suchen';
+
+  @override
+  String get commonLoading => 'Lädt …';
+
+  @override
+  String get commonDemo => 'Demo';
+
+  @override
+  String get commonOffline => 'Offline';
+
+  @override
+  String get commonMore => 'Mehr';
+
+  @override
+  String get commonOk => 'OK';
+
+  @override
+  String get commonYes => 'Ja';
+
+  @override
+  String get commonNo => 'Nein';
+
+  @override
+  String commonMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Minuten',
+      one: '1 Minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commonMinutesShort(int count) {
+    return '$count min';
+  }
+
+  @override
+  String commonHours(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Stunden',
+      one: '1 Stunde',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commonDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Tage',
+      one: '1 Tag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commonInDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'in $count Tagen',
+      one: 'morgen',
+      zero: 'heute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commonDaysAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'vor $count Tagen',
+      one: 'gestern',
+      zero: 'heute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commonLastSynced(String time) {
+    return 'Aktualisiert $time';
+  }
+
+  @override
+  String get commonNeverSynced => 'Noch nicht synchronisiert';
+
+  @override
+  String commonPeriodRange(int from, int to) {
+    return '$from.–$to. Stunde';
+  }
+
+  @override
+  String commonPeriodSingle(int number) {
+    return '$number. Stunde';
+  }
+
+  @override
+  String get navHome => 'Start';
+
+  @override
+  String get navTimetable => 'Plan';
+
+  @override
+  String get navGrades => 'Noten';
+
+  @override
+  String get navAbsences => 'Fehlzeiten';
+
+  @override
+  String get navMore => 'Mehr';
+
+  @override
+  String get navFilter => 'Suche & Räume';
+
+  @override
+  String get navTasks => 'Prüfungen & HÜ';
+
+  @override
+  String get navMessages => 'Nachrichten';
+
+  @override
+  String get navSettings => 'Einstellungen';
+
+  @override
+  String get errorAuth =>
+      'Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen.';
+
+  @override
+  String get errorNetwork =>
+      'Keine Verbindung zu WebUntis. Es werden gespeicherte Daten angezeigt.';
+
+  @override
+  String get errorNetworkShort => 'Keine Verbindung';
+
+  @override
+  String get errorServer => 'WebUntis hat einen Fehler gemeldet.';
+
+  @override
+  String get errorGeneric => 'Etwas ist schiefgelaufen.';
+
+  @override
+  String get issueForbidden =>
+      'Deine Schule gibt diese Daten für Schüler:innen nicht frei.';
+
+  @override
+  String get issueUnavailable =>
+      'Dieser Bereich wird von deinem WebUntis-Server nicht angeboten.';
+
+  @override
+  String get issueOffline => 'Offline – zuletzt gespeicherte Daten.';
+
+  @override
+  String get issueFailed => 'Konnte nicht geladen werden.';
+
+  @override
+  String get statusCancelled => 'Entfall';
+
+  @override
+  String get statusSubstitution => 'Vertretung';
+
+  @override
+  String get statusRoomChange => 'Raumänderung';
+
+  @override
+  String get statusExam => 'Prüfung';
+
+  @override
+  String get statusSpecial => 'Sonderstunde';
+
+  @override
+  String get statusAdditional => 'Zusatzstunde';
+
+  @override
+  String get statusCurrent => 'Läuft gerade';
+
+  @override
+  String get statusPast => 'Vorbei';
+
+  @override
+  String get statusRegular => 'Regulär';
+
+  @override
+  String get statusHomework => 'Hausübung';
+
+  @override
+  String get statusInfo => 'Info';
+
+  @override
+  String get timeJustNow => 'gerade eben';
+
+  @override
+  String timeMinutesAgo(int count) {
+    return 'vor $count min';
+  }
+
+  @override
+  String weekLabel(int week) {
+    return 'KW $week';
+  }
+
+  @override
+  String get timetableTitle => 'Stundenplan';
+
+  @override
+  String get timetableViewWeek => 'Woche';
+
+  @override
+  String get timetableViewDay => 'Tag';
+
+  @override
+  String get timetablePrevWeek => 'Vorherige Woche';
+
+  @override
+  String get timetableNextWeek => 'Nächste Woche';
+
+  @override
+  String get timetablePrevDay => 'Vorheriger Tag';
+
+  @override
+  String get timetableNextDay => 'Nächster Tag';
+
+  @override
+  String get timetableToCurrentWeek => 'Zur aktuellen Woche';
+
+  @override
+  String get timetableEmptyWeek => 'Keine Stunden in dieser Woche';
+
+  @override
+  String get timetableEmptyWeekHint =>
+      'Vielleicht Ferien? Wische zur nächsten Woche.';
+
+  @override
+  String get timetableEmptyDay => 'Keine Stunden an diesem Tag';
+
+  @override
+  String get timetableFreePeriod => 'Freistunde';
+
+  @override
+  String timetableBreak(int minutes) {
+    return 'Pause · $minutes min';
+  }
+
+  @override
+  String get timetableNextWeekHint =>
+      'Wochenende – du siehst schon die nächste Woche.';
+
+  @override
+  String get timetableRefresh => 'Aktualisieren';
+
+  @override
+  String get timetableExport => 'Kalender-Export (.ics)';
+
+  @override
+  String get legendTitle => 'Legende';
+
+  @override
+  String get legendShow => 'Legende anzeigen';
+
+  @override
+  String get legendStatusSection => 'Status';
+
+  @override
+  String get legendSubjectsSection => 'Fächer diese Woche';
+
+  @override
+  String get legendCurrent => 'Aktuelle Stunde';
+
+  @override
+  String get legendPast => 'Bereits vorbei';
+
+  @override
+  String get legendHomework => 'Hausübung fällig';
+
+  @override
+  String get legendMerged => 'Doppelstunde (verbunden)';
+
+  @override
+  String get legendNowLine => 'Aktuelle Uhrzeit';
+
+  @override
+  String get detailsTeacher => 'Lehrkraft';
+
+  @override
+  String get detailsRoom => 'Raum';
+
+  @override
+  String get detailsClass => 'Klasse';
+
+  @override
+  String get detailsGroup => 'Gruppe';
+
+  @override
+  String get detailsInfo => 'Info';
+
+  @override
+  String get detailsLessonText => 'Lehrstoff';
+
+  @override
+  String get detailsSubstText => 'Vertretungstext';
+
+  @override
+  String detailsInsteadOf(String name) {
+    return 'statt $name';
+  }
+
+  @override
+  String get detailsExams => 'Prüfungen';
+
+  @override
+  String get detailsHomework => 'Hausübungen';
+
+  @override
+  String get detailsTeacherPlan => 'Plan dieser Lehrkraft';
+
+  @override
+  String get detailsRoomPlan => 'Plan dieses Raums';
+
+  @override
+  String get detailsClassPlan => 'Plan dieser Klasse';
+
+  @override
+  String get detailsFreeRooms => 'Freie Räume jetzt';
+
+  @override
+  String detailsDuration(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String detailsRemaining(int minutes) {
+    return 'noch $minutes min';
+  }
+
+  @override
+  String detailsStartsIn(int minutes) {
+    return 'beginnt in $minutes min';
+  }
+
+  @override
+  String get shortcutsTitle => 'Tastenkürzel';
+
+  @override
+  String get shortcutPrevNext => 'Woche/Tag zurück/vor';
+
+  @override
+  String get shortcutToday => 'Zu heute springen';
+
+  @override
+  String get shortcutRefresh => 'Aktualisieren';
+
+  @override
+  String get shortcutTabs => 'Bereiche wechseln';
+
+  @override
+  String get shortcutHelp => 'Diese Übersicht';
+
+  @override
+  String get shortcutViewToggle => 'Woche/Tag umschalten';
+
+  @override
+  String get shortcutPrint => 'Entschuldigung drucken';
+
+  @override
+  String get exportTitle => 'Kalender exportieren';
+
+  @override
+  String get exportHint =>
+      'Erstellt eine .ics-Datei für Google Kalender, Outlook & Co.';
+
+  @override
+  String get exportThisWeek => 'Angezeigte Woche';
+
+  @override
+  String get exportFourWeeks => 'Nächste 4 Wochen';
+
+  @override
+  String get exportExamsOnly => 'Nur Prüfungen';
+
+  @override
+  String get exportIncludeExams => 'Prüfungen einschließen';
+
+  @override
+  String get exportSkipCancelled => 'Entfallene Stunden weglassen';
+
+  @override
+  String get exportButton => 'Exportieren & teilen';
+
+  @override
+  String get exportFailed => 'Export fehlgeschlagen.';
+
+  @override
+  String get welcomeTitle => 'Willkommen bei Units';
+
+  @override
+  String get welcomeSubtitle =>
+      'Der schnelle, schöne Stundenplan für WebUntis.';
+
+  @override
+  String get welcomeFeature1 => 'Stundenplan mit Änderungen auf einen Blick';
+
+  @override
+  String get welcomeFeature2 =>
+      'Fehlstunden, Entschuldigungen & Noten im Griff';
+
+  @override
+  String get welcomeFeature3 => 'Mehrere Schulen & Profile';
+
+  @override
+  String get welcomeLanguage => 'Sprache';
+
+  @override
+  String get welcomeChooseSchool => 'Schule auswählen';
+
+  @override
+  String get welcomeTryDemo => 'Demo ansehen';
+
+  @override
+  String get welcomePrivacy =>
+      'Deine Zugangsdaten bleiben verschlüsselt auf diesem Gerät.';
+
+  @override
+  String get languageSystem => 'Systemsprache';
+
+  @override
+  String get languageGerman => 'Deutsch';
+
+  @override
+  String get languageEnglish => 'English';
+
+  @override
+  String get schoolSearchTitle => 'Schule suchen';
+
+  @override
+  String get schoolSearchHint => 'Name, Ort oder Kürzel der Schule';
+
+  @override
+  String get schoolSearchMinChars => 'Mindestens 3 Zeichen eingeben';
+
+  @override
+  String get schoolSearchTooMany => 'Zu viele Treffer – bitte genauer suchen.';
+
+  @override
+  String get schoolSearchNoResults => 'Keine Schule gefunden';
+
+  @override
+  String get schoolSearchUnavailable =>
+      'Die Schulsuche ist gerade nicht erreichbar.';
+
+  @override
+  String get schoolSearchManual => 'Schule nicht gefunden? Manuell eingeben';
+
+  @override
+  String get schoolSearchManualTitle => 'Manuelle Eingabe';
+
+  @override
+  String get loginTitle => 'Anmelden';
+
+  @override
+  String get loginReauthTitle => 'Bitte erneut anmelden';
+
+  @override
+  String get loginReauthHint =>
+      'Dein Passwort ist auf diesem Gerät nicht (mehr) gespeichert.';
+
+  @override
+  String get loginSchool => 'Schule';
+
+  @override
+  String get loginChangeSchool => 'Ändern';
+
+  @override
+  String get loginUsername => 'Benutzername';
+
+  @override
+  String get loginPassword => 'Passwort';
+
+  @override
+  String get loginShowPassword => 'Passwort anzeigen';
+
+  @override
+  String get loginHidePassword => 'Passwort verbergen';
+
+  @override
+  String get loginSubmit => 'Anmelden';
+
+  @override
+  String get loginAdvanced => 'Erweitert';
+
+  @override
+  String get loginServer => 'Server';
+
+  @override
+  String get loginServerHint => 'z. B. schule.webuntis.com';
+
+  @override
+  String get loginSchoolName => 'Schul-Kürzel (Login-Name)';
+
+  @override
+  String get loginProxy => 'CORS-Proxy (nur Web)';
+
+  @override
+  String get loginProxyHint => 'Wird später über Firebase bereitgestellt';
+
+  @override
+  String get loginRequired => 'Pflichtfeld';
+
+  @override
+  String get loginOtherProfile => 'Anderes Profil wählen';
+
+  @override
+  String get loginRemoveProfile => 'Profil entfernen';
+
+  @override
+  String get loginWebHint =>
+      'Im Browser blockiert WebUntis direkte Anfragen (CORS). Nutze die Android-App oder einen Proxy.';
+
+  @override
+  String get profilesTitle => 'Welche Schule?';
+
+  @override
+  String get profilesSubtitle => 'Wähle dein Profil für diese Sitzung.';
+
+  @override
+  String get profilesAdd => 'Schule hinzufügen';
+
+  @override
+  String get profilesManage => 'Profile verwalten';
+
+  @override
+  String get profilesSwitch => 'Profil wechseln';
+
+  @override
+  String profilesLastUsed(String date) {
+    return 'Zuletzt: $date';
+  }
+
+  @override
+  String profilesRemoveConfirm(String name) {
+    return 'Profil „$name“ mit allen gespeicherten Daten und Noten entfernen?';
+  }
+
+  @override
+  String get profilesActive => 'Aktiv';
+
+  @override
+  String get profilesSignOut => 'Abmelden';
+
+  @override
+  String get splashLoading => 'Units startet …';
+
+  @override
+  String get demoBanner => 'Demo-Modus – alle Daten sind Beispiele.';
+
+  @override
+  String get demoExit => 'Beenden';
+
+  @override
+  String homeGreetingMorning(String name) {
+    return 'Guten Morgen, $name';
+  }
+
+  @override
+  String homeGreetingDay(String name) {
+    return 'Hallo, $name';
+  }
+
+  @override
+  String homeGreetingEvening(String name) {
+    return 'Guten Abend, $name';
+  }
+
+  @override
+  String get homeNow => 'Jetzt';
+
+  @override
+  String get homeNext => 'Danach';
+
+  @override
+  String get homeUpNext => 'Als Nächstes';
+
+  @override
+  String homeRemaining(int minutes) {
+    return 'noch $minutes min';
+  }
+
+  @override
+  String homeStartsIn(int minutes) {
+    return 'in $minutes min';
+  }
+
+  @override
+  String get homeBreak => 'Pause';
+
+  @override
+  String homeBreakUntil(String time) {
+    return 'Pause bis $time';
+  }
+
+  @override
+  String get homeBeforeSchool => 'Gleich geht\'s los';
+
+  @override
+  String get homeSchoolOver => 'Schulschluss';
+
+  @override
+  String get homeSchoolOverHint => 'Für heute hast du es geschafft.';
+
+  @override
+  String get homeNoSchoolToday => 'Heute kein Unterricht';
+
+  @override
+  String homeNextSchoolDay(String day) {
+    return 'Nächster Schultag: $day';
+  }
+
+  @override
+  String get homeToday => 'Heute';
+
+  @override
+  String homeTodayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Stunden',
+      one: '1 Stunde',
+      zero: 'Keine Stunden',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeChanges => 'Änderungen';
+
+  @override
+  String get homeChangesEmpty => 'Keine Änderungen in den nächsten Tagen';
+
+  @override
+  String homeChangesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Änderungen',
+      one: '1 Änderung',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeNextExam => 'Nächste Prüfung';
+
+  @override
+  String get homeNoExams => 'Keine Prüfungen eingetragen';
+
+  @override
+  String homeExamIn(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'in $days Tagen',
+      one: 'Morgen',
+      zero: 'Heute!',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeMoreExams(int count) {
+    return '+$count weitere';
+  }
+
+  @override
+  String get homeHomework => 'Hausübungen';
+
+  @override
+  String get homeHomeworkEmpty => 'Nichts fällig';
+
+  @override
+  String homeMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ungelesene Nachrichten',
+      one: '1 ungelesene Nachricht',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeGradePrompts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Fragen zu deinen Prüfungen',
+      one: '1 Frage zu deinen Prüfungen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeGradePromptsAction => 'Jetzt beantworten';
+
+  @override
+  String get homeOpenTimetable => 'Zum Stundenplan';
+
+  @override
+  String homeSynced(String time) {
+    return 'Stand $time';
+  }
+
+  @override
+  String get absencesUnexcusedTitle => 'Unentschuldigt';
+
+  @override
+  String absencesHoursOf(int hours, int limit) {
+    return '$hours / $limit Std.';
+  }
+
+  @override
+  String get absencesLevelNone => 'Alles entschuldigt – super!';
+
+  @override
+  String get absencesLevelLow => 'Noch im grünen Bereich.';
+
+  @override
+  String get absencesLevelElevated =>
+      'Behalte das im Auge und entschuldige bald.';
+
+  @override
+  String absencesLevelHigh(int left) {
+    return 'Achtung: nur noch $left Stunden bis zur Grenze! Bitte jetzt entschuldigen.';
+  }
+
+  @override
+  String absencesLevelCritical(int limit) {
+    return '$limit unentschuldigte Stunden erreicht! Entschuldige SOFORT – sonst droht die Abmeldung vom Schulbesuch.';
+  }
+
+  @override
+  String get absencesExcuseNow => 'Jetzt entschuldigen';
+
+  @override
+  String absencesOpenEntries(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count offene Einträge',
+      one: '1 offener Eintrag',
+      zero: 'keine offenen Einträge',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gradesTitle => 'Noten';
+
+  @override
+  String get gradesTabOverview => 'Übersicht';
+
+  @override
+  String get gradesTabEntries => 'Einträge';
+
+  @override
+  String get gradesTabStats => 'Statistik';
+
+  @override
+  String get gradesOverall => 'Gesamtschnitt';
+
+  @override
+  String get gradesNoGrades => 'Noch keine Noten';
+
+  @override
+  String get gradesNoGradesHint =>
+      'Nach jeder Prüfung fragt Units, wie es gelaufen ist. Du kannst auch selbst Noten eintragen.';
+
+  @override
+  String get gradesAdd => 'Note eintragen';
+
+  @override
+  String get gradesEdit => 'Eintrag bearbeiten';
+
+  @override
+  String get gradesSubject => 'Fach';
+
+  @override
+  String get gradesCategory => 'Kategorie';
+
+  @override
+  String get gradesTitleField => 'Bezeichnung';
+
+  @override
+  String get gradesDate => 'Datum';
+
+  @override
+  String get gradesGrade => 'Note';
+
+  @override
+  String get gradesPercent => 'Prozent';
+
+  @override
+  String get gradesEstimate => 'Deine Einschätzung';
+
+  @override
+  String get gradesResult => 'Ergebnis';
+
+  @override
+  String get gradesGradeOrPercent => 'Note und/oder Prozent';
+
+  @override
+  String gradesPercentMeans(String grade) {
+    return 'entspricht Note $grade';
+  }
+
+  @override
+  String get gradesNeedValue => 'Gib eine Note oder Prozent an.';
+
+  @override
+  String gradesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Noten',
+      one: '1 Note',
+      zero: 'keine Noten',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String gradesPendingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count offen',
+      one: '1 offen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gradesSourceWebUntis => 'aus WebUntis';
+
+  @override
+  String get gradesSourceExam => 'Prüfung';
+
+  @override
+  String get gradesSourceManual => 'manuell';
+
+  @override
+  String get gradesStatusAwaitingEstimate => 'Einschätzung offen';
+
+  @override
+  String get gradesStatusAwaitingResult => 'Ergebnis offen';
+
+  @override
+  String get gradesStatusDone => 'Fertig';
+
+  @override
+  String get gradesStatusSkipped => 'Nicht bewertet';
+
+  @override
+  String get gradesCategorySchoolwork => 'Schularbeit';
+
+  @override
+  String get gradesCategoryTest => 'Test';
+
+  @override
+  String get gradesCategoryOral => 'Mündlich';
+
+  @override
+  String get gradesCategoryParticipation => 'Mitarbeit';
+
+  @override
+  String get gradesCategoryHomework => 'Hausübung';
+
+  @override
+  String get gradesCategoryProject => 'Projekt';
+
+  @override
+  String get gradesCategoryOther => 'Sonstiges';
+
+  @override
+  String get gradesWeights => 'Gewichtung';
+
+  @override
+  String get gradesWeightsHint =>
+      'Wie stark zählt jede Kategorie in diesem Fach?';
+
+  @override
+  String get gradesWeightsDefault => 'Standard-Gewichtung';
+
+  @override
+  String get gradesWeightsReset => 'Auf Standard zurücksetzen';
+
+  @override
+  String get gradesWhatDoINeed => 'Was brauche ich?';
+
+  @override
+  String get gradesTarget => 'Zielnote';
+
+  @override
+  String get gradesNextIn => 'Nächste Leistung';
+
+  @override
+  String gradesNeedResult(String grade, String percent) {
+    return 'Du brauchst mindestens eine $grade (≈ $percent %).';
+  }
+
+  @override
+  String get gradesNeedSafe => 'Das Ziel ist sicher – selbst mit einer 5.';
+
+  @override
+  String get gradesNeedUnreachable =>
+      'Mit einer Leistung nicht mehr erreichbar – selbst eine 1 reicht nicht.';
+
+  @override
+  String get gradesNeedNoData => 'Trage zuerst Noten in diesem Fach ein.';
+
+  @override
+  String get gradesByCategory => 'Nach Kategorie';
+
+  @override
+  String gradesEntriesIn(String subject) {
+    return 'Einträge in $subject';
+  }
+
+  @override
+  String get gradesDeleteConfirm => 'Diesen Eintrag löschen?';
+
+  @override
+  String gradesUntisImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Noten aus WebUntis übernommen',
+      one: '1 Note aus WebUntis übernommen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gradesKey => 'Notenschlüssel';
+
+  @override
+  String get gradesKeyHint => 'Mindestprozent für jede Note';
+
+  @override
+  String gradesKeyFrom(int grade) {
+    return 'Note $grade ab';
+  }
+
+  @override
+  String get gradesStatsAccuracy => 'Treffsicherheit';
+
+  @override
+  String get gradesStatsAccuracyHint =>
+      'Wie nah deine Einschätzung am echten Ergebnis liegt';
+
+  @override
+  String get gradesStatsHitRate => 'Treffer (± 0,5)';
+
+  @override
+  String get gradesStatsMeanError => 'Ø Abweichung';
+
+  @override
+  String gradesStatsPessimistic(String value) {
+    return 'Du schätzt dich im Schnitt um $value Noten zu schlecht ein.';
+  }
+
+  @override
+  String gradesStatsOptimistic(String value) {
+    return 'Du schätzt dich im Schnitt um $value Noten zu gut ein.';
+  }
+
+  @override
+  String get gradesStatsSpotOn =>
+      'Deine Einschätzungen sind im Schnitt genau richtig.';
+
+  @override
+  String get gradesStatsEmpty => 'Noch keine Statistik';
+
+  @override
+  String get gradesStatsEmptyHint =>
+      'Sobald du Prüfungen eingeschätzt und das Ergebnis erhalten hast, siehst du hier, wie gut du dich einschätzt.';
+
+  @override
+  String get gradesStatsScatter => 'Einschätzung vs. Ergebnis';
+
+  @override
+  String get gradesStatsScatterHint =>
+      'Punkte auf der Linie = perfekt eingeschätzt';
+
+  @override
+  String get gradesStatsTrend => 'Notenverlauf';
+
+  @override
+  String get gradesStatsPerSubject => 'Genauigkeit pro Fach';
+
+  @override
+  String gradesStatsPairs(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'aus $count Prüfungen',
+      one: 'aus 1 Prüfung',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gradesAxisEstimate => 'Einschätzung';
+
+  @override
+  String get gradesAxisResult => 'Ergebnis';
+
+  @override
+  String get promptEstimateTitle => 'Wie ist es gelaufen?';
+
+  @override
+  String promptEstimateQuestion(String title) {
+    return 'Wie schätzt du „$title“ ein?';
+  }
+
+  @override
+  String get promptResultTitle => 'Schon zurück?';
+
+  @override
+  String promptResultQuestion(String title) {
+    return 'Hast du „$title“ schon zurückbekommen? Wie war es wirklich?';
+  }
+
+  @override
+  String promptYourEstimate(String value) {
+    return 'Deine Einschätzung: $value';
+  }
+
+  @override
+  String get promptNotYet => 'Noch nicht';
+
+  @override
+  String get promptDontTrack => 'Nicht bewerten';
+
+  @override
+  String get promptLater => 'Später';
+
+  @override
+  String promptProgress(int current, int total) {
+    return '$current von $total';
+  }
+
+  @override
+  String get promptAllDone => 'Danke! Alles eingetragen.';
+
+  @override
+  String promptCompare(String estimate, String actual) {
+    return 'Geschätzt $estimate · Echt $actual';
+  }
+
+  @override
+  String get gradesStatsDeviation => 'Wie weit lagst du daneben?';
+
+  @override
+  String get gradesStatsDeviationHint =>
+      'Einschätzung minus Ergebnis, in Noten';
+
+  @override
+  String get gradesStatsTooOptimistic => '← zu optimistisch';
+
+  @override
+  String get gradesStatsTooPessimistic => 'zu pessimistisch →';
+
+  @override
+  String gradesStatsExams(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Prüfungen',
+      one: '1 Prüfung',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gradesStatsRecent => 'Letzte Vergleiche';
+
+  @override
+  String gradesStatsAvgOff(String value) {
+    return 'Ø $value daneben';
+  }
+
+  @override
+  String get gradesSubjectAverage => 'Schnitt';
+
+  @override
+  String gradesWeightPercent(int value) {
+    return '$value %';
+  }
+
+  @override
+  String get gradesEstimateOptional => 'Einschätzung (optional)';
+
+  @override
+  String get gradesInvalidKey =>
+      'Die Grenzen müssen absteigend sein (Note 1 am höchsten).';
+
+  @override
+  String widgetNow(String subject, int minutes) {
+    return 'Jetzt: $subject · noch $minutes min';
+  }
+
+  @override
+  String widgetNext(String subject, int minutes) {
+    return 'Als Nächstes: $subject in $minutes min';
+  }
+
+  @override
+  String get widgetSchoolOver => 'Unterricht für heute vorbei';
+
+  @override
+  String get widgetNoLessons => 'Heute kein Unterricht';
+
+  @override
+  String widgetNextDay(String day) {
+    return 'Nächster Schultag: $day';
+  }
+
+  @override
+  String get widgetCancelled => 'entfällt';
+
+  @override
+  String get widgetSubstitution => 'Vertretung';
+
+  @override
+  String get widgetExam => 'Prüfung';
+
+  @override
+  String get widgetWeekTitle => 'Wochenplan';
+
+  @override
+  String get widgetAbsencesTitle => 'Fehlstunden';
+
+  @override
+  String widgetAbsenceUnit(int limit) {
+    return 'unentschuldigt · Grenze $limit';
+  }
+
+  @override
+  String get widgetQuickPrint => 'Entschuldigung drucken';
+
+  @override
+  String get notifyChannelName => 'Stundenplan-Änderungen';
+
+  @override
+  String get notifyChannelDescription =>
+      'Entfall, Vertretung, Raumänderung und neue Prüfungen';
+
+  @override
+  String notifyTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Stundenplan-Änderungen',
+      one: 'Stundenplan-Änderung',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String notifyCancelled(String subject, String day, String time) {
+    return '$subject entfällt ($day, $time)';
+  }
+
+  @override
+  String notifySubstitution(String subject, String day, String time) {
+    return 'Vertretung in $subject ($day, $time)';
+  }
+
+  @override
+  String notifyRoomChange(
+    String subject,
+    String room,
+    String day,
+    String time,
+  ) {
+    return '$subject: Raum $room ($day, $time)';
+  }
+
+  @override
+  String notifyNewExam(String subject, String day) {
+    return 'Neue Prüfung: $subject am $day';
+  }
+
+  @override
+  String notifyMore(int count) {
+    return '+$count weitere';
+  }
+
+  @override
+  String get absencesTitle => 'Fehlzeiten';
+
+  @override
+  String get absencesExcused => 'Entschuldigt';
+
+  @override
+  String absencesHoursUnit(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Std.',
+      one: '1 Std.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String absencesSchoolYear(String year) {
+    return 'Schuljahr $year';
+  }
+
+  @override
+  String get absencesFilterOpen => 'Offen';
+
+  @override
+  String get absencesFilterExcused => 'Entschuldigt';
+
+  @override
+  String get absencesFilterAll => 'Alle';
+
+  @override
+  String get absencesEmpty => 'Keine Fehlzeiten';
+
+  @override
+  String get absencesEmptyHint =>
+      'Hier erscheinen deine Fehlzeiten aus WebUntis.';
+
+  @override
+  String get absencesEmptyOpen => 'Nichts offen – alles entschuldigt.';
+
+  @override
+  String get absencesStatusOpen => 'offen';
+
+  @override
+  String get absencesStatusExcused => 'entschuldigt';
+
+  @override
+  String absencesOverdue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge sind älter als die Frist',
+      one: '1 Eintrag ist älter als die Frist',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String absencesDeadlineIn(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'noch $days Tage Frist',
+      one: 'noch 1 Tag Frist',
+      zero: 'Frist läuft heute ab',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get absencesReport => 'Abwesenheit melden';
+
+  @override
+  String get absencesReportFrom => 'Von';
+
+  @override
+  String get absencesReportTo => 'Bis';
+
+  @override
+  String get absencesReportReason => 'Grund';
+
+  @override
+  String get absencesReportNote => 'Notiz (optional)';
+
+  @override
+  String get absencesReportSubmit => 'An WebUntis senden';
+
+  @override
+  String get absencesReportSent => 'Abwesenheit gemeldet';
+
+  @override
+  String get absencesReportForbidden =>
+      'Deine Schule erlaubt keine Meldung über die App. Du kannst aber eine Entschuldigung drucken.';
+
+  @override
+  String get absencesReportPrintInstead =>
+      'Stattdessen als Entschuldigung drucken';
+
+  @override
+  String get absencesPrint => 'Entschuldigung drucken';
+
+  @override
+  String get absencesPrintDay => 'Für diesen Tag drucken';
+
+  @override
+  String absencesPrintSummary(int days, int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days Tage',
+      one: '1 Tag',
+    );
+    return '$_temp0 · $hours Schulstunden';
+  }
+
+  @override
+  String get absencesPrintEmptyForm => 'Leeres Formular';
+
+  @override
+  String get absencesPrintAll => 'Alle Abwesenheiten drucken';
+
+  @override
+  String get absencesPrintReasonTitle => 'Abwesenheitsgrund';
+
+  @override
+  String get absencesReasonIllness => 'Krankheit';
+
+  @override
+  String get absencesReasonDoctor => 'Arzttermin';
+
+  @override
+  String get absencesReasonPrivate => 'Privater Grund';
+
+  @override
+  String get absencesReasonBlank => 'Leer lassen';
+
+  @override
+  String get absencesReasonCustom => 'Eigener Grund (optional)';
+
+  @override
+  String get absencesReasonCustomHint => 'z. B. Facharzttermin';
+
+  @override
+  String absencesPrintFailed(String error) {
+    return 'PDF konnte nicht erstellt werden: $error';
+  }
+
+  @override
+  String get absencesPrintPdfNote =>
+      'Das Formular ist auf Deutsch, weil es in der Schule abgegeben wird.';
+
+  @override
+  String get absencesMissingTeacher =>
+      'Klassenlehrkraft fehlt auf der Entschuldigung.';
+
+  @override
+  String get absencesMissingTeacherAction => 'Eintragen';
+
+  @override
+  String get absencesSettingsHint =>
+      'Grenze und Frist änderst du in den Einstellungen.';
+
+  @override
+  String absencesMinutes(String time) {
+    return '$time h';
+  }
+
+  @override
+  String get filterTitle => 'Suche & Räume';
+
+  @override
+  String get filterModePlans => 'Pläne';
+
+  @override
+  String get filterModeFreeRooms => 'Freie Räume';
+
+  @override
+  String get filterModeTeachers => 'Lehrkräfte finden';
+
+  @override
+  String get filterCategoryTeacher => 'Lehrkraft';
+
+  @override
+  String get filterCategoryClass => 'Klasse';
+
+  @override
+  String get filterCategoryRoom => 'Raum';
+
+  @override
+  String get filterCategorySubject => 'Fach';
+
+  @override
+  String get filterSearchHint => 'Suchen nach Kürzel oder Name…';
+
+  @override
+  String get filterNoMasterData => 'Keine Stammdaten';
+
+  @override
+  String get filterNoMasterDataHint =>
+      'Deine Schule gibt diese Liste nicht frei oder sie wurde noch nicht geladen.';
+
+  @override
+  String get filterNoResults => 'Keine Treffer';
+
+  @override
+  String get filterNoResultsHint => 'Versuch es mit einem anderen Suchbegriff.';
+
+  @override
+  String get filterBackToSearch => 'Zurück zur Suche';
+
+  @override
+  String get filterPlanEmpty => 'In dieser Woche keine Stunden';
+
+  @override
+  String filterAt(String time) {
+    return 'Stand $time';
+  }
+
+  @override
+  String filterFreeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Räume frei',
+      one: '1 Raum frei',
+      zero: 'kein Raum frei',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filterFreeUntil(String time) {
+    return 'frei bis $time';
+  }
+
+  @override
+  String get filterFreeRestOfDay => 'den restlichen Tag frei';
+
+  @override
+  String get filterLoadDay => 'Tagesplan laden';
+
+  @override
+  String get filterRefresh => 'Aktualisieren';
+
+  @override
+  String get filterDayNotLoaded =>
+      'Für freie Räume und Lehrkräfte wird der Tagesplan der Schule benötigt.';
+
+  @override
+  String filterTeacherNow(String room, String subject) {
+    return 'jetzt in $room · $subject';
+  }
+
+  @override
+  String filterTeacherNext(String time, String room) {
+    return 'ab $time in $room';
+  }
+
+  @override
+  String get filterTeacherFree => 'gerade keine Stunde';
+
+  @override
+  String get filterTeacherDone => 'heute keine Stunden mehr';
+
+  @override
+  String filterTeachersCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Lehrkräfte',
+      one: '1 Lehrkraft',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get filterOpenPlan => 'Plan öffnen';
+
+  @override
+  String get tasksTitle => 'Prüfungen & HÜ';
+
+  @override
+  String get tasksTabExams => 'Prüfungen';
+
+  @override
+  String get tasksTabHomework => 'Hausübungen';
+
+  @override
+  String get tasksTabClassReg => 'Klassenbuch';
+
+  @override
+  String get tasksExamsEmpty => 'Keine Prüfungen eingetragen';
+
+  @override
+  String get tasksExamsEmptyHint =>
+      'Sobald in WebUntis Prüfungen stehen, siehst du sie hier – mit Countdown.';
+
+  @override
+  String get tasksHomeworkEmpty => 'Keine Hausübungen';
+
+  @override
+  String get tasksHomeworkEmptyHint =>
+      'Aktuell ist nichts in WebUntis eingetragen.';
+
+  @override
+  String get tasksClassRegEmpty => 'Keine Einträge';
+
+  @override
+  String get tasksClassRegEmptyHint =>
+      'Im Klassenbuch gibt es für dich gerade keine Einträge.';
+
+  @override
+  String get tasksUpcoming => 'Bevorstehend';
+
+  @override
+  String get tasksPast => 'Vergangen';
+
+  @override
+  String tasksDue(String day) {
+    return 'fällig $day';
+  }
+
+  @override
+  String get tasksDone => 'erledigt';
+
+  @override
+  String get tasksOverdue => 'überfällig';
+
+  @override
+  String get tasksExamCountdownToday => 'Heute!';
+
+  @override
+  String get tasksExamCountdownTomorrow => 'Morgen';
+
+  @override
+  String tasksExamCountdownDays(int days) {
+    return 'in $days Tagen';
+  }
+
+  @override
+  String get tasksExamRate => 'Einschätzen';
+
+  @override
+  String tasksExamTime(String start, String end) {
+    return '$start–$end';
+  }
+
+  @override
+  String get messagesTitle => 'Nachrichten';
+
+  @override
+  String get messagesEmpty => 'Keine Nachrichten';
+
+  @override
+  String get messagesEmptyHint => 'Mitteilungen aus WebUntis erscheinen hier.';
+
+  @override
+  String messagesUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ungelesen',
+      one: '1 ungelesen',
+      zero: 'alles gelesen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String messagesFrom(String sender) {
+    return 'von $sender';
+  }
+
+  @override
+  String get messagesNoBody => 'Diese Nachricht hat keinen Text.';
+
+  @override
+  String get messagesSelect => 'Wähle eine Nachricht aus.';
+
+  @override
+  String get settingsTitle => 'Einstellungen';
+
+  @override
+  String get settingsSectionProfile => 'Profil';
+
+  @override
+  String get settingsSectionAppearance => 'Darstellung';
+
+  @override
+  String get settingsSectionTimetable => 'Stundenplan';
+
+  @override
+  String get settingsSectionAbsences => 'Fehlzeiten & Entschuldigung';
+
+  @override
+  String get settingsSectionGrades => 'Noten';
+
+  @override
+  String get settingsSectionNotifications => 'Benachrichtigungen & Sync';
+
+  @override
+  String get settingsSectionData => 'Daten & Diagnose';
+
+  @override
+  String get settingsSectionAbout => 'Über Units';
+
+  @override
+  String get settingsOtherProfiles => 'Weitere Profile';
+
+  @override
+  String get settingsStudentName => 'Name auf der Entschuldigung';
+
+  @override
+  String get settingsClassTeacher => 'Klassenlehrkraft';
+
+  @override
+  String settingsAutoDetected(String value) {
+    return 'Automatisch erkannt: $value';
+  }
+
+  @override
+  String get settingsNotDetected =>
+      'Nicht automatisch erkannt – bitte eintragen.';
+
+  @override
+  String get settingsOverrideHint => 'Leer lassen für den erkannten Wert';
+
+  @override
+  String get settingsSelfAuthorized => 'Ich bin eigenberechtigt (18+)';
+
+  @override
+  String get settingsSelfAuthorizedHint =>
+      'Ändert das Unterschriftsfeld auf der Entschuldigung.';
+
+  @override
+  String get settingsSchoolName => 'Schulname';
+
+  @override
+  String get settingsSchoolAddress => 'Schuladresse';
+
+  @override
+  String get settingsSchoolHint => 'Erscheint im Kopf der Entschuldigung.';
+
+  @override
+  String get settingsSignOut => 'Abmelden';
+
+  @override
+  String get settingsSignOutHint =>
+      'Passwort vergessen, Profil bleibt erhalten';
+
+  @override
+  String get settingsLanguage => 'Sprache';
+
+  @override
+  String get settingsTheme => 'Design';
+
+  @override
+  String get settingsThemeSystem => 'System';
+
+  @override
+  String get settingsThemeLight => 'Hell';
+
+  @override
+  String get settingsThemeDark => 'Dunkel';
+
+  @override
+  String get settingsAccent => 'Akzentfarbe';
+
+  @override
+  String get settingsSubjectColors => 'Fachfarben';
+
+  @override
+  String get settingsSubjectColorsUnits => 'Units';
+
+  @override
+  String get settingsSubjectColorsWebUntis => 'WebUntis';
+
+  @override
+  String get settingsSubjectColorsHint =>
+      'Units nutzt ruhige Farben, die sich nicht mit den Statusfarben beißen.';
+
+  @override
+  String get settingsCompact => 'Kompakte Darstellung';
+
+  @override
+  String get settingsDefaultView => 'Standardansicht';
+
+  @override
+  String get settingsMerge => 'Doppelstunden verbinden';
+
+  @override
+  String get settingsMergeHint =>
+      'Gleiche Stunden direkt hintereinander werden ein Block.';
+
+  @override
+  String get settingsDimPast => 'Vergangenes abdunkeln';
+
+  @override
+  String get settingsDimPastHint =>
+      'Im Stundenplan, auf der Startseite und in den Widgets';
+
+  @override
+  String get settingsTimeAxis => 'Zeitachse';
+
+  @override
+  String get settingsTimeAxisTime => 'Uhrzeit';
+
+  @override
+  String get settingsTimeAxisPeriods => 'Stundennummer';
+
+  @override
+  String get settingsLongTeacherNames => 'Lange Lehrernamen';
+
+  @override
+  String get settingsShowLegend => 'Legende anzeigen';
+
+  @override
+  String get settingsStartTab => 'Start-Tab';
+
+  @override
+  String get settingsThreshold => 'Grenze unentschuldigter Stunden';
+
+  @override
+  String settingsThresholdHint(int hours) {
+    return 'Ab $hours Stunden wird alles knallrot.';
+  }
+
+  @override
+  String get settingsDeadline => 'Frist zum Entschuldigen';
+
+  @override
+  String settingsDeadlineValue(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days Tage',
+      one: '1 Tag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsGradePrompts => 'Nach Prüfungen fragen';
+
+  @override
+  String get settingsGradePromptsHint =>
+      '„Wie ist es gelaufen?“ beim nächsten Öffnen der App';
+
+  @override
+  String get settingsGradeKey => 'Notenschlüssel';
+
+  @override
+  String get settingsExportGrades => 'Noten exportieren';
+
+  @override
+  String get settingsImportGrades => 'Noten importieren';
+
+  @override
+  String get settingsImportGradesHint =>
+      'Füge hier den exportierten JSON-Text ein.';
+
+  @override
+  String get settingsImportFailed =>
+      'Das sieht nicht nach einem Units-Notenexport aus.';
+
+  @override
+  String settingsImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge importiert',
+      one: '1 Eintrag importiert',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsBackgroundSync => 'Im Hintergrund aktualisieren';
+
+  @override
+  String get settingsBackgroundSyncHint =>
+      'Für Widgets und Benachrichtigungen (Android)';
+
+  @override
+  String get settingsInterval => 'Intervall';
+
+  @override
+  String settingsIntervalValue(int minutes) {
+    return 'alle $minutes min';
+  }
+
+  @override
+  String get settingsNotifyCancellations => 'Entfall';
+
+  @override
+  String get settingsNotifySubstitutions => 'Vertretungen';
+
+  @override
+  String get settingsNotifyRooms => 'Raumänderungen';
+
+  @override
+  String get settingsNotifyExams => 'Neue Prüfungen';
+
+  @override
+  String get settingsNotifyAndroidOnly =>
+      'Benachrichtigungen gibt es derzeit nur in der Android-App.';
+
+  @override
+  String get settingsClearCache => 'Zwischenspeicher leeren';
+
+  @override
+  String get settingsClearCacheHint =>
+      'Gespeicherte Stundenpläne und Daten dieses Profils';
+
+  @override
+  String get settingsCacheCleared => 'Zwischenspeicher geleert';
+
+  @override
+  String get settingsDiagnostics => 'Verbindungsdiagnose';
+
+  @override
+  String get settingsDiagnosticsHint =>
+      'Zeigt, welche WebUntis-Bereiche deine Schule freigibt';
+
+  @override
+  String get settingsDiagnosticsOk => 'OK';
+
+  @override
+  String get settingsShortcuts => 'Tastenkürzel';
+
+  @override
+  String settingsVersion(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get settingsAboutText =>
+      'Ein schneller, schöner WebUntis-Client. Nicht offiziell mit Untis verbunden.';
+
+  @override
+  String get settingsProxy => 'CORS-Proxy (Web)';
+}

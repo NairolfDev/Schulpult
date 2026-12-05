@@ -1,0 +1,209 @@
+/// Global (device-wide) user preferences. Person-specific values such as the
+/// student name or class teacher live in `SchoolProfile`.
+class UserSettings {
+  const UserSettings({
+    this.themeMode = 'system',
+    this.languageCode = 'system',
+    this.accentColor = 'indigo',
+    this.subjectColorSource = 'units',
+    this.compactDensity = false,
+    this.defaultTimetableView = 'week',
+    this.mergeDoubleLessons = true,
+    this.dimPastLessons = true,
+    this.timeAxisMode = 'time',
+    this.showLegend = true,
+    this.preferLongTeacherNames = false,
+    this.startTab = '/home',
+    this.absenceThresholdHours = 32,
+    this.excuseDeadlineDays = 7,
+    this.backgroundSyncEnabled = true,
+    this.syncIntervalMinutes = 30,
+    this.notifyCancellations = true,
+    this.notifySubstitutions = true,
+    this.notifyRoomChanges = true,
+    this.notifyNewExams = true,
+    this.gradePromptsEnabled = true,
+    this.corsProxyUrl = '',
+  });
+
+  static const themeModes = ['system', 'light', 'dark'];
+  static const languages = ['system', 'de', 'en'];
+  static const accentColors = [
+    'indigo',
+    'blue',
+    'teal',
+    'green',
+    'orange',
+    'pink',
+  ];
+  static const startTabs = ['/home', '/timetable', '/grades', '/absences'];
+
+  final String themeMode;
+
+  /// `system`, `de` or `en`.
+  final String languageCode;
+  final String accentColor;
+
+  /// `units` (calm palette) or `webuntis` (colors configured by the school).
+  final String subjectColorSource;
+  final bool compactDensity;
+
+  /// `week` or `day`.
+  final String defaultTimetableView;
+  final bool mergeDoubleLessons;
+  final bool dimPastLessons;
+
+  /// `time` (clock labels) or `periods` (1., 2., … from the timegrid).
+  final String timeAxisMode;
+  final bool showLegend;
+  final bool preferLongTeacherNames;
+  final String startTab;
+
+  /// Unexcused school hours per school year at which the warning is maxed out.
+  final int absenceThresholdHours;
+  final int excuseDeadlineDays;
+  final bool backgroundSyncEnabled;
+  final int syncIntervalMinutes;
+  final bool notifyCancellations;
+  final bool notifySubstitutions;
+  final bool notifyRoomChanges;
+  final bool notifyNewExams;
+  final bool gradePromptsEnabled;
+  final String corsProxyUrl;
+
+  bool get anyChangeNotification =>
+      notifyCancellations ||
+      notifySubstitutions ||
+      notifyRoomChanges ||
+      notifyNewExams;
+
+  factory UserSettings.fromJson(Map<String, dynamic> json) {
+    String pick(String key, List<String> allowed, String fallback) {
+      final value = json[key]?.toString() ?? fallback;
+      return allowed.contains(value) ? value : fallback;
+    }
+
+    bool flag(String key, bool fallback) {
+      final value = json[key];
+      if (value is bool) return value;
+      if (value is num) return value != 0;
+      if (value is String) return value == 'true' || value == '1';
+      return fallback;
+    }
+
+    int number(String key, int fallback, {int min = 0, int max = 1 << 30}) {
+      final value = json[key];
+      final parsed = value is num
+          ? value.toInt()
+          : int.tryParse(value?.toString() ?? '') ?? fallback;
+      return parsed.clamp(min, max);
+    }
+
+    return UserSettings(
+      themeMode: pick('themeMode', themeModes, 'system'),
+      languageCode: pick('languageCode', languages, 'system'),
+      accentColor: pick('accentColor', accentColors, 'indigo'),
+      subjectColorSource:
+          pick('subjectColorSource', const ['units', 'webuntis'], 'units'),
+      compactDensity: flag('compactDensity', false),
+      defaultTimetableView:
+          pick('defaultTimetableView', const ['week', 'day'], 'week'),
+      mergeDoubleLessons: flag('mergeDoubleLessons', true),
+      dimPastLessons: flag('dimPastLessons', true),
+      timeAxisMode: pick('timeAxisMode', const ['time', 'periods'], 'time'),
+      showLegend: flag('showLegend', true),
+      preferLongTeacherNames: flag('preferLongTeacherNames', false),
+      startTab: pick('startTab', startTabs, '/home'),
+      absenceThresholdHours:
+          number('absenceThresholdHours', 32, min: 1, max: 500),
+      excuseDeadlineDays: number('excuseDeadlineDays', 7, min: 1, max: 60),
+      backgroundSyncEnabled: flag('backgroundSyncEnabled', true),
+      syncIntervalMinutes:
+          number('syncIntervalMinutes', 30, min: 15, max: 24 * 60),
+      notifyCancellations: flag('notifyCancellations', true),
+      notifySubstitutions: flag('notifySubstitutions', true),
+      notifyRoomChanges: flag('notifyRoomChanges', true),
+      notifyNewExams: flag('notifyNewExams', true),
+      gradePromptsEnabled: flag('gradePromptsEnabled', true),
+      corsProxyUrl: json['corsProxyUrl']?.toString() ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'themeMode': themeMode,
+        'languageCode': languageCode,
+        'accentColor': accentColor,
+        'subjectColorSource': subjectColorSource,
+        'compactDensity': compactDensity,
+        'defaultTimetableView': defaultTimetableView,
+        'mergeDoubleLessons': mergeDoubleLessons,
+        'dimPastLessons': dimPastLessons,
+        'timeAxisMode': timeAxisMode,
+        'showLegend': showLegend,
+        'preferLongTeacherNames': preferLongTeacherNames,
+        'startTab': startTab,
+        'absenceThresholdHours': absenceThresholdHours,
+        'excuseDeadlineDays': excuseDeadlineDays,
+        'backgroundSyncEnabled': backgroundSyncEnabled,
+        'syncIntervalMinutes': syncIntervalMinutes,
+        'notifyCancellations': notifyCancellations,
+        'notifySubstitutions': notifySubstitutions,
+        'notifyRoomChanges': notifyRoomChanges,
+        'notifyNewExams': notifyNewExams,
+        'gradePromptsEnabled': gradePromptsEnabled,
+        'corsProxyUrl': corsProxyUrl,
+      };
+
+  UserSettings copyWith({
+    String? themeMode,
+    String? languageCode,
+    String? accentColor,
+    String? subjectColorSource,
+    bool? compactDensity,
+    String? defaultTimetableView,
+    bool? mergeDoubleLessons,
+    bool? dimPastLessons,
+    String? timeAxisMode,
+    bool? showLegend,
+    bool? preferLongTeacherNames,
+    String? startTab,
+    int? absenceThresholdHours,
+    int? excuseDeadlineDays,
+    bool? backgroundSyncEnabled,
+    int? syncIntervalMinutes,
+    bool? notifyCancellations,
+    bool? notifySubstitutions,
+    bool? notifyRoomChanges,
+    bool? notifyNewExams,
+    bool? gradePromptsEnabled,
+    String? corsProxyUrl,
+  }) {
+    return UserSettings(
+      themeMode: themeMode ?? this.themeMode,
+      languageCode: languageCode ?? this.languageCode,
+      accentColor: accentColor ?? this.accentColor,
+      subjectColorSource: subjectColorSource ?? this.subjectColorSource,
+      compactDensity: compactDensity ?? this.compactDensity,
+      defaultTimetableView: defaultTimetableView ?? this.defaultTimetableView,
+      mergeDoubleLessons: mergeDoubleLessons ?? this.mergeDoubleLessons,
+      dimPastLessons: dimPastLessons ?? this.dimPastLessons,
+      timeAxisMode: timeAxisMode ?? this.timeAxisMode,
+      showLegend: showLegend ?? this.showLegend,
+      preferLongTeacherNames:
+          preferLongTeacherNames ?? this.preferLongTeacherNames,
+      startTab: startTab ?? this.startTab,
+      absenceThresholdHours:
+          absenceThresholdHours ?? this.absenceThresholdHours,
+      excuseDeadlineDays: excuseDeadlineDays ?? this.excuseDeadlineDays,
+      backgroundSyncEnabled:
+          backgroundSyncEnabled ?? this.backgroundSyncEnabled,
+      syncIntervalMinutes: syncIntervalMinutes ?? this.syncIntervalMinutes,
+      notifyCancellations: notifyCancellations ?? this.notifyCancellations,
+      notifySubstitutions: notifySubstitutions ?? this.notifySubstitutions,
+      notifyRoomChanges: notifyRoomChanges ?? this.notifyRoomChanges,
+      notifyNewExams: notifyNewExams ?? this.notifyNewExams,
+      gradePromptsEnabled: gradePromptsEnabled ?? this.gradePromptsEnabled,
+      corsProxyUrl: corsProxyUrl ?? this.corsProxyUrl,
+    );
+  }
+}

@@ -1,674 +1,703 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:units/core/models/untis_models.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:units/core/models/grades.dart';
+import 'package:units/core/models/school_profile.dart';
+import 'package:units/core/models/user_settings.dart';
 import 'package:units/core/theme/app_theme.dart';
+import 'package:units/core/widgets/common.dart';
+import 'package:units/core/widgets/units_logo.dart';
+import 'package:units/features/auth/login_screen.dart';
+import 'package:units/features/grades/grade_entry_editor.dart';
+import 'package:units/features/profiles/profile_picker_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
+import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 
-/// Application settings screen organized in calm Apple-style grouped sections.
-class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({
-    super.key,
-    this.controller,
-  });
+const appVersion = '2.0.0';
 
-  final AppController? controller;
+/// All preferences, grouped. Global settings plus the active profile's data.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
+  Widget build(BuildContext context) {
+    final controller = AppScope.of(context);
+    final l10n = context.l10n;
+    final settings = controller.settings;
+    void update(UserSettings next) => unawaited(controller.updateSettings(next));
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
 
-class _SettingsScreenState extends State<SettingsScreen> {
-  static const int _minDeadlineDays = 3;
-  static const int _maxDeadlineDays = 30;
-  static const List<int> _syncIntervals = [15, 30, 60];
-
-  final _fullNameController = TextEditingController();
-  final _fullNameFocusNode = FocusNode();
-  final _teacherController = TextEditingController();
-  final _teacherFocusNode = FocusNode();
-  final _proxyController = TextEditingController();
-  final _proxyFocusNode = FocusNode();
-
-  bool _initializedFields = false;
-
-  AppController _resolveController(BuildContext context) {
-    return widget.controller ?? AppScope.of(context);
-  }
-
-  @override
-  void dispose() {
-    _fullNameController.dispose();
-    _fullNameFocusNode.dispose();
-    _teacherController.dispose();
-    _teacherFocusNode.dispose();
-    _proxyController.dispose();
-    _proxyFocusNode.dispose();
-    super.dispose();
-  }
-
-  void _syncTextFields(UserSettings settings) {
-    if (!_initializedFields) {
-      _fullNameController.text = settings.studentFullName;
-      _teacherController.text = settings.classTeacherName;
-      _proxyController.text = settings.corsProxyUrl;
-      _initializedFields = true;
-      return;
-    }
-    if (!_fullNameFocusNode.hasFocus &&
-        _fullNameController.text != settings.studentFullName) {
-      _fullNameController.text = settings.studentFullName;
-    }
-    if (!_teacherFocusNode.hasFocus &&
-        _teacherController.text != settings.classTeacherName) {
-      _teacherController.text = settings.classTeacherName;
-    }
-    if (!_proxyFocusNode.hasFocus &&
-        _proxyController.text != settings.corsProxyUrl) {
-      _proxyController.text = settings.corsProxyUrl;
-    }
-  }
-
-  Future<void> _confirmLogout(
-    BuildContext context,
-    AppController controller,
-  ) async {
-    final colors = context.colors;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Abmelden?'),
-        content: const Text(
-          'Gespeicherte Zugangsdaten und lokale Cache-Daten werden entfernt.',
-        ),
-        actions: [
-          TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Abbrechen'),
+    final left = <Widget>[
+      _ProfileSection(controller: controller),
+      _Section(
+        title: l10n.settingsSectionAppearance,
+        icon: Icons.palette_outlined,
+        children: [
+          _ChoiceRow<String>(
+            label: l10n.settingsLanguage,
+            value: settings.languageCode,
+            options: {
+              'system': l10n.languageSystem,
+              'de': l10n.languageGerman,
+              'en': l10n.languageEnglish,
+            },
+            onChanged: (v) => update(settings.copyWith(languageCode: v)),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              backgroundColor: colors.signalDanger,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+          _ChoiceRow<String>(
+            label: l10n.settingsTheme,
+            value: settings.themeMode,
+            options: {
+              'system': l10n.settingsThemeSystem,
+              'light': l10n.settingsThemeLight,
+              'dark': l10n.settingsThemeDark,
+            },
+            onChanged: (v) => update(settings.copyWith(themeMode: v)),
+          ),
+          _Tile(
+            title: l10n.settingsAccent,
+            trailing: Wrap(
+              spacing: 8,
+              children: [
+                for (final key in UserSettings.accentColors)
+                  _Swatch(
+                    color: AccentPalette.swatch(key),
+                    selected: settings.accentColor == key,
+                    label: key,
+                    onTap: () => update(settings.copyWith(accentColor: key)),
+                  ),
+              ],
             ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Abmelden'),
+          ),
+          _ChoiceRow<String>(
+            label: l10n.settingsSubjectColors,
+            hint: l10n.settingsSubjectColorsHint,
+            value: settings.subjectColorSource,
+            options: {
+              'units': l10n.settingsSubjectColorsUnits,
+              'webuntis': l10n.settingsSubjectColorsWebUntis,
+            },
+            onChanged: (v) => update(settings.copyWith(subjectColorSource: v)),
+          ),
+          _Switch(
+            title: l10n.settingsCompact,
+            value: settings.compactDensity,
+            onChanged: (v) => update(settings.copyWith(compactDensity: v)),
+          ),
+        ],
+      ),
+      _Section(
+        title: l10n.settingsSectionTimetable,
+        icon: Icons.calendar_view_week_outlined,
+        children: [
+          _ChoiceRow<String>(
+            label: l10n.settingsDefaultView,
+            value: settings.defaultTimetableView,
+            options: {'week': l10n.timetableViewWeek, 'day': l10n.timetableViewDay},
+            onChanged: (v) => update(settings.copyWith(defaultTimetableView: v)),
+          ),
+          _Switch(
+            title: l10n.settingsMerge,
+            subtitle: l10n.settingsMergeHint,
+            value: settings.mergeDoubleLessons,
+            onChanged: (v) => update(settings.copyWith(mergeDoubleLessons: v)),
+          ),
+          _Switch(
+            title: l10n.settingsDimPast,
+            subtitle: l10n.settingsDimPastHint,
+            value: settings.dimPastLessons,
+            onChanged: (v) => update(settings.copyWith(dimPastLessons: v)),
+          ),
+          _ChoiceRow<String>(
+            label: l10n.settingsTimeAxis,
+            value: settings.timeAxisMode,
+            options: {'time': l10n.settingsTimeAxisTime, 'periods': l10n.settingsTimeAxisPeriods},
+            onChanged: (v) => update(settings.copyWith(timeAxisMode: v)),
+          ),
+          _Switch(
+            title: l10n.settingsLongTeacherNames,
+            value: settings.preferLongTeacherNames,
+            onChanged: (v) => update(settings.copyWith(preferLongTeacherNames: v)),
+          ),
+          _Switch(
+            title: l10n.settingsShowLegend,
+            value: settings.showLegend,
+            onChanged: (v) => update(settings.copyWith(showLegend: v)),
+          ),
+          _Tile(
+            title: l10n.settingsStartTab,
+            trailing: DropdownButton<String>(
+              value: settings.startTab,
+              underline: const SizedBox.shrink(),
+              items: [
+                for (final tab in UserSettings.startTabs)
+                  DropdownMenuItem(
+                    value: tab,
+                    child: Text(switch (tab) {
+                      '/timetable' => l10n.navTimetable,
+                      '/grades' => l10n.navGrades,
+                      '/absences' => l10n.navAbsences,
+                      _ => l10n.navHome,
+                    }),
+                  ),
+              ],
+              onChanged: (v) => update(settings.copyWith(startTab: v)),
+            ),
+          ),
+        ],
+      ),
+    ];
+
+    final right = <Widget>[
+      _Section(
+        title: l10n.settingsSectionAbsences,
+        icon: Icons.event_busy_outlined,
+        children: [
+          _Tile(
+            title: l10n.settingsThreshold,
+            subtitle: l10n.settingsThresholdHint(settings.absenceThresholdHours),
+            trailing: _Stepper(
+              value: settings.absenceThresholdHours,
+              min: 4,
+              max: 200,
+              step: 2,
+              onChanged: (v) => update(settings.copyWith(absenceThresholdHours: v)),
+            ),
+          ),
+          _Tile(
+            title: l10n.settingsDeadline,
+            subtitle: l10n.settingsDeadlineValue(settings.excuseDeadlineDays),
+            trailing: _Stepper(
+              value: settings.excuseDeadlineDays,
+              min: 1,
+              max: 60,
+              onChanged: (v) => update(settings.copyWith(excuseDeadlineDays: v)),
+            ),
+          ),
+        ],
+      ),
+      _Section(
+        title: l10n.settingsSectionGrades,
+        icon: Icons.school_outlined,
+        children: [
+          _Switch(
+            title: l10n.settingsGradePrompts,
+            subtitle: l10n.settingsGradePromptsHint,
+            value: settings.gradePromptsEnabled,
+            onChanged: (v) => update(settings.copyWith(gradePromptsEnabled: v)),
+          ),
+          _Tile(
+            title: l10n.settingsGradeKey,
+            subtitle: controller.gradeBook.gradeKey.thresholds
+                .asMap()
+                .entries
+                .map((e) => '${e.key + 1}: ≥${e.value.toStringAsFixed(e.value == e.value.roundToDouble() ? 0 : 1)} %')
+                .join('  '),
+            onTap: () async {
+              final key = await showGradeKeyDialog(context, controller.gradeBook.gradeKey);
+              if (key != null) {
+                await controller.updateGradeBook(controller.gradeBook.copyWith(gradeKey: key));
+              }
+            },
+          ),
+          _Tile(
+            title: l10n.settingsExportGrades,
+            leading: Icons.upload_outlined,
+            onTap: () => _exportGrades(context, controller),
+          ),
+          _Tile(
+            title: l10n.settingsImportGrades,
+            leading: Icons.download_outlined,
+            onTap: () => _importGrades(context, controller),
+          ),
+        ],
+      ),
+      _Section(
+        title: l10n.settingsSectionNotifications,
+        icon: Icons.notifications_outlined,
+        children: [
+          if (kIsWeb || defaultTargetPlatform != TargetPlatform.android)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                l10n.settingsNotifyAndroidOnly,
+                style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
+              ),
+            ),
+          _Switch(
+            title: l10n.settingsBackgroundSync,
+            subtitle: l10n.settingsBackgroundSyncHint,
+            value: settings.backgroundSyncEnabled,
+            onChanged: (v) => update(settings.copyWith(backgroundSyncEnabled: v)),
+          ),
+          if (settings.backgroundSyncEnabled) ...[
+            _Tile(
+              title: l10n.settingsInterval,
+              trailing: DropdownButton<int>(
+                value: const [15, 30, 60, 120, 240].contains(settings.syncIntervalMinutes)
+                    ? settings.syncIntervalMinutes
+                    : 30,
+                underline: const SizedBox.shrink(),
+                items: [
+                  for (final m in const [15, 30, 60, 120, 240])
+                    DropdownMenuItem(value: m, child: Text(l10n.settingsIntervalValue(m))),
+                ],
+                onChanged: (v) => update(settings.copyWith(syncIntervalMinutes: v)),
+              ),
+            ),
+            _Switch(
+              title: l10n.settingsNotifyCancellations,
+              value: settings.notifyCancellations,
+              onChanged: (v) => update(settings.copyWith(notifyCancellations: v)),
+            ),
+            _Switch(
+              title: l10n.settingsNotifySubstitutions,
+              value: settings.notifySubstitutions,
+              onChanged: (v) => update(settings.copyWith(notifySubstitutions: v)),
+            ),
+            _Switch(
+              title: l10n.settingsNotifyRooms,
+              value: settings.notifyRoomChanges,
+              onChanged: (v) => update(settings.copyWith(notifyRoomChanges: v)),
+            ),
+            _Switch(
+              title: l10n.settingsNotifyExams,
+              value: settings.notifyNewExams,
+              onChanged: (v) => update(settings.copyWith(notifyNewExams: v)),
+            ),
+          ],
+        ],
+      ),
+      _Section(
+        title: l10n.settingsSectionData,
+        icon: Icons.storage_outlined,
+        children: [
+          _Tile(
+            title: l10n.settingsDiagnostics,
+            subtitle: l10n.settingsDiagnosticsHint,
+            leading: Icons.network_check,
+            onTap: controller.isAuthenticated ? () => _diagnostics(context, controller) : null,
+          ),
+          _Tile(
+            title: l10n.settingsClearCache,
+            subtitle: l10n.settingsClearCacheHint,
+            leading: Icons.cleaning_services_outlined,
+            onTap: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await controller.clearCache();
+              messenger.showSnackBar(SnackBar(content: Text(l10n.settingsCacheCleared)));
+              unawaited(controller.refreshAll());
+            },
+          ),
+          if (kIsWeb)
+            _ProxyField(
+              value: settings.corsProxyUrl,
+              onSaved: (v) => update(settings.copyWith(corsProxyUrl: v)),
+            ),
+        ],
+      ),
+      _Section(
+        title: l10n.settingsSectionAbout,
+        icon: Icons.info_outline,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Row(
+              children: [
+                const UnitsLogo(size: 44),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Units', style: Theme.of(context).textTheme.titleMedium),
+                      Text(l10n.settingsVersion(appVersion), style: Theme.of(context).textTheme.bodySmall),
+                      const SizedBox(height: 4),
+                      Text(l10n.settingsAboutText, style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _Tile(
+            title: l10n.settingsShortcuts,
+            leading: Icons.keyboard_outlined,
+            onTap: () => showShortcutsHelp(context),
+          ),
+          _Tile(
+            title: MaterialLocalizations.of(context).licensesPageTitle,
+            leading: Icons.description_outlined,
+            onTap: () => showLicensePage(context: context, applicationName: 'Units', applicationVersion: appVersion),
+          ),
+        ],
+      ),
+    ];
+
+    return Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 40),
+        children: [
+          ContentWidth(maxWidth: 1200, child: PageHeader(title: l10n.settingsTitle)),
+          ContentWidth(
+            maxWidth: 1200,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: Column(children: left)),
+                        const SizedBox(width: 16),
+                        Expanded(child: Column(children: right)),
+                      ],
+                    )
+                  : Column(children: [...left, ...right]),
+            ),
           ),
         ],
       ),
     );
+  }
 
-    if (confirmed == true) {
-      await controller.logout();
+  static Future<void> _exportGrades(BuildContext context, AppController controller) async {
+    final json = const JsonEncoder.withIndent('  ').convert({
+      'format': 'units-grades',
+      'version': 1,
+      'gradeBook': controller.gradeBook.toJson(),
+    });
+    final bytes = Uint8List.fromList(utf8.encode(json));
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile.fromData(bytes, mimeType: 'application/json', name: 'units-noten.json')],
+      fileNameOverrides: const ['units-noten.json'],
+      downloadFallbackEnabled: true,
+    ));
+  }
+
+  static Future<void> _importGrades(BuildContext context, AppController controller) async {
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final text = TextEditingController();
+    final raw = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.settingsImportGrades),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            controller: text,
+            maxLines: 8,
+            decoration: InputDecoration(hintText: l10n.settingsImportGradesHint),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.commonCancel)),
+          FilledButton(onPressed: () => Navigator.pop(context, text.text), child: Text(l10n.commonOk)),
+        ],
+      ),
+    );
+    text.dispose();
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      final map = decoded is Map && decoded['gradeBook'] is Map ? decoded['gradeBook'] : decoded;
+      if (map is! Map || map['entries'] is! List) throw const FormatException();
+      final imported = GradeBook.fromJson(Map<String, dynamic>.from(map));
+      var book = controller.gradeBook;
+      for (final entry in imported.entries) {
+        book = book.upsert(entry);
+      }
+      book = book.copyWith(
+        gradeKey: imported.gradeKey,
+        subjectWeights: {...book.subjectWeights, ...imported.subjectWeights},
+        targetGrades: {...book.targetGrades, ...imported.targetGrades},
+      );
+      await controller.updateGradeBook(book);
+      messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported(imported.entries.length))));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImportFailed)));
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final controller = _resolveController(context);
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => _buildContent(context, controller),
-    );
-  }
-
-  Widget _buildContent(BuildContext context, AppController controller) {
-    final colors = context.colors;
-    final settings = controller.settings;
-    _syncTextFields(settings);
-
-    final session = controller.session;
-    final serverText = (session?.server.isNotEmpty ?? false)
-        ? session!.server
-        : 'Nicht verbunden';
-    final schoolText = (session?.school.isNotEmpty ?? false)
-        ? session!.school
-        : 'Nicht verbunden';
-    final userDisplay = controller.studentDisplayName.isNotEmpty
-        ? controller.studentDisplayName
-        : 'Nicht angemeldet';
-    final classDisplay = controller.classDisplayName;
-    final selectedInterval = _syncIntervals.contains(settings.syncIntervalMinutes)
-        ? settings.syncIntervalMinutes
-        : 30;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Text(
-            'Einstellungen',
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
-              color: colors.textPrimary,
-            ),
+  static Future<void> _diagnostics(BuildContext context, AppController controller) async {
+    final l10n = context.l10n;
+    final future = controller.probeEndpoints();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.settingsDiagnostics),
+        content: SizedBox(
+          width: 420,
+          child: FutureBuilder<Map<String, String>>(
+            future: future,
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) {
+                return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()));
+              }
+              final colors = context.colors;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final e in snapshot.data!.entries)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        e.value == 'ok' ? Icons.check_circle : Icons.remove_circle_outline,
+                        color: e.value == 'ok' ? colors.signalSuccess : colors.textTertiary,
+                      ),
+                      title: Text(e.key),
+                      trailing: Text(
+                        e.value == 'ok' ? l10n.settingsDiagnosticsOk : e.value,
+                        style: TextStyle(fontSize: 12, color: colors.textSecondary),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
-        Divider(height: 1, thickness: 1, color: colors.border),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _SectionHeader(title: 'Darstellung'),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'Erscheinungsbild',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            SegmentedButton<String>(
-                              showSelectedIcon: false,
-                              style: _segmentedStyle(colors),
-                              segments: const [
-                                ButtonSegment<String>(
-                                  value: 'system',
-                                  label: Text('System'),
-                                ),
-                                ButtonSegment<String>(
-                                  value: 'light',
-                                  label: Text('Hell'),
-                                ),
-                                ButtonSegment<String>(
-                                  value: 'dark',
-                                  label: Text('Dunkel'),
-                                ),
-                              ],
-                              selected: {settings.themeMode},
-                              onSelectionChanged: (selection) {
-                                if (selection.isEmpty) return;
-                                unawaited(
-                                  controller.updateSettings(
-                                    settings.copyWith(
-                                      themeMode: selection.first,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    const _SectionHeader(
-                      title: 'Entschuldigung & Schnelldruck (HTL)',
-                    ),
-                    Card(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                            child: Column(
-                              children: [
-                                TextField(
-                                  controller: _fullNameController,
-                                  focusNode: _fullNameFocusNode,
-                                  textInputAction: TextInputAction.next,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Vollständiger Name (PDF)',
-                                    hintText: 'z. B. Max Mustermann',
-                                  ),
-                                  onChanged: (value) {
-                                    unawaited(
-                                      controller.updateSettings(
-                                        controller.settings.copyWith(
-                                          studentFullName: value.trim(),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  onSubmitted: (value) {
-                                    unawaited(
-                                      controller.updateSettings(
-                                        controller.settings.copyWith(
-                                          studentFullName: value.trim(),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 12),
-                                TextField(
-                                  controller: _teacherController,
-                                  focusNode: _teacherFocusNode,
-                                  textInputAction: TextInputAction.done,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Klassenlehrkraft (PDF)',
-                                    hintText: 'z. B. Mag. Muster',
-                                  ),
-                                  onChanged: (value) {
-                                    unawaited(
-                                      controller.updateSettings(
-                                        controller.settings.copyWith(
-                                          classTeacherName: value.trim(),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  onSubmitted: (value) {
-                                    unawaited(
-                                      controller.updateSettings(
-                                        controller.settings.copyWith(
-                                          classTeacherName: value.trim(),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                          Divider(height: 1, thickness: 1, color: colors.border),
-                          SwitchListTile.adaptive(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
-                            ),
-                            title: Text(
-                              'Eigenberechtigt',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                            subtitle: Text(
-                              settings.isSelfAuthorized
-                                  ? 'PDF-Unterschrift: Eigenberechtigte/r'
-                                  : 'PDF-Unterschrift: Erziehungsberechtigte/r',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: colors.textSecondary,
-                              ),
-                            ),
-                            value: settings.isSelfAuthorized,
-                            onChanged: (value) {
-                              unawaited(
-                                controller.updateSettings(
-                                  settings.copyWith(isSelfAuthorized: value),
-                                ),
-                              );
-                            },
-                          ),
-                          Divider(height: 1, thickness: 1, color: colors.border),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Entschuldigungsfrist (Tage)',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                          color: colors.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Abgabefrist ab Abwesenheitsende',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: colors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                _DeadlineStepper(
-                                  value: settings.excuseDeadlineDays,
-                                  min: _minDeadlineDays,
-                                  max: _maxDeadlineDays,
-                                  onChanged: (next) {
-                                    unawaited(
-                                      controller.updateSettings(
-                                        settings.copyWith(
-                                          excuseDeadlineDays: next,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    const _SectionHeader(
-                      title: 'Synchronisation & Benachrichtigungen',
-                    ),
-                    Card(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SwitchListTile.adaptive(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
-                            ),
-                            title: Text(
-                              'Hintergrund-Sync (Android)',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                            subtitle: Text(
-                              'Aktualisiert Stundenplan und Vertretungen im Hintergrund',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: colors.textSecondary,
-                              ),
-                            ),
-                            value: settings.backgroundSyncEnabled,
-                            onChanged: (value) {
-                              unawaited(
-                                controller.updateSettings(
-                                  settings.copyWith(
-                                    backgroundSyncEnabled: value,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          Divider(height: 1, thickness: 1, color: colors.border),
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  'Sync-Intervall',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                SegmentedButton<int>(
-                                  showSelectedIcon: false,
-                                  style: _segmentedStyle(colors),
-                                  segments: [
-                                    for (final minutes in _syncIntervals)
-                                      ButtonSegment<int>(
-                                        value: minutes,
-                                        label: Text(
-                                          '$minutes Min.',
-                                          style: tabularStyle(const TextStyle()),
-                                        ),
-                                      ),
-                                  ],
-                                  selected: {selectedInterval},
-                                  onSelectionChanged: (selection) {
-                                    if (selection.isEmpty) return;
-                                    unawaited(
-                                      controller.updateSettings(
-                                        settings.copyWith(
-                                          syncIntervalMinutes: selection.first,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    const _SectionHeader(title: 'Verbindung & Web'),
-                    Card(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _InfoRow(label: 'Server', value: serverText),
-                          Divider(height: 1, thickness: 1, color: colors.border),
-                          _InfoRow(label: 'Schule', value: schoolText),
-                          Divider(height: 1, thickness: 1, color: colors.border),
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: TextField(
-                              controller: _proxyController,
-                              focusNode: _proxyFocusNode,
-                              keyboardType: TextInputType.url,
-                              textInputAction: TextInputAction.done,
-                              decoration: const InputDecoration(
-                                labelText: 'Web CORS-Proxy URL',
-                                hintText: 'https://proxy.example.com',
-                                helperText:
-                                    'Nur für Flutter Web zur Umgehung von CORS-Beschränkungen',
-                                helperMaxLines: 2,
-                              ),
-                              onChanged: (value) {
-                                unawaited(
-                                  controller.updateSettings(
-                                    settings.copyWith(
-                                      corsProxyUrl: value.trim(),
-                                    ),
-                                  ),
-                                );
-                              },
-                              onSubmitted: (value) {
-                                unawaited(
-                                  controller.updateSettings(
-                                    settings.copyWith(
-                                      corsProxyUrl: value.trim(),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    const _SectionHeader(title: 'Konto'),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    color: colors.surfaceNested,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: colors.border),
-                                  ),
-                                  child: Icon(
-                                    Icons.person_outline,
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        userDisplay,
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                          color: colors.textPrimary,
-                                        ),
-                                      ),
-                                      if (classDisplay.isNotEmpty) ...[
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Klasse $classDisplay',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            color: colors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            OutlinedButton.icon(
-                              onPressed: controller.isAuthenticated
-                                  ? () => _confirmLogout(context, controller)
-                                  : null,
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size.fromHeight(48),
-                                foregroundColor: colors.signalDanger,
-                                side: BorderSide(
-                                  color: controller.isAuthenticated
-                                      ? colors.signalDanger.withValues(
-                                          alpha: 0.45,
-                                        )
-                                      : colors.border,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: const Icon(Icons.logout, size: 18),
-                              label: const Text(
-                                'Abmelden',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.commonClose)),
+        ],
+      ),
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Profile
+// -----------------------------------------------------------------------------
+
+class _ProfileSection extends StatelessWidget {
+  const _ProfileSection({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final profile = controller.activeProfile;
+    if (profile == null) return const SizedBox.shrink();
+    final others = controller.profiles.where((p) => p.id != profile.id && !p.isDemo).toList();
+    void save(SchoolProfile next) => unawaited(controller.updateProfile(next));
+
+    return _Section(
+      title: l10n.settingsSectionProfile,
+      icon: Icons.person_outline,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          child: ProfileCard(profile: profile, active: true),
+        ),
+        if (!profile.isDemo) ...[
+          _TextSetting(
+            key: ValueKey('name-${profile.id}'),
+            label: l10n.settingsStudentName,
+            value: profile.studentNameOverride,
+            autoValue: profile.studentDisplayName,
+            icon: Icons.badge_outlined,
+            onSaved: (v) => save(profile.copyWith(studentNameOverride: v)),
+          ),
+          _TextSetting(
+            key: ValueKey('teacher-${profile.id}'),
+            label: l10n.settingsClassTeacher,
+            value: profile.classTeacherOverride,
+            autoValue: profile.classTeacherAuto,
+            icon: Icons.supervisor_account_outlined,
+            onSaved: (v) => save(profile.copyWith(classTeacherOverride: v)),
+          ),
+          _Switch(
+            title: l10n.settingsSelfAuthorized,
+            subtitle: l10n.settingsSelfAuthorizedHint,
+            value: profile.isSelfAuthorized,
+            onChanged: (v) => save(profile.copyWith(isSelfAuthorized: v)),
+          ),
+          _TextSetting(
+            key: ValueKey('school-${profile.id}'),
+            label: l10n.settingsSchoolName,
+            value: profile.schoolDisplayName,
+            hint: l10n.settingsSchoolHint,
+            icon: Icons.school_outlined,
+            onSaved: (v) => save(profile.copyWith(schoolDisplayName: v)),
+          ),
+          _TextSetting(
+            key: ValueKey('address-${profile.id}'),
+            label: l10n.settingsSchoolAddress,
+            value: profile.schoolAddress,
+            icon: Icons.place_outlined,
+            onSaved: (v) => save(profile.copyWith(schoolAddress: v)),
+          ),
+        ],
+        if (others.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: Text(l10n.settingsOtherProfiles, style: Theme.of(context).textTheme.titleSmall),
+          ),
+          for (final other in others)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: ProfileCard(
+                profile: other,
+                onTap: () => controller.activateProfile(other.id),
+                onRemove: () async {
+                  if (await confirmRemoveProfile(context, other)) {
+                    await controller.removeProfile(other.id);
+                  }
+                },
               ),
             ),
+        ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: controller.beginAddProfile,
+                icon: const Icon(Icons.add),
+                label: Text(l10n.profilesAdd),
+              ),
+              if (!profile.isDemo)
+                TextButton.icon(
+                  onPressed: controller.signOut,
+                  icon: const Icon(Icons.logout),
+                  label: Text(l10n.settingsSignOut),
+                ),
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: context.colors.signalDanger),
+                onPressed: () async {
+                  if (await confirmRemoveProfile(context, profile)) {
+                    await controller.removeProfile(profile.id);
+                  }
+                },
+                icon: const Icon(Icons.delete_outline),
+                label: Text(l10n.loginRemoveProfile),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
-
-  ButtonStyle _segmentedStyle(AppColors colors) {
-    return ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
-      tapTargetSize: MaterialTapTargetSize.padded,
-      side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
-      backgroundColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return colors.accent.withValues(alpha: 0.12);
-        }
-        return colors.surface;
-      }),
-      foregroundColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return colors.accent;
-        }
-        return colors.textSecondary;
-      }),
-    );
-  }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
+// -----------------------------------------------------------------------------
+// Building blocks
+// -----------------------------------------------------------------------------
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.icon, required this.children});
 
   final String title;
+  final IconData icon;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(
-        title.toUpperCase(),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.6,
-          color: colors.textSecondary,
+      padding: const EdgeInsets.only(bottom: 16),
+      child: SectionCard(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+              child: Row(
+                children: [
+                  Icon(icon, size: 20, color: colors.accent),
+                  const SizedBox(width: 10),
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                ],
+              ),
+            ),
+            ...children,
+          ],
         ),
       ),
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.label,
-    required this.value,
-  });
+class _Tile extends StatelessWidget {
+  const _Tile({required this.title, this.subtitle, this.trailing, this.leading, this.onTap});
 
-  final String label;
-  final String value;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final IconData? leading;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    return ListTile(
+      leading: leading != null ? Icon(leading) : null,
+      title: Text(title),
+      subtitle: subtitle != null ? Text(subtitle!) : null,
+      trailing: trailing ?? (onTap != null ? const Icon(Icons.chevron_right) : null),
+      onTap: onTap,
+    );
+  }
+}
+
+class _Switch extends StatelessWidget {
+  const _Switch({required this.title, this.subtitle, required this.value, required this.onChanged});
+
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      title: Text(title),
+      subtitle: subtitle != null ? Text(subtitle!) : null,
+      value: value,
+      onChanged: onChanged,
+    );
+  }
+}
+
+class _ChoiceRow<T extends Object> extends StatelessWidget {
+  const _ChoiceRow({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.hint,
+  });
+
+  final String label;
+  final String? hint;
+  final T value;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: colors.textPrimary,
-              ),
-            ),
+          Text(label, style: Theme.of(context).textTheme.bodyLarge),
+          if (hint != null)
+            Text(hint!, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          SegmentedButton<T>(
+            showSelectedIcon: false,
+            segments: [
+              for (final e in options.entries) ButtonSegment(value: e.key, label: Text(e.value)),
+            ],
+            selected: {value},
+            onSelectionChanged: (s) => onChanged(s.first),
           ),
         ],
       ),
@@ -676,65 +705,173 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _DeadlineStepper extends StatelessWidget {
-  const _DeadlineStepper({
+class _Swatch extends StatelessWidget {
+  const _Swatch({required this.color, required this.selected, required this.label, required this.onTap});
+
+  final Color color;
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: selected ? context.colors.textPrimary : Colors.transparent,
+              width: 2.5,
+            ),
+          ),
+          child: selected ? const Icon(Icons.check, size: 16, color: Colors.white) : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _Stepper extends StatelessWidget {
+  const _Stepper({
     required this.value,
     required this.min,
     required this.max,
     required this.onChanged,
+    this.step = 1,
   });
 
   final int value;
   final int min;
   final int max;
+  final int step;
   final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final canDecrement = value > min;
-    final canIncrement = value < max;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          onPressed: value - step >= min ? () => onChanged(value - step) : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        SizedBox(
+          width: 36,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            style: tabularStyle(const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          onPressed: value + step <= max ? () => onChanged(value + step) : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+      ],
+    );
+  }
+}
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surfaceNested,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.border),
+/// Text setting that saves when editing ends (enter or focus loss).
+class _TextSetting extends StatefulWidget {
+  const _TextSetting({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onSaved,
+    this.autoValue,
+    this.hint,
+    this.icon,
+  });
+
+  final String label;
+  final String value;
+  final String? autoValue;
+  final String? hint;
+  final IconData? icon;
+  final ValueChanged<String> onSaved;
+
+  @override
+  State<_TextSetting> createState() => _TextSettingState();
+}
+
+class _TextSettingState extends State<_TextSetting> {
+  late final TextEditingController _text = TextEditingController(text: widget.value);
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _commit();
+    });
+  }
+
+  void _commit() {
+    final value = _text.text.trim();
+    if (value != widget.value) widget.onSaved(value);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final auto = widget.autoValue;
+    String? helper = widget.hint;
+    if (auto != null) {
+      helper = auto.trim().isNotEmpty ? l10n.settingsAutoDetected(auto) : l10n.settingsNotDetected;
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      child: TextField(
+        controller: _text,
+        focusNode: _focus,
+        onSubmitted: (_) => _commit(),
+        decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: auto != null && auto.trim().isNotEmpty ? auto : (auto != null ? null : l10n.settingsOverrideHint),
+          helperText: helper,
+          helperMaxLines: 2,
+          prefixIcon: widget.icon != null ? Icon(widget.icon) : null,
+          isDense: true,
+        ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: 'Frist verringern',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: canDecrement
-                ? () => onChanged((value - 1).clamp(min, max))
-                : null,
-            icon: const Icon(Icons.remove, size: 18),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              '$value Tage',
-              style: tabularStyle(
-                TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Frist erhöhen',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: canIncrement
-                ? () => onChanged((value + 1).clamp(min, max))
-                : null,
-            icon: const Icon(Icons.add, size: 18),
-          ),
-        ],
-      ),
+    );
+  }
+}
+
+class _ProxyField extends StatelessWidget {
+  const _ProxyField({required this.value, required this.onSaved});
+
+  final String value;
+  final ValueChanged<String> onSaved;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TextSetting(
+      label: context.l10n.settingsProxy,
+      value: value,
+      hint: context.l10n.loginProxyHint,
+      icon: Icons.shield_outlined,
+      onSaved: onSaved,
     );
   }
 }

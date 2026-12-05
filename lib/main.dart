@@ -2,17 +2,21 @@ import 'dart:async';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/background_sync.dart';
 import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/core/theme/app_theme.dart';
+import 'package:units/core/time/now_ticker.dart';
 import 'package:units/features/absences/absences_screen.dart';
 import 'package:units/features/filter/filter_screen.dart';
-import 'package:units/features/home/bento_home_screen.dart';
+import 'package:units/features/grades/grades_screen.dart';
+import 'package:units/features/home/home_screen.dart';
 import 'package:units/features/messages/messages_screen.dart';
 import 'package:units/features/settings/settings_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
 import 'package:units/features/tasks/tasks_screen.dart';
 import 'package:units/features/timetable/timetable_screen.dart';
+import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 
 void main() {
@@ -20,16 +24,20 @@ void main() {
   runApp(const UnitsApp());
 }
 
-/// Root widget bootstrapping [AppController], theming, and [GoRouter].
+/// Root widget bootstrapping [AppController], theming, l10n and routing.
 class UnitsApp extends StatefulWidget {
   const UnitsApp({
     super.key,
     this.controller,
     this.autoInitialize = true,
+    this.ticker,
   });
 
   final AppController? controller;
   final bool autoInitialize;
+
+  /// Injected clock ticker (tests).
+  final NowTicker? ticker;
 
   @override
   State<UnitsApp> createState() => _UnitsAppState();
@@ -38,6 +46,7 @@ class UnitsApp extends StatefulWidget {
 class _UnitsAppState extends State<UnitsApp> {
   late final AppController _controller;
   late final bool _ownsController;
+  late final NowTicker _ticker;
   late final GoRouter _router;
   StreamSubscription<Uri?>? _widgetClickSub;
 
@@ -46,13 +55,17 @@ class _UnitsAppState extends State<UnitsApp> {
     super.initState();
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? AppController();
-    _controller.onDataSynced = () => WidgetSyncService.syncFromController(_controller);
+    _ticker = widget.ticker ?? NowTicker(clock: () => _controller.now);
+    if (widget.ticker == null) _ticker.start();
+    _controller.onDataSynced = _onDataSynced;
+    _controller.onSettingsChanged = _onSettingsChanged;
     _router = createAppRouter(
       _controller,
-      homeBuilder: (_) => const BentoHomeScreen(),
+      homeBuilder: (_) => const HomeScreen(),
       timetableBuilder: (_) => const TimetableScreen(),
-      filterBuilder: (_) => const FilterScreen(),
+      gradesBuilder: (_) => const GradesScreen(),
       absencesBuilder: (_) => const AbsencesScreen(),
+      filterBuilder: (_, UntisEntity? initial) => FilterScreen(initialEntity: initial),
       tasksBuilder: (_) => const TasksScreen(),
       messagesBuilder: (_) => const MessagesScreen(),
       settingsBuilder: (_) => const SettingsScreen(),
@@ -60,8 +73,30 @@ class _UnitsAppState extends State<UnitsApp> {
 
     _widgetClickSub = WidgetSyncService.widgetClickStream.listen(_handleWidgetUri);
 
-    if (widget.autoInitialize) {
-      unawaited(_bootstrap());
+    if (widget.autoInitialize) unawaited(_bootstrap());
+  }
+
+  Future<void> _onDataSynced() async {
+    _ticker.tick();
+    await WidgetSyncService.syncFromController(_controller);
+  }
+
+  Future<void> _onSettingsChanged(UserSettings previous, UserSettings next) async {
+    if (previous.backgroundSyncEnabled != next.backgroundSyncEnabled ||
+        previous.syncIntervalMinutes != next.syncIntervalMinutes ||
+        previous.anyChangeNotification != next.anyChangeNotification) {
+      await BackgroundSync.configure(
+        enabled: next.backgroundSyncEnabled,
+        intervalMinutes: next.syncIntervalMinutes,
+      );
+      if (next.anyChangeNotification && !previous.anyChangeNotification) {
+        await BackgroundSync.requestNotificationPermission();
+      }
+    }
+    if (previous.mergeDoubleLessons != next.mergeDoubleLessons ||
+        previous.dimPastLessons != next.dimPastLessons ||
+        previous.languageCode != next.languageCode) {
+      await WidgetSyncService.syncFromController(_controller);
     }
   }
 
@@ -70,9 +105,7 @@ class _UnitsAppState extends State<UnitsApp> {
     if (!mounted) return;
 
     final initialUri = await WidgetSyncService.initiallyLaunchedFromHomeWidget();
-    if (mounted && initialUri != null) {
-      _handleWidgetUri(initialUri);
-    }
+    if (mounted && initialUri != null) _handleWidgetUri(initialUri);
 
     try {
       await BackgroundSync.initialize(
@@ -80,7 +113,7 @@ class _UnitsAppState extends State<UnitsApp> {
         intervalMinutes: _controller.settings.syncIntervalMinutes,
       );
     } catch (_) {
-      // Ignore background sync initialization errors on unsupported platforms or tests.
+      // Unsupported platform or tests.
     }
   }
 
@@ -88,20 +121,21 @@ class _UnitsAppState extends State<UnitsApp> {
     if (uri == null || uri.scheme != 'units') return;
     final host = uri.host.toLowerCase();
     final path = uri.path.toLowerCase();
-
-    if (host == 'timetable') {
-      _router.go('/timetable');
-      return;
-    }
-
-    if (host == 'absences') {
-      if (path == '/quickprint') {
-        _router.go('/absences?action=quickprint');
-      } else if (path == '/report') {
-        _router.go('/absences?action=report');
-      } else {
-        _router.go('/absences');
-      }
+    switch (host) {
+      case 'timetable':
+        _router.go('/timetable');
+      case 'home':
+        _router.go('/home');
+      case 'grades':
+        _router.go('/grades');
+      case 'absences':
+        if (path == '/quickprint') {
+          _router.go('/absences?action=quickprint');
+        } else if (path == '/report') {
+          _router.go('/absences?action=report');
+        } else {
+          _router.go('/absences');
+        }
     }
   }
 
@@ -109,9 +143,8 @@ class _UnitsAppState extends State<UnitsApp> {
   void dispose() {
     unawaited(_widgetClickSub?.cancel());
     _router.dispose();
-    if (_ownsController) {
-      _controller.dispose();
-    }
+    if (widget.ticker == null) _ticker.dispose();
+    if (_ownsController) _controller.dispose();
     super.dispose();
   }
 
@@ -119,28 +152,43 @@ class _UnitsAppState extends State<UnitsApp> {
   Widget build(BuildContext context) {
     return AppScope(
       controller: _controller,
-      child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          return MaterialApp.router(
-            title: 'Units',
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
-            themeMode: _controller.themeMode,
-            routerConfig: _router,
-            builder: (context, child) {
-              if (_controller.isInitializing && !_controller.isAuthenticated) {
-                return const Scaffold(
-                  body: Center(
-                    child: CircularProgressIndicator(),
-                  ),
-                );
-              }
-              return child ?? const SizedBox.shrink();
-            },
-          );
-        },
+      child: NowScope(
+        ticker: _ticker,
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            final settings = _controller.settings;
+            return MaterialApp.router(
+              title: 'Units',
+              onGenerateTitle: (context) => context.l10n.appName,
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.build(
+                Brightness.light,
+                accent: settings.accentColor,
+                compact: settings.compactDensity,
+              ),
+              darkTheme: AppTheme.build(
+                Brightness.dark,
+                accent: settings.accentColor,
+                compact: settings.compactDensity,
+              ),
+              themeMode: _controller.themeMode,
+              locale: _controller.locale,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              localeResolutionCallback: (locale, supported) {
+                if (locale != null && locale.languageCode == 'de') {
+                  return const Locale('de');
+                }
+                return const Locale('en');
+              },
+              routerConfig: _router,
+            );
+          },
+        ),
       ),
     );
   }

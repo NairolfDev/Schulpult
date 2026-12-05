@@ -5,42 +5,53 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../models/untis_models.dart';
+import 'absence_stats.dart';
 import 'timetable_analyzer.dart';
 
+/// Builds the excuse note ("Entschuldigung") PDF. The document stays German:
+/// it is handed in at an Austrian school.
 class ExcusePdfService {
   const ExcusePdfService._();
 
   static final PdfColor _barColor = PdfColor.fromInt(0xFFCCCCCC);
 
   static Future<Uint8List> buildExcusePdf({
-    required String studentName,
+    required SchoolProfile profile,
     required String className,
     required List<UntisAbsence> absences,
-    required UserSettings settings,
+    List<TimegridSlot> timegrid = const [],
+    SchoolYear? schoolYear,
     String? customReason,
     DateTime? issueDate,
-    String? username,
   }) async {
     final effectiveDate = issueDate ?? DateTime.now();
-    final schoolYearStart = effectiveDate.month >= 9
-        ? effectiveDate.year
-        : effectiveDate.year - 1;
-    final schoolYearEnd = schoolYearStart + 1;
+    final year = schoolYear != null && schoolYear.startDate > 0
+        ? schoolYear
+        : SchoolYear.fallbackFor(effectiveDate);
+    final schoolYearStart = year.start.year;
+    final schoolYearEnd = year.end.year;
 
-    final displayName = settings.studentFullName.trim().isNotEmpty
-        ? settings.studentFullName.trim()
-        : studentName.trim();
-    final effectiveUsername =
-        (username != null && username.trim().isNotEmpty)
-            ? username.trim()
-            : studentName.trim();
-    final teacherName = settings.classTeacherName.trim();
+    final displayName = profile.effectiveStudentName;
+    final effectiveUsername = profile.username.trim().isNotEmpty
+        ? profile.username.trim()
+        : displayName;
+    final teacherName = profile.effectiveClassTeacher;
+    final schoolName = profile.schoolLabel.trim();
+    final schoolAddress = profile.schoolAddress.trim();
+    final signatureLabel = profile.isSelfAuthorized
+        ? 'Unterschrift (eigenberechtigt)'
+        : 'Unterschrift Erziehungsberechtigte/r';
     final trimmedCustomReason = customReason?.trim() ?? '';
 
     final groups = TimetableAnalyzer.groupAbsencesByDay(absences);
+    // Same counting as the rest of the app (lesson units from the timegrid).
+    int hoursOf(DailyAbsenceGroup group) => timegrid.isEmpty
+        ? group.schoolHours
+        : group.items.fold<int>(
+            0, (sum, a) => sum + AbsenceStats.lessonUnits(a, timegrid));
     final dateRangeText = groups.isNotEmpty
         ? '${_formatDate(groups.first.date)} - ${_formatDate(groups.last.date)}'
-        : '14.09.$schoolYearStart - 11.07.$schoolYearEnd';
+        : '${_formatDate(year.start)} - ${_formatDate(year.end)}';
 
     final theme = pw.ThemeData.withFont(
       base: pw.Font.times(),
@@ -52,7 +63,7 @@ class ExcusePdfService {
       theme: theme,
       title: 'Entschuldigung über das Fernbleiben vom Unterricht',
       author: displayName,
-      creator: 'Units - HTBLA Grieskirchen',
+      creator: schoolName.isNotEmpty ? 'Units - $schoolName' : 'Units',
     );
 
     document.addPage(
@@ -64,6 +75,7 @@ class ExcusePdfService {
           date: effectiveDate,
           pageNumber: context.pageNumber,
           pagesCount: context.pagesCount,
+          schoolName: schoolName,
         ),
         build: (context) => [
           pw.Align(
@@ -71,14 +83,16 @@ class ExcusePdfService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                pw.Text(
-                  'HTBLA GRIESKIRCHEN',
-                  style: const pw.TextStyle(fontSize: 9.5),
-                ),
-                pw.Text(
-                  'A-4710, Parzer Schulstr. 1',
-                  style: const pw.TextStyle(fontSize: 9.5),
-                ),
+                if (schoolName.isNotEmpty)
+                  pw.Text(
+                    schoolName.toUpperCase(),
+                    style: const pw.TextStyle(fontSize: 9.5),
+                  ),
+                if (schoolAddress.isNotEmpty)
+                  pw.Text(
+                    schoolAddress,
+                    style: const pw.TextStyle(fontSize: 9.5),
+                  ),
                 pw.Text(
                   'Schuljahr : $schoolYearStart/$schoolYearEnd',
                   style: const pw.TextStyle(fontSize: 9.5),
@@ -134,6 +148,7 @@ class ExcusePdfService {
           _buildAbsenceTable(
             groups: groups,
             customReason: trimmedCustomReason,
+            hoursOf: hoursOf,
           ),
           pw.SizedBox(height: 50),
           pw.Row(
@@ -145,7 +160,7 @@ class ExcusePdfService {
                 width: 130,
               ),
               _signatureField(
-                label: 'Unterschrift (Erzber./Eigenber.)',
+                label: signatureLabel,
                 width: 230,
               ),
             ],
@@ -157,9 +172,19 @@ class ExcusePdfService {
     return document.save();
   }
 
+  /// `Entschuldigung_HTBLA_Grieskirchen_2026-12-04.pdf`
+  static String fileNameFor(SchoolProfile profile, DateTime date) {
+    final school = profile.schoolLabel
+        .replaceAll(RegExp(r'[^A-Za-z0-9ÄÖÜäöüß]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final day =
+        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    return school.isEmpty ? 'Entschuldigung_$day.pdf' : 'Entschuldigung_${school}_$day.pdf';
+  }
+
   static Future<void> printOrShareExcusePdf(
     Uint8List pdfBytes, {
-    String filename = 'Entschuldigung_HTBLA_Grieskirchen.pdf',
+    String filename = 'Entschuldigung.pdf',
   }) async {
     await Printing.layoutPdf(
       onLayout: (_) async => pdfBytes,
@@ -179,9 +204,10 @@ class ExcusePdfService {
   static pw.Widget _buildAbsenceTable({
     required List<DailyAbsenceGroup> groups,
     required String customReason,
+    required int Function(DailyAbsenceGroup) hoursOf,
   }) {
     final totalSchoolHours =
-        groups.fold<int>(0, (sum, group) => sum + group.schoolHours);
+        groups.fold<int>(0, (sum, group) => sum + hoursOf(group));
     final totalMinutes =
         groups.fold<int>(0, (sum, group) => sum + group.totalMinutes);
     final totalFormattedDuration =
@@ -218,7 +244,7 @@ class ExcusePdfService {
           pw.TableRow(
             children: [
               _tableCell(_formatDate(group.date)),
-              _tableCell('${group.schoolHours}', align: pw.TextAlign.right),
+              _tableCell('${hoursOf(group)}', align: pw.TextAlign.right),
               _tableCell(group.formattedDuration, align: pw.TextAlign.right),
               _reasonCell(reason),
             ],
@@ -330,6 +356,7 @@ class ExcusePdfService {
     required DateTime date,
     required int pageNumber,
     required int pagesCount,
+    required String schoolName,
   }) {
     final timestamp = '${_formatDate(date)}   ${_formatTime(date)}';
     return pw.Container(
@@ -357,7 +384,7 @@ class ExcusePdfService {
               children: [
                 pw.Text(timestamp, style: const pw.TextStyle(fontSize: 8.5)),
                 pw.Text(
-                  'HTBLA Grieskirchen',
+                  schoolName,
                   style: const pw.TextStyle(fontSize: 8.5),
                 ),
               ],

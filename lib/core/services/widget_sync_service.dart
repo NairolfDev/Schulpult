@@ -1,12 +1,61 @@
+import 'dart:ui' show Locale, PlatformDispatcher;
+
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
+import 'package:units/features/absences/absence_gauge.dart';
+import 'package:units/features/timetable/lesson_style.dart';
+import 'package:units/features/timetable/week_grid.dart';
+import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 
-/// Synchronizes timetable and absence summaries to native Android Home Screen Widgets.
+/// Everything the Android home screen widgets show, computed in Dart so the
+/// Kotlin side only renders strings and states.
+class WidgetInput {
+  const WidgetInput({
+    required this.now,
+    required this.todayLessons,
+    required this.weekMonday,
+    required this.weekLessons,
+    required this.absences,
+    required this.settings,
+    this.nextSchoolDay,
+    this.examKeys = const {},
+  });
+
+  final DateTime now;
+  final List<UntisLesson> todayLessons;
+  final DateTime weekMonday;
+  final List<UntisLesson> weekLessons;
+  final AbsenceSummary absences;
+  final UserSettings settings;
+
+  /// Shown in the day widget when today has no (more) lessons.
+  final (DateTime, List<UntisLesson>)? nextSchoolDay;
+
+  /// `yyyymmdd|SUBJECT` keys with an exam (see [TimetableDisplayOptions.keyOf]).
+  final Set<String> examKeys;
+}
+
+/// States the Kotlin providers map to colors.
+abstract final class WidgetState {
+  static const normal = 'normal';
+  static const past = 'past';
+  static const current = 'current';
+  static const cancelled = 'cancelled';
+  static const changed = 'changed';
+  static const exam = 'exam';
+  static const today = 'today';
+}
+
 class WidgetSyncService {
   const WidgetSyncService._();
+
+  static const dayRows = 8;
+  static const weekSlots = 8;
 
   static const _timetableProvider = 'TimetableWidgetProvider';
   static const _weeklyTimetableProvider = 'WeeklyTimetableWidgetProvider';
@@ -31,235 +80,220 @@ class WidgetSyncService {
     }
   }
 
-  /// Pushes the latest timetable and absence snapshot from [controller] to Android widgets.
-  static Future<void> syncFromController(AppController controller) {
-    return syncData(
-      todayLessons: controller.todayLessons,
-      absences: controller.absences,
-      weekLessons: controller.weekLessons,
-      selectedWeekStart: controller.selectedWeekStart,
-      excuseDeadlineDays: controller.settings.excuseDeadlineDays,
-    );
+  /// Language for widgets and notifications (no BuildContext available).
+  static AppLocalizations localizationsFor(UserSettings settings) {
+    final code = settings.languageCode == 'system'
+        ? PlatformDispatcher.instance.locale.languageCode
+        : settings.languageCode;
+    return lookupAppLocalizations(Locale(code == 'de' ? 'de' : 'en'));
   }
 
-  /// Pushes raw [todayLessons], [weekLessons], and [absences] summaries to Android Home Screen Widgets.
-  static Future<void> syncData({
-    required List<UntisLesson> todayLessons,
-    required List<UntisAbsence> absences,
-    List<UntisLesson> weekLessons = const [],
-    DateTime? selectedWeekStart,
-    int excuseDeadlineDays = 7,
-    DateTime? now,
-  }) async {
+  /// Pushes the active profile's data from [controller] to the widgets.
+  static Future<void> syncFromController(AppController controller) {
+    if (!_isAndroid || controller.activeProfile == null) return Future.value();
+    final now = controller.now;
+    final monday = AppController.currentSchoolWeek(now);
+    return push(WidgetInput(
+      now: now,
+      todayLessons: controller.todayLessons,
+      weekMonday: monday,
+      weekLessons: controller.lessonsForWeek(monday),
+      absences: controller.absenceSummary,
+      settings: controller.settings,
+      nextSchoolDay: controller.nextSchoolDay,
+      examKeys: {
+        for (final e in controller.exams)
+          TimetableDisplayOptions.keyOf(e.date, e.subject.toUpperCase()),
+      },
+    ));
+  }
+
+  static Future<void> push(WidgetInput input) async {
     if (!_isAndroid) return;
-
-    final currentNow = now ?? DateTime.now();
-    final ttDate = _formatShortGermanDate(currentNow);
-    final status = TimetableAnalyzer.resolveCurrentStatus(todayLessons, currentNow);
-    final ttSubtitle = _buildTimetableSubtitle(status);
-    final rows = _buildTimetableRows(todayLessons, currentNow);
-
-    final openAbsences = absences.where((a) => !a.isExcused).toList(growable: false);
-    final absOpenSubtitle = _buildAbsenceSubtitle(openAbsences);
-
-    final dayOnly = DateTime(currentNow.year, currentNow.month, currentNow.day);
-    final monday = selectedWeekStart != null
-        ? AppController.mondayOf(selectedWeekStart)
-        : AppController.mondayOf(dayOnly);
-    final friday = monday.add(const Duration(days: 4));
-    final wkRange = '${_formatDdMm(monday)} – ${_formatDdMm(friday)}';
-    final dayDiff = dayOnly.difference(monday).inDays;
-    final wkTodayIndex = (dayDiff >= 0 && dayDiff < 5) ? dayDiff : -1;
-
-    final sourceWeekLessons = weekLessons.isNotEmpty ? weekLessons : todayLessons;
-    final weeklySlots = _buildWeeklySlots(sourceWeekLessons, monday);
-
+    final l10n = localizationsFor(input.settings);
+    await initializeDateFormatting(l10n.localeName);
+    final data = buildPayload(input, l10n);
     try {
       await Future.wait([
-        HomeWidget.saveWidgetData<String>('tt_date', ttDate),
-        HomeWidget.saveWidgetData<String>('tt_subtitle', ttSubtitle),
-        HomeWidget.saveWidgetData<String>('tt_row_1', rows[0]),
-        HomeWidget.saveWidgetData<String>('tt_row_2', rows[1]),
-        HomeWidget.saveWidgetData<String>('tt_row_3', rows[2]),
+        for (final e in data.entries)
+          if (e.value is int)
+            HomeWidget.saveWidgetData<int>(e.key, e.value as int)
+          else
+            HomeWidget.saveWidgetData<String>(e.key, e.value.toString()),
       ]);
       await HomeWidget.updateWidget(androidName: _timetableProvider);
-
-      await Future.wait([
-        HomeWidget.saveWidgetData<String>('abs_open_count', '${openAbsences.length}'),
-        HomeWidget.saveWidgetData<String>('abs_open_subtitle', absOpenSubtitle),
-      ]);
-      await HomeWidget.updateWidget(androidName: _absenceProvider);
-
-      final weeklyFutures = <Future<bool?>>[
-        HomeWidget.saveWidgetData<String>('wk_range', wkRange),
-        HomeWidget.saveWidgetData<int>('wk_today_index', wkTodayIndex),
-      ];
-      for (var day = 0; day < 5; day++) {
-        for (var slot = 0; slot < 6; slot++) {
-          weeklyFutures.add(
-            HomeWidget.saveWidgetData<String>(
-              'wk_d${day}_s$slot',
-              weeklySlots[day][slot],
-            ),
-          );
-        }
-      }
-      await Future.wait(weeklyFutures);
       await HomeWidget.updateWidget(androidName: _weeklyTimetableProvider);
+      await HomeWidget.updateWidget(androidName: _absenceProvider);
     } catch (_) {
-      // Ignore widget sync errors on devices/tests without the widget channel.
+      // No widget channel (tests, unsupported launchers).
     }
   }
 
-  static String _formatShortGermanDate(DateTime date) {
-    const weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-    final wd = weekdays[(date.weekday - 1).clamp(0, 6)];
-    return '$wd, ${_formatDdMm(date)}';
-  }
+  /// Pure: all widget keys and values. Exposed for tests.
+  static Map<String, Object> buildPayload(WidgetInput input, AppLocalizations l10n) {
+    final dates = Dates(l10n.localeName);
+    final now = input.now;
+    final settings = input.settings;
+    List<UntisLesson> display(List<UntisLesson> list) => settings.mergeDoubleLessons
+        ? TimetableAnalyzer.mergeConsecutiveLessons(list)
+        : (List.of(list)..sort((a, b) => a.startDateTime.compareTo(b.startDateTime)));
 
-  static String _formatDdMm(DateTime date) {
-    final dd = date.day.toString().padLeft(2, '0');
-    final mm = date.month.toString().padLeft(2, '0');
-    return '$dd.$mm.';
-  }
+    final data = <String, Object>{};
 
-  static String _buildAbsenceSubtitle(List<UntisAbsence> openAbsences) {
-    if (openAbsences.isEmpty) {
-      return 'Keine offenen Abwesenheiten';
+    // --- Day widget -------------------------------------------------------
+    final today = display(input.todayLessons);
+    final status = TimetableAnalyzer.resolveCurrentStatus(today, now);
+    var dayLessons = today;
+    var dayTitle = dates.medium(now);
+    String subtitle;
+    if (status.currentLesson != null) {
+      subtitle = l10n.widgetNow(
+        _subject(status.currentLesson!),
+        status.remainingMinutes ?? 0,
+      );
+    } else if (status.nextLesson != null) {
+      subtitle = l10n.widgetNext(_subject(status.nextLesson!), status.minutesUntilNext ?? 0);
+    } else {
+      final next = input.nextSchoolDay;
+      final nextIsLater = next != null && formatUntisDate(next.$1) != formatUntisDate(now);
+      subtitle = today.isNotEmpty ? l10n.widgetSchoolOver : l10n.widgetNoLessons;
+      if (nextIsLater && next.$2.isNotEmpty) {
+        dayLessons = display(next.$2);
+        dayTitle = dates.medium(next.$1);
+        subtitle = '$subtitle · ${l10n.widgetNextDay(dates.weekdayLong(next.$1))}';
+      }
     }
-    var totalHours = 0;
-    for (final absence in openAbsences) {
-      final minutes =
-          parseUntisTime(absence.endTime) - parseUntisTime(absence.startTime);
-      totalHours += (minutes / 50).round().clamp(1, 14);
+    data['tt_date'] = dayTitle;
+    data['tt_subtitle'] = subtitle;
+    // Keep the current lesson visible: drop past rows only when they don't fit.
+    var rows = dayLessons;
+    if (rows.length > dayRows) {
+      final firstRelevant = rows.indexWhere((l) => l.endDateTime.isAfter(now));
+      final start = firstRelevant < 0 ? rows.length - dayRows : firstRelevant.clamp(0, rows.length - dayRows);
+      rows = rows.sublist(start, start + dayRows);
     }
-    return 'offen · $totalHours Std.';
-  }
+    for (var i = 0; i < dayRows; i++) {
+      final key = 'tt_row_${i + 1}';
+      if (i >= rows.length) {
+        data[key] = '';
+        data['${key}_state'] = WidgetState.normal;
+        continue;
+      }
+      final lesson = rows[i];
+      data[key] = _dayRow(lesson, l10n, input.examKeys);
+      data['${key}_state'] = _state(lesson, now, settings.dimPastLessons, input.examKeys);
+    }
 
-  static List<List<String>> _buildWeeklySlots(
-    List<UntisLesson> weekLessons,
-    DateTime monday,
-  ) {
-    return List<List<String>>.generate(5, (dayIndex) {
-      final targetDate = formatUntisDate(monday.add(Duration(days: dayIndex)));
-      final dayLessons = weekLessons
-          .where((lesson) => lesson.date == targetDate)
-          .toList()
-        ..sort((a, b) {
-          final s = a.startTime.compareTo(b.startTime);
-          if (s != 0) return s;
-          final e = a.endTime.compareTo(b.endTime);
-          if (e != 0) return e;
-          return a.id.compareTo(b.id);
-        });
-
+    // --- Week widget ------------------------------------------------------
+    final monday = input.weekMonday;
+    final week = display(input.weekLessons);
+    final todayIndex = DateTime(now.year, now.month, now.day).difference(monday).inDays;
+    data['wk_title'] = l10n.widgetWeekTitle;
+    data['wk_range'] = '${l10n.weekLabel(isoWeekNumber(monday))} · ${dates.weekRange(monday)}';
+    data['wk_today_index'] = (todayIndex >= 0 && todayIndex < 5) ? todayIndex : -1;
+    for (var day = 0; day < 5; day++) {
+      final date = DateTime(monday.year, monday.month, monday.day + day);
+      final dateInt = formatUntisDate(date);
+      data['wk_hdr_$day'] = '${dates.weekdayShort(date)} ${date.day}';
+      data['wk_hdr_${day}_state'] = day == todayIndex
+          ? WidgetState.today
+          : (settings.dimPastLessons && day < todayIndex ? WidgetState.past : WidgetState.normal);
+      final lessons = week.where((l) => l.date == dateInt).toList();
+      // Parallel lessons (groups) at the same time collapse into one slot.
       final unique = <UntisLesson>[];
-      final seenKeys = <String>{};
-      for (final lesson in dayLessons) {
-        final key =
-            '${lesson.startTime}|${lesson.endTime}|${_lessonSubject(lesson)}|${lesson.code ?? ''}';
-        if (seenKeys.add(key)) {
+      final seen = <String>{};
+      for (final lesson in lessons) {
+        if (seen.add('${lesson.startTime}|${_subject(lesson)}|${lesson.isCancelled}')) {
           unique.add(lesson);
         }
       }
+      for (var slot = 0; slot < weekSlots; slot++) {
+        final key = 'wk_d${day}_s$slot';
+        if (slot >= unique.length) {
+          data[key] = '';
+          data['${key}_state'] = WidgetState.normal;
+          continue;
+        }
+        final lesson = unique[slot];
+        data[key] = _weekSlot(lesson);
+        data['${key}_state'] = _state(lesson, now, settings.dimPastLessons, input.examKeys);
+      }
+    }
 
-      final selected = unique.take(6).toList(growable: false);
-      return List<String>.generate(6, (slotIndex) {
-        if (slotIndex >= selected.length) return '';
-        return _formatWeeklySlot(selected[slotIndex]);
-      });
-    });
+    // --- Absence widget ---------------------------------------------------
+    final summary = input.absences;
+    data['abs_title'] = l10n.widgetAbsencesTitle;
+    data['abs_hours'] = '${summary.unexcusedHours}';
+    data['abs_unit'] = l10n.widgetAbsenceUnit(summary.threshold);
+    data['abs_subtitle'] = absenceLevelText(l10n, summary);
+    data['abs_color'] = summary.severity.color.toARGB32();
+    data['abs_level'] = summary.severity.level.index;
+    data['abs_button'] = l10n.widgetQuickPrint;
+    // Legacy keys (older widget layouts still installed until re-added).
+    data['abs_open_count'] = '${summary.unexcusedHours}';
+    data['abs_open_subtitle'] = absenceLevelText(l10n, summary);
+    return data;
   }
 
-  static String _formatWeeklySlot(UntisLesson lesson) {
-    final subj = _lessonSubject(lesson);
-    final room = lesson.rooms
-        .map((r) => r.name.isNotEmpty ? r.name : r.longName)
-        .where((s) => s.isNotEmpty)
-        .join(',');
-
-    if (lesson.isCancelled) {
-      return '× $subj';
-    }
-    if (lesson.isIrregular) {
-      return room.isNotEmpty ? '↕ $subj $room' : '↕ $subj';
-    }
-    return room.isNotEmpty ? '$subj\n$room' : subj;
-  }
-
-  static String _buildTimetableSubtitle(CurrentLessonStatus status) {
-    if (status.currentLesson != null) {
-      final subj = _lessonSubject(status.currentLesson!);
-      final rem = status.remainingMinutes;
-      return rem != null ? 'Jetzt: $subj · noch $rem Min' : 'Jetzt: $subj';
-    }
-    if (status.nextLesson != null) {
-      final subj = _lessonSubject(status.nextLesson!);
-      final until = status.minutesUntilNext;
-      return until != null ? 'Nächste: $subj in $until Min' : 'Nächste: $subj';
-    }
-    if (status.isSchoolOver) {
-      return 'Unterricht beendet';
-    }
-    return 'Keine Stunden heute';
-  }
-
-  static List<String> _buildTimetableRows(
-    List<UntisLesson> todayLessons,
+  static String _state(
+    UntisLesson lesson,
     DateTime now,
+    bool dimPast,
+    Set<String> examKeys,
   ) {
-    if (todayLessons.isEmpty) {
-      return const ['Heute kein Unterricht eingetragen', '', ''];
+    final kind = lessonKindOf(lesson);
+    if (kind == LessonKind.cancelled) {
+      return dimPast && lesson.endDateTime.isBefore(now) ? WidgetState.past : WidgetState.cancelled;
     }
-
-    final sorted = List<UntisLesson>.from(todayLessons)
-      ..sort((a, b) {
-        final s = a.startTime.compareTo(b.startTime);
-        if (s != 0) return s;
-        return a.endTime.compareTo(b.endTime);
-      });
-
-    final nowMin = now.hour * 60 + now.minute;
-    final upcoming = sorted
-        .where((l) => parseUntisTime(l.endTime) > nowMin)
-        .toList(growable: false);
-    final selected = (upcoming.isNotEmpty ? upcoming : sorted).take(3).toList();
-
-    return List<String>.generate(3, (index) {
-      if (index >= selected.length) return '';
-      return _formatLessonRow(selected[index]);
-    });
+    final timing = lessonTimingOf(lesson, now);
+    if (timing == LessonTiming.current) return WidgetState.current;
+    if (timing == LessonTiming.past && dimPast) return WidgetState.past;
+    if (kind == LessonKind.exam ||
+        examKeys.contains(TimetableDisplayOptions.keyOf(lesson.date, lesson.subjectKey))) {
+      return WidgetState.exam;
+    }
+    if (kind == LessonKind.substitution || kind == LessonKind.roomChange) {
+      return WidgetState.changed;
+    }
+    return WidgetState.normal;
   }
 
-  static String _formatLessonRow(UntisLesson lesson) {
-    final time = formatUntisTime(lesson.startTime);
-    final subject = _lessonSubject(lesson);
-    final room = lesson.rooms
-        .map((r) => r.name.isNotEmpty ? r.name : r.longName)
-        .where((s) => s.isNotEmpty)
-        .join(',');
-
-    if (lesson.isCancelled) {
-      return '$time  $subject · Entfällt';
+  static String _dayRow(UntisLesson lesson, AppLocalizations l10n, Set<String> examKeys) {
+    final time = '${formatUntisTime(lesson.startTime)}–${formatUntisTime(lesson.endTime)}';
+    final subject = _subject(lesson);
+    final room = _rooms(lesson);
+    final kind = lessonKindOf(lesson);
+    final parts = <String>[subject];
+    if (kind == LessonKind.cancelled) {
+      parts.add(l10n.widgetCancelled);
+    } else {
+      if (room.isNotEmpty) parts.add(room);
+      if (kind == LessonKind.exam ||
+          examKeys.contains(TimetableDisplayOptions.keyOf(lesson.date, lesson.subjectKey))) {
+        parts.add(l10n.widgetExam);
+      } else if (kind == LessonKind.substitution) {
+        parts.add(l10n.widgetSubstitution);
+      }
     }
-    if (lesson.isIrregular) {
-      return room.isNotEmpty
-          ? '$time  $subject · $room (Vertretung)'
-          : '$time  $subject · Vertretung';
-    }
-    return room.isNotEmpty ? '$time  $subject · $room' : '$time  $subject';
+    return '$time  ${parts.join(' · ')}';
   }
 
-  static String _lessonSubject(UntisLesson lesson) {
-    if (lesson.subjects.isNotEmpty) {
-      return lesson.subjects
-          .map((s) => s.name.isNotEmpty ? s.name : s.longName)
-          .where((s) => s.isNotEmpty)
-          .join('/');
-    }
-    if (lesson.lessonText != null && lesson.lessonText!.isNotEmpty) {
-      return lesson.lessonText!;
-    }
-    return 'Stunde';
+  static String _weekSlot(UntisLesson lesson) {
+    final subject = _subject(lesson);
+    if (lesson.isCancelled) return '× $subject';
+    final room = _rooms(lesson);
+    return room.isNotEmpty ? '$subject\n$room' : subject;
+  }
+
+  static String _rooms(UntisLesson lesson) => lesson.rooms
+      .map((r) => r.name.isNotEmpty ? r.name : r.longName)
+      .where((s) => s.isNotEmpty)
+      .join(',');
+
+  static String _subject(UntisLesson lesson) {
+    final label = lesson.subjectLabel;
+    if (label.isNotEmpty) return label;
+    final text = lesson.lessonText ?? '';
+    return text.isNotEmpty ? text : '–';
   }
 }

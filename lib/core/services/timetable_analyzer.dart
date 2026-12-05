@@ -118,15 +118,17 @@ class TimetableAnalyzer {
       final startMin = parseUntisTime(current.startTime);
       final endMin = parseUntisTime(current.endTime);
       final duration = endMin - startMin;
+      // Seconds precision keeps the progress bar moving smoothly.
+      final nowExact = nowMin + now.second / 60.0;
       final progress = duration <= 0
           ? 1.0
-          : ((nowMin - startMin) / duration).clamp(0.0, 1.0);
+          : ((nowExact - startMin) / duration).clamp(0.0, 1.0);
       final next = _firstStartingAtOrAfter(active, endMin);
 
       return CurrentLessonStatus(
         currentLesson: current,
         nextLesson: next,
-        remainingMinutes: endMin - nowMin,
+        remainingMinutes: (endMin - nowExact).ceil(),
         minutesUntilNext:
             next != null ? parseUntisTime(next.startTime) - nowMin : null,
         progress: progress,
@@ -440,6 +442,77 @@ class TimetableAnalyzer {
         anyOpen: items.any((a) => !a.isExcused),
       );
     }).toList(growable: false);
+  }
+
+  /// Joins back-to-back periods of the same lesson (same subject, teachers,
+  /// rooms, classes, status and texts) into one block, e.g. a double period.
+  /// Periods separated by more than [maxGapMinutes] stay separate.
+  static List<UntisLesson> mergeConsecutiveLessons(
+    List<UntisLesson> lessons, {
+    int maxGapMinutes = 15,
+  }) {
+    if (lessons.length < 2) return lessons;
+    final sorted = List<UntisLesson>.from(lessons)
+      ..sort((a, b) {
+        final dateCmp = a.date.compareTo(b.date);
+        if (dateCmp != 0) return dateCmp;
+        final startCmp = a.startTime.compareTo(b.startTime);
+        if (startCmp != 0) return startCmp;
+        final endCmp = a.endTime.compareTo(b.endTime);
+        if (endCmp != 0) return endCmp;
+        return a.id.compareTo(b.id);
+      });
+
+    final result = <UntisLesson>[];
+    for (final lesson in sorted) {
+      // Try to extend any block of the same day that ends right before.
+      var merged = false;
+      for (var i = result.length - 1; i >= 0; i--) {
+        final candidate = result[i];
+        if (candidate.date != lesson.date) break;
+        final gap = lesson.startMinutes - candidate.endMinutes;
+        if (gap < 0 || gap > maxGapMinutes) continue;
+        if (!_canMerge(candidate, lesson)) continue;
+        final parts = candidate.partIds.isNotEmpty
+            ? [...candidate.partIds, lesson.id]
+            : [candidate.id, lesson.id];
+        result[i] = candidate.copyWith(endTime: lesson.endTime, partIds: parts);
+        merged = true;
+        break;
+      }
+      if (!merged) result.add(lesson);
+    }
+    return result;
+  }
+
+  static bool _canMerge(UntisLesson a, UntisLesson b) {
+    String norm(String? value) => value?.trim() ?? '';
+    return a.code == b.code &&
+        a.lstype == b.lstype &&
+        norm(a.substText) == norm(b.substText) &&
+        norm(a.info) == norm(b.info) &&
+        norm(a.studentGroup) == norm(b.studentGroup) &&
+        _sameEntityList(a.subjects, b.subjects) &&
+        _sameEntityList(a.teachers, b.teachers) &&
+        _sameEntityList(a.rooms, b.rooms) &&
+        _sameEntityList(a.classes, b.classes) &&
+        (a.subjects.isNotEmpty || norm(a.lessonText) == norm(b.lessonText));
+  }
+
+  /// Timegrid period numbers covered by [lesson] (e.g. `[3, 4]`).
+  static List<int> periodNumbers(UntisLesson lesson, List<TimegridSlot> grid) {
+    final start = lesson.startMinutes;
+    final end = lesson.endMinutes;
+    final result = <int>[];
+    for (var i = 0; i < grid.length; i++) {
+      final slotStart = parseUntisTime(grid[i].startTime);
+      final slotEnd = parseUntisTime(grid[i].endTime);
+      final overlap = math.min(end, slotEnd) - math.max(start, slotStart);
+      if (overlap > (slotEnd - slotStart) / 2) {
+        result.add(int.tryParse(grid[i].name) ?? (i + 1));
+      }
+    }
+    return result;
   }
 
   static List<UntisLesson> _sortedActiveLessons(List<UntisLesson> lessons) {
