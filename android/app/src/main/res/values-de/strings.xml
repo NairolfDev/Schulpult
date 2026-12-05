@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_timetable_label">Units · Heute</string>
+    <string name="widget_weekly_label">Units · Woche</string>
+    <string name="widget_absence_label">Units · Fehlstunden</string>
+    <string name="widget_timetable_description">Die heutigen Stunden mit Live-Status</string>
+    <string name="widget_weekly_description">Die ganze Schulwoche auf einen Blick</string>
+    <string name="widget_absence_description">Unentschuldigte Stunden und Schnell-Entschuldigung</string>
+    <string name="widget_timetable_title">Stundenplan</string>
+    <string name="widget_week_title">Wochenplan</string>
+    <string name="widget_absences_title">Fehlstunden</string>
+    <string name="widget_tap_to_sync">Units öffnen zum Synchronisieren</string>
+    <string name="widget_no_lessons_loaded">Noch keine Stunden geladen</string>
+    <string name="widget_absence_unit">unentschuldigte Stunden</string>
+    <string name="widget_quick_print">Entschuldigung drucken</string>
+</resources>

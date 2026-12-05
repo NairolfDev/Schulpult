@@ -542,39 +542,55 @@ void main() {
   });
 
   group('LocalCache round-trip', () {
-    test('saves and loads snapshots, UserSettings, and SavedCredentials', () async {
+    test('saves profile-scoped snapshots, settings, profiles and credentials', () async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
 
       final cache = LocalCache();
 
-      await cache.saveSnapshot('timetable_week', {
+      await cache.saveSnapshot('p1', 'weeks', {
         'lessons': [
           {'id': 1, 'subject': 'POS'},
         ],
       });
-      final loadedSnapshot = await cache.loadSnapshot('timetable_week');
+      final loadedSnapshot = await cache.loadSnapshot('p1', 'weeks');
       expect(loadedSnapshot, isNotNull);
       expect((loadedSnapshot!['lessons'] as List).single['subject'], 'POS');
+      // Snapshots are isolated per profile.
+      expect(await cache.loadSnapshot('p2', 'weeks'), isNull);
 
       const settings = UserSettings(
         themeMode: 'dark',
         excuseDeadlineDays: 14,
-        classTeacherName: 'Prof. Hubner',
-        isSelfAuthorized: true,
+        absenceThresholdHours: 30,
         backgroundSyncEnabled: false,
-        syncIntervalMinutes: 45,
+        syncIntervalMinutes: 60,
         corsProxyUrl: 'http://localhost:8085',
       );
       await cache.saveSettings(settings);
       final loadedSettings = await cache.loadSettings();
       expect(loadedSettings.themeMode, 'dark');
       expect(loadedSettings.excuseDeadlineDays, 14);
-      expect(loadedSettings.classTeacherName, 'Prof. Hubner');
-      expect(loadedSettings.isSelfAuthorized, isTrue);
+      expect(loadedSettings.absenceThresholdHours, 30);
       expect(loadedSettings.backgroundSyncEnabled, isFalse);
-      expect(loadedSettings.syncIntervalMinutes, 45);
+      expect(loadedSettings.syncIntervalMinutes, 60);
       expect(loadedSettings.corsProxyUrl, 'http://localhost:8085');
+
+      const profile = SchoolProfile(
+        id: 'p1',
+        server: 'htbla-grieskirchen.webuntis.com',
+        schoolLoginName: 'htbla-grieskirchen',
+        username: 'student1',
+        schoolDisplayName: 'HTBLA Grieskirchen',
+        classTeacherOverride: 'Prof. Hubner',
+        isSelfAuthorized: true,
+      );
+      await cache.saveProfiles(const [profile]);
+      await cache.saveLastProfileId('p1');
+      final profiles = await cache.loadProfiles();
+      expect(profiles.single.effectiveClassTeacher, 'Prof. Hubner');
+      expect(profiles.single.isSelfAuthorized, isTrue);
+      expect(await cache.loadLastProfileId(), 'p1');
 
       const creds = SavedCredentials(
         server: 'htbla-grieskirchen.webuntis.com',
@@ -583,14 +599,37 @@ void main() {
         password: 'pw',
         corsProxyUrl: 'http://localhost:8085',
       );
-      await cache.saveCredentials(creds);
-      final loadedCreds = await cache.loadCredentials();
+      await cache.saveCredentials('p1', creds);
+      final loadedCreds = await cache.loadCredentials('p1');
       expect(loadedCreds, isNotNull);
       expect(loadedCreds!.username, 'student1');
       expect(loadedCreds.password, 'pw');
+      expect(await cache.loadCredentials('p2'), isNull);
 
-      await cache.clearCredentials();
-      expect(await cache.loadCredentials(), isNull);
+      await cache.clearCredentials('p1');
+      expect(await cache.loadCredentials('p1'), isNull);
+    });
+
+    test('migrates the single 1.x account into a profile', () async {
+      SharedPreferences.setMockInitialValues({
+        'units_snapshot_absences': jsonEncode({'items': <Object>[]}),
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        LocalCache.legacyCredentialsKey: jsonEncode(const SavedCredentials(
+          server: 'htbla-grieskirchen.webuntis.com',
+          school: 'htbla-grieskirchen',
+          username: 'student1',
+          password: 'pw',
+        ).toJson()),
+      });
+
+      final cache = LocalCache();
+      final migrated = await cache.migrateLegacyAccount();
+      expect(migrated, isNotNull);
+      expect(migrated!.username, 'student1');
+      expect((await cache.loadProfiles()).single.id, migrated.id);
+      expect((await cache.loadCredentials(migrated.id))?.password, 'pw');
+      expect(await cache.loadSnapshot(migrated.id, 'absences'), isNotNull);
     });
   });
 }

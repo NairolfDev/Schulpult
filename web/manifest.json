@@ -1,12 +1,14 @@
 {
-    "name": "units",
-    "short_name": "units",
+    "name": "Units – WebUntis, aber schön",
+    "short_name": "Units",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#4F46E5",
+    "theme_color": "#4F46E5",
+    "description": "Stundenplan, Fehlzeiten, Noten und Prüfungen aus WebUntis – übersichtlich, offline und mit Notenrechner.",
+    "lang": "de",
+    "orientation": "any",
+    "categories": ["education", "productivity"],
     "prefer_related_applications": false,
     "icons": [
         {

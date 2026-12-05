@@ -36,24 +36,19 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
-  assets:
-    - assets/brand/
 
-# `dart run flutter_launcher_icons` regenerates all platform icons from the
-# brand sources in assets/brand/ (see assets/brand/README.md).
+# Brand assets: `node tool/brand/render_brand.cjs` renders assets/brand/*.png
+# and the web icons, then `dart run flutter_launcher_icons` creates the
+# Android/desktop launcher icons (see assets/brand/README.md).
 flutter_launcher_icons:
   image_path: "assets/brand/app_icon.png"
   android: "ic_launcher"
   min_sdk_android: 24
-  adaptive_icon_background: "#4338CA"
+  adaptive_icon_background: "assets/brand/app_icon_background.png"
   adaptive_icon_foreground: "assets/brand/app_icon_foreground.png"
   adaptive_icon_monochrome: "assets/brand/app_icon_monochrome.png"
+  adaptive_icon_foreground_inset: 0
   ios: false
-  web:
-    generate: true
-    image_path: "assets/brand/app_icon.png"
-    background_color: "#4338CA"
-    theme_color: "#4338CA"
   windows:
     generate: true
     image_path: "assets/brand/app_icon.png"

@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_bg">#151820</color>
-    <color name="widget_border">#262B36</color>
-    <color name="widget_text_primary">#F3F5F8</color>
-    <color name="widget_text_secondary">#9AA3B2</color>
-    <color name="widget_accent">#60A5FA</color>
-    <color name="widget_accent_text">#0B1220</color>
+    <color name="widget_bg">#15151F</color>
+    <color name="widget_border">#2A2A3A</color>
+    <color name="widget_text_primary">#F2F2F8</color>
+    <color name="widget_text_secondary">#A3A3B8</color>
+    <color name="widget_text_past">#5E5E72</color>
+    <color name="widget_accent">#818CF8</color>
+    <color name="widget_accent_text">#14141F</color>
     <color name="widget_danger">#F87171</color>
-    <color name="widget_change">#FBBF24</color>
-    <color name="widget_slot_bg">#1E232E</color>
-    <color name="widget_today_bg">#1E3A5F</color>
-    <color name="widget_btn_secondary_bg">#1E232E</color>
-    <color name="ic_launcher_background">#162C75</color>
+    <color name="widget_change">#FB923C</color>
+    <color name="widget_exam">#F472B6</color>
+    <color name="widget_slot_bg">#1F1F2C</color>
+    <color name="widget_slot_past_bg">#191924</color>
+    <color name="widget_current_bg">#2E2C63</color>
+    <color name="widget_today_bg">#2E2C63</color>
+    <color name="widget_btn_secondary_bg">#1F1F2C</color>
+    <color name="widget_track">#2A2A3A</color>
+    <color name="ic_launcher_background">#4F46E5</color>
 </resources>

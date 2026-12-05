@@ -2,19 +2,33 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Googlebook / ChromeOS / tablets: keyboard + touchpad devices without touch must be allowed. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+
     <application
-        android:label="Units"
+        android:label="@string/app_name"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true"
+        android:resizeableActivity="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode|navigation"
             android:hardwareAccelerated="true"
+            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize">
+            <!-- Default window size when launched as a free-form window (Googlebook laptop mode). -->
+            <layout
+                android:defaultWidth="1180dp"
+                android:defaultHeight="780dp"
+                android:gravity="center"
+                android:minWidth="340dp"
+                android:minHeight="480dp" />
             <!-- Specifies an Android theme to apply to this Activity as soon as
                  the Android process has started. This theme is visible to the user
                  while the Flutter UI initializes. After that, this theme continues
@@ -43,7 +57,7 @@
         <receiver
             android:name=".TimetableWidgetProvider"
             android:exported="true"
-            android:label="Units Tagesplan">
+            android:label="@string/widget_timetable_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -55,7 +69,7 @@
         <receiver
             android:name=".WeeklyTimetableWidgetProvider"
             android:exported="true"
-            android:label="Units Wochenplan">
+            android:label="@string/widget_weekly_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -67,7 +81,7 @@
         <receiver
             android:name=".AbsenceWidgetProvider"
             android:exported="true"
-            android:label="Units Abwesenheiten">
+            android:label="@string/widget_absence_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

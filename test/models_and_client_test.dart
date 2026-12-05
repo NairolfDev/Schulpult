@@ -184,8 +184,11 @@ void main() {
       final defaults = UserSettings.fromJson(const {});
       expect(defaults.themeMode, 'system');
       expect(defaults.excuseDeadlineDays, 7);
-      expect(defaults.classTeacherName, '');
-      expect(defaults.isSelfAuthorized, isFalse);
+      expect(defaults.languageCode, 'system');
+      expect(defaults.absenceThresholdHours, 32);
+      expect(defaults.mergeDoubleLessons, isTrue);
+      expect(defaults.dimPastLessons, isTrue);
+      expect(defaults.defaultTimetableView, 'week');
       expect(defaults.backgroundSyncEnabled, isTrue);
       expect(defaults.syncIntervalMinutes, 30);
       expect(defaults.corsProxyUrl, '');
@@ -195,8 +198,10 @@ void main() {
       const settings = UserSettings(
         themeMode: 'dark',
         excuseDeadlineDays: 10,
-        classTeacherName: 'Frau Schmidt',
-        isSelfAuthorized: true,
+        languageCode: 'en',
+        absenceThresholdHours: 40,
+        mergeDoubleLessons: false,
+        notifyRoomChanges: false,
         backgroundSyncEnabled: false,
         syncIntervalMinutes: 60,
         corsProxyUrl: 'https://proxy.example.com/',
@@ -208,8 +213,10 @@ void main() {
 
       expect(decoded.themeMode, 'dark');
       expect(decoded.excuseDeadlineDays, 10);
-      expect(decoded.classTeacherName, 'Frau Schmidt');
-      expect(decoded.isSelfAuthorized, isTrue);
+      expect(decoded.languageCode, 'en');
+      expect(decoded.absenceThresholdHours, 40);
+      expect(decoded.mergeDoubleLessons, isFalse);
+      expect(decoded.notifyRoomChanges, isFalse);
       expect(decoded.backgroundSyncEnabled, isFalse);
       expect(decoded.syncIntervalMinutes, 60);
       expect(decoded.corsProxyUrl, 'https://proxy.example.com/');
@@ -299,10 +306,14 @@ void main() {
       final lightColors = AppTheme.light.extension<AppColors>()!;
       final darkColors = AppTheme.dark.extension<AppColors>()!;
 
-      expect(lightColors.canvas, const Color(0xFFF6F7F9));
-      expect(lightColors.accent, const Color(0xFF1D4ED8));
-      expect(darkColors.canvas, const Color(0xFF0C0E12));
-      expect(darkColors.accent, const Color(0xFF60A5FA));
+      expect(lightColors.canvas, const Color(0xFFF5F6FA));
+      expect(lightColors.accent, const Color(0xFF4F46E5));
+      expect(darkColors.canvas, const Color(0xFF0B0D14));
+      expect(darkColors.accent, const Color(0xFF818CF8));
+
+      // Selectable accent colors.
+      final teal = AppTheme.build(Brightness.light, accent: 'teal').extension<AppColors>()!;
+      expect(teal.accent, const Color(0xFF0D9488));
 
       final lerped = lightColors.lerp(darkColors, 0.0);
       expect(lerped.canvas, lightColors.canvas);

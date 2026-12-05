@@ -250,7 +250,8 @@ class SchoolYear {
   DateTime get start => parseUntisDate(startDate);
   DateTime get end => parseUntisDate(endDate);
 
-  /// Best-effort Austrian school year (2nd Monday of September .. mid July).
+  /// Fallback when WebUntis reports no school year: a deliberately wide
+  /// window (1 September .. 15 July) so no absence of the year is missed.
   factory SchoolYear.fallbackFor(DateTime now) {
     final startYear = now.month >= 9 ? now.year : now.year - 1;
     return SchoolYear(

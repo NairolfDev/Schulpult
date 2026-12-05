@@ -41,7 +41,7 @@ class WidgetInput {
 }
 
 /// States the Kotlin providers map to colors.
-abstract final class WidgetState {
+abstract final class HomeWidgetState {
   static const normal = 'normal';
   static const past = 'past';
   static const current = 'current';
@@ -176,7 +176,7 @@ class WidgetSyncService {
       final key = 'tt_row_${i + 1}';
       if (i >= rows.length) {
         data[key] = '';
-        data['${key}_state'] = WidgetState.normal;
+        data['${key}_state'] = HomeWidgetState.normal;
         continue;
       }
       final lesson = rows[i];
@@ -196,8 +196,8 @@ class WidgetSyncService {
       final dateInt = formatUntisDate(date);
       data['wk_hdr_$day'] = '${dates.weekdayShort(date)} ${date.day}';
       data['wk_hdr_${day}_state'] = day == todayIndex
-          ? WidgetState.today
-          : (settings.dimPastLessons && day < todayIndex ? WidgetState.past : WidgetState.normal);
+          ? HomeWidgetState.today
+          : (settings.dimPastLessons && day < todayIndex ? HomeWidgetState.past : HomeWidgetState.normal);
       final lessons = week.where((l) => l.date == dateInt).toList();
       // Parallel lessons (groups) at the same time collapse into one slot.
       final unique = <UntisLesson>[];
@@ -211,7 +211,7 @@ class WidgetSyncService {
         final key = 'wk_d${day}_s$slot';
         if (slot >= unique.length) {
           data[key] = '';
-          data['${key}_state'] = WidgetState.normal;
+          data['${key}_state'] = HomeWidgetState.normal;
           continue;
         }
         final lesson = unique[slot];
@@ -228,6 +228,7 @@ class WidgetSyncService {
     data['abs_subtitle'] = absenceLevelText(l10n, summary);
     data['abs_color'] = summary.severity.color.toARGB32();
     data['abs_level'] = summary.severity.level.index;
+    data['abs_threshold'] = summary.threshold;
     data['abs_button'] = l10n.widgetQuickPrint;
     // Legacy keys (older widget layouts still installed until re-added).
     data['abs_open_count'] = '${summary.unexcusedHours}';
@@ -243,19 +244,19 @@ class WidgetSyncService {
   ) {
     final kind = lessonKindOf(lesson);
     if (kind == LessonKind.cancelled) {
-      return dimPast && lesson.endDateTime.isBefore(now) ? WidgetState.past : WidgetState.cancelled;
+      return dimPast && lesson.endDateTime.isBefore(now) ? HomeWidgetState.past : HomeWidgetState.cancelled;
     }
     final timing = lessonTimingOf(lesson, now);
-    if (timing == LessonTiming.current) return WidgetState.current;
-    if (timing == LessonTiming.past && dimPast) return WidgetState.past;
+    if (timing == LessonTiming.current) return HomeWidgetState.current;
+    if (timing == LessonTiming.past && dimPast) return HomeWidgetState.past;
     if (kind == LessonKind.exam ||
         examKeys.contains(TimetableDisplayOptions.keyOf(lesson.date, lesson.subjectKey))) {
-      return WidgetState.exam;
+      return HomeWidgetState.exam;
     }
     if (kind == LessonKind.substitution || kind == LessonKind.roomChange) {
-      return WidgetState.changed;
+      return HomeWidgetState.changed;
     }
-    return WidgetState.normal;
+    return HomeWidgetState.normal;
   }
 
   static String _dayRow(UntisLesson lesson, AppLocalizations l10n, Set<String> examKeys) {
