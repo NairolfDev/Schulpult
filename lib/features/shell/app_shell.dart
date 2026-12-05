@@ -652,9 +652,23 @@ GoRouter createAppRouter(
   required WidgetBuilder messagesBuilder,
   required WidgetBuilder settingsBuilder,
 }) {
-  Page<void> fade(GoRouterState state, Widget child) => NoTransitionPage<void>(
+  // Material "fade through" between tabs; instant with reduced motion.
+  Page<void> fade(GoRouterState state, Widget child) => CustomTransitionPage<void>(
         key: state.pageKey,
         child: child,
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 120),
+        transitionsBuilder: (context, animation, secondary, child) {
+          if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+          final curved = CurvedAnimation(parent: animation, curve: const Interval(0.3, 1, curve: Curves.easeOut));
+          return FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.985, end: 1).animate(curved),
+              child: child,
+            ),
+          );
+        },
       );
 
   return GoRouter(

@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
+import 'package:units/core/widgets/linkified_text.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// WebUntis inbox: list + detail side by side on wide windows.
 class MessagesScreen extends StatefulWidget {
@@ -69,7 +71,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) => Scaffold(
                           appBar: AppBar(),
-                          body: _MessageDetail(message: message),
+                          body: _MessageDetail(messageId: message.id),
                         ),
                       ));
                     }
@@ -103,7 +105,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         Expanded(
                           child: selected == null
                               ? EmptyState(icon: Icons.mail_outline, title: l10n.messagesSelect)
-                              : _MessageDetail(message: selected),
+                              : _MessageDetail(messageId: selected.id),
                         ),
                       ],
                     )
@@ -141,6 +143,7 @@ class _MessageTile extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Container(
+              key: unread ? const ValueKey('unread-dot') : null,
               width: 8,
               height: 8,
               decoration: BoxDecoration(
@@ -154,13 +157,25 @@ class _MessageTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  message.subject.isNotEmpty ? message.subject : '–',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: unread ? FontWeight.w800 : FontWeight.w600,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        message.subject.isNotEmpty ? message.subject : '–',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: unread ? FontWeight.w800 : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (message.hasAttachments)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Icon(Icons.attach_file, size: 16, color: colors.textTertiary,
+                            semanticLabel: l10n.messagesAttachments),
+                      ),
+                  ],
                 ),
                 Text(
                   [
@@ -173,7 +188,7 @@ class _MessageTile extends StatelessWidget {
                 ),
                 if (message.body.isNotEmpty)
                   Text(
-                    _plain(message.body),
+                    htmlToPlainText(message.body),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, color: colors.textSecondary),
@@ -187,18 +202,57 @@ class _MessageTile extends StatelessWidget {
   }
 }
 
-class _MessageDetail extends StatelessWidget {
-  const _MessageDetail({required this.message});
+class _MessageDetail extends StatefulWidget {
+  const _MessageDetail({required this.messageId});
 
-  final UntisMessage message;
+  final int messageId;
+
+  @override
+  State<_MessageDetail> createState() => _MessageDetailState();
+}
+
+class _MessageDetailState extends State<_MessageDetail> {
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  @override
+  void didUpdateWidget(_MessageDetail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.messageId != widget.messageId) _open();
+  }
+
+  void _open() {
+    final controller = AppScope.read(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) controller.openMessage(widget.messageId);
+    });
+  }
+
+  Future<void> _openAttachment(UntisAttachment attachment) async {
+    final controller = AppScope.read(context);
+    final target = attachment.url.isNotEmpty
+        ? Uri.tryParse(attachment.url)
+        : controller.webAppUri('/messages');
+    if (target != null) await launchUrl(target, mode: LaunchMode.externalApplication);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final controller = AppScope.of(context);
+    final message = controller.messages.where((m) => m.id == widget.messageId).firstOrNull;
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final colors = context.colors;
+    if (message == null) {
+      return EmptyState(icon: Icons.mail_outline, title: l10n.messagesSelect);
+    }
     final sent = message.sentDateTime;
     final dates = Dates.of(context);
-    final body = _plain(message.body);
+    final body = htmlToPlainText(message.body);
+    final web = controller.webAppUri('/messages');
     return SelectionArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
@@ -213,25 +267,40 @@ class _MessageDetail extends StatelessWidget {
             style: theme.textTheme.bodySmall,
           ),
           const Divider(height: 32),
-          Text(
+          LinkifiedText(
             body.isNotEmpty ? body : l10n.messagesNoBody,
             style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
           ),
+          if (!message.fullLoaded && body.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(l10n.messagesPreviewOnly,
+                style: TextStyle(fontSize: 12, color: colors.textTertiary)),
+          ],
+          if (message.attachments.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text(l10n.messagesAttachments, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            for (final a in message.attachments)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
+                  onPressed: () => _openAttachment(a),
+                  icon: const Icon(Icons.attach_file, size: 18),
+                  label: Text(a.name.isNotEmpty ? a.name : l10n.messagesAttachment,
+                      overflow: TextOverflow.ellipsis),
+                ),
+              ),
+          ] else if (message.hasAttachments && web != null) ...[
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: () => launchUrl(web, mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: Text(l10n.messagesOpenInWebUntis),
+            ),
+          ],
         ],
       ),
     );
   }
 }
-
-/// WebUntis message bodies may contain simple HTML.
-String _plain(String html) => html
-    .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-    .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
-    .replaceAll(RegExp(r'<[^>]+>'), '')
-    .replaceAll('&nbsp;', ' ')
-    .replaceAll('&amp;', '&')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-    .trim();

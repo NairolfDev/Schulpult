@@ -355,11 +355,8 @@ class _NowCard extends StatelessWidget {
     );
   }
 
-  static String _subjectName(AppController controller, UntisLesson lesson) {
-    final long = lesson.subjects.isNotEmpty ? lesson.subjects.first.longName : '';
-    if (long.isNotEmpty) return long;
-    return controller.subjectLongNames[lesson.subjectKey] ?? lesson.subjectLabel;
-  }
+  static String _subjectName(AppController controller, UntisLesson lesson) =>
+      controller.subjectName(lesson);
 
   static String _where(UntisLesson lesson) => [
         formatEntities(lesson.rooms),
@@ -602,7 +599,6 @@ class _ExamCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colors;
-    final dates = Dates.of(context);
     final theme = Theme.of(context);
     final exams = controller.upcomingExams;
     final today = DateTime(now.year, now.month, now.day);
@@ -625,31 +621,7 @@ class _ExamCard extends StatelessWidget {
                       padding: EdgeInsets.only(bottom: first ? 10 : 6),
                       child: Row(
                         children: [
-                          Container(
-                            width: first ? 56 : 44,
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            decoration: BoxDecoration(
-                              color: colors.statusExam.withValues(alpha: first ? 0.14 : 0.08),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  '${day.day}',
-                                  style: tabularStyle(TextStyle(
-                                    fontSize: first ? 20 : 15,
-                                    fontWeight: FontWeight.w800,
-                                    color: colors.statusExam,
-                                    height: 1.1,
-                                  )),
-                                ),
-                                Text(
-                                  dates.weekdayShort(day),
-                                  style: TextStyle(fontSize: 10.5, color: colors.statusExam),
-                                ),
-                              ],
-                            ),
-                          ),
+                          DateBadge(date: day, color: colors.statusExam, large: first, strong: first),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(

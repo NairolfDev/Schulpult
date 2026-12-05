@@ -1987,4 +1987,54 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsSyncWatchHint =>
       'The next days\' timetable for the Units app on Wear OS and Apple Watch.';
+
+  @override
+  String get filterNow => 'Now';
+
+  @override
+  String filterSlot(String name, String time) {
+    return '$name. · $time';
+  }
+
+  @override
+  String get absencesPrintFailedShort => 'Couldn\'t create the PDF.';
+
+  @override
+  String get diagStatusForbidden => 'not allowed';
+
+  @override
+  String get diagStatusMissing => 'not offered';
+
+  @override
+  String get diagStatusOffline => 'no connection';
+
+  @override
+  String get diagStatusError => 'error';
+
+  @override
+  String get messagesAttachments => 'Attachments';
+
+  @override
+  String get messagesAttachment => 'Attachment';
+
+  @override
+  String get messagesPreviewOnly =>
+      'Preview only – the full text loads once you\'re online.';
+
+  @override
+  String get messagesOpenInWebUntis => 'Open in WebUntis';
+
+  @override
+  String absencesDeadlinePassed(String date) {
+    return 'Deadline passed on $date';
+  }
+
+  @override
+  String get absencesReportWholeDay => 'Whole day';
+
+  @override
+  String get absencesReportFromTime => 'from';
+
+  @override
+  String get absencesReportToTime => 'until';
 }

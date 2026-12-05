@@ -527,5 +527,20 @@
   "settingsCheckUpdatesHint": "On start, at most twice a day – via GitHub or Google Play.",
   "settingsCheckNow": "Check for updates now",
   "settingsSyncWatch": "Send to smartwatch",
-  "settingsSyncWatchHint": "The next days' timetable for the Units app on Wear OS and Apple Watch."
+  "settingsSyncWatchHint": "The next days' timetable for the Units app on Wear OS and Apple Watch.",
+  "filterNow": "Now",
+  "filterSlot": "{name}. · {time}",
+  "absencesPrintFailedShort": "Couldn't create the PDF.",
+  "diagStatusForbidden": "not allowed",
+  "diagStatusMissing": "not offered",
+  "diagStatusOffline": "no connection",
+  "diagStatusError": "error",
+  "messagesAttachments": "Attachments",
+  "messagesAttachment": "Attachment",
+  "messagesPreviewOnly": "Preview only – the full text loads once you're online.",
+  "messagesOpenInWebUntis": "Open in WebUntis",
+  "absencesDeadlinePassed": "Deadline passed on {date}",
+  "absencesReportWholeDay": "Whole day",
+  "absencesReportFromTime": "from",
+  "absencesReportToTime": "until"
 }

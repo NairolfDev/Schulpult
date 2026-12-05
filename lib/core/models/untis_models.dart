@@ -716,6 +716,33 @@ class UntisClassRegEvent {
       };
 }
 
+/// A file attached to a message, homework or lesson (all fields optional).
+class UntisAttachment {
+  const UntisAttachment({this.id = 0, this.name = '', this.url = ''});
+
+  final int id;
+  final String name;
+
+  /// Absolute download URL, empty when WebUntis does not send one.
+  final String url;
+
+  factory UntisAttachment.fromJson(Map<String, dynamic> json) => UntisAttachment(
+        id: _asInt(json['id']),
+        name: _asString(json['name'] ?? json['fileName'] ?? json['displayName']),
+        url: _asString(json['src'] ?? json['url'] ?? json['downloadUrl'] ?? json['link']),
+      );
+
+  static List<UntisAttachment> listFrom(Object? raw) => raw is List
+      ? raw
+          .whereType<Map>()
+          .map((e) => UntisAttachment.fromJson(Map<String, dynamic>.from(e)))
+          .where((a) => a.name.isNotEmpty || a.url.isNotEmpty)
+          .toList(growable: false)
+      : const [];
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'url': url};
+}
+
 class UntisMessage {
   const UntisMessage({
     required this.id,
@@ -724,29 +751,63 @@ class UntisMessage {
     this.sentDateTime,
     this.body = '',
     this.isRead = false,
+    this.fullLoaded = false,
+    this.hasAttachments = false,
+    this.attachments = const [],
   });
 
   final int id;
   final String subject;
   final String sender;
   final DateTime? sentDateTime;
+
+  /// Full content once [fullLoaded], otherwise the list preview. May be HTML.
   final String body;
   final bool isRead;
+  final bool fullLoaded;
+  final bool hasAttachments;
+  final List<UntisAttachment> attachments;
 
   factory UntisMessage.fromJson(Map<String, dynamic> json) {
     final rawSender = json['sender'];
     final sender = rawSender is Map
         ? _asString(rawSender['displayName'] ?? rawSender['name'])
         : _asString(rawSender);
+    final attachments = UntisAttachment.listFrom(
+      json['attachments'] ?? json['storageAttachments'],
+    );
+    final content = json['content'] ?? json['body'];
     return UntisMessage(
       id: _asInt(json['id']),
       subject: _asString(json['subject']),
       sender: sender,
       sentDateTime: _parseDateTime(json['sentDateTime']),
-      body: _asString(json['body'] ?? json['contentPreview']),
-      isRead: _asBool(json['isRead']),
+      body: _asString(content ?? json['contentPreview']),
+      // The v1 API calls it isMessageRead; older payloads and our cache isRead.
+      isRead: _asBool(json['isMessageRead'] ?? json['isRead']),
+      fullLoaded: _asBool(json['fullLoaded'], content != null && json['contentPreview'] == null),
+      hasAttachments: _asBool(json['hasAttachments'], attachments.isNotEmpty),
+      attachments: attachments,
     );
   }
+
+  UntisMessage copyWith({
+    String? body,
+    bool? isRead,
+    bool? fullLoaded,
+    List<UntisAttachment>? attachments,
+  }) =>
+      UntisMessage(
+        id: id,
+        subject: subject,
+        sender: sender,
+        sentDateTime: sentDateTime,
+        body: body ?? this.body,
+        isRead: isRead ?? this.isRead,
+        fullLoaded: fullLoaded ?? this.fullLoaded,
+        hasAttachments: hasAttachments || (attachments ?? this.attachments).isNotEmpty,
+        attachments: attachments ?? this.attachments,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -755,6 +816,10 @@ class UntisMessage {
         'sentDateTime': sentDateTime?.toIso8601String(),
         'body': body,
         'isRead': isRead,
+        'fullLoaded': fullLoaded,
+        'hasAttachments': hasAttachments,
+        if (attachments.isNotEmpty)
+          'attachments': attachments.map((a) => a.toJson()).toList(),
       };
 }
 

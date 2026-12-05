@@ -3265,6 +3265,96 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch.'**
   String get settingsSyncWatchHint;
+
+  /// No description provided for @filterNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt'**
+  String get filterNow;
+
+  /// No description provided for @filterSlot.
+  ///
+  /// In de, this message translates to:
+  /// **'{name}. · {time}'**
+  String filterSlot(String name, String time);
+
+  /// No description provided for @absencesPrintFailedShort.
+  ///
+  /// In de, this message translates to:
+  /// **'PDF konnte nicht erstellt werden.'**
+  String get absencesPrintFailedShort;
+
+  /// No description provided for @diagStatusForbidden.
+  ///
+  /// In de, this message translates to:
+  /// **'nicht freigegeben'**
+  String get diagStatusForbidden;
+
+  /// No description provided for @diagStatusMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'nicht vorhanden'**
+  String get diagStatusMissing;
+
+  /// No description provided for @diagStatusOffline.
+  ///
+  /// In de, this message translates to:
+  /// **'keine Verbindung'**
+  String get diagStatusOffline;
+
+  /// No description provided for @diagStatusError.
+  ///
+  /// In de, this message translates to:
+  /// **'Fehler'**
+  String get diagStatusError;
+
+  /// No description provided for @messagesAttachments.
+  ///
+  /// In de, this message translates to:
+  /// **'Anhänge'**
+  String get messagesAttachments;
+
+  /// No description provided for @messagesAttachment.
+  ///
+  /// In de, this message translates to:
+  /// **'Anhang'**
+  String get messagesAttachment;
+
+  /// No description provided for @messagesPreviewOnly.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur Vorschau – der volle Text lädt, sobald eine Verbindung besteht.'**
+  String get messagesPreviewOnly;
+
+  /// No description provided for @messagesOpenInWebUntis.
+  ///
+  /// In de, this message translates to:
+  /// **'In WebUntis öffnen'**
+  String get messagesOpenInWebUntis;
+
+  /// No description provided for @absencesDeadlinePassed.
+  ///
+  /// In de, this message translates to:
+  /// **'Frist abgelaufen am {date}'**
+  String absencesDeadlinePassed(String date);
+
+  /// No description provided for @absencesReportWholeDay.
+  ///
+  /// In de, this message translates to:
+  /// **'Ganzer Tag'**
+  String get absencesReportWholeDay;
+
+  /// No description provided for @absencesReportFromTime.
+  ///
+  /// In de, this message translates to:
+  /// **'ab'**
+  String get absencesReportFromTime;
+
+  /// No description provided for @absencesReportToTime.
+  ///
+  /// In de, this message translates to:
+  /// **'bis'**
+  String get absencesReportToTime;
 }
 
 class _AppLocalizationsDelegate

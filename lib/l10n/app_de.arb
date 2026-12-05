@@ -1220,5 +1220,37 @@
   "settingsCheckUpdatesHint": "Beim Start, höchstens zweimal am Tag – über GitHub bzw. Google Play.",
   "settingsCheckNow": "Jetzt nach Updates suchen",
   "settingsSyncWatch": "An Smartwatch senden",
-  "settingsSyncWatchHint": "Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch."
+  "settingsSyncWatchHint": "Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch.",
+  "filterNow": "Jetzt",
+  "filterSlot": "{name}. · {time}",
+  "@filterSlot": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "absencesPrintFailedShort": "PDF konnte nicht erstellt werden.",
+  "diagStatusForbidden": "nicht freigegeben",
+  "diagStatusMissing": "nicht vorhanden",
+  "diagStatusOffline": "keine Verbindung",
+  "diagStatusError": "Fehler",
+  "messagesAttachments": "Anhänge",
+  "messagesAttachment": "Anhang",
+  "messagesPreviewOnly": "Nur Vorschau – der volle Text lädt, sobald eine Verbindung besteht.",
+  "messagesOpenInWebUntis": "In WebUntis öffnen",
+  "absencesDeadlinePassed": "Frist abgelaufen am {date}",
+  "@absencesDeadlinePassed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "absencesReportWholeDay": "Ganzer Tag",
+  "absencesReportFromTime": "ab",
+  "absencesReportToTime": "bis"
 }

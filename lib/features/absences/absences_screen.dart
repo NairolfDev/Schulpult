@@ -366,7 +366,8 @@ class _DayTile extends StatelessWidget {
     final dates = Dates.of(context);
     final open = group.anyOpen;
     final today = DateTime(now.year, now.month, now.day);
-    final daysLeft = deadlineDays - today.difference(group.date).inDays;
+    final deadline = group.openDeadline(defaultDays: deadlineDays);
+    final daysLeft = deadline == null ? 0 : deadline.difference(today).inDays;
     final overdue = open && daysLeft < 0;
     final statusColor = open ? (overdue ? colors.signalDanger : colors.signalChange) : colors.signalSuccess;
     final times = group.items
@@ -378,31 +379,7 @@ class _DayTile extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
       child: Row(
         children: [
-          Container(
-            width: 48,
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  '${group.date.day}',
-                  style: tabularStyle(TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: statusColor,
-                    height: 1.1,
-                  )),
-                ),
-                Text(
-                  dates.weekdayShort(group.date),
-                  style: TextStyle(fontSize: 11, color: statusColor),
-                ),
-              ],
-            ),
-          ),
+          DateBadge(date: group.date, color: statusColor),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -431,6 +408,7 @@ class _DayTile extends StatelessWidget {
                     l10n.absencesHoursUnit(hours),
                     times,
                     if (group.combinedReason.isNotEmpty) group.combinedReason,
+                    if (group.excuseStatuses.isNotEmpty) group.excuseStatuses,
                   ].join(' · '),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -438,7 +416,9 @@ class _DayTile extends StatelessWidget {
                 ),
                 if (open)
                   Text(
-                    overdue ? l10n.absencesOverdue(1) : l10n.absencesDeadlineIn(daysLeft),
+                    overdue
+                        ? l10n.absencesDeadlinePassed(dates.medium(deadline!))
+                        : l10n.absencesDeadlineIn(daysLeft),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -519,7 +499,7 @@ class _QuickPrintContentState extends State<_QuickPrintContent> {
   _Reason _reason = _Reason.blank;
   late final TextEditingController _custom = TextEditingController(text: widget.presetReason ?? '');
   bool _printing = false;
-  String? _error;
+  Object? _error;
 
   @override
   void dispose() {
@@ -531,7 +511,6 @@ class _QuickPrintContentState extends State<_QuickPrintContent> {
     final controller = AppScope.read(context);
     final profile = controller.activeProfile;
     if (profile == null || _printing) return;
-    final l10n = context.l10n;
     setState(() {
       _printing = true;
       _error = null;
@@ -562,7 +541,7 @@ class _QuickPrintContentState extends State<_QuickPrintContent> {
       if (mounted) {
         setState(() {
           _printing = false;
-          _error = l10n.absencesPrintFailed('$e');
+          _error = e;
         });
       }
     }
@@ -650,7 +629,7 @@ class _QuickPrintContentState extends State<_QuickPrintContent> {
         ],
         if (_error != null) ...[
           const SizedBox(height: 10),
-          Text(_error!, style: TextStyle(fontSize: 13, color: colors.signalDanger)),
+          ErrorNotice(error: _error!, prefix: l10n.absencesPrintFailedShort),
         ],
         const SizedBox(height: 16),
         FilledButton.icon(
@@ -683,9 +662,12 @@ class _ReportSheetState extends State<_ReportSheet> {
   late DateTime _end;
   _Reason _reason = _Reason.illness;
   final _note = TextEditingController();
+  bool _wholeDay = true;
+  TimeOfDay _from = const TimeOfDay(hour: 8, minute: 0);
+  TimeOfDay _to = const TimeOfDay(hour: 12, minute: 0);
   bool _submitting = false;
   bool _forbidden = false;
-  String? _error;
+  Object? _error;
 
   @override
   void didChangeDependencies() {
@@ -739,10 +721,11 @@ class _ReportSheetState extends State<_ReportSheet> {
     });
     try {
       await controller.reportAbsence(
-        start: _start,
-        end: _end,
+        start: _at(_start, _from),
+        end: _at(_end, _to),
         reason: _reason == _Reason.blank ? _Reason.illness.pdfText : _reason.pdfText,
         note: _note.text.trim(),
+        wholeDay: _wholeDay,
       );
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -750,10 +733,28 @@ class _ReportSheetState extends State<_ReportSheet> {
     } on UntisPermissionException {
       if (mounted) setState(() => _forbidden = true);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  static DateTime _at(DateTime day, TimeOfDay time) =>
+      DateTime(day.year, day.month, day.day, time.hour, time.minute);
+
+  Future<void> _pickTime({required bool from}) async {
+    final picked = await showTimePicker(context: context, initialTime: from ? _from : _to);
+    if (picked == null) return;
+    setState(() {
+      if (from) {
+        _from = picked;
+        if (_to.hour * 60 + _to.minute <= picked.hour * 60 + picked.minute) {
+          _to = TimeOfDay(hour: (picked.hour + 1).clamp(0, 23), minute: picked.minute);
+        }
+      } else {
+        _to = picked;
+      }
+    });
   }
 
   Future<void> _printInstead() async {
@@ -761,8 +762,8 @@ class _ReportSheetState extends State<_ReportSheet> {
       id: 0,
       startDate: formatUntisDate(_start),
       endDate: formatUntisDate(_end),
-      startTime: 800,
-      endTime: 1600,
+      startTime: _wholeDay ? 800 : _from.hour * 100 + _from.minute,
+      endTime: _wholeDay ? 1600 : _to.hour * 100 + _to.minute,
       reason: _reasonText,
       text: _note.text.trim(),
       isExcused: false,
@@ -821,6 +822,32 @@ class _ReportSheetState extends State<_ReportSheet> {
                 dateButton(l10n.absencesReportTo, _end, false),
               ],
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.absencesReportWholeDay),
+              value: _wholeDay,
+              onChanged: _submitting ? null : (v) => setState(() => _wholeDay = v),
+            ),
+            if (!_wholeDay)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _submitting ? null : () => _pickTime(from: true),
+                      icon: const Icon(Icons.schedule, size: 18),
+                      label: Text('${l10n.absencesReportFromTime} ${_from.format(context)}'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _submitting ? null : () => _pickTime(from: false),
+                      icon: const Icon(Icons.schedule, size: 18),
+                      label: Text('${l10n.absencesReportToTime} ${_to.format(context)}'),
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: 14),
             Text(l10n.absencesReportReason, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
@@ -855,7 +882,7 @@ class _ReportSheetState extends State<_ReportSheet> {
             ],
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: TextStyle(color: colors.signalDanger, fontSize: 13)),
+              ErrorNotice(error: _error!),
             ],
             const SizedBox(height: 16),
             if (!_forbidden)

@@ -10,6 +10,7 @@ import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/grade_calculator.dart';
 import 'package:units/core/services/profile_enricher.dart';
+import 'package:units/core/services/schedule_utils.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/storage/local_cache.dart';
 
@@ -116,6 +117,7 @@ class AppController extends ChangeNotifier {
   List<UntisLesson> _todayLessons = const [];
   int _todayLessonsDate = 0;
   List<UntisLesson> _schoolDayLessons = const [];
+  int _schoolDayDate = 0;
   List<UntisAbsence> _absences = const [];
   List<UntisExam> _exams = const [];
   List<UntisHomework> _homeworks = const [];
@@ -171,6 +173,10 @@ class AppController extends ChangeNotifier {
   DateTime get selectedWeekStart => _selectedWeekStart;
   List<UntisLesson> get weekLessons => lessonsForWeek(_selectedWeekStart);
   List<UntisLesson> get schoolDayLessons => _schoolDayLessons;
+
+  /// Whether [schoolDayLessons] belongs to [day] (free rooms, teacher finder).
+  bool hasSchoolDayFor(DateTime day) =>
+      _schoolDayDate != 0 && _schoolDayDate == formatUntisDate(_dayOf(day));
   List<UntisAbsence> get absences => _absences;
   List<UntisExam> get exams => _exams;
   List<UntisHomework> get homeworks => _homeworks;
@@ -193,31 +199,8 @@ class AppController extends ChangeNotifier {
   }
 
   /// The next day (today or later) that has lessons in the cached weeks.
-  (DateTime, List<UntisLesson>)? get nextSchoolDay {
-    final today = formatUntisDate(now);
-    final candidates = <int, List<UntisLesson>>{};
-    for (final week in _weekCache.values) {
-      for (final lesson in week) {
-        if (lesson.date < today) continue;
-        candidates.putIfAbsent(lesson.date, () => []).add(lesson);
-      }
-    }
-    if (candidates.isEmpty) return null;
-    final dates = candidates.keys.toList()..sort();
-    for (final date in dates) {
-      final lessons = candidates[date]!;
-      if (date == today) {
-        final remaining = lessons.where(
-          (l) => !l.isCancelled && l.endDateTime.isAfter(now),
-        );
-        if (remaining.isEmpty) continue;
-      }
-      if (lessons.every((l) => l.isCancelled)) continue;
-      lessons.sort((a, b) => a.startTime.compareTo(b.startTime));
-      return (parseUntisDate(date), List<UntisLesson>.unmodifiable(lessons));
-    }
-    return null;
-  }
+  (DateTime, List<UntisLesson>)? get nextSchoolDay =>
+      ScheduleUtils.nextSchoolDay(_weekCache.values.expand((w) => w), now);
 
   bool isWeekLoading(DateTime monday) =>
       _loadingWeeks.contains(formatUntisDate(mondayOf(monday)));
@@ -363,6 +346,17 @@ class AppController extends ChangeNotifier {
         if (s.name.isNotEmpty && s.backColor.isNotEmpty)
           s.name.toUpperCase(): s.backColor,
     };
+  }
+
+  /// Full subject name for a short code (e.g. "M" → "Mathematik"), or ''.
+  String subjectLongName(String code) => subjectLongNames[code.toUpperCase()] ?? '';
+
+  /// Best display name of a lesson's subject: long name, else the short label.
+  String subjectName(UntisLesson lesson) {
+    final own = lesson.subjects.isNotEmpty ? lesson.subjects.first.longName : '';
+    if (own.isNotEmpty) return own;
+    final long = subjectLongName(lesson.subjectKey);
+    return long.isNotEmpty ? long : lesson.subjectLabel;
   }
 
   Map<String, String> get subjectLongNames => {
@@ -821,10 +815,7 @@ class AppController extends ChangeNotifier {
               onError: (e) => primaryError ??= e),
       ]);
 
-      final year = schoolYear;
-      final yearStart = year.start.isAfter(today)
-          ? today.subtract(const Duration(days: 180))
-          : year.start;
+      final yearStart = ScheduleUtils.yearFetchStart(schoolYear, today);
 
       await Future.wait([
         _module(AppModules.absences, () async {
@@ -860,8 +851,7 @@ class AppController extends ChangeNotifier {
           );
         }),
         _module(AppModules.messages, () async {
-          _messages =
-              List<UntisMessage>.unmodifiable(await _client.getMessages());
+          _messages = _mergeMessages(await _client.getMessages());
         }),
         _module(AppModules.grades, () async {
           _untisGrades = List<UntisGrade>.unmodifiable(
@@ -1089,12 +1079,16 @@ class AppController extends ChangeNotifier {
     if (_session == null) return;
 
     final day = _dayOf(date);
-    final useKlassen = _masterData.klassen.isNotEmpty;
-    final entities = useKlassen ? _masterData.klassen : _masterData.rooms;
-    final fallbackType = useKlassen ? 1 : 4;
+    // Classes are fewer requests; rooms are the fallback when a school does
+    // not let students read class timetables.
+    final sources = <(List<UntisEntity>, int)>[
+      if (_masterData.klassen.isNotEmpty) (_masterData.klassen, 1),
+      if (_masterData.rooms.isNotEmpty) (_masterData.rooms, 4),
+    ];
 
-    if (entities.isEmpty) {
+    if (sources.isEmpty) {
       _schoolDayLessons = const [];
+      _schoolDayDate = 0;
       notifyListeners();
       return;
     }
@@ -1105,27 +1099,30 @@ class AppController extends ChangeNotifier {
     String? permissionMessage;
 
     try {
-      await _runWithConcurrency(entities, 4, (entity) async {
-        final elementType = entity.type != 0 ? entity.type : fallbackType;
-        try {
-          final lessons = await _client.getTimetable(
-            elementId: entity.id,
-            elementType: elementType,
-            start: day,
-            end: day,
-          );
-          successCount++;
-          for (final lesson in lessons) {
-            final key =
-                '${lesson.id}:${lesson.date}:${lesson.startTime}:${lesson.endTime}';
-            collected[key] = lesson;
+      for (final (entities, fallbackType) in sources) {
+        await _runWithConcurrency(entities, 4, (entity) async {
+          final elementType = entity.type != 0 ? entity.type : fallbackType;
+          try {
+            final lessons = await _client.getTimetable(
+              elementId: entity.id,
+              elementType: elementType,
+              start: day,
+              end: day,
+            );
+            successCount++;
+            for (final lesson in lessons) {
+              final key =
+                  '${lesson.id}:${lesson.date}:${lesson.startTime}:${lesson.endTime}';
+              collected[key] = lesson;
+            }
+          } on UntisPermissionException catch (e) {
+            permissionMessage = e.message;
+          } on UntisNetworkException {
+            // Skip unreachable entities.
           }
-        } on UntisPermissionException catch (e) {
-          permissionMessage = e.message;
-        } on UntisNetworkException {
-          // Skip unreachable entities.
-        }
-      });
+        });
+        if (successCount > 0) break;
+      }
 
       if (successCount > 0) {
         _moduleIssues.remove(AppModules.filter);
@@ -1138,6 +1135,7 @@ class AppController extends ChangeNotifier {
             return a.id.compareTo(b.id);
           });
         _schoolDayLessons = List<UntisLesson>.unmodifiable(sorted);
+        _schoolDayDate = formatUntisDate(day);
         if (_persist) {
           await _cache.saveSnapshot(_scope, 'school_day_lessons', {
             'date': formatUntisDate(day),
@@ -1153,12 +1151,49 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Keeps full texts and local read state of messages already opened.
+  List<UntisMessage> _mergeMessages(List<UntisMessage> fresh) {
+    final previous = {for (final m in _messages) m.id: m};
+    return List<UntisMessage>.unmodifiable([
+      for (final m in fresh)
+        switch (previous[m.id]) {
+          final old? when old.fullLoaded => old.copyWith(isRead: m.isRead || old.isRead),
+          final old? => m.copyWith(isRead: m.isRead || old.isRead),
+          null => m,
+        },
+    ]);
+  }
+
+  /// Loads the full text and attachments of a message. WebUntis marks it as
+  /// read on the server; offline it is at least marked read locally.
+  Future<void> openMessage(int id) async {
+    final current = _messages.where((m) => m.id == id).firstOrNull;
+    if (current == null || (current.fullLoaded && current.isRead)) return;
+    UntisMessage updated;
+    try {
+      updated = await _client.getMessageDetail(current);
+    } on Exception {
+      updated = current.copyWith(isRead: true);
+    }
+    _messages = List<UntisMessage>.unmodifiable([
+      for (final m in _messages) m.id == id ? updated : m,
+    ]);
+    notifyListeners();
+    if (_persist) {
+      await _cache.saveSnapshot(_scope, 'messages', _itemsJson(_messages));
+    }
+  }
+
+  /// The WebUntis web app, e.g. to open attachments the API cannot deliver.
+  Uri? webAppUri([String fragment = '']) => _client.webAppUri(fragment);
+
   /// Submits a self-reported absence and reloads the absence list.
   Future<void> reportAbsence({
     required DateTime start,
     required DateTime end,
     required String reason,
     String note = '',
+    bool wholeDay = true,
   }) async {
     try {
       await _client.reportAbsence(
@@ -1166,12 +1201,11 @@ class AppController extends ChangeNotifier {
         end: end,
         reason: reason,
         note: note,
+        wholeDay: wholeDay,
       );
       _moduleIssues.remove(AppModules.absences);
       final today = _dayOf(now);
-      final yearStart = schoolYear.start.isAfter(today)
-          ? today.subtract(const Duration(days: 180))
-          : schoolYear.start;
+      final yearStart = ScheduleUtils.yearFetchStart(schoolYear, today);
       _absences = List<UntisAbsence>.unmodifiable(
         await _client.getAbsences(yearStart, today.add(const Duration(days: 30))),
       );
@@ -1401,6 +1435,7 @@ class AppController extends ChangeNotifier {
     _todayLessons = const [];
     _todayLessonsDate = 0;
     _schoolDayLessons = const [];
+    _schoolDayDate = 0;
     _absences = const [];
     _exams = const [];
     _homeworks = const [];
@@ -1443,6 +1478,7 @@ class AppController extends ChangeNotifier {
 
     final schoolDay = await load('school_day_lessons');
     if (schoolDay != null) {
+      _schoolDayDate = (schoolDay['date'] as num?)?.toInt() ?? 0;
       _schoolDayLessons = _decodeList(schoolDay, UntisLesson.fromJson);
     }
     final absences = await load('absences');

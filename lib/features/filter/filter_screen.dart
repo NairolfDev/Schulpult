@@ -63,8 +63,11 @@ class _FilterScreenState extends State<FilterScreen> {
   DateTime? _monday;
   List<UntisLesson> _lessons = const [];
   bool _loading = false;
-  String? _error;
+  Object? _error;
   bool _dayRequested = false;
+
+  /// Start (HHmm) of the timegrid period to look at; null means "now".
+  int? _slotStart;
   int _requestId = 0;
 
   @override
@@ -126,7 +129,7 @@ class _FilterScreenState extends State<FilterScreen> {
       setState(() {
         _lessons = const [];
         _loading = false;
-        _error = '$e';
+        _error = e;
       });
     }
   }
@@ -138,7 +141,7 @@ class _FilterScreenState extends State<FilterScreen> {
       });
 
   void _ensureDayLoaded(AppController controller) {
-    if (_dayRequested || controller.schoolDayLessons.isNotEmpty) return;
+    if (_dayRequested || controller.hasSchoolDayFor(controller.now)) return;
     _dayRequested = true;
     unawaited(controller.loadSchoolDaySnapshot(controller.now));
   }
@@ -375,7 +378,7 @@ class _FilterScreenState extends State<FilterScreen> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(_error!, style: TextStyle(color: context.colors.signalDanger, fontSize: 13)),
+            child: ErrorNotice(error: _error!),
           ),
         Expanded(
           child: !_loading && lessons.isEmpty && _error == null
@@ -396,24 +399,65 @@ class _FilterScreenState extends State<FilterScreen> {
     );
   }
 
+  /// The moment free rooms and teacher locations are computed for.
+  DateTime _moment(DateTime now) {
+    final slot = _slotStart;
+    if (slot == null) return now;
+    return DateTime(now.year, now.month, now.day, slot ~/ 100, slot % 100 + 1);
+  }
+
   Widget _dayStatus(AppController controller, String count) {
     final l10n = context.l10n;
     final now = NowScope.of(context);
-    return Row(
+    final colors = context.colors;
+    final slots = controller.masterData.timegrid;
+    final loaded = controller.hasSchoolDayFor(now);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Text(
-            '${l10n.filterAt(Dates.of(context).time(now))} · $count',
-            style: tabularStyle(TextStyle(fontSize: 13, color: context.colors.textSecondary)),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${l10n.filterAt(Dates.of(context).time(_moment(now)))} · $count',
+                style: tabularStyle(TextStyle(fontSize: 13, color: colors.textSecondary)),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: controller.isLoading
+                  ? null
+                  : () => unawaited(controller.loadSchoolDaySnapshot(controller.now)),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(loaded ? l10n.filterRefresh : l10n.filterLoadDay),
+            ),
+          ],
+        ),
+        if (slots.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: Text(l10n.filterNow),
+                  selected: _slotStart == null,
+                  onSelected: (_) => setState(() => _slotStart = null),
+                ),
+                for (final slot in slots) ...[
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    label: Text(
+                      l10n.filterSlot(slot.name, formatUntisTime(slot.startTime)),
+                      style: tabularStyle(const TextStyle()),
+                    ),
+                    selected: _slotStart == slot.startTime,
+                    onSelected: (_) => setState(() => _slotStart = slot.startTime),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
-        OutlinedButton.icon(
-          onPressed: controller.isLoading
-              ? null
-              : () => unawaited(controller.loadSchoolDaySnapshot(controller.now)),
-          icon: const Icon(Icons.refresh, size: 18),
-          label: Text(controller.schoolDayLessons.isEmpty ? l10n.filterLoadDay : l10n.filterRefresh),
-        ),
+        ],
       ],
     );
   }
@@ -427,9 +471,9 @@ class _FilterScreenState extends State<FilterScreen> {
       allRooms: rooms,
       dayLessons: controller.schoolDayLessons,
       timegrid: controller.masterData.timegrid,
-      at: now,
+      at: _moment(now),
     ).where((r) => _matches(r.room)).toList();
-    final loaded = controller.schoolDayLessons.isNotEmpty;
+    final loaded = controller.hasSchoolDayFor(now);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
@@ -513,10 +557,10 @@ class _FilterScreenState extends State<FilterScreen> {
     final now = NowScope.of(context);
     final teachers = controller.masterData.teachers.where(_matches).toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final loaded = controller.schoolDayLessons.isNotEmpty;
+    final loaded = controller.hasSchoolDayFor(now);
     final locations = [
       for (final t in teachers)
-        TimetableAnalyzer.findTeacher(teacher: t, dayLessons: controller.schoolDayLessons, at: now),
+        TimetableAnalyzer.findTeacher(teacher: t, dayLessons: controller.schoolDayLessons, at: _moment(now)),
     ]..sort((a, b) {
         // Teachers with a lesson now first.
         final ac = a.currentLesson != null ? 0 : (a.nextLesson != null ? 1 : 2);

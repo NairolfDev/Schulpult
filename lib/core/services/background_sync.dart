@@ -7,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/absence_stats.dart';
+import 'package:units/core/services/schedule_utils.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/core/storage/local_cache.dart';
@@ -196,6 +197,9 @@ class BackgroundSync {
             }
           }
         }
+        // Only today onwards was fetched: keep the cached past exams of the
+        // year, which the app shows (and the grade book links to).
+        exams = ScheduleUtils.mergeExams(known, exams, today);
         await store.saveSnapshot(scope, 'exams', _items(exams));
       } catch (_) {
         exams = _decode(await store.loadSnapshot(scope, 'exams'), UntisExam.fromJson);
@@ -225,14 +229,14 @@ class BackgroundSync {
 
       List<UntisAbsence> absences;
       try {
-        final yearStart = year.start.isAfter(today) ? today.subtract(const Duration(days: 120)) : year.start;
+        final yearStart = ScheduleUtils.yearFetchStart(year, today);
         absences = await client.getAbsences(yearStart, today.add(const Duration(days: 30)));
         await store.saveSnapshot(scope, 'absences', _items(absences));
       } catch (_) {
         absences = _decode(await store.loadSnapshot(scope, 'absences'), UntisAbsence.fromJson);
       }
 
-      final next = _nextSchoolDay(weekLessons, now);
+      final next = ScheduleUtils.nextSchoolDay(weekLessons, now);
       await WidgetSyncService.push(WidgetInput(
         now: now,
         todayLessons: todayLessons,
@@ -315,29 +319,11 @@ class BackgroundSync {
     );
   }
 
-  static (DateTime, List<UntisLesson>)? _nextSchoolDay(List<UntisLesson> lessons, DateTime now) {
-    final today = formatUntisDate(now);
-    final byDate = <int, List<UntisLesson>>{};
-    for (final l in lessons) {
-      if (l.date > today) byDate.putIfAbsent(l.date, () => []).add(l);
-    }
-    final dates = byDate.keys.toList()..sort();
-    for (final d in dates) {
-      if (byDate[d]!.any((l) => !l.isCancelled)) return (parseUntisDate(d), byDate[d]!);
-    }
-    return null;
-  }
-
-  static Map<String, Object> _items(List<dynamic> list) => {
-        'items': [for (final item in list) item.toJson()],
-      };
+  static Map<String, Object> _items(List<dynamic> list) => ScheduleUtils.itemsJson(list);
 
   static List<T> _decode<T>(
     Map<String, dynamic>? snapshot,
     T Function(Map<String, dynamic>) fromJson,
-  ) {
-    final raw = snapshot?['items'];
-    if (raw is! List) return const [];
-    return raw.whereType<Map>().map((e) => fromJson(Map<String, dynamic>.from(e))).toList();
-  }
+  ) =>
+      ScheduleUtils.decodeItems(snapshot, fromJson);
 }

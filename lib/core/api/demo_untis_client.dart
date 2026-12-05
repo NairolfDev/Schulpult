@@ -342,6 +342,7 @@ class DemoUntisClient extends WebUntisClient {
     required DateTime end,
     required String reason,
     String note = '',
+    bool wholeDay = true,
   }) async {
     throw const UntisPermissionException('Demo: reporting is disabled');
   }
@@ -441,6 +442,7 @@ class DemoUntisClient extends WebUntisClient {
         sender: 'Direktion',
         sentDateTime: DateTime(t.year, t.month, t.day, 8, 15),
         body: 'Treffpunkt um 07:45 Uhr vor dem Haupteingang.',
+        hasAttachments: true,
       ),
       UntisMessage(
         id: 2,
@@ -451,6 +453,26 @@ class DemoUntisClient extends WebUntisClient {
         isRead: true,
       ),
     ];
+  }
+
+  @override
+  Future<UntisMessage> getMessageDetail(UntisMessage message) async {
+    final body = switch (message.id) {
+      1 => '<p>Liebe Schülerinnen und Schüler,</p><p>die Exkursion ins '
+          'Technische Museum findet nächsten Mittwoch statt. Treffpunkt ist um '
+          '07:45 Uhr vor dem Haupteingang, Rückkehr gegen 15:00 Uhr.</p>'
+          '<p>Infos und Anmeldung: <a href="https://www.technischesmuseum.at">'
+          'technischesmuseum.at</a></p>',
+      _ => message.body,
+    };
+    return message.copyWith(
+      body: body,
+      isRead: true,
+      fullLoaded: true,
+      attachments: message.id == 1
+          ? const [UntisAttachment(id: 1, name: 'Einverstaendnis_Exkursion.pdf')]
+          : const [],
+    );
   }
 
   @override

@@ -132,7 +132,7 @@ String _countdown(AppLocalizations l10n, int days) => switch (days) {
     };
 
 String _examTitle(AppController controller, UntisExam exam) {
-  final subject = controller.subjectLongNames[exam.subject.toUpperCase()] ?? '';
+  final subject = controller.subjectLongName(exam.subject);
   final name = exam.name.isNotEmpty ? exam.name : exam.examType;
   return [if (subject.isNotEmpty) subject else exam.subject, if (name.isNotEmpty) name]
       .where((s) => s.isNotEmpty)
@@ -251,28 +251,7 @@ class _ExamTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Row(
           children: [
-            Container(
-              width: 48,
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
-                color: colors.statusExam.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    '${day.day}',
-                    style: tabularStyle(TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: colors.statusExam,
-                      height: 1.1,
-                    )),
-                  ),
-                  Text(dates.weekdayShort(day), style: TextStyle(fontSize: 11, color: colors.statusExam)),
-                ],
-              ),
-            ),
+            DateBadge(date: day, color: colors.statusExam),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -333,7 +312,7 @@ class _HomeworkTab extends StatelessWidget {
 
     Widget tile(UntisHomework hw) {
       final overdue = !hw.completed && hw.dueDate < today;
-      final subject = controller.subjectLongNames[hw.subject.toUpperCase()] ?? '';
+      final subject = controller.subjectLongName(hw.subject);
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Opacity(

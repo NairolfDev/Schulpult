@@ -183,14 +183,18 @@ Future<void> showLessonContextMenu(
   }
 }
 
-void _openEntityPlan(BuildContext context, UntisEntity entity, int type) {
+/// Opens the week plan of a teacher (2), class (1) or room (4) in Filter.
+/// With [closeOverlay] the lesson popover/sheet is closed first.
+void _openEntityPlan(BuildContext context, UntisEntity entity, int type, {bool closeOverlay = false}) {
+  final router = GoRouter.maybeOf(context);
+  if (closeOverlay) Navigator.of(context).maybePop();
   final normalized = UntisEntity(
     id: entity.id,
     name: entity.name,
     longName: entity.longName,
     type: entity.type != 0 ? entity.type : type,
   );
-  GoRouter.maybeOf(context)?.go('/filter', extra: normalized);
+  router?.go('/filter', extra: normalized);
 }
 
 /// The body of the lesson overlay.
@@ -225,11 +229,7 @@ class LessonDetailsContent extends StatelessWidget {
     );
     final exams = controller.examsForLesson(lesson);
     final homeworks = controller.homeworksForLesson(lesson);
-    final subjectLong =
-        lesson.subjects.isNotEmpty && lesson.subjects.first.longName.isNotEmpty
-        ? lesson.subjects.first.longName
-        : (controller.subjectLongNames[lesson.subjectKey] ?? '');
-    final title = subjectLong.isNotEmpty ? subjectLong : lesson.subjectLabel;
+    final title = controller.subjectName(lesson);
     final longTeachers = controller.settings.preferLongTeacherNames;
 
     String periodLabel() {
@@ -450,17 +450,8 @@ class LessonDetailsContent extends StatelessWidget {
     );
   }
 
-  void _openFromDetails(BuildContext context, UntisEntity entity, int type) {
-    final router = GoRouter.maybeOf(context);
-    Navigator.of(context).maybePop();
-    final normalized = UntisEntity(
-      id: entity.id,
-      name: entity.name,
-      longName: entity.longName,
-      type: entity.type != 0 ? entity.type : type,
-    );
-    router?.go('/filter', extra: normalized);
-  }
+  void _openFromDetails(BuildContext context, UntisEntity entity, int type) =>
+      _openEntityPlan(context, entity, type, closeOverlay: true);
 }
 
 class _EntityRow extends StatelessWidget {

@@ -347,7 +347,6 @@ class SettingsScreen extends StatelessWidget {
               messenger.showSnackBar(
                 SnackBar(content: Text(l10n.settingsCacheCleared)),
               );
-              unawaited(controller.refreshAll());
             },
           ),
           if (kIsWeb)
@@ -598,7 +597,13 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       title: Text(e.key),
                       trailing: Text(
-                        e.value == 'ok' ? l10n.settingsDiagnosticsOk : e.value,
+                        switch (e.value) {
+                          'ok' => l10n.settingsDiagnosticsOk,
+                          'forbidden' => l10n.diagStatusForbidden,
+                          'missing' => l10n.diagStatusMissing,
+                          'offline' => l10n.diagStatusOffline,
+                          _ => l10n.diagStatusError,
+                        },
                         style: TextStyle(
                           fontSize: 12,
                           color: colors.textSecondary,

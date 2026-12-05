@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/l10n/l10n.dart';
@@ -379,6 +380,97 @@ class AppErrorBanner extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Day number over a short weekday, tinted (exams, absences, homework).
+/// Grows with the system text size instead of clipping.
+class DateBadge extends StatelessWidget {
+  const DateBadge({
+    super.key,
+    required this.date,
+    required this.color,
+    this.large = false,
+    this.strong = false,
+  });
+
+  final DateTime date;
+  final Color color;
+  final bool large;
+
+  /// Slightly stronger background, e.g. for the first item of a list.
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = Dates.of(context);
+    return Semantics(
+      label: dates.medium(date),
+      excludeSemantics: true,
+      child: Container(
+        constraints: BoxConstraints(minWidth: large ? 56 : 46),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: strong ? 0.14 : 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${date.day}',
+              style: tabularStyle(TextStyle(
+                fontSize: large ? 20 : 17,
+                fontWeight: FontWeight.w800,
+                color: color,
+                height: 1.1,
+              )),
+            ),
+            Text(dates.weekdayShort(date), style: TextStyle(fontSize: 11, color: color)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A short, translated sentence for an exception, without technical text.
+/// The technical detail stays available through [ErrorNotice].
+String friendlyError(AppLocalizations l10n, Object error) => switch (error) {
+      UntisNetworkException() => l10n.errorNetwork,
+      UntisAuthException() => l10n.errorAuth,
+      UntisPermissionException() => l10n.issueForbidden,
+      UntisNotAvailableException() => l10n.issueUnavailable,
+      _ => l10n.issueFailed,
+    };
+
+/// Inline error line with a "Details" button for the technical text.
+class ErrorNotice extends StatelessWidget {
+  const ErrorNotice({super.key, required this.error, this.prefix});
+
+  final Object error;
+
+  /// Optional lead-in, e.g. "PDF could not be created."
+  final String? prefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.colors;
+    final text = [if (prefix != null) prefix!, friendlyError(l10n, error)].join(' ');
+    return Row(
+      children: [
+        Icon(Icons.error_outline, size: 18, color: colors.signalDanger),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text, style: TextStyle(fontSize: 13, color: colors.signalDanger)),
+        ),
+        TextButton(
+          onPressed: () => showErrorDetails(context, '$error'),
+          child: Text(l10n.commonDetails),
+        ),
+      ],
     );
   }
 }

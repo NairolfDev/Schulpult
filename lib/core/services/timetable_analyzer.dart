@@ -83,6 +83,25 @@ class DailyAbsenceGroup {
   final bool allExcused;
   final bool anyOpen;
 
+  /// Earliest excuse deadline of the open entries (server value if WebUntis
+  /// sends one, otherwise [defaultDays] after the absence). Null if all excused.
+  DateTime? openDeadline({int defaultDays = 7}) {
+    DateTime? earliest;
+    for (final a in items.where((a) => !a.isExcused)) {
+      final d = TimetableAnalyzer.computeAbsenceDeadline(a, defaultDays: defaultDays);
+      final day = DateTime(d.year, d.month, d.day);
+      if (earliest == null || day.isBefore(earliest)) earliest = day;
+    }
+    return earliest;
+  }
+
+  /// Excuse states reported by WebUntis (e.g. "entsch."), without duplicates.
+  String get excuseStatuses => items
+      .map((a) => a.excuseStatus.trim())
+      .where((s) => s.isNotEmpty)
+      .toSet()
+      .join(', ');
+
   String get formattedDuration {
     final hours = totalMinutes ~/ 60;
     final mins = (totalMinutes % 60).toString().padLeft(2, '0');

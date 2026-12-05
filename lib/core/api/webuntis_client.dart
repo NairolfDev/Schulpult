@@ -276,14 +276,15 @@ class WebUntisClient {
     required DateTime end,
     required String reason,
     String note = '',
+    bool wholeDay = true,
   }) async {
     final uri = Uri.parse('$_baseUrl/WebUntis/api/classreg/absences/students');
     final body = jsonEncode({
       'studentId': session?.personId ?? 0,
       'startDate': formatUntisDate(start),
       'endDate': formatUntisDate(end),
-      'startTime': 0,
-      'endTime': 2359,
+      'startTime': wholeDay ? 0 : start.hour * 100 + start.minute,
+      'endTime': wholeDay ? 2359 : end.hour * 100 + end.minute,
       'reason': reason,
       'text': note,
     });
@@ -499,6 +500,31 @@ class WebUntisClient {
     return items
         .map((item) => UntisMessage.fromJson(item))
         .toList(growable: false);
+  }
+
+  /// Loads one message with its full content and attachments. WebUntis marks
+  /// a message as read when its detail is requested.
+  Future<UntisMessage> getMessageDetail(UntisMessage message) async {
+    final uri = Uri.parse('$_baseUrl/WebUntis/api/rest/view/v1/messages/${message.id}');
+    final decoded = await _restGetJson(uri);
+    final map = decoded is Map ? Map<String, dynamic>.from(decoded) : const <String, dynamic>{};
+    final detail = UntisMessage.fromJson({...message.toJson(), ...map, 'id': message.id});
+    final content = map['content'] ?? map['body'];
+    return message.copyWith(
+      body: content?.toString() ?? message.body,
+      isRead: true,
+      fullLoaded: true,
+      attachments: detail.attachments,
+    );
+  }
+
+  /// Link to the WebUntis web app (fallback for things the API cannot open).
+  Uri? webAppUri([String fragment = '']) {
+    final srv = (_server ?? session?.server ?? '').trim();
+    if (srv.isEmpty) return null;
+    final base = srv.startsWith('http') ? srv : 'https://$srv';
+    final school = Uri.encodeQueryComponent(_activeSchool);
+    return Uri.parse('$base/WebUntis/?school=$school${fragment.isEmpty ? '' : '#$fragment'}');
   }
 
   /// Logs out via JSON-RPC `logout` and clears the current session state.
