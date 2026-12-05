@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
@@ -18,6 +19,7 @@ class DayLessonList extends StatelessWidget {
     this.loading = false,
     this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 32),
     this.shrinkWrap = false,
+    this.emptyTitle,
   });
 
   /// Display lessons of a single day.
@@ -28,6 +30,9 @@ class DayLessonList extends StatelessWidget {
   final bool loading;
   final EdgeInsetsGeometry padding;
   final bool shrinkWrap;
+
+  /// Replaces the "no lessons" title (e.g. with the holiday name).
+  final String? emptyTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -49,8 +54,8 @@ class DayLessonList extends StatelessWidget {
       }
       return Center(
         child: EmptyState(
-          icon: Icons.wb_sunny_outlined,
-          title: l10n.timetableEmptyDay,
+          icon: emptyTitle != null ? Icons.beach_access_outlined : Icons.wb_sunny_outlined,
+          title: emptyTitle ?? l10n.timetableEmptyDay,
           compact: shrinkWrap,
         ),
       );
@@ -147,6 +152,7 @@ class DayLessonCard extends StatelessWidget {
     final key = TimetableDisplayOptions.keyOf(lesson.date, lesson.subjectKey);
     final hasExam = kind == LessonKind.exam || options.examKeys.contains(key);
     final hasHomework = options.homeworkKeys.contains(key);
+    final hasNote = options.noteKeys.contains(NoteKeys.lesson(lesson));
     final room = formatEntities(lesson.rooms);
     final teacher = formatEntities(lesson.teachers, long: options.longTeacherNames);
     final subjectLong =
@@ -283,7 +289,7 @@ class DayLessonCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 13, color: colors.textSecondary),
                         ),
-                        if (kind.isNotable || hasExam || hasHomework) ...[
+                        if (kind.isNotable || hasExam || hasHomework || hasNote) ...[
                           const SizedBox(height: 6),
                           Wrap(
                             spacing: 6,
@@ -308,6 +314,13 @@ class DayLessonCard extends StatelessWidget {
                                   label: l10n.statusHomework,
                                   color: colors.statusHomework,
                                   icon: Icons.edit_note_rounded,
+                                  dense: true,
+                                ),
+                              if (hasNote)
+                                Pill(
+                                  label: l10n.notesHasNote,
+                                  color: colors.textSecondary,
+                                  icon: Icons.sticky_note_2_outlined,
                                   dense: true,
                                 ),
                             ],

@@ -157,12 +157,15 @@ class LocalCache {
   }
 
   /// Removes cached timetable data but keeps the grade book.
+  /// Snapshots that hold the user's own data, not a server copy.
+  static const _keptOnClear = ['_grades', '_planner'];
+
   Future<void> clearDataSnapshots(String scope) async {
     final prefs = await _prefsFuture;
     final prefix = 'units_p_${scope}_';
     for (final key in prefs
         .getKeys()
-        .where((k) => k.startsWith(prefix) && !k.endsWith('_grades'))) {
+        .where((k) => k.startsWith(prefix) && !_keptOnClear.any(k.endsWith))) {
       await prefs.remove(key);
     }
   }

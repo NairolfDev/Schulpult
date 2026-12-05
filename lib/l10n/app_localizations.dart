@@ -395,7 +395,7 @@ abstract class AppLocalizations {
   /// No description provided for @navTasks.
   ///
   /// In de, this message translates to:
-  /// **'Prüfungen & HÜ'**
+  /// **'Planer'**
   String get navTasks;
 
   /// No description provided for @navMessages.
@@ -2549,7 +2549,7 @@ abstract class AppLocalizations {
   /// No description provided for @tasksTitle.
   ///
   /// In de, this message translates to:
-  /// **'Prüfungen & HÜ'**
+  /// **'Planer'**
   String get tasksTitle;
 
   /// No description provided for @tasksTabExams.
@@ -3355,6 +3355,330 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'bis'**
   String get absencesReportToTime;
+
+  /// No description provided for @tasksTabMine.
+  ///
+  /// In de, this message translates to:
+  /// **'Meine'**
+  String get tasksTabMine;
+
+  /// No description provided for @todoAdd.
+  ///
+  /// In de, this message translates to:
+  /// **'Neue Aufgabe'**
+  String get todoAdd;
+
+  /// No description provided for @todoEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine eigenen Aufgaben'**
+  String get todoEmpty;
+
+  /// No description provided for @todoEmptyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Plane Referate, Lernen oder Erledigungen. Deine Aufgaben bleiben nur auf diesem Gerät.'**
+  String get todoEmptyHint;
+
+  /// No description provided for @todoEdit.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgabe bearbeiten'**
+  String get todoEdit;
+
+  /// No description provided for @todoTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Titel'**
+  String get todoTitle;
+
+  /// No description provided for @todoTitleHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Was ist zu tun?'**
+  String get todoTitleHint;
+
+  /// No description provided for @todoSubject.
+  ///
+  /// In de, this message translates to:
+  /// **'Fach'**
+  String get todoSubject;
+
+  /// No description provided for @todoNoSubject.
+  ///
+  /// In de, this message translates to:
+  /// **'Kein Fach'**
+  String get todoNoSubject;
+
+  /// No description provided for @todoDue.
+  ///
+  /// In de, this message translates to:
+  /// **'Fällig'**
+  String get todoDue;
+
+  /// No description provided for @todoNoDue.
+  ///
+  /// In de, this message translates to:
+  /// **'Kein Datum'**
+  String get todoNoDue;
+
+  /// No description provided for @todoRemind.
+  ///
+  /// In de, this message translates to:
+  /// **'Erinnerung'**
+  String get todoRemind;
+
+  /// No description provided for @todoNoRemind.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Erinnerung'**
+  String get todoNoRemind;
+
+  /// No description provided for @todoNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Notiz'**
+  String get todoNote;
+
+  /// No description provided for @todoChecklist.
+  ///
+  /// In de, this message translates to:
+  /// **'Checkliste'**
+  String get todoChecklist;
+
+  /// No description provided for @todoChecklistAdd.
+  ///
+  /// In de, this message translates to:
+  /// **'Schritt hinzufügen'**
+  String get todoChecklistAdd;
+
+  /// No description provided for @todoDeleted.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgabe gelöscht'**
+  String get todoDeleted;
+
+  /// No description provided for @todoUndo.
+  ///
+  /// In de, this message translates to:
+  /// **'Rückgängig'**
+  String get todoUndo;
+
+  /// No description provided for @todoClearDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Erledigte entfernen'**
+  String get todoClearDone;
+
+  /// No description provided for @todoSectionOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Offen'**
+  String get todoSectionOpen;
+
+  /// No description provided for @todoSectionDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Erledigt'**
+  String get todoSectionDone;
+
+  /// No description provided for @todoToggleDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Erledigt umschalten'**
+  String get todoToggleDone;
+
+  /// No description provided for @studyPlanCreate.
+  ///
+  /// In de, this message translates to:
+  /// **'Lernplan erstellen'**
+  String get studyPlanCreate;
+
+  /// No description provided for @studyPlanRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'Lernplan entfernen'**
+  String get studyPlanRemove;
+
+  /// No description provided for @studyPlanActive.
+  ///
+  /// In de, this message translates to:
+  /// **'Lernplan aktiv'**
+  String get studyPlanActive;
+
+  /// No description provided for @studyPlanSessions.
+  ///
+  /// In de, this message translates to:
+  /// **'Lerneinheiten: {count}'**
+  String studyPlanSessions(int count);
+
+  /// No description provided for @studyPlanHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Units verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.'**
+  String get studyPlanHint;
+
+  /// No description provided for @studyPlanStep.
+  ///
+  /// In de, this message translates to:
+  /// **'{subject}: lernen ({step}/{total})'**
+  String studyPlanStep(String subject, int step, int total);
+
+  /// No description provided for @studyPlanFinal.
+  ///
+  /// In de, this message translates to:
+  /// **'{subject}: wiederholen'**
+  String studyPlanFinal(String subject);
+
+  /// No description provided for @studyPlanCreated.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Lerneinheit angelegt} other{{count} Lerneinheiten angelegt}}'**
+  String studyPlanCreated(int count);
+
+  /// No description provided for @studyPlanTooLate.
+  ///
+  /// In de, this message translates to:
+  /// **'Für einen Lernplan ist die Zeit zu knapp.'**
+  String get studyPlanTooLate;
+
+  /// No description provided for @homeworkMarkDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Als erledigt markieren'**
+  String get homeworkMarkDone;
+
+  /// No description provided for @homeworkMarkOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Als offen markieren'**
+  String get homeworkMarkOpen;
+
+  /// No description provided for @homeworkFilterOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Offen'**
+  String get homeworkFilterOpen;
+
+  /// No description provided for @homeworkFilterAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle'**
+  String get homeworkFilterAll;
+
+  /// No description provided for @homeworkTeacher.
+  ///
+  /// In de, this message translates to:
+  /// **'von {teacher}'**
+  String homeworkTeacher(String teacher);
+
+  /// No description provided for @homeworkAllDone.
+  ///
+  /// In de, this message translates to:
+  /// **'Alles erledigt'**
+  String get homeworkAllDone;
+
+  /// No description provided for @homeworkAllDoneHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine offenen Hausübungen. Erledigte findest du unter „Alle“.'**
+  String get homeworkAllDoneHint;
+
+  /// No description provided for @notesLesson.
+  ///
+  /// In de, this message translates to:
+  /// **'Notiz zu dieser Stunde'**
+  String get notesLesson;
+
+  /// No description provided for @notesSubject.
+  ///
+  /// In de, this message translates to:
+  /// **'Notiz zum Fach'**
+  String get notesSubject;
+
+  /// No description provided for @notesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur auf diesem Gerät gespeichert'**
+  String get notesHint;
+
+  /// No description provided for @notesHasNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Notiz vorhanden'**
+  String get notesHasNote;
+
+  /// No description provided for @detailsTopic.
+  ///
+  /// In de, this message translates to:
+  /// **'Lehrstoff'**
+  String get detailsTopic;
+
+  /// No description provided for @detailsLessonNotes.
+  ///
+  /// In de, this message translates to:
+  /// **'Stundeninfo'**
+  String get detailsLessonNotes;
+
+  /// No description provided for @detailsLoadingTopic.
+  ///
+  /// In de, this message translates to:
+  /// **'Lehrstoff wird geladen…'**
+  String get detailsLoadingTopic;
+
+  /// No description provided for @holidayCountdown.
+  ///
+  /// In de, this message translates to:
+  /// **'{days, plural, =0{Ab morgen frei} =1{Noch 1 Schultag} other{Noch {days} Schultage}}'**
+  String holidayCountdown(int days);
+
+  /// No description provided for @holidayNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Bis {date}'**
+  String holidayNow(String date);
+
+  /// No description provided for @holidayFrom.
+  ///
+  /// In de, this message translates to:
+  /// **'{start} – {end}'**
+  String holidayFrom(String start, String end);
+
+  /// No description provided for @holidayNoSchool.
+  ///
+  /// In de, this message translates to:
+  /// **'{name}: keine Schule'**
+  String holidayNoSchool(String name);
+
+  /// No description provided for @homeNewsTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Heute an der Schule'**
+  String get homeNewsTitle;
+
+  /// No description provided for @homeDueTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Heute fällig'**
+  String get homeDueTitle;
+
+  /// No description provided for @homeDueTomorrow.
+  ///
+  /// In de, this message translates to:
+  /// **'Morgen fällig'**
+  String get homeDueTomorrow;
+
+  /// No description provided for @homeDueOverdue.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} überfällig'**
+  String homeDueOverdue(int count);
+
+  /// No description provided for @homeHolidayTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Ferien'**
+  String get homeHolidayTitle;
 }
 
 class _AppLocalizationsDelegate

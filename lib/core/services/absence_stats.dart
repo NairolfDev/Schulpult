@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
+import '../models/planner.dart';
 import '../models/untis_models.dart';
 
 /// Aggregated absence numbers for the current school year.
@@ -86,8 +87,12 @@ class AbsenceStats {
 
   /// Counts school hours (timegrid units) covered by [absence]. A unit counts
   /// when at least half of it was missed. Without a timegrid, 50 minutes are
-  /// one unit.
-  static int lessonUnits(UntisAbsence absence, List<TimegridSlot> grid) {
+  /// one unit. Weekends and school [holidays] are skipped.
+  static int lessonUnits(
+    UntisAbsence absence,
+    List<TimegridSlot> grid, {
+    List<UntisHoliday> holidays = const [],
+  }) {
     final startDay = parseUntisDate(absence.startDate);
     final endDay = parseUntisDate(
       absence.endDate >= absence.startDate ? absence.endDate : absence.startDate,
@@ -102,7 +107,7 @@ class AbsenceStats {
       guard++;
       final isFirst = day == startDay;
       final isLast = day == endDay;
-      if (day.weekday <= DateTime.friday) {
+      if (day.weekday <= DateTime.friday && !holidays.any((h) => h.contains(day))) {
         final from = isFirst ? startMin : 0;
         final to = isLast ? endMin : 24 * 60;
         units += _unitsBetween(from, to, grid);
@@ -145,6 +150,7 @@ class AbsenceStats {
     required List<TimegridSlot> timegrid,
     required SchoolYear schoolYear,
     required int threshold,
+    List<UntisHoliday> holidays = const [],
   }) {
     var unexcused = 0;
     var excused = 0;
@@ -155,7 +161,7 @@ class AbsenceStats {
           absence.startDate > schoolYear.endDate) {
         continue;
       }
-      final units = lessonUnits(absence, timegrid);
+      final units = lessonUnits(absence, timegrid, holidays: holidays);
       if (absence.isExcused) {
         excused += units;
       } else {

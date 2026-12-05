@@ -1,28 +1,71 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/grade_calculator.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
+import 'package:units/core/widgets/attachment_chip.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
+import 'package:units/features/planner/study_plan.dart';
+import 'package:units/features/planner/todo_editor.dart';
+import 'package:units/features/planner/todos_tab.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
 
-/// Exams (with countdown), homework and class register entries.
-class TasksScreen extends StatelessWidget {
+/// The planner: personal tasks, exams (with countdown and study plans),
+/// homework and class register entries. `?tab=mine|exams|homework|classreg`
+/// selects the first tab.
+class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
+
+  static const tabs = ['mine', 'exams', 'homework', 'classreg'];
+
+  @override
+  State<TasksScreen> createState() => _TasksScreenState();
+}
+
+class _TasksScreenState extends State<TasksScreen> {
+  String? _handledAction;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    String? action;
+    try {
+      action = GoRouterState.of(context).uri.queryParameters['action'];
+    } catch (_) {}
+    if (action == 'new' && _handledAction != action) {
+      _handledAction = action;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(showTodoEditor(context, AppScope.read(context)));
+        GoRouter.maybeOf(context)?.go('/tasks?tab=mine');
+      });
+    } else if (action == null) {
+      _handledAction = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final tabs = TasksScreen.tabs;
     final controller = AppScope.of(context);
     final l10n = context.l10n;
-    final openHomework = controller.homeworks.where((h) => !h.completed).length;
+    final openHomework = controller.openHomeworks.length;
+    final openTodos = controller.planner.openTodos.length;
+    final requested = _requestedTab(context);
+    final initial = math.max(0, tabs.indexOf(requested ?? 'mine'));
 
     return DefaultTabController(
-      length: 3,
+      key: ValueKey('tasks-$requested'),
+      length: 4,
+      initialIndex: initial,
       child: Scaffold(
         body: Column(
           children: [
@@ -32,6 +75,7 @@ class TasksScreen extends StatelessWidget {
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
                 tabs: [
+                  Tab(text: '${l10n.tasksTabMine} ($openTodos)'),
                   Tab(text: '${l10n.tasksTabExams} (${controller.upcomingExams.length})'),
                   Tab(text: '${l10n.tasksTabHomework} ($openHomework)'),
                   Tab(text: l10n.tasksTabClassReg),
@@ -42,6 +86,7 @@ class TasksScreen extends StatelessWidget {
             Expanded(
               child: TabBarView(
                 children: [
+                  TodosTab(controller: controller),
                   _ExamsTab(controller: controller),
                   _HomeworkTab(controller: controller),
                   _ClassRegTab(controller: controller),
@@ -52,6 +97,14 @@ class TasksScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+String? _requestedTab(BuildContext context) {
+  try {
+    return GoRouterState.of(context).uri.queryParameters['tab'];
+  } catch (_) {
+    return null; // not inside a GoRouter (tests)
   }
 }
 
@@ -210,6 +263,11 @@ class _ExamHero extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(exam.text, style: Theme.of(context).textTheme.bodyMedium),
                 ],
+                if (days > 0)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: StudyPlanButton(exam: exam, controller: controller),
+                  ),
               ],
             ),
           ),
@@ -274,8 +332,31 @@ class _ExamTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (!past)
-              Pill(label: _countdown(l10n, days), color: colors.statusExam, dense: true)
+            if (!past) ...[
+              if (controller.planner.hasStudyPlan(exam.id))
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Tooltip(
+                    message: l10n.studyPlanActive,
+                    child: Icon(Icons.auto_awesome, size: 18, color: colors.statusExam),
+                  ),
+                ),
+              Pill(label: _countdown(l10n, days), color: colors.statusExam, dense: true),
+              PopupMenuButton<int>(
+                icon: Icon(Icons.more_vert, size: 20, color: colors.textTertiary),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 0,
+                    child: Text(controller.planner.hasStudyPlan(exam.id)
+                        ? l10n.studyPlanRemove
+                        : l10n.studyPlanCreate),
+                  ),
+                ],
+                onSelected: (_) => controller.planner.hasStudyPlan(exam.id)
+                    ? controller.planner.deleteStudyPlan(exam.id)
+                    : showStudyPlanDialog(context, controller, exam),
+              ),
+            ]
             else if (prompt != null)
               TextButton(
                 onPressed: () => unawaited(showGradePromptSheet(context, [prompt!])),
@@ -294,66 +375,107 @@ class _ExamTile extends StatelessWidget {
   }
 }
 
-class _HomeworkTab extends StatelessWidget {
+class _HomeworkTab extends StatefulWidget {
   const _HomeworkTab({required this.controller});
 
   final AppController controller;
 
   @override
+  State<_HomeworkTab> createState() => _HomeworkTabState();
+}
+
+class _HomeworkTabState extends State<_HomeworkTab> {
+  bool _showAll = false;
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final planner = controller.planner;
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = context.colors;
     final dates = Dates.of(context);
     final today = formatUntisDate(NowScope.of(context));
     final all = List.of(controller.homeworks)..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    final upcoming = all.where((h) => h.dueDate >= today).toList();
-    final past = all.where((h) => h.dueDate < today).toList().reversed.toList();
+    final visible = _showAll ? all : all.where((h) => !planner.isHomeworkDone(h)).toList();
+    final upcoming = visible.where((h) => h.dueDate >= today).toList();
+    final past = visible.where((h) => h.dueDate < today).toList().reversed.toList();
+    final web = controller.webAppUri('/homework');
 
     Widget tile(UntisHomework hw) {
-      final overdue = !hw.completed && hw.dueDate < today;
+      final done = planner.isHomeworkDone(hw);
+      final overdue = !done && hw.dueDate < today;
       final subject = controller.subjectLongName(hw.subject);
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Opacity(
-          opacity: hw.completed ? 0.6 : 1,
+          opacity: done ? 0.6 : 1,
           child: SectionCard(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            padding: const EdgeInsets.fromLTRB(4, 4, 12, 10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  hw.completed ? Icons.check_circle : Icons.radio_button_unchecked,
-                  color: hw.completed ? colors.signalSuccess : colors.statusHomework,
+                IconButton(
+                  tooltip: done ? l10n.homeworkMarkOpen : l10n.homeworkMarkDone,
+                  // Done in WebUntis cannot be undone here.
+                  onPressed: hw.completed
+                      ? null
+                      : () {
+                          HapticFeedback.lightImpact();
+                          controller.setHomeworkDone(hw, !done);
+                        },
+                  icon: Icon(
+                    done ? Icons.check_circle : Icons.radio_button_unchecked,
+                    color: done ? colors.signalSuccess : colors.statusHomework,
+                  ),
                 ),
-                const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        subject.isNotEmpty ? '$subject (${hw.subject})' : hw.subject,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      if (hw.text.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(hw.text, style: theme.textTheme.bodyMedium),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          subject.isNotEmpty ? '$subject (${hw.subject})' : hw.subject,
+                          style: theme.textTheme.titleSmall,
                         ),
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          l10n.tasksDue(dates.medium(parseUntisDate(hw.dueDate))),
-                          if (hw.completed) l10n.tasksDone,
-                          if (overdue) l10n.tasksOverdue,
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: overdue ? FontWeight.w700 : FontWeight.w500,
-                          color: overdue ? colors.signalDanger : colors.textSecondary,
+                        if (hw.text.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(hw.text, style: theme.textTheme.bodyMedium),
+                          ),
+                        if (hw.remark.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(hw.remark, style: theme.textTheme.bodySmall),
+                          ),
+                        if (hw.attachments.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final a in hw.attachments) AttachmentChip(attachment: a, fallback: web),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            l10n.tasksDue(dates.medium(parseUntisDate(hw.dueDate))),
+                            if (hw.teacher.isNotEmpty) l10n.homeworkTeacher(hw.teacher),
+                            if (done) l10n.tasksDone,
+                            if (overdue) l10n.tasksOverdue,
+                          ].join(' · '),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: overdue ? FontWeight.w700 : FontWeight.w500,
+                            color: overdue ? colors.signalDanger : colors.textSecondary,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -374,11 +496,33 @@ class _HomeworkTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _issue(controller, AppModules.homeworks),
+                if (all.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(value: false, label: Text(l10n.homeworkFilterOpen)),
+                          ButtonSegment(value: true, label: Text(l10n.homeworkFilterAll)),
+                        ],
+                        selected: {_showAll},
+                        onSelectionChanged: (v) => setState(() => _showAll = v.first),
+                      ),
+                    ),
+                  ),
                 if (all.isEmpty)
                   EmptyState(
                     icon: Icons.edit_note_rounded,
                     title: l10n.tasksHomeworkEmpty,
                     message: l10n.tasksHomeworkEmptyHint,
+                  )
+                else if (visible.isEmpty)
+                  EmptyState(
+                    icon: Icons.task_alt_rounded,
+                    title: l10n.homeworkAllDone,
+                    message: l10n.homeworkAllDoneHint,
                   ),
                 if (upcoming.isNotEmpty) ...[
                   Text(l10n.tasksUpcoming, style: theme.textTheme.titleSmall),

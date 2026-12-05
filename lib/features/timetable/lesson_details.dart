@@ -2,12 +2,14 @@ import 'dart:math' as math;
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/features/timetable/lesson_style.dart';
+import 'package:units/features/planner/lesson_planner_section.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_scope.dart';
 
@@ -36,7 +38,7 @@ Future<void> showLessonDetails(
           maxChildSize: 0.95,
           builder: (context, scroll) => SingleChildScrollView(
             controller: scroll,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
             child: LessonDetailsContent(lesson: lesson),
           ),
         ),
@@ -438,14 +440,22 @@ class LessonDetailsContent extends StatelessWidget {
           const SizedBox(height: 6),
           for (final hw in homeworks)
             _InfoCard(
-              icon: hw.completed ? Icons.check_circle : Icons.edit_note_rounded,
-              color: hw.completed
+              icon: controller.planner.isHomeworkDone(hw) ? Icons.check_circle : Icons.edit_note_rounded,
+              color: controller.planner.isHomeworkDone(hw)
                   ? colors.signalSuccess
                   : colors.statusHomework,
               title: hw.text.isNotEmpty ? hw.text : lesson.subjectLabel,
-              subtitle: '',
+              subtitle: [
+                if (hw.teacher.isNotEmpty) l10n.homeworkTeacher(hw.teacher),
+                if (hw.remark.isNotEmpty) hw.remark,
+              ].join(' · '),
             ),
         ],
+        LessonPlannerSection(
+          key: ValueKey(NoteKeys.lesson(lesson)),
+          lesson: lesson,
+          controller: controller,
+        ),
       ],
     );
   }

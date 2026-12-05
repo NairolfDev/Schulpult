@@ -164,6 +164,19 @@ class _UnitsAppState extends State<UnitsApp> {
         } else {
           _router.go('/absences');
         }
+      case 'tasks' || 'planner':
+        final tab = path.replaceFirst('/', '');
+        if (tab == 'new') {
+          _router.go('/tasks?tab=mine&action=new');
+        } else {
+          _router.go(tab.isEmpty ? '/tasks' : '/tasks?tab=$tab');
+        }
+      case 'messages':
+        _router.go('/messages');
+      case 'filter':
+        _router.go('/filter');
+      case 'search':
+        _router.go('/home?action=search');
     }
   }
 

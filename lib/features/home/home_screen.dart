@@ -10,6 +10,7 @@ import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/features/absences/absence_gauge.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
+import 'package:units/features/home/planner_cards.dart';
 import 'package:units/features/timetable/lesson_details.dart';
 import 'package:units/features/timetable/lesson_style.dart';
 import 'package:units/features/timetable/timetable_screen.dart';
@@ -37,9 +38,12 @@ class HomeScreen extends StatelessWidget {
     final sideCards = <Widget>[
       if (controller.gradePrompts.isNotEmpty) _GradePromptCard(controller: controller),
       _AbsenceCard(summary: summary),
+      DueTodayCard(controller: controller, now: now),
+      NewsCard(controller: controller),
       _ExamCard(controller: controller, now: now),
       _ChangesCard(controller: controller, now: now),
       _HomeworkCard(controller: controller, now: now),
+      HolidayCard(controller: controller, now: now),
       if (controller.unreadMessageCount > 0) _MessagesCard(count: controller.unreadMessageCount),
     ];
 
@@ -606,7 +610,7 @@ class _ExamCard extends StatelessWidget {
     return SectionCard(
       title: l10n.homeNextExam,
       icon: Icons.star_outline_rounded,
-      onTap: () => context.go('/tasks'),
+      onTap: () => context.go('/tasks?tab=exams'),
       child: exams.isEmpty
           ? Text(l10n.homeNoExams, style: theme.textTheme.bodySmall)
           : Column(
@@ -739,14 +743,12 @@ class _HomeworkCard extends StatelessWidget {
     final colors = context.colors;
     final dates = Dates.of(context);
     final theme = Theme.of(context);
-    final today = formatUntisDate(now);
-    final due = controller.homeworks.where((h) => !h.completed && h.dueDate >= today).toList()
-      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    final due = controller.openHomeworks;
     if (due.isEmpty) return const SizedBox.shrink();
     return SectionCard(
       title: l10n.homeHomework,
       icon: Icons.edit_note_rounded,
-      onTap: () => context.go('/tasks'),
+      onTap: () => context.go('/tasks?tab=homework'),
       child: Column(
         children: [
           for (final hw in due.take(4))

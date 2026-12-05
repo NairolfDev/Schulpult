@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 
 import 'http_client_factory.dart'
@@ -315,6 +316,7 @@ class WebUntisClient {
     );
     final decoded = await _restGetJson(uri);
     final lessonSubjects = _extractLessonSubjectMap(decoded);
+    final teacherOf = _extractHomeworkTeachers(decoded);
     final items = _extractList(decoded, const ['homeworks', 'items', 'rows']);
     return items.map((item) {
       if ((item['subject'] == null || item['subject'].toString().isEmpty) &&
@@ -324,6 +326,8 @@ class WebUntisClient {
           item = {...item, 'subject': subject};
         }
       }
+      final teacher = teacherOf[_toInt(item['id'])];
+      if (teacher != null && item['teacher'] == null) item = {...item, 'teacher': teacher};
       return UntisHomework.fromJson(item);
     }).toList(growable: false);
   }
@@ -384,6 +388,75 @@ class WebUntisClient {
         '${rpcError != null ? ' ($rpcError)' : ''}',
       );
     }
+  }
+
+  /// School holidays via JSON-RPC `getHolidays`.
+  Future<List<UntisHoliday>> getHolidays() async {
+    final result = await _rpcCall('getHolidays', const <String, dynamic>{});
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((e) => UntisHoliday.fromJson(Map<String, dynamic>.from(e)))
+        .where((h) => h.startDate > 0 && h.endDate >= h.startDate)
+        .toList(growable: false)
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
+  }
+
+  /// "News of the day" of the school (`public/news/newsWidgetData`).
+  Future<List<UntisNewsItem>> getNews(DateTime day) async {
+    final uri = Uri.parse(
+      '$_baseUrl/WebUntis/api/public/news/newsWidgetData?date=${formatUntisDate(day)}',
+    );
+    final decoded = await _restGetJson(uri);
+    final items = _extractList(decoded, const ['messagesOfDay', 'messages', 'items']);
+    return items
+        .map(UntisNewsItem.fromJson)
+        .where((n) => n.subject.trim().isNotEmpty || n.text.trim().isNotEmpty)
+        .toList(growable: false);
+  }
+
+  /// Topic (Lehrstoff), homework and notes of one lesson from the calendar API
+  /// of the WebUntis web app. Undocumented, so parsed defensively.
+  Future<LessonExtraInfo> getLessonExtraInfo(UntisLesson lesson) async {
+    final current = session;
+    String iso(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}T${d.hour.toString().padLeft(2, '0')}:'
+        '${d.minute.toString().padLeft(2, '0')}:00';
+    final uri = Uri.parse(
+      '$_baseUrl/WebUntis/api/rest/view/v2/calendar-entry/detail'
+      '?elementId=${current?.personId ?? 0}'
+      '&elementType=${(current?.personType ?? 0) != 0 ? current!.personType : 5}'
+      '&startDateTime=${Uri.encodeQueryComponent(iso(lesson.startDateTime))}'
+      '&endDateTime=${Uri.encodeQueryComponent(iso(lesson.endDateTime))}'
+      '&homeworkOption=DUE',
+    );
+    final decoded = await _restGetJson(uri);
+    final entries = _extractList(decoded, const ['calendarEntries', 'entries', 'items']);
+    if (entries.isEmpty) return const LessonExtraInfo();
+    final entry = entries.first;
+    String text(Object? raw) => raw == null ? '' : raw.toString().trim();
+    final homework = <String>[];
+    final attachments = <UntisAttachment>[
+      ...UntisAttachment.listFrom(entry['attachments']),
+    ];
+    final rawHomework = entry['homeworks'];
+    if (rawHomework is List) {
+      for (final hw in rawHomework.whereType<Map>()) {
+        final t = text(hw['text']);
+        final remark = text(hw['remark']);
+        if (t.isNotEmpty || remark.isNotEmpty) {
+          homework.add([t, remark].where((s) => s.isNotEmpty).join(' – '));
+        }
+        attachments.addAll(UntisAttachment.listFrom(hw['attachments']));
+      }
+    }
+    return LessonExtraInfo(
+      topic: text(entry['teachingContent'] ?? entry['lessonTopic'] ?? entry['topic']),
+      homework: homework,
+      notes: text(entry['notesAll'] ?? entry['lessonInfo']),
+      attachments: attachments,
+    );
   }
 
   /// Current school year via JSON-RPC `getCurrentSchoolyear`.
@@ -486,6 +559,8 @@ class WebUntisClient {
     await probe('messages', getMessages);
     await probe('grades', () => getGrades(now.subtract(const Duration(days: 180)), now));
     await probe('classTeacher', () => getClassPageConfigElements(now));
+    await probe('holidays', getHolidays);
+    await probe('news', () => getNews(now));
     return results;
   }
 
@@ -911,6 +986,25 @@ Map<int, String> _extractLessonSubjectMap(Object? decoded) {
     if (id != 0 && subject.isNotEmpty) {
       result[id] = subject;
     }
+  }
+  return result;
+}
+
+/// Homework id → teacher name from the `records`/`teachers` lists of the
+/// homework endpoint.
+Map<int, String> _extractHomeworkTeachers(Object? decoded) {
+  Object? data = decoded;
+  if (data is Map && data['data'] != null) data = data['data'];
+  if (data is! Map || data['records'] is! List || data['teachers'] is! List) return const {};
+  final names = <int, String>{
+    for (final t in (data['teachers'] as List).whereType<Map>())
+      _toInt(t['id']): (t['name'] ?? t['longName'] ?? '').toString(),
+  };
+  final result = <int, String>{};
+  for (final r in (data['records'] as List).whereType<Map>()) {
+    final name = names[_toInt(r['teacherId'])];
+    final hw = _toInt(r['homeworkId']);
+    if (name != null && name.isNotEmpty && hw != 0) result[hw] = name;
   }
   return result;
 }

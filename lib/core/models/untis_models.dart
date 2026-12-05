@@ -594,6 +594,7 @@ class UntisExam {
     this.teachers = const [],
     this.rooms = const [],
     this.text = '',
+    this.grade = '',
   });
 
   final int id;
@@ -606,6 +607,9 @@ class UntisExam {
   final List<String> teachers;
   final List<String> rooms;
   final String text;
+
+  /// Grade entered by the teacher (`exams?withGrades=true`), empty if none.
+  final String grade;
 
   factory UntisExam.fromJson(Map<String, dynamic> json) {
     final rawSubject = json['subject'];
@@ -623,7 +627,13 @@ class UntisExam {
       teachers: _stringList(json['teachers']),
       rooms: _stringList(json['rooms']),
       text: _asString(json['text']),
+      grade: _examGrade(json['grade']),
     );
+  }
+
+  static String _examGrade(Object? raw) {
+    if (raw is Map) return _asString(raw['mark'] is Map ? raw['mark']['name'] : raw['name'] ?? raw['markDisplayValue']).trim();
+    return _asString(raw).trim();
   }
 
   Map<String, dynamic> toJson() => {
@@ -637,6 +647,7 @@ class UntisExam {
         'teachers': teachers,
         'rooms': rooms,
         'text': text,
+        if (grade.isNotEmpty) 'grade': grade,
       };
 }
 
@@ -648,6 +659,9 @@ class UntisHomework {
     this.subject = '',
     this.text = '',
     this.completed = false,
+    this.remark = '',
+    this.teacher = '',
+    this.attachments = const [],
   });
 
   final int id;
@@ -656,6 +670,9 @@ class UntisHomework {
   final String subject;
   final String text;
   final bool completed;
+  final String remark;
+  final String teacher;
+  final List<UntisAttachment> attachments;
 
   factory UntisHomework.fromJson(Map<String, dynamic> json) {
     return UntisHomework(
@@ -665,6 +682,9 @@ class UntisHomework {
       subject: _asString(json['subject']),
       text: _asString(json['text']),
       completed: _asBool(json['completed']),
+      remark: _asString(json['remark']),
+      teacher: _asString(json['teacher']),
+      attachments: UntisAttachment.listFrom(json['attachments']),
     );
   }
 
@@ -675,6 +695,9 @@ class UntisHomework {
         'subject': subject,
         'text': text,
         'completed': completed,
+        if (remark.isNotEmpty) 'remark': remark,
+        if (teacher.isNotEmpty) 'teacher': teacher,
+        if (attachments.isNotEmpty) 'attachments': attachments.map((a) => a.toJson()).toList(),
       };
 }
 
@@ -843,6 +866,31 @@ class UntisGrade {
   final double grade;
   final String text;
   final String examType;
+
+  /// Parses a displayed mark such as "2", "2,5", "2+" or "3-" (1..5).
+  static double? parseMark(String raw) {
+    final text = raw.trim();
+    final number = double.tryParse(
+      text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), ''),
+    );
+    if (number == null || number < 1 || number > 5) return null;
+    if (text.endsWith('+')) return (number - 0.25).clamp(1, 5).toDouble();
+    if (text.endsWith('-') || text.endsWith('–')) return (number + 0.25).clamp(1, 5).toDouble();
+    return number;
+  }
+
+  /// The grade of [exam] as a WebUntis grade, or null without a usable mark.
+  static UntisGrade? fromExam(UntisExam exam) {
+    final value = parseMark(exam.grade);
+    if (value == null || exam.subject.isEmpty) return null;
+    return UntisGrade(
+      subject: exam.subject.toUpperCase(),
+      date: exam.date,
+      grade: value,
+      text: exam.name,
+      examType: exam.examType,
+    );
+  }
 
   /// Walks any JSON structure and collects objects that look like grades
   /// (`mark` + `date`), inheriting the subject from enclosing `lesson` objects.

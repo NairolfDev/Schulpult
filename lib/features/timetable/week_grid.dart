@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
@@ -20,6 +21,7 @@ class TimetableDisplayOptions {
     this.webUntisColors,
     this.homeworkKeys = const {},
     this.examKeys = const {},
+    this.noteKeys = const {},
   });
 
   final bool dimPast;
@@ -32,6 +34,9 @@ class TimetableDisplayOptions {
 
   /// `date:subject` keys of lessons with an exam (in addition to `lstype`).
   final Set<String> examKeys;
+
+  /// [NoteKeys.lesson] keys of lessons with a private note.
+  final Set<String> noteKeys;
 
   static String keyOf(int date, String subject) => '$date:$subject';
 }
@@ -615,6 +620,7 @@ class _LessonBlockState extends State<LessonBlock> {
     final hasHomework = widget.options.homeworkKeys.contains(key);
     final hasExam =
         kind == LessonKind.exam || widget.options.examKeys.contains(key);
+    final hasNote = widget.options.noteKeys.contains(NoteKeys.lesson(lesson));
     final isCurrent = timing == LessonTiming.current && !cancelled;
     final isPast = timing == LessonTiming.past && widget.options.dimPast;
 
@@ -640,6 +646,7 @@ class _LessonBlockState extends State<LessonBlock> {
       if (kind.isNotable) kind.label(l10n),
       if (hasExam && kind != LessonKind.exam) l10n.statusExam,
       if (hasHomework) l10n.statusHomework,
+      if (hasNote) l10n.notesHasNote,
     ].join(', ');
 
     final textScaler = MediaQuery.textScalerOf(context);
@@ -804,6 +811,16 @@ class _LessonBlockState extends State<LessonBlock> {
                     icon: Icons.edit_note_rounded,
                     color: colors.statusHomework,
                     small: widget.compact,
+                  ),
+                ),
+              if (hasNote)
+                Positioned(
+                  bottom: 4,
+                  right: hasHomework ? (widget.compact ? 20 : 24) : 4,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(color: tint.stripe, shape: BoxShape.circle),
                   ),
                 ),
             ],

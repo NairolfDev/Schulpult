@@ -25,9 +25,10 @@ TimetableDisplayOptions displayOptionsFor(AppController controller) {
     webUntisColors: controller.webUntisSubjectColors,
     homeworkKeys: {
       for (final hw in controller.homeworks)
-        if (!hw.completed)
+        if (!controller.planner.isHomeworkDone(hw))
           TimetableDisplayOptions.keyOf(hw.dueDate, hw.subject.trim().toUpperCase()),
     },
+    noteKeys: controller.planner.data.notes.keys.where((k) => k.startsWith('L:')).toSet(),
     examKeys: {
       for (final exam in controller.exams)
         TimetableDisplayOptions.keyOf(exam.date, exam.subject.trim().toUpperCase()),
@@ -251,12 +252,17 @@ class _TimetableScreenState extends State<TimetableScreen> {
         final loading = controller.isWeekLoading(monday) ||
             (!controller.isWeekCached(monday) && controller.isSyncing);
         if (lessons.isEmpty && !loading && controller.isWeekCached(monday)) {
+          final holiday = [
+            for (var i = 0; i < 5; i++) controller.holidayOn(monday.add(Duration(days: i))),
+          ].nonNulls.firstOrNull;
           return Center(
             child: SingleChildScrollView(
               child: EmptyState(
                 icon: Icons.beach_access_outlined,
-                title: l10n.timetableEmptyWeek,
-                message: l10n.timetableEmptyWeekHint,
+                title: holiday?.name ?? l10n.timetableEmptyWeek,
+                message: holiday != null
+                    ? l10n.holidayFrom(dates.medium(holiday.start), dates.medium(holiday.end))
+                    : l10n.timetableEmptyWeekHint,
               ),
             ),
           );
@@ -312,6 +318,10 @@ class _TimetableScreenState extends State<TimetableScreen> {
                 child: DayLessonList(
                   lessons: lessons,
                   options: options,
+                  emptyTitle: switch (controller.holidayOn(day)) {
+                    final h? => l10n.holidayNoSchool(h.name),
+                    null => null,
+                  },
                   loading: controller.isWeekLoading(monday) || !controller.isWeekCached(monday),
                   onLessonTap: _openDetails,
                   onLessonSecondary: _openContextMenu,

@@ -13,6 +13,9 @@ import 'package:units/core/services/profile_enricher.dart';
 import 'package:units/core/services/schedule_utils.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/storage/local_cache.dart';
+import 'package:units/core/models/planner.dart';
+import 'package:units/core/services/planner_logic.dart';
+import 'package:units/state/planner_store.dart';
 
 /// Which screen family the router should show.
 enum AppPhase {
@@ -66,6 +69,8 @@ abstract final class AppModules {
   static const messages = 'messages';
   static const grades = 'grades';
   static const filter = 'filter';
+  static const holidays = 'holidays';
+  static const news = 'news';
 }
 
 /// Central application state: profiles, login, sync, caches, grade book.
@@ -81,7 +86,11 @@ class AppController extends ChangeNotifier {
             (client != null ? (() => client) : WebUntisClient.new) {
     _client = client ?? _clientFactory();
     _selectedWeekStart = currentSchoolWeek(_clock());
+    planner = PlannerStore(cache: _cache, clock: _clock)..addListener(notifyListeners);
   }
+
+  /// Personal to-dos, homework ticks and notes of the active profile.
+  late final PlannerStore planner;
 
   static const _maxCachedWeeks = 12;
   static const _persistedWeeks = 6;
@@ -126,7 +135,12 @@ class AppController extends ChangeNotifier {
   List<UntisGrade> _untisGrades = const [];
   SchoolYear? _schoolYear;
   GradeBook _gradeBook = const GradeBook();
+  List<UntisHoliday> _holidays = const [];
+  List<UntisNewsItem> _news = const [];
+  int _newsDate = 0;
+  final Map<String, LessonExtraInfo?> _lessonInfo = <String, LessonExtraInfo?>{};
   bool _profileEnrichedThisSession = false;
+  bool _holidaysLoadedThisSession = false;
   bool _gradePromptsShown = false;
   String? _pendingAction;
 
@@ -184,6 +198,28 @@ class AppController extends ChangeNotifier {
   List<UntisMessage> get messages => _messages;
   List<UntisGrade> get untisGrades => _untisGrades;
   GradeBook get gradeBook => _gradeBook;
+
+  /// School holidays (cached per profile).
+  List<UntisHoliday> get holidays => _holidays;
+
+  /// The holiday containing [day], if any.
+  UntisHoliday? holidayOn(DateTime day) => PlannerLogic.holidayOn(day, _holidays);
+
+  /// Current or next holiday.
+  UntisHoliday? get nextHoliday => PlannerLogic.currentOrNextHoliday(now, _holidays);
+
+  /// School news of today (empty when the school publishes none).
+  List<UntisNewsItem> get todayNews =>
+      _newsDate == formatUntisDate(now) ? _news : const [];
+
+  /// Homework not yet ticked off (WebUntis or locally), soonest first.
+  List<UntisHomework> get openHomeworks {
+    final today = formatUntisDate(now);
+    return _homeworks
+        .where((h) => !planner.isHomeworkDone(h) && h.dueDate >= today)
+        .toList(growable: false)
+      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+  }
   String? get pendingAction => _pendingAction;
 
   SchoolYear get schoolYear => _schoolYear ?? SchoolYear.fallbackFor(now);
@@ -257,6 +293,7 @@ class AppController extends ChangeNotifier {
         timegrid: _masterData.timegrid,
         schoolYear: schoolYear,
         threshold: _settings.absenceThresholdHours,
+        holidays: _holidays,
       );
 
   /// Exams from now on, soonest first.
@@ -442,10 +479,12 @@ class AppController extends ChangeNotifier {
       await _cache.saveLastProfileId(profile.id);
       await _loadCachedSnapshots();
       _gradeBook = await _cache.loadGradeBook(_scope);
+      await planner.load(_scope, persist: true);
     }
 
     if (profile.isDemo) {
       _gradeBook = DemoGradeBook.sample(now);
+      await planner.load(_scope, persist: false, seed: PlannerStore.demoSample(now));
       _phase = AppPhase.ready;
       notifyListeners();
       await _connect(const SavedCredentials(
@@ -604,6 +643,7 @@ class AppController extends ChangeNotifier {
       if (switching) {
         await _loadCachedSnapshots();
         _gradeBook = await _cache.loadGradeBook(_scope);
+        await planner.load(_scope, persist: true);
       }
       _phase = AppPhase.ready;
       notifyListeners();
@@ -857,6 +897,16 @@ class AppController extends ChangeNotifier {
           _untisGrades = List<UntisGrade>.unmodifiable(
             await _client.getGrades(yearStart, today),
           );
+        }, quiet: true),
+        if (_holidays.isEmpty || !_holidaysLoadedThisSession)
+          _module(AppModules.holidays, () async {
+            final fresh = await _client.getHolidays();
+            _holidays = List<UntisHoliday>.unmodifiable(fresh);
+            _holidaysLoadedThisSession = true;
+          }, quiet: true),
+        _module(AppModules.news, () async {
+          _news = List<UntisNewsItem>.unmodifiable(await _client.getNews(today));
+          _newsDate = formatUntisDate(today);
         }, quiet: true),
         if (!_profileEnrichedThisSession) _enrichProfile(),
       ]);
@@ -1232,6 +1282,28 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Topic, homework and attachments of [lesson] from WebUntis. Null when
+  /// the school does not offer it (cached per session, also the failure).
+  Future<LessonExtraInfo?> lessonExtraInfo(UntisLesson lesson) async {
+    final key = NoteKeys.lesson(lesson);
+    if (_lessonInfo.containsKey(key)) return _lessonInfo[key];
+    if (_session == null) return null;
+    try {
+      final info = await _client.getLessonExtraInfo(lesson);
+      _lessonInfo[key] = info;
+      return info;
+    } on UntisNetworkException {
+      return null; // try again next time
+    } catch (_) {
+      _lessonInfo[key] = null;
+      return null;
+    }
+  }
+
+  /// Ticks a WebUntis homework off on this device.
+  Future<void> setHomeworkDone(UntisHomework homework, bool done) =>
+      planner.setHomeworkDone(homework.id, done);
+
   /// Clears cached timetable data of the active profile (keeps grades).
   Future<void> clearCache() async {
     if (_persist) await _cache.clearDataSnapshots(_scope);
@@ -1369,7 +1441,10 @@ class AppController extends ChangeNotifier {
     );
     book = GradeCalculator.applyUntisGrades(
       book,
-      _untisGrades,
+      [
+        ..._untisGrades,
+        for (final exam in _exams) ?UntisGrade.fromExam(exam),
+      ],
       subjectLongNames: subjectLongNames,
     );
     if (!identical(book, _gradeBook)) {
@@ -1444,7 +1519,13 @@ class AppController extends ChangeNotifier {
     _untisGrades = const [];
     _schoolYear = null;
     _gradeBook = const GradeBook();
+    _holidays = const [];
+    _news = const [];
+    _newsDate = 0;
+    _lessonInfo.clear();
+    planner.reset();
     _profileEnrichedThisSession = false;
+    _holidaysLoadedThisSession = false;
     _gradePromptsShown = false;
   }
 
@@ -1499,6 +1580,15 @@ class AppController extends ChangeNotifier {
     if (messages != null) {
       _messages = _decodeList(messages, UntisMessage.fromJson);
     }
+    final holidays = await load('holidays');
+    if (holidays != null) {
+      _holidays = _decodeList(holidays, UntisHoliday.fromJson);
+    }
+    final news = await load('news');
+    if (news != null) {
+      _newsDate = (news['date'] as num?)?.toInt() ?? 0;
+      _news = _decodeList(news, UntisNewsItem.fromJson);
+    }
 
     final meta = await load('meta');
     if (meta != null) {
@@ -1541,6 +1631,8 @@ class AppController extends ChangeNotifier {
       _cache.saveSnapshot(scope, 'homeworks', _itemsJson(_homeworks)),
       _cache.saveSnapshot(scope, 'classreg', _itemsJson(_classRegEvents)),
       _cache.saveSnapshot(scope, 'messages', _itemsJson(_messages)),
+      _cache.saveSnapshot(scope, 'holidays', _itemsJson(_holidays)),
+      _cache.saveSnapshot(scope, 'news', {'date': _newsDate, ..._itemsJson(_news)}),
       _cache.saveSnapshot(scope, 'meta', {
         'lastSyncedAt': _lastSyncedAt?.toIso8601String(),
         if (_schoolYear != null) 'schoolYear': _schoolYear!.toJson(),
@@ -1550,6 +1642,8 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    planner.removeListener(notifyListeners);
+    planner.dispose();
     _client.close();
     super.dispose();
   }

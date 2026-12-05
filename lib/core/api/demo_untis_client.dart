@@ -1,5 +1,6 @@
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/grades.dart';
+import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 
 /// Offline WebUntis replacement with a realistic HTL week. Used for the
@@ -185,9 +186,31 @@ class DemoUntisClient extends WebUntisClient {
     return lessons;
   }
 
+  /// Demo holiday: the whole week three weeks from now (with both weekends).
+  UntisHoliday get _holiday {
+    final monday = _thisMonday;
+    final start = monday.add(const Duration(days: 19));
+    final end = monday.add(const Duration(days: 30));
+    final month = monday.add(const Duration(days: 21)).month;
+    final name = switch (month) {
+      12 || 1 => 'Weihnachtsferien',
+      2 => 'Semesterferien',
+      3 || 4 => 'Osterferien',
+      5 || 6 => 'Pfingstferien',
+      7 || 8 => 'Sommerferien',
+      _ => 'Herbstferien',
+    };
+    return UntisHoliday(
+      id: 1,
+      name: name,
+      startDate: formatUntisDate(start),
+      endDate: formatUntisDate(end),
+    );
+  }
+
   List<UntisLesson> _lessonsFor(DateTime day) {
     final template = _week[day.weekday];
-    if (template == null) return const [];
+    if (template == null || _holiday.contains(day)) return const [];
     final date = formatUntisDate(day);
     final weekOffset = AppDemoWeek.offset(day, _thisMonday);
     final lessons = <UntisLesson>[];
@@ -360,6 +383,7 @@ class DemoUntisClient extends WebUntisClient {
         startTime: 955,
         endTime: 1045,
         subject: 'POS',
+        grade: '2',
       ),
       UntisExam(
         id: 9002,
@@ -405,6 +429,8 @@ class DemoUntisClient extends WebUntisClient {
         dueDate: formatUntisDate(monday.add(const Duration(days: 2))),
         subject: 'POS',
         text: 'Async-Client fertigstellen und Tests schreiben',
+        teacher: 'HUB',
+        remark: 'Abgabe als Git-Link im Moodle-Kurs',
       ),
       UntisHomework(
         id: 2,
@@ -412,8 +438,50 @@ class DemoUntisClient extends WebUntisClient {
         dueDate: formatUntisDate(monday.add(const Duration(days: 3))),
         subject: 'DBI',
         text: 'ER-Diagramm für das Projekt abgeben',
+        teacher: 'GRU',
+        attachments: const [UntisAttachment(id: 2, name: 'ER_Vorlage.pdf')],
+      ),
+      UntisHomework(
+        id: 3,
+        date: formatUntisDate(monday.subtract(const Duration(days: 5))),
+        dueDate: formatUntisDate(monday.subtract(const Duration(days: 1))),
+        subject: 'E',
+        text: 'Essay "Technology and society" (250 words)',
+        completed: true,
       ),
     ];
+  }
+
+  @override
+  Future<List<UntisHoliday>> getHolidays() async => [_holiday];
+
+  @override
+  Future<List<UntisNewsItem>> getNews(DateTime day) async {
+    if (day.weekday > 5 || _holiday.contains(day)) return const [];
+    return const [
+      UntisNewsItem(
+        subject: 'Heute an der Schule',
+        text: '<p>Die Bibliothek ist ab 13:00 Uhr geschlossen.</p>'
+            '<p>Anmeldung zum Robotik-Wettbewerb bis Freitag im Sekretariat.</p>',
+      ),
+    ];
+  }
+
+  @override
+  Future<LessonExtraInfo> getLessonExtraInfo(UntisLesson lesson) async {
+    return switch (lesson.subjectKey) {
+      'POS' => const LessonExtraInfo(
+          topic: 'REST-APIs mit Dart: http-Paket, JSON-Serialisierung, Fehlerbehandlung',
+          homework: ['Async-Client fertigstellen und Tests schreiben'],
+        ),
+      'AM' => const LessonExtraInfo(topic: 'Integralrechnung: Partielle Integration'),
+      'E' => const LessonExtraInfo(topic: 'Unit 7 – Technology and society'),
+      'DBI' => const LessonExtraInfo(
+          topic: 'Normalformen (1NF–3NF)',
+          attachments: [UntisAttachment(id: 2, name: 'ER_Vorlage.pdf')],
+        ),
+      _ => const LessonExtraInfo(),
+    };
   }
 
   @override
@@ -491,6 +559,8 @@ class DemoUntisClient extends WebUntisClient {
     'messages': 'ok',
     'grades': 'ok',
     'classTeacher': 'ok',
+    'holidays': 'ok',
+    'news': 'ok',
   };
 }
 

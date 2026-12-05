@@ -458,7 +458,7 @@ class ErrorNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colors;
-    final text = [if (prefix != null) prefix!, friendlyError(l10n, error)].join(' ');
+    final text = [?prefix, friendlyError(l10n, error)].join(' ');
     return Row(
       children: [
         Icon(Icons.error_outline, size: 18, color: colors.signalDanger),

@@ -207,7 +207,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get navFilter => 'Suche & Räume';
 
   @override
-  String get navTasks => 'Prüfungen & HÜ';
+  String get navTasks => 'Planer';
 
   @override
   String get navMessages => 'Nachrichten';
@@ -1571,7 +1571,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get filterOpenPlan => 'Plan öffnen';
 
   @override
-  String get tasksTitle => 'Prüfungen & HÜ';
+  String get tasksTitle => 'Planer';
 
   @override
   String get tasksTabExams => 'Prüfungen';
@@ -2049,4 +2049,202 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get absencesReportToTime => 'bis';
+
+  @override
+  String get tasksTabMine => 'Meine';
+
+  @override
+  String get todoAdd => 'Neue Aufgabe';
+
+  @override
+  String get todoEmpty => 'Noch keine eigenen Aufgaben';
+
+  @override
+  String get todoEmptyHint =>
+      'Plane Referate, Lernen oder Erledigungen. Deine Aufgaben bleiben nur auf diesem Gerät.';
+
+  @override
+  String get todoEdit => 'Aufgabe bearbeiten';
+
+  @override
+  String get todoTitle => 'Titel';
+
+  @override
+  String get todoTitleHint => 'Was ist zu tun?';
+
+  @override
+  String get todoSubject => 'Fach';
+
+  @override
+  String get todoNoSubject => 'Kein Fach';
+
+  @override
+  String get todoDue => 'Fällig';
+
+  @override
+  String get todoNoDue => 'Kein Datum';
+
+  @override
+  String get todoRemind => 'Erinnerung';
+
+  @override
+  String get todoNoRemind => 'Keine Erinnerung';
+
+  @override
+  String get todoNote => 'Notiz';
+
+  @override
+  String get todoChecklist => 'Checkliste';
+
+  @override
+  String get todoChecklistAdd => 'Schritt hinzufügen';
+
+  @override
+  String get todoDeleted => 'Aufgabe gelöscht';
+
+  @override
+  String get todoUndo => 'Rückgängig';
+
+  @override
+  String get todoClearDone => 'Erledigte entfernen';
+
+  @override
+  String get todoSectionOpen => 'Offen';
+
+  @override
+  String get todoSectionDone => 'Erledigt';
+
+  @override
+  String get todoToggleDone => 'Erledigt umschalten';
+
+  @override
+  String get studyPlanCreate => 'Lernplan erstellen';
+
+  @override
+  String get studyPlanRemove => 'Lernplan entfernen';
+
+  @override
+  String get studyPlanActive => 'Lernplan aktiv';
+
+  @override
+  String studyPlanSessions(int count) {
+    return 'Lerneinheiten: $count';
+  }
+
+  @override
+  String get studyPlanHint =>
+      'Units verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.';
+
+  @override
+  String studyPlanStep(String subject, int step, int total) {
+    return '$subject: lernen ($step/$total)';
+  }
+
+  @override
+  String studyPlanFinal(String subject) {
+    return '$subject: wiederholen';
+  }
+
+  @override
+  String studyPlanCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Lerneinheiten angelegt',
+      one: '1 Lerneinheit angelegt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get studyPlanTooLate => 'Für einen Lernplan ist die Zeit zu knapp.';
+
+  @override
+  String get homeworkMarkDone => 'Als erledigt markieren';
+
+  @override
+  String get homeworkMarkOpen => 'Als offen markieren';
+
+  @override
+  String get homeworkFilterOpen => 'Offen';
+
+  @override
+  String get homeworkFilterAll => 'Alle';
+
+  @override
+  String homeworkTeacher(String teacher) {
+    return 'von $teacher';
+  }
+
+  @override
+  String get homeworkAllDone => 'Alles erledigt';
+
+  @override
+  String get homeworkAllDoneHint =>
+      'Keine offenen Hausübungen. Erledigte findest du unter „Alle“.';
+
+  @override
+  String get notesLesson => 'Notiz zu dieser Stunde';
+
+  @override
+  String get notesSubject => 'Notiz zum Fach';
+
+  @override
+  String get notesHint => 'Nur auf diesem Gerät gespeichert';
+
+  @override
+  String get notesHasNote => 'Notiz vorhanden';
+
+  @override
+  String get detailsTopic => 'Lehrstoff';
+
+  @override
+  String get detailsLessonNotes => 'Stundeninfo';
+
+  @override
+  String get detailsLoadingTopic => 'Lehrstoff wird geladen…';
+
+  @override
+  String holidayCountdown(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Noch $days Schultage',
+      one: 'Noch 1 Schultag',
+      zero: 'Ab morgen frei',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String holidayNow(String date) {
+    return 'Bis $date';
+  }
+
+  @override
+  String holidayFrom(String start, String end) {
+    return '$start – $end';
+  }
+
+  @override
+  String holidayNoSchool(String name) {
+    return '$name: keine Schule';
+  }
+
+  @override
+  String get homeNewsTitle => 'Heute an der Schule';
+
+  @override
+  String get homeDueTitle => 'Heute fällig';
+
+  @override
+  String get homeDueTomorrow => 'Morgen fällig';
+
+  @override
+  String homeDueOverdue(int count) {
+    return '$count überfällig';
+  }
+
+  @override
+  String get homeHolidayTitle => 'Ferien';
 }

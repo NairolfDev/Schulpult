@@ -115,7 +115,7 @@
   "navAbsences": "Fehlzeiten",
   "navMore": "Mehr",
   "navFilter": "Suche & Räume",
-  "navTasks": "Prüfungen & HÜ",
+  "navTasks": "Planer",
   "navMessages": "Nachrichten",
   "navSettings": "Einstellungen",
   "errorAuth": "Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen.",
@@ -1004,7 +1004,7 @@
     }
   },
   "filterOpenPlan": "Plan öffnen",
-  "tasksTitle": "Prüfungen & HÜ",
+  "tasksTitle": "Planer",
   "tasksTabExams": "Prüfungen",
   "tasksTabHomework": "Hausübungen",
   "tasksTabClassReg": "Klassenbuch",
@@ -1252,5 +1252,138 @@
   },
   "absencesReportWholeDay": "Ganzer Tag",
   "absencesReportFromTime": "ab",
-  "absencesReportToTime": "bis"
+  "absencesReportToTime": "bis",
+  "tasksTabMine": "Meine",
+  "todoAdd": "Neue Aufgabe",
+  "todoEmpty": "Noch keine eigenen Aufgaben",
+  "todoEmptyHint": "Plane Referate, Lernen oder Erledigungen. Deine Aufgaben bleiben nur auf diesem Gerät.",
+  "todoEdit": "Aufgabe bearbeiten",
+  "todoTitle": "Titel",
+  "todoTitleHint": "Was ist zu tun?",
+  "todoSubject": "Fach",
+  "todoNoSubject": "Kein Fach",
+  "todoDue": "Fällig",
+  "todoNoDue": "Kein Datum",
+  "todoRemind": "Erinnerung",
+  "todoNoRemind": "Keine Erinnerung",
+  "todoNote": "Notiz",
+  "todoChecklist": "Checkliste",
+  "todoChecklistAdd": "Schritt hinzufügen",
+  "todoDeleted": "Aufgabe gelöscht",
+  "todoUndo": "Rückgängig",
+  "todoClearDone": "Erledigte entfernen",
+  "todoSectionOpen": "Offen",
+  "todoSectionDone": "Erledigt",
+  "todoToggleDone": "Erledigt umschalten",
+  "studyPlanCreate": "Lernplan erstellen",
+  "studyPlanRemove": "Lernplan entfernen",
+  "studyPlanActive": "Lernplan aktiv",
+  "studyPlanSessions": "Lerneinheiten: {count}",
+  "@studyPlanSessions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "studyPlanHint": "Units verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.",
+  "studyPlanStep": "{subject}: lernen ({step}/{total})",
+  "@studyPlanStep": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "studyPlanFinal": "{subject}: wiederholen",
+  "@studyPlanFinal": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      }
+    }
+  },
+  "studyPlanCreated": "{count, plural, =1{1 Lerneinheit angelegt} other{{count} Lerneinheiten angelegt}}",
+  "@studyPlanCreated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "studyPlanTooLate": "Für einen Lernplan ist die Zeit zu knapp.",
+  "homeworkMarkDone": "Als erledigt markieren",
+  "homeworkMarkOpen": "Als offen markieren",
+  "homeworkFilterOpen": "Offen",
+  "homeworkFilterAll": "Alle",
+  "homeworkTeacher": "von {teacher}",
+  "@homeworkTeacher": {
+    "placeholders": {
+      "teacher": {
+        "type": "String"
+      }
+    }
+  },
+  "homeworkAllDone": "Alles erledigt",
+  "homeworkAllDoneHint": "Keine offenen Hausübungen. Erledigte findest du unter „Alle“.",
+  "notesLesson": "Notiz zu dieser Stunde",
+  "notesSubject": "Notiz zum Fach",
+  "notesHint": "Nur auf diesem Gerät gespeichert",
+  "notesHasNote": "Notiz vorhanden",
+  "detailsTopic": "Lehrstoff",
+  "detailsLessonNotes": "Stundeninfo",
+  "detailsLoadingTopic": "Lehrstoff wird geladen…",
+  "holidayCountdown": "{days, plural, =0{Ab morgen frei} =1{Noch 1 Schultag} other{Noch {days} Schultage}}",
+  "@holidayCountdown": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "holidayNow": "Bis {date}",
+  "@holidayNow": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "holidayFrom": "{start} – {end}",
+  "@holidayFrom": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "holidayNoSchool": "{name}: keine Schule",
+  "@holidayNoSchool": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNewsTitle": "Heute an der Schule",
+  "homeDueTitle": "Heute fällig",
+  "homeDueTomorrow": "Morgen fällig",
+  "homeDueOverdue": "{count} überfällig",
+  "@homeDueOverdue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeHolidayTitle": "Ferien"
 }

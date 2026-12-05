@@ -207,7 +207,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navFilter => 'Search & rooms';
 
   @override
-  String get navTasks => 'Exams & homework';
+  String get navTasks => 'Planner';
 
   @override
   String get navMessages => 'Messages';
@@ -1562,7 +1562,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filterOpenPlan => 'Open timetable';
 
   @override
-  String get tasksTitle => 'Exams & homework';
+  String get tasksTitle => 'Planner';
 
   @override
   String get tasksTabExams => 'Exams';
@@ -2037,4 +2037,202 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get absencesReportToTime => 'until';
+
+  @override
+  String get tasksTabMine => 'Mine';
+
+  @override
+  String get todoAdd => 'New task';
+
+  @override
+  String get todoEmpty => 'No personal tasks yet';
+
+  @override
+  String get todoEmptyHint =>
+      'Plan presentations, studying or errands. Your tasks stay on this device only.';
+
+  @override
+  String get todoEdit => 'Edit task';
+
+  @override
+  String get todoTitle => 'Title';
+
+  @override
+  String get todoTitleHint => 'What needs doing?';
+
+  @override
+  String get todoSubject => 'Subject';
+
+  @override
+  String get todoNoSubject => 'No subject';
+
+  @override
+  String get todoDue => 'Due';
+
+  @override
+  String get todoNoDue => 'No date';
+
+  @override
+  String get todoRemind => 'Reminder';
+
+  @override
+  String get todoNoRemind => 'No reminder';
+
+  @override
+  String get todoNote => 'Note';
+
+  @override
+  String get todoChecklist => 'Checklist';
+
+  @override
+  String get todoChecklistAdd => 'Add step';
+
+  @override
+  String get todoDeleted => 'Task deleted';
+
+  @override
+  String get todoUndo => 'Undo';
+
+  @override
+  String get todoClearDone => 'Remove completed';
+
+  @override
+  String get todoSectionOpen => 'Open';
+
+  @override
+  String get todoSectionDone => 'Done';
+
+  @override
+  String get todoToggleDone => 'Toggle done';
+
+  @override
+  String get studyPlanCreate => 'Create study plan';
+
+  @override
+  String get studyPlanRemove => 'Remove study plan';
+
+  @override
+  String get studyPlanActive => 'Study plan active';
+
+  @override
+  String studyPlanSessions(int count) {
+    return 'Study sessions: $count';
+  }
+
+  @override
+  String get studyPlanHint =>
+      'Units spreads the sessions until the day before the exam and adds them under “Mine”.';
+
+  @override
+  String studyPlanStep(String subject, int step, int total) {
+    return '$subject: study ($step/$total)';
+  }
+
+  @override
+  String studyPlanFinal(String subject) {
+    return '$subject: final review';
+  }
+
+  @override
+  String studyPlanCreated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count study sessions added',
+      one: '1 study session added',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get studyPlanTooLate => 'Too little time left for a study plan.';
+
+  @override
+  String get homeworkMarkDone => 'Mark as done';
+
+  @override
+  String get homeworkMarkOpen => 'Mark as open';
+
+  @override
+  String get homeworkFilterOpen => 'Open';
+
+  @override
+  String get homeworkFilterAll => 'All';
+
+  @override
+  String homeworkTeacher(String teacher) {
+    return 'by $teacher';
+  }
+
+  @override
+  String get homeworkAllDone => 'All done';
+
+  @override
+  String get homeworkAllDoneHint =>
+      'No open homework. Completed items are under “All”.';
+
+  @override
+  String get notesLesson => 'Note for this lesson';
+
+  @override
+  String get notesSubject => 'Note for the subject';
+
+  @override
+  String get notesHint => 'Saved on this device only';
+
+  @override
+  String get notesHasNote => 'Has a note';
+
+  @override
+  String get detailsTopic => 'Topic';
+
+  @override
+  String get detailsLessonNotes => 'Lesson info';
+
+  @override
+  String get detailsLoadingTopic => 'Loading topic…';
+
+  @override
+  String holidayCountdown(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days school days left',
+      one: '1 school day left',
+      zero: 'Off from tomorrow',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String holidayNow(String date) {
+    return 'Until $date';
+  }
+
+  @override
+  String holidayFrom(String start, String end) {
+    return '$start – $end';
+  }
+
+  @override
+  String holidayNoSchool(String name) {
+    return '$name: no school';
+  }
+
+  @override
+  String get homeNewsTitle => 'Today at school';
+
+  @override
+  String get homeDueTitle => 'Due today';
+
+  @override
+  String get homeDueTomorrow => 'Due tomorrow';
+
+  @override
+  String homeDueOverdue(int count) {
+    return '$count overdue';
+  }
+
+  @override
+  String get homeHolidayTitle => 'Holidays';
 }
