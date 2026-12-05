@@ -2,7 +2,19 @@
 
 Units ist ein inoffizieller Client für [WebUntis](https://webuntis.com) in Flutter.
 Schwerpunkt ist Android, auch im Laptop-Modus auf dem Googlebook bzw. Chromebook.
-Die App läuft außerdem im Browser, unter Windows, macOS und Linux.
+Die App läuft außerdem unter Windows, macOS, Linux, auf dem iPhone und im Browser.
+Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
+
+## Download
+
+**[→ Neueste Version](https://github.com/NairolfDev/Units/releases/latest)** · [Installationsanleitung](docs/INSTALL.md)
+
+| Android | Wear OS | Windows | macOS | Linux | iPhone + Apple Watch |
+|---|---|---|---|---|---|
+| APK | APK | Setup / ZIP | DMG | tar.gz | IPA zum [Selbstsignieren](docs/INSTALL.md#ios-und-apple-watch) |
+
+Die App prüft selbst, ob es eine neue Version gibt, und fragt dann nach dem Update.
+Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
 ![Units auf dem Handy: Willkommen, Start, Stundenplan, Noten, Fehlzeiten](docs/screenshots/phone-de.png)
 
@@ -50,6 +62,16 @@ Die App läuft außerdem im Browser, unter Windows, macOS und Linux.
 - Kalender-Export als `.ics`.
 - Android-Widgets: Tagesplan, Wochenplan, Fehlstunden.
 - Einen **Demo-Modus** ohne Login erreichst du über „Demo ansehen“. Im Web geht es auch direkt mit `?demo` an der URL.
+- Update-Prüfung über GitHub Releases mit Dialog „Später“ / „Diese Version überspringen“. Builds aus Google Play nutzen das In-App-Update von Google.
+
+**Uhr-Apps (Wear OS und Apple Watch)**
+
+![Units auf Wear OS](docs/screenshots/wearos.png)
+
+- Aktuelle Stunde mit Fortschritt, nächste Stunde, restlicher Tag und die nächsten Schultage.
+- Dazu die nächste Prüfung und der Fehlstunden-Stand.
+- Die Daten kommen nach jedem Sync vom Handy. Die Uhr behält die letzte Kopie und funktioniert auch ohne Handy in der Nähe.
+- Auf runden Displays werden Einträge am Rand verkleinert. Krone bzw. Lünette scrollen.
 
 Module, die eine Schule nicht freigibt (z. B. Klassenbuch-Ereignisse oder Noten), erscheinen nur als Hinweis im jeweiligen Tab. Sie lösen keinen roten Fehlerbanner aus. Welche WebUntis-Endpunkte an deiner Schule antworten, zeigt *Einstellungen → Verbindungsdiagnose*.
 
@@ -67,9 +89,13 @@ flutter test
 | Ziel | Befehl |
 |---|---|
 | Android (Debug-APK) | `flutter build apk --debug` |
-| Android (Release) | `flutter build appbundle` (Signierung über `android/key.properties`) |
+| Android (Release) | `flutter build appbundle` (Signierung über `android/key.properties`, siehe [RELEASING.md](docs/RELEASING.md)) |
+| Wear OS | `cd apps/wear && flutter build apk` (siehe [apps/wear](apps/wear/README.md)) |
+| iPhone + Apple Watch | in Xcode: `ios/Runner.xcworkspace` (siehe [INSTALL.md](docs/INSTALL.md#variante-c-mit-xcode-selbst-bauen-mac-nötig-am-zuverlässigsten-inkl-apple-watch)) |
 | Web | `flutter build web` |
 | Windows / macOS / Linux | `flutter build windows` / `macos` / `linux` |
+
+Releases entstehen automatisch aus einem Git-Tag `vX.Y.Z` für alle Plattformen. Wie das funktioniert, steht in [docs/RELEASING.md](docs/RELEASING.md).
 
 Texte stehen in `lib/l10n/app_de.arb` (Vorlage) und `lib/l10n/app_en.arb`.
 Die Logo-Quellen liegen unter `assets/brand/`; wie die Icons neu erzeugt werden, steht in [`assets/brand/README.md`](assets/brand/README.md).
@@ -97,7 +123,14 @@ lib/
   features/        Screens: Onboarding, Start, Stundenplan, Noten, Fehlzeiten, …
   state/           AppController (Profile, Login, Sync, Cache)
 android/           Widgets (Kotlin + XML), Manifest
+ios/               iPhone-App; ios/UnitsWatch: SwiftUI-App für die Apple Watch
+apps/wear/         Wear-OS-App (Flutter)
+packages/units_watch_payload/   Datenformat Handy → Uhr (gemeinsam für Wear OS und watchOS)
+packaging/         Installer und Pakete (Inno Setup, DMG, Linux, unsignierte IPA)
+distribution/      Release-Texte („Neu in …“) und Play-Store-Grafiken
 test/              Logik-, Client- und UI-Tests (UI-Tests laufen auf dem Demo-Profil)
 ```
+
+Datenschutz: [docs/PRIVACY.md](docs/PRIVACY.md)
 
 Units ist kein offizielles Produkt von Untis GmbH.

@@ -1,0 +1,386 @@
+# Builds Units for every platform and publishes a GitHub release.
+#
+#   git tag v2.1.0 && git push origin v2.1.0
+#
+# Version and build number come from the tag (2.1.0 → build 20100).
+# A manual run (workflow_dispatch) builds everything as artifacts without
+# publishing, useful to test the pipeline. See docs/RELEASING.md.
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   UNITS_KEYSTORE_BASE64     base64 of the Android upload/release keystore (.jks)
+#   UNITS_KEYSTORE_PASSWORD   keystore password
+#   UNITS_KEY_ALIAS           key alias
+#   UNITS_KEY_PASSWORD        key password
+#   PLAY_SERVICE_ACCOUNT_JSON (optional) Google Play upload, see docs/PLAY_STORE.md
+# Variables (optional):
+#   PLAY_TRACK                default "internal"
+#   PLAY_RELEASE_STATUS       default "draft" (use "completed" once the app is live)
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version for a test build without a tag (e.g. 2.0.1). Nothing is published."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.50.1"
+
+jobs:
+  meta:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      build: ${{ steps.v.outputs.build }}
+      publish: ${{ steps.v.outputs.publish }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            publish=true
+          else
+            version="$INPUT_VERSION"
+            [[ -z "$version" ]] && version="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)"
+            publish=false
+          fi
+          if ! [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Version '$version' is not MAJOR.MINOR.PATCH[-pre]"; exit 1
+          fi
+          major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}; patch=${BASH_REMATCH[3]}
+          if (( minor > 99 || patch > 99 )); then
+            echo "::error::minor and patch must be < 100 (build number = major*10000+minor*100+patch)"; exit 1
+          fi
+          build=$(( major * 10000 + minor * 100 + patch ))
+          prerelease=false; [[ -n "${BASH_REMATCH[4]}" ]] && prerelease=true
+          {
+            echo "version=$version"
+            echo "build=$build"
+            echo "publish=$publish"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Units $version (build $build, publish=$publish, prerelease=$prerelease)" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Analyze & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get && flutter analyze --no-fatal-infos && flutter test
+      - working-directory: apps/wear
+        run: flutter pub get && flutter analyze --no-fatal-infos && flutter test
+
+  android:
+    name: Android + Wear OS
+    runs-on: ubuntu-latest
+    needs: [meta, test]
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      BUILD: ${{ needs.meta.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Signing key
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.UNITS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.UNITS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UNITS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UNITS_KEY_PASSWORD }}
+          PUBLISH: ${{ needs.meta.outputs.publish }}
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            if [[ "$PUBLISH" == "true" ]]; then
+              echo "::error::UNITS_KEYSTORE_BASE64 is missing. Releases must be signed with the release key, otherwise installed apps cannot update."
+              exit 1
+            fi
+            echo "::warning::No release key: test build is signed with the debug key."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/units-release.jks"
+          {
+            echo "UNITS_KEYSTORE_PATH=$RUNNER_TEMP/units-release.jks"
+            echo "UNITS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "UNITS_KEY_ALIAS=$KEY_ALIAS"
+            echo "UNITS_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Phone app
+        run: |
+          flutter pub get
+          flutter build apk --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=github
+          flutter build appbundle --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=play
+
+      - name: Wear OS app
+        working-directory: apps/wear
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm,android-arm64 --build-name="$VERSION" --build-number="$BUILD"
+          flutter build appbundle --release --build-name="$VERSION" --build-number="$BUILD"
+
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/Units-$VERSION-android.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/Units-$VERSION-android-play.aab"
+          cp apps/wear/build/app/outputs/flutter-apk/app-release.apk "dist/Units-$VERSION-wearos.apk"
+          cp apps/wear/build/app/outputs/bundle/release/app-release.aab "dist/Units-$VERSION-wearos-play.aab"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)"
+          for apk in dist/*.apk; do
+            echo "== $apk"; "$apksigner" verify --print-certs "$apk" | grep -E "SHA-256|DN" || true
+          done
+          rm -f "$RUNNER_TEMP/units-release.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/
+          if-no-files-found: error
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-22.04 # older glibc: runs on more distributions
+    needs: [meta, test]
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      BUILD: ${{ needs.meta.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config \
+            libgtk-3-dev libsecret-1-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build
+        run: |
+          flutter pub get
+          flutter build linux --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=github
+      - name: Package
+        run: |
+          stage="$RUNNER_TEMP/stage/Units"
+          mkdir -p "$stage" dist
+          cp -r build/linux/x64/release/bundle/. "$stage/"
+          cp packaging/linux/install.sh packaging/linux/dev.nairolf.units.desktop \
+            packaging/linux/dev.nairolf.units.png "$stage/"
+          tar -C "$RUNNER_TEMP/stage" -czf "dist/Units-$VERSION-linux-x64.tar.gz" Units
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    needs: [meta, test]
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      BUILD: ${{ needs.meta.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter build windows --release --build-name="$env:VERSION" --build-number="$env:BUILD" --dart-define=UNITS_CHANNEL=github
+      - name: Package
+        shell: pwsh
+        run: |
+          $release = "build\windows\x64\runner\Release"
+          # Visual C++ runtime next to the exe, so no separate redistributable is needed.
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item "$env:WINDIR\System32\$dll" $release -ErrorAction SilentlyContinue
+          }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "$release\*" -DestinationPath "dist\Units-$env:VERSION-windows.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\$release" "/DOutputDir=$PWD\dist" packaging\windows\units.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/
+          if-no-files-found: error
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    needs: [meta, test]
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      BUILD: ${{ needs.meta.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build
+        run: |
+          flutter pub get
+          flutter build macos --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=github
+      - name: DMG
+        run: packaging/macos/dmg.sh "$VERSION" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/
+          if-no-files-found: error
+
+  ios:
+    name: iOS + watchOS (unsigned)
+    runs-on: macos-latest
+    needs: [meta, test]
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      BUILD: ${{ needs.meta.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build IPA
+        run: |
+          flutter pub get
+          packaging/ios/build-unsigned-ipa.sh "$VERSION" "$BUILD" dist
+      - name: Build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: ${{ runner.temp }}/xcodebuild-ios.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    runs-on: ubuntu-latest
+    needs: [meta, android, linux, windows, macos, ios]
+    if: needs.meta.outputs.publish == 'true'
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Notes and checksums
+        shell: bash
+        run: |
+          (cd dist && sha256sum -- * > SHA256SUMS.txt)
+          python3 - <<'PY'
+          import os, pathlib
+          t = pathlib.Path('.github/release-notes.md').read_text()
+          de = pathlib.Path('distribution/whatsnew/whatsnew-de-DE').read_text().strip()
+          en = pathlib.Path('distribution/whatsnew/whatsnew-en-US').read_text().strip()
+          t = (t.replace('{{VERSION}}', os.environ['VERSION'])
+                .replace('{{REPO}}', os.environ['GITHUB_REPOSITORY'])
+                .replace('{{WHATSNEW}}', de)
+                .replace('{{WHATSNEW_EN}}', en))
+          pathlib.Path('notes.md').write_text(t)
+          PY
+          ls -la dist
+      - name: Create release
+        shell: bash
+        run: |
+          flags=()
+          [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Units $VERSION" --notes-file notes.md --generate-notes --verify-tag "${flags[@]}"
+
+  play:
+    name: Upload to Google Play
+    runs-on: ubuntu-latest
+    needs: [meta, android]
+    if: needs.meta.outputs.publish == 'true' && needs.meta.outputs.prerelease == 'false'
+    env:
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_PLAY == 'true'
+      - uses: actions/download-artifact@v4
+        if: env.HAS_PLAY == 'true'
+        with:
+          name: android
+          path: dist
+      - name: Phone app
+        if: env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.nairolf.units
+          releaseFiles: dist/Units-${{ needs.meta.outputs.version }}-android-play.aab
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+          releaseName: ${{ needs.meta.outputs.version }}
+          whatsNewDirectory: distribution/whatsnew
+      - name: Wear OS app
+        if: env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.nairolf.units
+          releaseFiles: dist/Units-${{ needs.meta.outputs.version }}-wearos-play.aab
+          track: wear:${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+          releaseName: ${{ needs.meta.outputs.version }} (Wear OS)
+          whatsNewDirectory: distribution/whatsnew
+      - name: Skipped
+        if: env.HAS_PLAY != 'true'
+        run: echo "PLAY_SERVICE_ACCOUNT_JSON not set – Play upload skipped (see docs/PLAY_STORE.md)."

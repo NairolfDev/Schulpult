@@ -1,0 +1,99 @@
+# Google Play
+
+Die Builds dafür entstehen bei jedem Release automatisch: `Units-X.Y.Z-android-play.aab` (Handy, Tablet, Chromebook) und `Units-X.Y.Z-wearos-play.aab` (Uhr, gleiche Application-ID `dev.nairolf.units`).
+Die Play-Builds nutzen für Updates das In-App-Update von Google (Kanal `play`) und fragen nicht GitHub.
+
+## Was es kostet und wie lange es dauert
+
+- **Einmalig 25 US-$** für das Google-Play-Developer-Konto. Danach fallen keine laufenden Kosten an.
+- **Identitätsprüfung** mit Ausweis. Bei einem privaten Konto wird der Name im Store als Entwickler angezeigt.
+- **Neue private Konten** müssen vor dem öffentlichen Start einen **geschlossenen Test mit mindestens 12 Testern über 14 Tage am Stück** durchführen. Erst danach lässt sich der Produktionszugang beantragen.
+- **Prüfung** durch Google: meist ein paar Tage, beim ersten Mal auch länger.
+
+## Einrichtung (einmalig)
+
+1. Lege in der [Play Console](https://play.google.com/console) eine **App erstellen**: Name „Units“, Standardsprache Deutsch, Typ App, kostenlos.
+2. **App-Signatur:** Wähle bei *Einrichten → App-Signatur* die Option **„Eigenen Schlüssel verwenden“** und lade den Release-Schlüssel hoch (`units-release.jks`, mit dem PEPK-Tool aus der Konsole).
+   - Dann haben die Play-Version und die APKs von GitHub **dieselbe Signatur**. Nutzer können zwischen beiden wechseln, und eine Uhr-App aus Play funktioniert mit einer Handy-App von GitHub.
+   - Lässt du Google einen neuen Schlüssel erzeugen, geht beides nicht.
+3. **Erster Upload von Hand:** Lade unter *Testen → Interner Test → Neuer Release* `Units-X.Y.Z-android-play.aab` hoch. Die API kann erst Uploads annehmen, wenn es den ersten Build gibt.
+4. **Wear OS hinzufügen:** Füge unter *Einrichten → Erweiterte Einstellungen → Formfaktoren* „Wear OS“ hinzu. Lade dann im Wear-OS-Track `Units-X.Y.Z-wearos-play.aab` hoch und ergänze die Uhr-Screenshots (rund, mindestens 384 × 384). Die Wear-App ist als nicht eigenständig markiert (`standalone=false`), weil sie die Handy-App braucht.
+5. **Store-Eintrag:** Texte, Grafiken und Fragebögen stehen unten.
+6. **Geschlossener Test:** Lade mindestens 12 Tester ein (z. B. per Google-Gruppe) und lass ihn 14 Tage laufen. Danach kannst du den Produktionszugang beantragen.
+
+## Automatischer Upload aus dem Release-Workflow (optional)
+
+1. Lege in der Google Cloud Console ein Projekt an, aktiviere die **Google Play Android Developer API** und erstelle ein **Dienstkonto** mit JSON-Schlüssel.
+2. Lade das Dienstkonto in der Play Console unter *Nutzer und Berechtigungen* ein. Es braucht die Berechtigung, Releases in Test-Tracks zu veröffentlichen.
+3. Lege im Repository das Secret und optional zwei Variablen an:
+   ```bash
+   gh secret set PLAY_SERVICE_ACCOUNT_JSON < service-account.json
+   gh variable set PLAY_TRACK --body internal            # oder alpha / beta / production
+   gh variable set PLAY_RELEASE_STATUS --body draft      # "completed", sobald die App freigeschaltet ist
+   ```
+4. Ab dann lädt jedes Tag-Release (keine Vorabversion) beide AABs hoch: das Handy-AAB in den Track `PLAY_TRACK` und das Uhr-AAB in `wear:PLAY_TRACK`. Die Texte kommen aus `distribution/whatsnew/`.
+
+## Store-Eintrag
+
+**Kurzbeschreibung** (höchstens 80 Zeichen)
+- DE: `Stundenplan, Noten und Fehlzeiten für WebUntis – schnell, schön, offline.`
+- EN: `Timetable, grades and absences for WebUntis – fast, clean, offline.`
+
+**Ausführliche Beschreibung (DE)**
+```
+Units ist ein moderner, inoffizieller Client für WebUntis.
+
+STUNDENPLAN
+• Startet in der aktuellen Woche (am Wochenende in der nächsten)
+• Doppelstunden als ein Block, vergangene Stunden abgedunkelt, aktuelle Stunde markiert
+• Entfall, Vertretung, Raumänderung, Prüfungen und Hausübungen auf einen Blick – mit Legende
+• Offline verfügbar, Wischen zwischen Wochen
+
+START
+• „Jetzt“-Karte mit live laufendem Fortschritt, nächste Prüfung, Änderungen
+
+FEHLZEITEN
+• Unentschuldigte Stunden im Schuljahr mit Warnung ab 32 Stunden (einstellbar)
+• Entschuldigung als PDF – Klassenlehrkraft wird automatisch erkannt
+
+NOTEN UND NOTENRECHNER
+• Nach Prüfungen fragt die App, wie es gelaufen ist – und später nach dem Ergebnis
+• Gewichtete Kategorien, „Was brauche ich?“, Statistik zur Selbsteinschätzung
+
+UND MEHR
+• Benachrichtigungen bei Entfall, Vertretung, Raumänderung und neuen Prüfungen
+• Mehrere Schulen/Profile, Schulsuche, Deutsch und Englisch, helles und dunkles Design
+• Widgets für Tagesplan, Wochenplan und Fehlstunden
+• Wear-OS-App: aktuelle und nächste Stunde am Handgelenk
+
+Units ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule.
+
+Units ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der Untis GmbH.
+```
+
+**Full description (EN)**: translate the German text above. Keep the last paragraph: "Units is not an official product of Untis GmbH. WebUntis is a trademark of Untis GmbH."
+
+**Grafiken**
+- App-Symbol 512 × 512: [`distribution/play/icon-512.png`](../distribution/play/icon-512.png)
+- Vorstellungsgrafik 1024 × 500: [`distribution/play/feature-graphic.png`](../distribution/play/feature-graphic.png)
+- Screenshots Handy: `docs/screenshots/` als Vorlage. Die Handy-Bilder dort sind Collagen; für Play braucht es einzelne Bildschirme im Format 9:16, z. B. aus dem Demo-Modus („Demo ansehen“).
+- Screenshots Wear OS: einzelne runde Screens wie in `docs/screenshots/wearos.png`.
+
+**Kategorie:** Bildung · **Kontakt:** Website bzw. Issues-Seite des Repositorys
+
+## Fragebögen in der Play Console
+
+- **Datenschutzerklärung:** `https://github.com/NairolfDev/Units/blob/main/docs/PRIVACY.md`. Das Repository muss dafür öffentlich sein.
+- **Datensicherheit:**
+  - Die App übermittelt Daten nur zur Funktion an den WebUntis-Server der Schule.
+  - Angeben: *Personenbezogene Daten → Name, Nutzer-IDs* (Benutzername) als „erfasst“, Zweck „App-Funktionalität“, nicht weitergegeben, Übertragung verschlüsselt, kein Tracking.
+  - Die Angaben vor dem Absenden mit dem aktuellen Stand der App abgleichen.
+- **Werbung:** Nein.
+- **Zielgruppe:**
+  - Empfohlen sind 13–15, 16–17 und 18+.
+  - Wer „unter 13“ wählt, fällt unter die Familienrichtlinien mit zusätzlichen Anforderungen.
+- **Inhaltsbewertung (IARC):** Bildungs-/Nachschlage-App ohne problematische Inhalte. Das ergibt in der Regel USK 0 / PEGI 3.
+- **App-Zugriff:**
+  - Für die Prüfung braucht Google eine Anmeldung.
+  - Am einfachsten: „Der Zugriff ist ohne Anmeldung über den Demo-Modus möglich (Startbildschirm → ‚Demo ansehen‘)“.
+- **Nachrichten/Behörden/Finanzen:** nicht zutreffend.
