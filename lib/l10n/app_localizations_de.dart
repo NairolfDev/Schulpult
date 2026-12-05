@@ -516,6 +516,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get languageSystem => 'Systemsprache';
 
   @override
+  String get languageSystemShort => 'System';
+
+  @override
   String get languageGerman => 'Deutsch';
 
   @override

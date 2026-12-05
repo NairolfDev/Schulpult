@@ -962,6 +962,12 @@ abstract class AppLocalizations {
   /// **'Systemsprache'**
   String get languageSystem;
 
+  /// Short label for the system language option in narrow toggles
+  ///
+  /// In de, this message translates to:
+  /// **'System'**
+  String get languageSystemShort;
+
   /// No description provided for @languageGerman.
   ///
   /// In de, this message translates to:

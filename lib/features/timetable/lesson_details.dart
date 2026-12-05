@@ -60,7 +60,9 @@ Future<void> showLessonDetails(
           ? anchor.right + margin
           : math.max(margin, anchor.left - margin - popoverWidth);
       final maxHeight = screen.height - 2 * margin;
-      final top = anchor.top.clamp(margin, math.max(margin, screen.height - 420)).toDouble();
+      final top = anchor.top
+          .clamp(margin, math.max(margin, screen.height - 420))
+          .toDouble();
       return Stack(
         children: [
           Positioned(
@@ -68,7 +70,9 @@ Future<void> showLessonDetails(
             top: top,
             width: popoverWidth,
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight - (top - margin)),
+              constraints: BoxConstraints(
+                maxHeight: maxHeight - (top - margin),
+              ),
               child: Material(
                 color: dialogContext.colors.surface,
                 elevation: 12,
@@ -82,7 +86,10 @@ Future<void> showLessonDetails(
                   controller: controller,
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                    child: LessonDetailsContent(lesson: lesson, showClose: true),
+                    child: LessonDetailsContent(
+                      lesson: lesson,
+                      showClose: true,
+                    ),
                   ),
                 ),
               ),
@@ -92,7 +99,10 @@ Future<void> showLessonDetails(
       );
     },
     transitionBuilder: (context, animation, _, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
       return FadeTransition(
         opacity: curved,
         child: ScaleTransition(
@@ -209,12 +219,14 @@ class LessonDetailsContent extends StatelessWidget {
     );
     final kind = lessonKindOf(lesson);
     final timing = lessonTimingOf(lesson, now);
-    final periods =
-        TimetableAnalyzer.periodNumbers(lesson, controller.masterData.timegrid);
+    final periods = TimetableAnalyzer.periodNumbers(
+      lesson,
+      controller.masterData.timegrid,
+    );
     final exams = controller.examsForLesson(lesson);
     final homeworks = controller.homeworksForLesson(lesson);
-    final subjectLong = lesson.subjects.isNotEmpty &&
-            lesson.subjects.first.longName.isNotEmpty
+    final subjectLong =
+        lesson.subjects.isNotEmpty && lesson.subjects.first.longName.isNotEmpty
         ? lesson.subjects.first.longName
         : (controller.subjectLongNames[lesson.subjectKey] ?? '');
     final title = subjectLong.isNotEmpty ? subjectLong : lesson.subjectLabel;
@@ -242,7 +254,11 @@ class LessonDetailsContent extends StatelessWidget {
         children: [
           Row(
             children: [
-              Pill(label: l10n.statusCurrent, color: colors.accent, filled: true),
+              Pill(
+                label: l10n.statusCurrent,
+                color: colors.accent,
+                filled: true,
+              ),
               const SizedBox(width: 8),
               Text(
                 l10n.detailsRemaining(remaining),
@@ -263,7 +279,9 @@ class LessonDetailsContent extends StatelessWidget {
     } else if (timing == LessonTiming.upcoming &&
         lesson.startDateTime.difference(now).inMinutes < 120) {
       timingInfo = Text(
-        l10n.detailsStartsIn(lesson.startDateTime.difference(now).inMinutes + 1),
+        l10n.detailsStartsIn(
+          lesson.startDateTime.difference(now).inMinutes + 1,
+        ),
         style: theme.textTheme.bodySmall,
       );
     }
@@ -320,7 +338,11 @@ class LessonDetailsContent extends StatelessWidget {
           runSpacing: 6,
           children: [
             if (kind.isNotable)
-              Pill(label: kind.label(l10n), color: kind.color(colors), icon: kind.icon),
+              Pill(
+                label: kind.label(l10n),
+                color: kind.color(colors),
+                icon: kind.icon,
+              ),
             if (kind != LessonKind.exam && exams.isNotEmpty)
               Pill(
                 label: l10n.statusExam,
@@ -343,10 +365,7 @@ class LessonDetailsContent extends StatelessWidget {
               Pill(label: l10n.statusPast, color: colors.textTertiary),
           ],
         ),
-        if (timingInfo != null) ...[
-          const SizedBox(height: 12),
-          timingInfo,
-        ],
+        if (timingInfo != null) ...[const SizedBox(height: 12), timingInfo],
         const SizedBox(height: 8),
         _EntityRow(
           icon: Icons.person_outline,
@@ -405,7 +424,8 @@ class LessonDetailsContent extends StatelessWidget {
               color: colors.statusExam,
               title: exam.name.isNotEmpty ? exam.name : exam.examType,
               subtitle: [
-                if (exam.examType.isNotEmpty && exam.name.isNotEmpty) exam.examType,
+                if (exam.examType.isNotEmpty && exam.name.isNotEmpty)
+                  exam.examType,
                 if (exam.startTime > 0)
                   '${formatUntisTime(exam.startTime)}–${formatUntisTime(exam.endTime)}',
                 if (exam.text.isNotEmpty) exam.text,
@@ -419,7 +439,9 @@ class LessonDetailsContent extends StatelessWidget {
           for (final hw in homeworks)
             _InfoCard(
               icon: hw.completed ? Icons.check_circle : Icons.edit_note_rounded,
-              color: hw.completed ? colors.signalSuccess : colors.statusHomework,
+              color: hw.completed
+                  ? colors.signalSuccess
+                  : colors.statusHomework,
               title: hw.text.isNotEmpty ? hw.text : lesson.subjectLabel,
               subtitle: '',
             ),
@@ -505,12 +527,10 @@ class _EntityRow extends StatelessWidget {
                                   style: TextStyle(color: colors.textSecondary),
                                 ),
                               if (e.isReplaced)
-                                TextSpan(
-                                  text: '  ${l10n.detailsInsteadOf(e.orgName)}',
-                                  style: TextStyle(
-                                    color: colors.textTertiary,
-                                    decoration: TextDecoration.lineThrough,
-                                  ),
+                                ..._insteadOf(
+                                  l10n.detailsInsteadOf(e.orgName),
+                                  e.orgName,
+                                  colors.textTertiary,
                                 ),
                             ],
                           ),
@@ -521,7 +541,10 @@ class _EntityRow extends StatelessWidget {
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           tooltip: label,
-                          icon: const Icon(Icons.calendar_view_week_outlined, size: 18),
+                          icon: const Icon(
+                            Icons.calendar_view_week_outlined,
+                            size: 18,
+                          ),
                           onPressed: () => onOpen!(e),
                         ),
                     ],
@@ -617,4 +640,19 @@ class _InfoCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "instead of MAY" with only the replaced name struck through.
+List<InlineSpan> _insteadOf(String text, String name, Color color) {
+  final plain = TextStyle(color: color);
+  final index = name.isEmpty ? -1 : text.indexOf(name);
+  if (index < 0) return [TextSpan(text: '  $text', style: plain)];
+  return [
+    TextSpan(text: '  ${text.substring(0, index)}', style: plain),
+    TextSpan(
+      text: name,
+      style: plain.copyWith(decoration: TextDecoration.lineThrough),
+    ),
+    TextSpan(text: text.substring(index + name.length), style: plain),
+  ];
 }

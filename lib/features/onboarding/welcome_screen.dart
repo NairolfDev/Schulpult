@@ -18,23 +18,23 @@ class WelcomeScreen extends StatelessWidget {
     final settings = controller.settings;
 
     Widget feature(IconData icon, String text) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(icon, color: colors.accent, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(text, style: theme.textTheme.bodyLarge)),
-            ],
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: colors.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, color: colors.accent, size: 20),
           ),
-        );
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: theme.textTheme.bodyLarge)),
+        ],
+      ),
+    );
 
     return Scaffold(
       body: Stack(
@@ -81,23 +81,43 @@ class WelcomeScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 28),
-                      feature(Icons.calendar_view_week_rounded, l10n.welcomeFeature1),
+                      feature(
+                        Icons.calendar_view_week_rounded,
+                        l10n.welcomeFeature1,
+                      ),
                       feature(Icons.school_outlined, l10n.welcomeFeature2),
-                      feature(Icons.switch_account_outlined, l10n.welcomeFeature3),
+                      feature(
+                        Icons.switch_account_outlined,
+                        l10n.welcomeFeature3,
+                      ),
                       const SizedBox(height: 24),
-                      Text(l10n.welcomeLanguage, style: theme.textTheme.labelMedium),
+                      Text(
+                        l10n.welcomeLanguage,
+                        style: theme.textTheme.labelMedium,
+                      ),
                       const SizedBox(height: 8),
                       SegmentedButton<String>(
                         showSelectedIcon: false,
                         segments: [
-                          ButtonSegment(value: 'system', label: Text(l10n.languageSystem)),
-                          const ButtonSegment(value: 'de', label: Text('Deutsch')),
-                          const ButtonSegment(value: 'en', label: Text('English')),
+                          ButtonSegment(
+                            value: 'system',
+                            label: Text(l10n.languageSystemShort),
+                            tooltip: l10n.languageSystem,
+                          ),
+                          const ButtonSegment(
+                            value: 'de',
+                            label: Text('Deutsch'),
+                          ),
+                          const ButtonSegment(
+                            value: 'en',
+                            label: Text('English'),
+                          ),
                         ],
                         selected: {settings.languageCode},
-                        onSelectionChanged: (value) => controller.updateSettings(
-                          settings.copyWith(languageCode: value.first),
-                        ),
+                        onSelectionChanged: (value) =>
+                            controller.updateSettings(
+                              settings.copyWith(languageCode: value.first),
+                            ),
                       ),
                       const SizedBox(height: 28),
                       FilledButton.icon(
@@ -115,7 +135,11 @@ class WelcomeScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.lock_outline, size: 14, color: colors.textTertiary),
+                          Icon(
+                            Icons.lock_outline,
+                            size: 14,
+                            color: colors.textTertiary,
+                          ),
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(

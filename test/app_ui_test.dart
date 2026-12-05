@@ -60,8 +60,8 @@ void main() {
         setWindowSize(tester, const Size(400, 860));
         final controller = await demoController(
           mondayMorning,
-          // The demo student has 18 unexcused hours.
-          settings: const UserSettings(absenceThresholdHours: 18),
+          // The demo student has 21 unexcused hours.
+          settings: const UserSettings(absenceThresholdHours: 21),
         );
         addTearDown(controller.dispose);
         expect(controller.absenceSummary.severity.isCritical, isTrue);
@@ -74,7 +74,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
 
         expect(
-          find.textContaining('18 unentschuldigte Stunden erreicht'),
+          find.textContaining('21 unentschuldigte Stunden erreicht'),
           findsWidgets,
         );
         expect(find.textContaining('Abmeldung vom Schulbesuch'), findsWidgets);

@@ -451,6 +451,7 @@ class AppController extends ChangeNotifier {
     }
 
     if (profile.isDemo) {
+      _gradeBook = DemoGradeBook.sample(now);
       _phase = AppPhase.ready;
       notifyListeners();
       await _connect(const SavedCredentials(

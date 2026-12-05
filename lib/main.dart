@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
@@ -103,6 +105,14 @@ class _UnitsAppState extends State<UnitsApp> {
   Future<void> _bootstrap() async {
     await _controller.initialize();
     if (!mounted) return;
+
+    // Web: `?demo` opens the demo profile directly (shareable demo link).
+    if (kIsWeb &&
+        Uri.base.queryParameters.containsKey('demo') &&
+        _controller.phase == AppPhase.onboarding) {
+      await _controller.startDemo();
+      if (!mounted) return;
+    }
 
     final initialUri = await WidgetSyncService.initiallyLaunchedFromHomeWidget();
     if (mounted && initialUri != null) _handleWidgetUri(initialUri);

@@ -512,6 +512,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageSystem => 'System language';
 
   @override
+  String get languageSystemShort => 'System';
+
+  @override
   String get languageGerman => 'Deutsch';
 
   @override

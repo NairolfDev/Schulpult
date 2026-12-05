@@ -1,12 +1,13 @@
 import 'package:units/core/api/webuntis_client.dart';
+import 'package:units/core/models/grades.dart';
 import 'package:units/core/models/untis_models.dart';
 
 /// Offline WebUntis replacement with a realistic HTL week. Used for the
 /// "try without login" demo profile, screenshots and widget tests.
 class DemoUntisClient extends WebUntisClient {
   DemoUntisClient({DateTime Function()? clock})
-      : _clock = clock ?? DateTime.now,
-        super(requestTimeout: const Duration(seconds: 1));
+    : _clock = clock ?? DateTime.now,
+      super(requestTimeout: const Duration(seconds: 1));
 
   final DateTime Function() _clock;
 
@@ -102,29 +103,34 @@ class DemoUntisClient extends WebUntisClient {
   };
 
   static UntisEntity _subject(String key) => UntisEntity(
-        id: _subjects[key]!.$1,
-        name: key,
-        longName: _subjects[key]!.$2,
-        type: 3,
-      );
+    id: _subjects[key]!.$1,
+    name: key,
+    longName: _subjects[key]!.$2,
+    type: 3,
+  );
 
   static UntisEntity _teacher(String key, {String orgName = ''}) => UntisEntity(
-        id: _teachers[key]!.$1,
-        name: key,
-        longName: _teachers[key]!.$2,
-        type: 2,
-        orgName: orgName,
-      );
+    id: _teachers[key]!.$1,
+    name: key,
+    longName: _teachers[key]!.$2,
+    type: 2,
+    orgName: orgName,
+  );
 
   static UntisEntity _room(String key, {String orgName = ''}) => UntisEntity(
-        id: _rooms[key]!.$1,
-        name: key,
-        longName: _rooms[key]!.$2,
-        type: 4,
-        orgName: orgName,
-      );
+    id: _rooms[key]!.$1,
+    name: key,
+    longName: _rooms[key]!.$2,
+    type: 4,
+    orgName: orgName,
+  );
 
-  static const _klasse = UntisEntity(id: 7, name: '4AHIF', longName: '4AHIF', type: 1);
+  static const _klasse = UntisEntity(
+    id: 7,
+    name: '4AHIF',
+    longName: '4AHIF',
+    type: 1,
+  );
 
   DateTime get _today {
     final now = _clock();
@@ -220,23 +226,25 @@ class DemoUntisClient extends WebUntisClient {
         }
         if (subject == 'POS' && i == 0) lessonText ??= 'REST-APIs mit Dart';
 
-        lessons.add(UntisLesson(
-          id: id,
-          date: date,
-          startTime: slot.$1,
-          endTime: slot.$2,
-          subjects: [_subject(subject)],
-          teachers: [teacherEntity],
-          rooms: [roomEntity],
-          classes: const [_klasse],
-          code: code.isEmpty ? null : code,
-          substText: substText,
-          lstype: lstype ?? 'ls',
-          info: info,
-          lessonText: lessonText,
-          lessonNumber: _subjects[subject]!.$1 * 10 + day.weekday,
-          activityType: 'Unterricht',
-        ));
+        lessons.add(
+          UntisLesson(
+            id: id,
+            date: date,
+            startTime: slot.$1,
+            endTime: slot.$2,
+            subjects: [_subject(subject)],
+            teachers: [teacherEntity],
+            rooms: [roomEntity],
+            classes: const [_klasse],
+            code: code.isEmpty ? null : code,
+            substText: substText,
+            lstype: lstype ?? 'ls',
+            info: info,
+            lessonText: lessonText,
+            lessonNumber: _subjects[subject]!.$1 * 10 + day.weekday,
+            activityType: 'Unterricht',
+          ),
+        );
       }
     }
     return lessons;
@@ -266,34 +274,41 @@ class DemoUntisClient extends WebUntisClient {
 
   @override
   Future<Map<String, dynamic>> getAppData() async => {
-        'user': {
-          'person': {'displayName': 'Max Mustermann'},
-        },
-      };
+    'user': {
+      'person': {'displayName': 'Max Mustermann'},
+    },
+  };
 
   @override
   Future<List<Map<String, dynamic>>> getKlassenRaw() async => [
-        {'id': _klasse.id, 'name': _klasse.name, 'teacher1': 34},
-      ];
+    {'id': _klasse.id, 'name': _klasse.name, 'teacher1': 34},
+  ];
 
   @override
   Future<List<Map<String, dynamic>>> getClassPageConfigElements(
     DateTime date,
-  ) async =>
-      [
-        {
-          'id': _klasse.id,
-          'name': _klasse.name,
-          'classteacher': {'id': 34, 'name': 'GRU', 'longName': 'Prof. DI Gruber'},
-        },
-      ];
+  ) async => [
+    {
+      'id': _klasse.id,
+      'name': _klasse.name,
+      'classteacher': {'id': 34, 'name': 'GRU', 'longName': 'Prof. DI Gruber'},
+    },
+  ];
 
   @override
   Future<List<UntisAbsence>> getAbsences(DateTime start, DateTime end) async {
-    final t = _today;
-    DateTime ago(int days) => t.subtract(Duration(days: days));
-    UntisAbsence absence(int id, DateTime day, int from, int to, String reason,
-        bool excused) {
+    // Anchored to school days of earlier weeks (never a weekend).
+    final monday = _thisMonday;
+    DateTime weeksAgo(int weeks, int weekday) =>
+        monday.subtract(Duration(days: weeks * 7 - weekday));
+    UntisAbsence absence(
+      int id,
+      DateTime day,
+      int from,
+      int to,
+      String reason,
+      bool excused,
+    ) {
       return UntisAbsence(
         id: id,
         startDate: formatUntisDate(day),
@@ -307,13 +322,14 @@ class DemoUntisClient extends WebUntisClient {
     }
 
     final all = [
-      absence(1, ago(70), 800, 1325, 'Krankheit', true),
-      absence(2, ago(52), 800, 1135, 'Arzttermin', true),
-      absence(3, ago(40), 800, 1525, 'Krankheit', false),
-      absence(4, ago(39), 800, 1325, 'Krankheit', false),
-      absence(5, ago(21), 1345, 1525, 'Privater Grund', false),
-      absence(6, ago(9), 800, 1045, 'Verspätung / Bus', false),
-      absence(7, ago(3), 800, 940, 'Krankheit', false),
+      // Unexcused: 8 + 6 + 2 + 3 + 2 = 21 lessons.
+      absence(1, weeksAgo(10, 1), 800, 1325, 'Krankheit', true),
+      absence(2, weeksAgo(7, 3), 800, 1135, 'Arzttermin', true),
+      absence(3, weeksAgo(6, 0), 800, 1525, 'Krankheit', false),
+      absence(4, weeksAgo(6, 1), 800, 1325, 'Krankheit', false),
+      absence(5, weeksAgo(3, 0), 1345, 1525, 'Privater Grund', false),
+      absence(6, weeksAgo(1, 3), 800, 1045, 'Verspätung / Bus', false),
+      absence(7, weeksAgo(1, 4), 800, 940, 'Krankheit', false),
     ];
     final s = formatUntisDate(start);
     final e = formatUntisDate(end);
@@ -443,17 +459,159 @@ class DemoUntisClient extends WebUntisClient {
 
   @override
   Future<Map<String, String>> probeEndpoints() async => {
-        'timetable': 'ok',
-        'schoolyear': 'ok',
-        'appData': 'ok',
-        'absences': 'ok',
-        'exams': 'ok',
-        'homeworks': 'ok',
-        'classreg': 'ok',
-        'messages': 'ok',
-        'grades': 'ok',
-        'classTeacher': 'ok',
-      };
+    'timetable': 'ok',
+    'schoolyear': 'ok',
+    'appData': 'ok',
+    'absences': 'ok',
+    'exams': 'ok',
+    'homeworks': 'ok',
+    'classreg': 'ok',
+    'messages': 'ok',
+    'grades': 'ok',
+    'classTeacher': 'ok',
+  };
+}
+
+/// Sample grade book for the demo profile, so the calculator and the
+/// self-assessment statistics have something to show.
+abstract final class DemoGradeBook {
+  static GradeBook sample(DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime ago(int days) => today.subtract(Duration(days: days));
+    var id = 0;
+    GradeEntry entry(
+      String subject,
+      String longName,
+      GradeCategory category,
+      String title,
+      int daysAgo, {
+      double? estimate,
+      double? estimatePercent,
+      double? actual,
+      double? actualPercent,
+      GradeEntryStatus status = GradeEntryStatus.done,
+    }) => GradeEntry(
+      id: 'demo-${++id}',
+      subject: subject,
+      subjectLongName: longName,
+      category: category,
+      title: title,
+      date: ago(daysAgo),
+      estimateGrade: estimate,
+      estimatePercent: estimatePercent,
+      actualGrade: actual,
+      actualPercent: actualPercent,
+      status: status,
+    );
+
+    const am = 'Angewandte Mathematik';
+    const pos = 'Programmieren & Software Engineering';
+    const d = 'Deutsch';
+    const dbi = 'Datenbanken & Informationssysteme';
+    const nvs = 'Netzwerktechnik & Verteilte Systeme';
+    return GradeBook(
+      entries: [
+        entry(
+          'AM',
+          am,
+          GradeCategory.schoolwork,
+          '1. Schularbeit',
+          63,
+          estimate: 3,
+          actualPercent: 71,
+        ),
+        entry(
+          'AM',
+          am,
+          GradeCategory.test,
+          'Test Vektoren',
+          41,
+          estimate: 2,
+          actual: 2,
+        ),
+        entry(
+          'AM',
+          am,
+          GradeCategory.participation,
+          'Mitarbeit Okt.',
+          33,
+          actual: 2,
+        ),
+        entry(
+          'POS',
+          pos,
+          GradeCategory.test,
+          'Test Streams',
+          50,
+          estimatePercent: 70,
+          actualPercent: 88,
+        ),
+        entry(
+          'POS',
+          pos,
+          GradeCategory.project,
+          'Projekt Chat-App',
+          26,
+          estimate: 2,
+          actual: 1,
+        ),
+        entry(
+          'POS',
+          pos,
+          GradeCategory.oral,
+          'Stundenwiederholung',
+          12,
+          actual: 2,
+        ),
+        entry(
+          'D',
+          d,
+          GradeCategory.schoolwork,
+          '1. Schularbeit',
+          56,
+          estimate: 2,
+          actual: 3,
+        ),
+        entry('D', d, GradeCategory.homework, 'Erörterung', 30, actual: 2),
+        entry(
+          'DBI',
+          dbi,
+          GradeCategory.test,
+          'Test SQL-Joins',
+          37,
+          estimate: 3,
+          actualPercent: 79,
+        ),
+        entry(
+          'DBI',
+          dbi,
+          GradeCategory.participation,
+          'Mitarbeit',
+          19,
+          actual: 1,
+        ),
+        entry(
+          'NVS',
+          nvs,
+          GradeCategory.test,
+          'Test Subnetting',
+          23,
+          estimate: 4,
+          actual: 3,
+        ),
+        entry(
+          'NVS',
+          nvs,
+          GradeCategory.test,
+          'Test Routing',
+          8,
+          estimate: 3,
+          status: GradeEntryStatus.awaitingResult,
+        ),
+      ],
+      targetGrades: const {'AM': 2, 'NVS': 2},
+    );
+  }
 }
 
 /// Week distance helper for deterministic demo variations.
@@ -461,8 +619,11 @@ class AppDemoWeek {
   const AppDemoWeek._();
 
   static int offset(DateTime day, DateTime thisMonday) {
-    final monday = DateTime(day.year, day.month, day.day)
-        .subtract(Duration(days: day.weekday - 1));
+    final monday = DateTime(
+      day.year,
+      day.month,
+      day.day,
+    ).subtract(Duration(days: day.weekday - 1));
     return (monday.difference(thisMonday).inHours / (24 * 7)).round();
   }
 }

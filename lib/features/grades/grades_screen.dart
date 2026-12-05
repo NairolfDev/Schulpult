@@ -48,9 +48,14 @@ class GradesScreen extends StatelessWidget {
                     tooltip: l10n.gradesKey,
                     icon: const Icon(Icons.tune),
                     onPressed: () async {
-                      final key = await showGradeKeyDialog(context, book.gradeKey);
+                      final key = await showGradeKeyDialog(
+                        context,
+                        book.gradeKey,
+                      );
                       if (key != null) {
-                        await controller.updateGradeBook(controller.gradeBook.copyWith(gradeKey: key));
+                        await controller.updateGradeBook(
+                          controller.gradeBook.copyWith(gradeKey: key),
+                        );
                       }
                     },
                   ),
@@ -99,8 +104,9 @@ class _OverviewTab extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.colors;
     final book = controller.gradeBook;
-    final averages = GradeCalculator.allSubjectAverages(book)
-      ..sort((a, b) => _name(a).toLowerCase().compareTo(_name(b).toLowerCase()));
+    final averages = GradeCalculator.allSubjectAverages(
+      book,
+    )..sort((a, b) => _name(a).toLowerCase().compareTo(_name(b).toLowerCase()));
     final prompts = controller.gradePrompts;
     final width = MediaQuery.sizeOf(context).width;
     final columns = width >= 1100 ? 3 : (width >= 700 ? 2 : 1);
@@ -120,7 +126,8 @@ class _OverviewTab extends StatelessWidget {
                     leading: Icon(Icons.quiz_outlined, color: colors.accent),
                     text: Text(l10n.homeGradePrompts(prompts.length)),
                     action: FilledButton(
-                      onPressed: () => unawaited(showGradePromptSheet(context, prompts)),
+                      onPressed: () =>
+                          unawaited(showGradePromptSheet(context, prompts)),
                       child: Text(l10n.homeGradePromptsAction),
                     ),
                   ),
@@ -139,21 +146,24 @@ class _OverviewTab extends StatelessWidget {
                   ),
                 )
               else
-                LayoutBuilder(builder: (context, constraints) {
-                  const gap = 12.0;
-                  final itemWidth = (constraints.maxWidth - gap * (columns - 1)) / columns;
-                  return Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      for (final average in averages)
-                        SizedBox(
-                          width: itemWidth,
-                          child: _SubjectCard(average: average, book: book),
-                        ),
-                    ],
-                  );
-                }),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const gap = 12.0;
+                    final itemWidth =
+                        (constraints.maxWidth - gap * (columns - 1)) / columns;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final average in averages)
+                          SizedBox(
+                            width: itemWidth,
+                            child: _SubjectCard(average: average, book: book),
+                          ),
+                      ],
+                    );
+                  },
+                ),
             ],
           ),
         ),
@@ -176,7 +186,9 @@ class _SubjectCard extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final colors = context.colors;
-    final name = average.subjectLongName.isNotEmpty ? average.subjectLongName : average.subject;
+    final name = average.subjectLongName.isNotEmpty
+        ? average.subjectLongName
+        : average.subject;
     final categories = average.categoryAverages.entries.toList()
       ..sort((a, b) => a.key.index.compareTo(b.key.index));
     return SectionCard(
@@ -193,12 +205,18 @@ class _SubjectCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(name, style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      name,
+                      style: theme.textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     Text(
                       [
                         if (average.subjectLongName.isNotEmpty) average.subject,
                         l10n.gradesCount(average.gradedCount),
-                        if (average.pendingCount > 0) l10n.gradesPendingCount(average.pendingCount),
+                        if (average.pendingCount > 0)
+                          l10n.gradesPendingCount(average.pendingCount),
                       ].join(' · '),
                       style: theme.textTheme.bodySmall,
                     ),
@@ -211,13 +229,21 @@ class _SubjectCard extends StatelessWidget {
                   children: [
                     Text(
                       '${average.roundedGrade}',
-                      style: tabularStyle(TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: colors.textPrimary,
-                      )),
+                      style: tabularStyle(
+                        TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
+                        ),
+                      ),
                     ),
-                    Text(l10n.gradesGrade, style: TextStyle(fontSize: 11, color: colors.textTertiary)),
+                    Text(
+                      l10n.gradesGrade,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.textTertiary,
+                      ),
+                    ),
                   ],
                 ),
             ],
@@ -230,7 +256,10 @@ class _SubjectCard extends StatelessWidget {
               children: [
                 for (final c in categories)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: colors.surfaceNested,
                       borderRadius: BorderRadius.circular(99),
@@ -241,12 +270,18 @@ class _SubjectCard extends StatelessWidget {
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: BoxDecoration(color: gradeColor(c.value), shape: BoxShape.circle),
+                          decoration: BoxDecoration(
+                            color: gradeColor(c.value),
+                            shape: BoxShape.circle,
+                          ),
                         ),
                         const SizedBox(width: 6),
                         Text(
                           '${categoryLabel(l10n, c.key)} ${gradeText(context, double.parse(c.value.toStringAsFixed(2)))}',
-                          style: TextStyle(fontSize: 12, color: colors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.textSecondary,
+                          ),
                         ),
                       ],
                     ),
@@ -273,7 +308,8 @@ Future<void> showSubjectGradesSheet(BuildContext context, String subject) {
       initialChildSize: 0.85,
       minChildSize: 0.4,
       maxChildSize: 0.95,
-      builder: (context, scroll) => _SubjectSheet(subject: subject, scrollController: scroll),
+      builder: (context, scroll) =>
+          _SubjectSheet(subject: subject, scrollController: scroll),
     ),
   );
 }
@@ -292,7 +328,9 @@ class _SubjectSheet extends StatelessWidget {
     final book = controller.gradeBook;
     final average = GradeCalculator.subjectAverage(book, subject);
     final entries = book.entries.where((e) => e.subject == subject).toList();
-    final name = average.subjectLongName.isNotEmpty ? average.subjectLongName : subject;
+    final name = average.subjectLongName.isNotEmpty
+        ? average.subjectLongName
+        : subject;
 
     return ListView(
       controller: scrollController,
@@ -308,7 +346,10 @@ class _SubjectSheet extends StatelessWidget {
                 children: [
                   Text(name, style: theme.textTheme.titleLarge),
                   Text(
-                    [subject, l10n.gradesCount(average.gradedCount)].join(' · '),
+                    [
+                      subject,
+                      l10n.gradesCount(average.gradedCount),
+                    ].join(' · '),
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
@@ -328,7 +369,8 @@ class _SubjectSheet extends StatelessWidget {
         const SizedBox(height: 16),
         Text(l10n.gradesEntriesIn(name), style: theme.textTheme.titleSmall),
         const SizedBox(height: 6),
-        for (final entry in entries) _EntryTile(entry: entry, showSubject: false),
+        for (final entry in entries)
+          _EntryTile(entry: entry, showSubject: false),
       ],
     );
   }
@@ -353,11 +395,17 @@ class _RequiredGradeCardState extends State<_RequiredGradeCard> {
     final colors = context.colors;
     final book = controller.gradeBook;
     final average = GradeCalculator.subjectAverage(book, widget.subject);
-    final target = book.targetGrades[widget.subject] ??
+    final target =
+        book.targetGrades[widget.subject] ??
         (average.roundedGrade ?? 2).clamp(1, 4);
     final hasData = average.average != null;
     final result = hasData
-        ? GradeCalculator.requiredGrade(book, widget.subject, target: target, category: _category)
+        ? GradeCalculator.requiredGrade(
+            book,
+            widget.subject,
+            target: target,
+            category: _category,
+          )
         : null;
 
     String text;
@@ -373,7 +421,10 @@ class _RequiredGradeCardState extends State<_RequiredGradeCard> {
       color = colors.signalDanger;
     } else {
       text = l10n.gradesNeedResult(
-        gradeText(context, double.parse(result.requiredGrade!.toStringAsFixed(1))),
+        gradeText(
+          context,
+          double.parse(result.requiredGrade!.toStringAsFixed(1)),
+        ),
         percentText(context, result.requiredPercent ?? 0),
       );
       color = gradeColor(result.requiredGrade!);
@@ -385,23 +436,32 @@ class _RequiredGradeCardState extends State<_RequiredGradeCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.gradesTarget, style: TextStyle(fontSize: 12, color: colors.textSecondary)),
+          Text(
+            l10n.gradesTarget,
+            style: TextStyle(fontSize: 12, color: colors.textSecondary),
+          ),
           const SizedBox(height: 6),
           SegmentedButton<int>(
             showSelectedIcon: false,
             segments: [
-              for (var g = 1; g <= 4; g++) ButtonSegment(value: g, label: Text('$g')),
+              for (var g = 1; g <= 4; g++)
+                ButtonSegment(value: g, label: Text('$g')),
             ],
             selected: {target},
             onSelectionChanged: (s) => controller.updateGradeBook(
-              book.copyWith(targetGrades: {...book.targetGrades, widget.subject: s.first}),
+              book.copyWith(
+                targetGrades: {...book.targetGrades, widget.subject: s.first},
+              ),
             ),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<GradeCategory>(
             initialValue: _category,
             isExpanded: true,
-            decoration: InputDecoration(labelText: l10n.gradesNextIn, isDense: true),
+            decoration: InputDecoration(
+              labelText: l10n.gradesNextIn,
+              isDense: true,
+            ),
             items: [
               for (final c in GradeCategory.values)
                 DropdownMenuItem(value: c, child: Text(categoryLabel(l10n, c))),
@@ -417,14 +477,24 @@ class _RequiredGradeCardState extends State<_RequiredGradeCard> {
             ),
             child: Row(
               children: [
-                if (result != null && !result.alreadySafe && !result.unreachable) ...[
-                  GradeBadge(grade: double.parse(result.requiredGrade!.toStringAsFixed(1)), size: 40),
+                if (result != null &&
+                    !result.alreadySafe &&
+                    !result.unreachable) ...[
+                  GradeBadge(
+                    grade: double.parse(
+                      result.requiredGrade!.toStringAsFixed(1),
+                    ),
+                    size: 40,
+                  ),
                   const SizedBox(width: 12),
                 ],
                 Expanded(
                   child: Text(
                     text,
-                    style: TextStyle(fontWeight: FontWeight.w600, color: colors.textPrimary),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: colors.textPrimary,
+                    ),
                   ),
                 ),
               ],
@@ -449,13 +519,20 @@ class _WeightsCard extends StatelessWidget {
     final book = controller.gradeBook;
     final weights = book.weightsFor(subject);
     final custom = book.subjectWeights.containsKey(subject);
-    final total = GradeCategory.values.fold<double>(0, (s, c) => s + weights.of(c));
+    final total = GradeCategory.values.fold<double>(
+      0,
+      (s, c) => s + weights.of(c),
+    );
 
     void set(GradeCategory category, double value) {
-      controller.updateGradeBook(book.copyWith(subjectWeights: {
-        ...book.subjectWeights,
-        subject: weights.copyWithWeight(category, value),
-      }));
+      controller.updateGradeBook(
+        book.copyWith(
+          subjectWeights: {
+            ...book.subjectWeights,
+            subject: weights.copyWithWeight(category, value),
+          },
+        ),
+      );
     }
 
     return SectionCard(
@@ -465,7 +542,9 @@ class _WeightsCard extends StatelessWidget {
         child: ExpansionTile(
           leading: const Icon(Icons.balance_outlined),
           title: Text(l10n.gradesWeights),
-          subtitle: Text(custom ? l10n.gradesWeightsHint : l10n.gradesWeightsDefault),
+          subtitle: Text(
+            custom ? l10n.gradesWeightsHint : l10n.gradesWeightsDefault,
+          ),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           children: [
             for (final c in GradeCategory.values)
@@ -473,7 +552,10 @@ class _WeightsCard extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: 110,
-                    child: Text(categoryLabel(l10n, c), style: const TextStyle(fontSize: 13)),
+                    child: Text(
+                      categoryLabel(l10n, c),
+                      style: const TextStyle(fontSize: 13),
+                    ),
                   ),
                   Expanded(
                     child: Slider(
@@ -487,9 +569,13 @@ class _WeightsCard extends StatelessWidget {
                   SizedBox(
                     width: 48,
                     child: Text(
-                      total > 0 ? '${(weights.of(c) / total * 100).round()} %' : '–',
+                      total > 0
+                          ? '${(weights.of(c) / total * 100).round()} %'
+                          : '–',
                       textAlign: TextAlign.end,
-                      style: tabularStyle(TextStyle(fontSize: 12, color: colors.textSecondary)),
+                      style: tabularStyle(
+                        TextStyle(fontSize: 12, color: colors.textSecondary),
+                      ),
                     ),
                   ),
                 ],
@@ -498,9 +584,11 @@ class _WeightsCard extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () => controller.updateGradeBook(book.copyWith(
-                    subjectWeights: {...book.subjectWeights}..remove(subject),
-                  )),
+                  onPressed: () => controller.updateGradeBook(
+                    book.copyWith(
+                      subjectWeights: {...book.subjectWeights}..remove(subject),
+                    ),
+                  ),
                   child: Text(l10n.gradesWeightsReset),
                 ),
               ),
@@ -538,16 +626,26 @@ class _EntriesTab extends StatelessWidget {
       final header = month.format(entry.date);
       if (header != lastHeader) {
         lastHeader = header;
-        children.add(Padding(
-          padding: EdgeInsets.fromLTRB(4, children.isEmpty ? 0 : 16, 4, 6),
-          child: Text(header, style: Theme.of(context).textTheme.titleSmall),
-        ));
+        children.add(
+          Padding(
+            padding: EdgeInsets.fromLTRB(4, children.isEmpty ? 0 : 16, 4, 6),
+            child: Text(header, style: Theme.of(context).textTheme.titleSmall),
+          ),
+        );
       }
       children.add(_EntryTile(entry: entry));
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-      children: [ContentWidth(maxWidth: 760, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children))],
+      children: [
+        ContentWidth(
+          maxWidth: 760,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -567,7 +665,9 @@ class _EntryTile extends StatelessWidget {
     final key = controller.gradeBook.keyFor(entry.subject);
     final result = entry.resultGrade(key);
     final skipped = entry.status == GradeEntryStatus.skipped;
-    final subject = entry.subjectLongName.isNotEmpty ? entry.subjectLongName : entry.subject;
+    final subject = entry.subjectLongName.isNotEmpty
+        ? entry.subjectLongName
+        : entry.subject;
     final source = switch (entry.source) {
       'webuntis' => l10n.gradesSourceWebUntis,
       'exam' => l10n.gradesSourceExam,
@@ -590,7 +690,9 @@ class _EntryTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      entry.title.isNotEmpty ? entry.title : categoryLabel(l10n, entry.category),
+                      entry.title.isNotEmpty
+                          ? entry.title
+                          : categoryLabel(l10n, entry.category),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall,
@@ -609,11 +711,15 @@ class _EntryTile extends StatelessWidget {
                     if (entry.hasEstimate || entry.actualPercent != null)
                       Text(
                         [
-                          if (entry.actualPercent != null) '${percentText(context, entry.actualPercent!)} %',
+                          if (entry.actualPercent != null)
+                            '${percentText(context, entry.actualPercent!)} %',
                           if (entry.hasEstimate)
                             '${l10n.gradesEstimate}: ${gradeValueText(context, entry.estimateGrade, entry.estimatePercent)}',
                         ].join(' · '),
-                        style: TextStyle(fontSize: 12, color: colors.textTertiary),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.textTertiary,
+                        ),
                       ),
                   ],
                 ),
@@ -648,7 +754,8 @@ class _StatsTab extends StatelessWidget {
     final stats = GradeCalculator.selfAssessment(book);
     final results = [
       for (final e in book.entries)
-        if (e.status != GradeEntryStatus.skipped && e.resultGrade(book.keyFor(e.subject)) != null)
+        if (e.status != GradeEntryStatus.skipped &&
+            e.resultGrade(book.keyFor(e.subject)) != null)
           (e.date, e.resultGrade(book.keyFor(e.subject))!, e),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
@@ -683,13 +790,21 @@ class _StatsTab extends StatelessWidget {
                   runSpacing: 12,
                   children: [
                     for (final card in cards)
-                      LayoutBuilder(builder: (context, c) => SizedBox(width: math.min(c.maxWidth, 540), child: card)),
+                      LayoutBuilder(
+                        builder: (context, c) => SizedBox(
+                          width: math.min(c.maxWidth, 540),
+                          child: card,
+                        ),
+                      ),
                   ],
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final card in cards) ...[card, const SizedBox(height: 12)],
+                    for (final card in cards) ...[
+                      card,
+                      const SizedBox(height: 12),
+                    ],
                   ],
                 ),
         ),
@@ -709,49 +824,74 @@ class _SummaryCard extends StatelessWidget {
     final colors = context.colors;
     final theme = Theme.of(context);
     final bias = stats.meanError;
-    final biasValue = gradeText(context, double.parse(bias.abs().toStringAsFixed(1)));
+    final biasValue = gradeText(
+      context,
+      double.parse(bias.abs().toStringAsFixed(1)),
+    );
     final biasText = bias.abs() < 0.15
         ? l10n.gradesStatsSpotOn
         : bias > 0
-            ? l10n.gradesStatsPessimistic(biasValue)
-            : l10n.gradesStatsOptimistic(biasValue);
+        ? l10n.gradesStatsPessimistic(biasValue)
+        : l10n.gradesStatsOptimistic(biasValue);
 
     Widget tile(String value, String label) => Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: tabularStyle(TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                  color: colors.textPrimary,
-                )),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: tabularStyle(
+              TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: colors.textPrimary,
               ),
-              Text(label, style: theme.textTheme.bodySmall),
-            ],
+            ),
           ),
-        );
+          Text(label, style: theme.textTheme.bodySmall),
+        ],
+      ),
+    );
 
     return SectionCard(
       title: l10n.gradesStatsAccuracy,
       icon: Icons.track_changes_outlined,
-      trailing: Text(l10n.gradesStatsPairs(stats.pairs.length), style: theme.textTheme.bodySmall),
+      trailing: Text(
+        l10n.gradesStatsPairs(stats.pairs.length),
+        style: theme.textTheme.bodySmall,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              tile('${stats.accuracyScore.round()}', l10n.gradesStatsAccuracy),
-              tile('${(stats.hitRate * 100).round()} %', l10n.gradesStatsHitRate),
-              tile(gradeText(context, double.parse(stats.meanAbsoluteError.toStringAsFixed(2))), l10n.gradesStatsMeanError),
+              tile(
+                '${stats.accuracyScore.round()} %',
+                l10n.gradesStatsAccuracy,
+              ),
+              tile(
+                '${(stats.hitRate * 100).round()} %',
+                l10n.gradesStatsHitRate,
+              ),
+              tile(
+                gradeText(
+                  context,
+                  double.parse(stats.meanAbsoluteError.toStringAsFixed(2)),
+                ),
+                l10n.gradesStatsMeanError,
+              ),
             ],
           ),
           const SizedBox(height: 12),
           Text(l10n.gradesStatsAccuracyHint, style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
-          Text(biasText, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+          Text(
+            biasText,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
@@ -807,8 +947,12 @@ class _DeviationCard extends StatelessWidget {
                 borderData: FlBorderData(show: false),
                 gridData: FlGridData(
                   drawVerticalLine: false,
-                  horizontalInterval: math.max(1, (maxCount / 4).ceilToDouble()),
-                  getDrawingHorizontalLine: (_) => FlLine(color: colors.border, strokeWidth: 1),
+                  horizontalInterval: math.max(
+                    1,
+                    (maxCount / 4).ceilToDouble(),
+                  ),
+                  getDrawingHorizontalLine: (_) =>
+                      FlLine(color: colors.border, strokeWidth: 1),
                 ),
                 titlesData: FlTitlesData(
                   topTitles: const AxisTitles(),
@@ -820,7 +964,10 @@ class _DeviationCard extends StatelessWidget {
                       interval: math.max(1, (maxCount / 4).ceilToDouble()),
                       getTitlesWidget: (value, meta) => SideTitleWidget(
                         meta: meta,
-                        child: Text(value.toInt().toString(), style: labelStyle),
+                        child: Text(
+                          value.toInt().toString(),
+                          style: labelStyle,
+                        ),
                       ),
                     ),
                   ),
@@ -830,7 +977,10 @@ class _DeviationCard extends StatelessWidget {
                       reservedSize: 22,
                       getTitlesWidget: (value, meta) => SideTitleWidget(
                         meta: meta,
-                        child: Text(bucketLabel(value.toInt()), style: labelStyle),
+                        child: Text(
+                          bucketLabel(value.toInt()),
+                          style: labelStyle,
+                        ),
                       ),
                     ),
                   ),
@@ -838,10 +988,15 @@ class _DeviationCard extends StatelessWidget {
                 barTouchData: BarTouchData(
                   touchTooltipData: BarTouchTooltipData(
                     getTooltipColor: (_) => colors.textPrimary,
-                    getTooltipItem: (group, groupIndex, rod, rodIndex) => BarTooltipItem(
-                      '${bucketLabel(group.x)}: ${l10n.gradesStatsExams(rod.toY.toInt())}',
-                      TextStyle(color: colors.surface, fontWeight: FontWeight.w600, fontSize: 12),
-                    ),
+                    getTooltipItem: (group, groupIndex, rod, rodIndex) =>
+                        BarTooltipItem(
+                          '${bucketLabel(group.x)}: ${l10n.gradesStatsExams(rod.toY.toInt())}',
+                          TextStyle(
+                            color: colors.surface,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                        ),
                   ),
                 ),
                 barGroups: [
@@ -852,8 +1007,12 @@ class _DeviationCard extends StatelessWidget {
                         BarChartRodData(
                           toY: counts[i].toDouble(),
                           width: 22,
-                          color: i < 3 ? optimistic : (i > 3 ? pessimistic : colors.textTertiary),
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          color: i < 3
+                              ? optimistic
+                              : (i > 3 ? pessimistic : colors.textTertiary),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4),
+                          ),
                         ),
                       ],
                     ),
@@ -864,9 +1023,15 @@ class _DeviationCard extends StatelessWidget {
           const SizedBox(height: 6),
           Row(
             children: [
-              _LegendKey(color: optimistic, label: l10n.gradesStatsTooOptimistic),
+              _LegendKey(
+                color: optimistic,
+                label: l10n.gradesStatsTooOptimistic,
+              ),
               const Spacer(),
-              _LegendKey(color: pessimistic, label: l10n.gradesStatsTooPessimistic),
+              _LegendKey(
+                color: pessimistic,
+                label: l10n.gradesStatsTooPessimistic,
+              ),
             ],
           ),
         ],
@@ -889,10 +1054,16 @@ class _LegendKey extends StatelessWidget {
         Container(
           width: 10,
           height: 10,
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+          ),
         ),
         const SizedBox(width: 6),
-        Text(label, style: TextStyle(fontSize: 12, color: context.colors.textSecondary)),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: context.colors.textSecondary),
+        ),
       ],
     );
   }
@@ -924,36 +1095,42 @@ class _PerSubjectCard extends StatelessWidget {
                   SizedBox(
                     width: 120,
                     child: Text(
-                      (names[row.key] ?? '').isNotEmpty ? names[row.key]! : row.key,
+                      (names[row.key] ?? '').isNotEmpty
+                          ? names[row.key]!
+                          : row.key,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, color: colors.textPrimary),
                     ),
                   ),
                   Expanded(
-                    child: LayoutBuilder(builder: (context, c) {
-                      // Accuracy share: 0 grades off = full bar, 2+ off = empty.
-                      final share = (1 - row.value / 2).clamp(0.04, 1.0);
-                      return Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          width: c.maxWidth * share,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: colors.accent,
-                            borderRadius: BorderRadius.circular(4),
+                    child: LayoutBuilder(
+                      builder: (context, c) {
+                        // Accuracy share: 0 grades off = full bar, 2+ off = empty.
+                        final share = (1 - row.value / 2).clamp(0.04, 1.0);
+                        return Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            width: c.maxWidth * share,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: colors.accent,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
                           ),
-                        ),
-                      );
-                    }),
+                        );
+                      },
+                    ),
                   ),
                   const SizedBox(width: 10),
                   SizedBox(
                     width: 84,
                     child: Text(
-                      l10n.gradesStatsAvgOff(gradeText(context, double.parse(row.value.toStringAsFixed(1)))),
+                      l10n.gradesStatsAvgOff(_oneDecimal(context, row.value)),
                       textAlign: TextAlign.end,
-                      style: tabularStyle(TextStyle(fontSize: 12, color: colors.textSecondary)),
+                      style: tabularStyle(
+                        TextStyle(fontSize: 12, color: colors.textSecondary),
+                      ),
                     ),
                   ),
                 ],
@@ -997,7 +1174,11 @@ class _RecentCard extends StatelessWidget {
                   GradeBadge(grade: estimate, size: 28),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Icon(Icons.arrow_forward, size: 14, color: colors.textTertiary),
+                    child: Icon(
+                      Icons.arrow_forward,
+                      size: 14,
+                      color: colors.textTertiary,
+                    ),
                   ),
                   GradeBadge(grade: actual, size: 28),
                 ],
@@ -1041,7 +1222,8 @@ class _TrendCard extends StatelessWidget {
             gridData: FlGridData(
               drawVerticalLine: false,
               horizontalInterval: 1,
-              getDrawingHorizontalLine: (_) => FlLine(color: colors.border, strokeWidth: 1),
+              getDrawingHorizontalLine: (_) =>
+                  FlLine(color: colors.border, strokeWidth: 1),
             ),
             titlesData: FlTitlesData(
               topTitles: const AxisTitles(),
@@ -1052,7 +1234,9 @@ class _TrendCard extends StatelessWidget {
                   reservedSize: 22,
                   interval: 1,
                   getTitlesWidget: (value, meta) {
-                    if (value < 1 || value > 5 || value != value.roundToDouble()) {
+                    if (value < 1 ||
+                        value > 5 ||
+                        value != value.roundToDouble()) {
                       return const SizedBox.shrink();
                     }
                     return SideTitleWidget(
@@ -1070,7 +1254,9 @@ class _TrendCard extends StatelessWidget {
                   getTitlesWidget: (value, meta) => SideTitleWidget(
                     meta: meta,
                     child: Text(
-                      dateFormat.format(first.add(Duration(hours: (value * 24).round()))),
+                      dateFormat.format(
+                        first.add(Duration(hours: (value * 24).round())),
+                      ),
                       style: labelStyle,
                     ),
                   ),
@@ -1085,7 +1271,11 @@ class _TrendCard extends StatelessWidget {
                     LineTooltipItem(
                       '${results[s.spotIndex].$3.subject} · ${gradeText(context, results[s.spotIndex].$2)}\n'
                       '${Dates.of(context).medium(results[s.spotIndex].$1)}',
-                      TextStyle(color: colors.surface, fontSize: 12, fontWeight: FontWeight.w600),
+                      TextStyle(
+                        color: colors.surface,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                 ],
               ),
@@ -1112,4 +1302,12 @@ class _TrendCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Always one decimal ("1,0", "1,5"), so the per-subject column lines up.
+String _oneDecimal(BuildContext context, double value) {
+  final fixed = value.toStringAsFixed(1);
+  return context.localeTag.startsWith('de')
+      ? fixed.replaceAll('.', ',')
+      : fixed;
 }

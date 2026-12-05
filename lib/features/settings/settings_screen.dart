@@ -42,7 +42,7 @@ class SettingsScreen extends StatelessWidget {
             label: l10n.settingsLanguage,
             value: settings.languageCode,
             options: {
-              'system': l10n.languageSystem,
+              'system': l10n.languageSystemShort,
               'de': l10n.languageGerman,
               'en': l10n.languageEnglish,
             },

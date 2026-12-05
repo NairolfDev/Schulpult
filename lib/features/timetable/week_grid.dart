@@ -345,7 +345,13 @@ class _AxisPainter extends CustomPainter {
         );
       } else {
         label(formatUntisTime(slot.startTime), y);
-        if (!compact) {
+        // The end time only adds information before a break (or at the end
+        // of the day); otherwise it equals the next start label.
+        final endsBeforeBreak = i == timegrid.length - 1 ||
+            parseUntisTime(timegrid[i + 1].startTime) -
+                    parseUntisTime(slot.endTime) >=
+                5;
+        if (!compact && endsBeforeBreak) {
           label(
             formatUntisTime(slot.endTime),
             (parseUntisTime(slot.endTime) - startMin) * minuteHeight - 14,

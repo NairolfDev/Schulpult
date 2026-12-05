@@ -144,6 +144,7 @@
   "welcomeTryDemo": "Try the demo",
   "welcomePrivacy": "Your credentials stay encrypted on this device.",
   "languageSystem": "System language",
+  "languageSystemShort": "System",
   "languageGerman": "Deutsch",
   "languageEnglish": "English",
   "schoolSearchTitle": "Find your school",
