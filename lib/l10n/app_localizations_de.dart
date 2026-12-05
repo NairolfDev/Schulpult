@@ -1933,4 +1933,70 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsProxy => 'CORS-Proxy (Web)';
+
+  @override
+  String get updateTitle => 'Update verfügbar';
+
+  @override
+  String updateBody(String version, String current) {
+    return 'Units $version ist da – du nutzt $current.';
+  }
+
+  @override
+  String get updateWhatsNew => 'Neu in dieser Version';
+
+  @override
+  String get updateNow => 'Jetzt aktualisieren';
+
+  @override
+  String get updateLater => 'Später';
+
+  @override
+  String get updateSkip => 'Diese Version überspringen';
+
+  @override
+  String get updateHintAndroid =>
+      'Die APK wird im Browser heruntergeladen. Tippe sie danach an und bestätige „Installieren“ – deine Daten bleiben erhalten.';
+
+  @override
+  String get updateHintWindows =>
+      'Lade das Setup herunter und starte es – es ersetzt die alte Version.';
+
+  @override
+  String get updateHintMacos =>
+      'Lade die DMG herunter und ziehe Units in den Ordner „Programme“, um die alte Version zu ersetzen.';
+
+  @override
+  String get updateHintLinux =>
+      'Lade das Archiv herunter und entpacke es über die alte Version.';
+
+  @override
+  String get updateHintIos =>
+      'Installiere die neue Version wie beim ersten Mal (AltStore, Sideloadly oder Xcode) – die Anleitung steht auf der Release-Seite.';
+
+  @override
+  String updateUpToDate(String version) {
+    return 'Du hast die neueste Version ($version).';
+  }
+
+  @override
+  String get updateCheckFailed =>
+      'Update-Prüfung fehlgeschlagen. Bist du online?';
+
+  @override
+  String get settingsCheckUpdates => 'Automatisch nach Updates suchen';
+
+  @override
+  String get settingsCheckUpdatesHint =>
+      'Beim Start, höchstens zweimal am Tag – über GitHub bzw. Google Play.';
+
+  @override
+  String get settingsCheckNow => 'Jetzt nach Updates suchen';
+
+  @override
+  String get settingsSyncWatch => 'An Smartwatch senden';
+
+  @override
+  String get settingsSyncWatchHint =>
+      'Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch.';
 }

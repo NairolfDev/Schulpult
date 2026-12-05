@@ -24,6 +24,8 @@ class UserSettings {
     this.notifyNewExams = true,
     this.gradePromptsEnabled = true,
     this.corsProxyUrl = '',
+    this.checkForUpdates = true,
+    this.syncToWatch = true,
   });
 
   static const themeModes = ['system', 'light', 'dark'];
@@ -70,6 +72,12 @@ class UserSettings {
   final bool notifyNewExams;
   final bool gradePromptsEnabled;
   final String corsProxyUrl;
+
+  /// Look for new versions on GitHub (or Google Play) when the app starts.
+  final bool checkForUpdates;
+
+  /// Send today's and the next days' plan to a paired Wear OS / Apple Watch.
+  final bool syncToWatch;
 
   bool get anyChangeNotification =>
       notifyCancellations ||
@@ -126,6 +134,8 @@ class UserSettings {
       notifyNewExams: flag('notifyNewExams', true),
       gradePromptsEnabled: flag('gradePromptsEnabled', true),
       corsProxyUrl: json['corsProxyUrl']?.toString() ?? '',
+      checkForUpdates: flag('checkForUpdates', true),
+      syncToWatch: flag('syncToWatch', true),
     );
   }
 
@@ -152,6 +162,8 @@ class UserSettings {
         'notifyNewExams': notifyNewExams,
         'gradePromptsEnabled': gradePromptsEnabled,
         'corsProxyUrl': corsProxyUrl,
+        'checkForUpdates': checkForUpdates,
+        'syncToWatch': syncToWatch,
       };
 
   UserSettings copyWith({
@@ -177,6 +189,8 @@ class UserSettings {
     bool? notifyNewExams,
     bool? gradePromptsEnabled,
     String? corsProxyUrl,
+    bool? checkForUpdates,
+    bool? syncToWatch,
   }) {
     return UserSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -204,6 +218,8 @@ class UserSettings {
       notifyNewExams: notifyNewExams ?? this.notifyNewExams,
       gradePromptsEnabled: gradePromptsEnabled ?? this.gradePromptsEnabled,
       corsProxyUrl: corsProxyUrl ?? this.corsProxyUrl,
+      checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+      syncToWatch: syncToWatch ?? this.syncToWatch,
     );
   }
 }

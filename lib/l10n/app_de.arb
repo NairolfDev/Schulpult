@@ -260,7 +260,9 @@
   "welcomePrivacy": "Deine Zugangsdaten bleiben verschlüsselt auf diesem Gerät.",
   "languageSystem": "Systemsprache",
   "languageSystemShort": "System",
-  "@languageSystemShort": {"description": "Short label for the system language option in narrow toggles"},
+  "@languageSystemShort": {
+    "description": "Short label for the system language option in narrow toggles"
+  },
   "languageGerman": "Deutsch",
   "languageEnglish": "English",
   "schoolSearchTitle": "Schule suchen",
@@ -1183,5 +1185,40 @@
     }
   },
   "settingsAboutText": "Ein schneller, schöner WebUntis-Client. Nicht offiziell mit Untis verbunden.",
-  "settingsProxy": "CORS-Proxy (Web)"
+  "settingsProxy": "CORS-Proxy (Web)",
+  "updateTitle": "Update verfügbar",
+  "updateBody": "Units {version} ist da – du nutzt {current}.",
+  "@updateBody": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "updateWhatsNew": "Neu in dieser Version",
+  "updateNow": "Jetzt aktualisieren",
+  "updateLater": "Später",
+  "updateSkip": "Diese Version überspringen",
+  "updateHintAndroid": "Die APK wird im Browser heruntergeladen. Tippe sie danach an und bestätige „Installieren“ – deine Daten bleiben erhalten.",
+  "updateHintWindows": "Lade das Setup herunter und starte es – es ersetzt die alte Version.",
+  "updateHintMacos": "Lade die DMG herunter und ziehe Units in den Ordner „Programme“, um die alte Version zu ersetzen.",
+  "updateHintLinux": "Lade das Archiv herunter und entpacke es über die alte Version.",
+  "updateHintIos": "Installiere die neue Version wie beim ersten Mal (AltStore, Sideloadly oder Xcode) – die Anleitung steht auf der Release-Seite.",
+  "updateUpToDate": "Du hast die neueste Version ({version}).",
+  "@updateUpToDate": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckFailed": "Update-Prüfung fehlgeschlagen. Bist du online?",
+  "settingsCheckUpdates": "Automatisch nach Updates suchen",
+  "settingsCheckUpdatesHint": "Beim Start, höchstens zweimal am Tag – über GitHub bzw. Google Play.",
+  "settingsCheckNow": "Jetzt nach Updates suchen",
+  "settingsSyncWatch": "An Smartwatch senden",
+  "settingsSyncWatchHint": "Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch."
 }

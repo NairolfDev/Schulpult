@@ -18,6 +18,7 @@ import 'package:units/features/settings/settings_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
 import 'package:units/features/tasks/tasks_screen.dart';
 import 'package:units/features/timetable/timetable_screen.dart';
+import 'package:units/features/update/update_prompt.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 
@@ -116,6 +117,16 @@ class _UnitsAppState extends State<UnitsApp> {
 
     final initialUri = await WidgetSyncService.initiallyLaunchedFromHomeWidget();
     if (mounted && initialUri != null) _handleWidgetUri(initialUri);
+
+    if (!kIsWeb && _controller.settings.checkForUpdates) {
+      // A moment after start, so the first frame and sync come first.
+      unawaited(Future<void>.delayed(const Duration(seconds: 4), () async {
+        if (!mounted) return;
+        await UpdatePrompter().checkOnStart(
+          () => _router.routerDelegate.navigatorKey.currentContext ?? context,
+        );
+      }));
+    }
 
     try {
       await BackgroundSync.initialize(

@@ -3157,6 +3157,114 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'CORS-Proxy (Web)'**
   String get settingsProxy;
+
+  /// No description provided for @updateTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Update verfügbar'**
+  String get updateTitle;
+
+  /// No description provided for @updateBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Units {version} ist da – du nutzt {current}.'**
+  String updateBody(String version, String current);
+
+  /// No description provided for @updateWhatsNew.
+  ///
+  /// In de, this message translates to:
+  /// **'Neu in dieser Version'**
+  String get updateWhatsNew;
+
+  /// No description provided for @updateNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt aktualisieren'**
+  String get updateNow;
+
+  /// No description provided for @updateLater.
+  ///
+  /// In de, this message translates to:
+  /// **'Später'**
+  String get updateLater;
+
+  /// No description provided for @updateSkip.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Version überspringen'**
+  String get updateSkip;
+
+  /// No description provided for @updateHintAndroid.
+  ///
+  /// In de, this message translates to:
+  /// **'Die APK wird im Browser heruntergeladen. Tippe sie danach an und bestätige „Installieren“ – deine Daten bleiben erhalten.'**
+  String get updateHintAndroid;
+
+  /// No description provided for @updateHintWindows.
+  ///
+  /// In de, this message translates to:
+  /// **'Lade das Setup herunter und starte es – es ersetzt die alte Version.'**
+  String get updateHintWindows;
+
+  /// No description provided for @updateHintMacos.
+  ///
+  /// In de, this message translates to:
+  /// **'Lade die DMG herunter und ziehe Units in den Ordner „Programme“, um die alte Version zu ersetzen.'**
+  String get updateHintMacos;
+
+  /// No description provided for @updateHintLinux.
+  ///
+  /// In de, this message translates to:
+  /// **'Lade das Archiv herunter und entpacke es über die alte Version.'**
+  String get updateHintLinux;
+
+  /// No description provided for @updateHintIos.
+  ///
+  /// In de, this message translates to:
+  /// **'Installiere die neue Version wie beim ersten Mal (AltStore, Sideloadly oder Xcode) – die Anleitung steht auf der Release-Seite.'**
+  String get updateHintIos;
+
+  /// No description provided for @updateUpToDate.
+  ///
+  /// In de, this message translates to:
+  /// **'Du hast die neueste Version ({version}).'**
+  String updateUpToDate(String version);
+
+  /// No description provided for @updateCheckFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Update-Prüfung fehlgeschlagen. Bist du online?'**
+  String get updateCheckFailed;
+
+  /// No description provided for @settingsCheckUpdates.
+  ///
+  /// In de, this message translates to:
+  /// **'Automatisch nach Updates suchen'**
+  String get settingsCheckUpdates;
+
+  /// No description provided for @settingsCheckUpdatesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Beim Start, höchstens zweimal am Tag – über GitHub bzw. Google Play.'**
+  String get settingsCheckUpdatesHint;
+
+  /// No description provided for @settingsCheckNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt nach Updates suchen'**
+  String get settingsCheckNow;
+
+  /// No description provided for @settingsSyncWatch.
+  ///
+  /// In de, this message translates to:
+  /// **'An Smartwatch senden'**
+  String get settingsSyncWatch;
+
+  /// No description provided for @settingsSyncWatchHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch.'**
+  String get settingsSyncWatchHint;
 }
 
 class _AppLocalizationsDelegate

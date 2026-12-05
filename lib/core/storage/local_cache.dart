@@ -11,7 +11,12 @@ class LocalCache {
   LocalCache({
     FlutterSecureStorage? secureStorage,
     Future<SharedPreferences>? prefsFuture,
-  })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+  })  : _secureStorage = secureStorage ??
+            const FlutterSecureStorage(
+              // The data-protection keychain needs a paid signing team; the
+              // classic keychain works for self-signed/unsigned builds.
+              mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+            ),
         _prefsFuture = prefsFuture ?? SharedPreferences.getInstance();
 
   static const legacyCredentialsKey = 'units_saved_credentials';

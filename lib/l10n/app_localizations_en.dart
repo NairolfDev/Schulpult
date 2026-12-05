@@ -1922,4 +1922,69 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsProxy => 'CORS proxy (web)';
+
+  @override
+  String get updateTitle => 'Update available';
+
+  @override
+  String updateBody(String version, String current) {
+    return 'Units $version is out – you are using $current.';
+  }
+
+  @override
+  String get updateWhatsNew => 'What\'s new';
+
+  @override
+  String get updateNow => 'Update now';
+
+  @override
+  String get updateLater => 'Later';
+
+  @override
+  String get updateSkip => 'Skip this version';
+
+  @override
+  String get updateHintAndroid =>
+      'The APK downloads in your browser. Tap it afterwards and confirm “Install” – your data stays.';
+
+  @override
+  String get updateHintWindows =>
+      'Download the setup and run it – it replaces the old version.';
+
+  @override
+  String get updateHintMacos =>
+      'Download the DMG and drag Units into “Applications” to replace the old version.';
+
+  @override
+  String get updateHintLinux =>
+      'Download the archive and extract it over the old version.';
+
+  @override
+  String get updateHintIos =>
+      'Install the new version the same way as the first time (AltStore, Sideloadly or Xcode) – instructions are on the release page.';
+
+  @override
+  String updateUpToDate(String version) {
+    return 'You have the latest version ($version).';
+  }
+
+  @override
+  String get updateCheckFailed => 'Update check failed. Are you online?';
+
+  @override
+  String get settingsCheckUpdates => 'Check for updates automatically';
+
+  @override
+  String get settingsCheckUpdatesHint =>
+      'On start, at most twice a day – via GitHub or Google Play.';
+
+  @override
+  String get settingsCheckNow => 'Check for updates now';
+
+  @override
+  String get settingsSyncWatch => 'Send to smartwatch';
+
+  @override
+  String get settingsSyncWatchHint =>
+      'The next days\' timetable for the Units app on Wear OS and Apple Watch.';
 }

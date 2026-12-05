@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:units/core/models/grades.dart';
 import 'package:units/core/models/school_profile.dart';
 import 'package:units/core/models/user_settings.dart';
+import 'package:units/core/services/update_service.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/core/widgets/units_logo.dart';
@@ -14,10 +15,18 @@ import 'package:units/features/auth/login_screen.dart';
 import 'package:units/features/grades/grade_entry_editor.dart';
 import 'package:units/features/profiles/profile_picker_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
+import 'package:units/features/update/update_prompt.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 
-const appVersion = '2.0.0';
+/// Installed version, read once from the platform's package metadata.
+final Future<String> _installedVersion = UpdateService.installedVersion();
+
+/// Wear OS / Apple Watch companions exist for Android and iOS phones.
+bool get _watchSupported =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 /// All preferences, grouped. Global settings plus the active profile's data.
 class SettingsScreen extends StatelessWidget {
@@ -307,6 +316,13 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (v) => update(settings.copyWith(notifyNewExams: v)),
             ),
           ],
+          if (_watchSupported)
+            _Switch(
+              title: l10n.settingsSyncWatch,
+              subtitle: l10n.settingsSyncWatchHint,
+              value: settings.syncToWatch,
+              onChanged: (v) => update(settings.copyWith(syncToWatch: v)),
+            ),
         ],
       ),
       _Section(
@@ -359,9 +375,14 @@ class SettingsScreen extends StatelessWidget {
                         'Units',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      Text(
-                        l10n.settingsVersion(appVersion),
-                        style: Theme.of(context).textTheme.bodySmall,
+                      FutureBuilder<String>(
+                        future: _installedVersion,
+                        builder: (context, snapshot) => Text(
+                          l10n.settingsVersion(
+                            snapshot.data ?? UpdateService.fallbackVersion,
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -374,6 +395,32 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (!kIsWeb) ...[
+            _Switch(
+              title: l10n.settingsCheckUpdates,
+              subtitle: l10n.settingsCheckUpdatesHint,
+              value: settings.checkForUpdates,
+              onChanged: (v) => update(settings.copyWith(checkForUpdates: v)),
+            ),
+            _Tile(
+              title: l10n.settingsCheckNow,
+              leading: Icons.system_update_outlined,
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final version = await _installedVersion;
+                if (!context.mounted) return;
+                final outcome = await UpdatePrompter().checkNow(() => context);
+                final message = switch (outcome) {
+                  UpdateCheckOutcome.upToDate => l10n.updateUpToDate(version),
+                  UpdateCheckOutcome.failed => l10n.updateCheckFailed,
+                  _ => null,
+                };
+                if (message != null) {
+                  messenger.showSnackBar(SnackBar(content: Text(message)));
+                }
+              },
+            ),
+          ],
           _Tile(
             title: l10n.settingsShortcuts,
             leading: Icons.keyboard_outlined,
@@ -382,11 +429,15 @@ class SettingsScreen extends StatelessWidget {
           _Tile(
             title: MaterialLocalizations.of(context).licensesPageTitle,
             leading: Icons.description_outlined,
-            onTap: () => showLicensePage(
-              context: context,
-              applicationName: 'Units',
-              applicationVersion: appVersion,
-            ),
+            onTap: () async {
+              final version = await _installedVersion;
+              if (!context.mounted) return;
+              showLicensePage(
+                context: context,
+                applicationName: 'Units',
+                applicationVersion: version,
+              );
+            },
           ),
         ],
       ),
