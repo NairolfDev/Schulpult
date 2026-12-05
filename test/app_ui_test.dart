@@ -31,15 +31,19 @@ void main() {
       final ticker = NowTicker(clock: () => mondayMorning);
       addTearDown(ticker.dispose);
 
-      await tester.pumpWidget(screenApp(controller, const HomeScreen(), ticker: ticker));
+      await tester.pumpWidget(
+        screenApp(controller, const HomeScreen(), ticker: ticker),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.text('Jetzt'), findsOneWidget);
+      expect(find.text('JETZT'), findsOneWidget);
       expect(find.text('Angewandte Mathematik'), findsWidgets);
       // Double lesson 08:00–09:40 is one block: 20 of 100 minutes done.
       expect(find.text('08:00–09:40'), findsWidgets);
       double progress() => tester
-          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator).first)
+          .widget<LinearProgressIndicator>(
+            find.byType(LinearProgressIndicator).first,
+          )
           .value!;
       expect(progress(), closeTo(0.2, 0.01));
       expect(find.text('noch 80 min'), findsOneWidget);
@@ -50,24 +54,32 @@ void main() {
       expect(find.text('noch 40 min'), findsOneWidget);
     });
 
-    testWidgets('shows the strong warning once the limit of unexcused hours is reached',
-        (tester) async {
-      setWindowSize(tester, const Size(400, 860));
-      final controller = await demoController(
-        mondayMorning,
-        settings: const UserSettings(absenceThresholdHours: 20),
-      );
-      addTearDown(controller.dispose);
-      expect(controller.absenceSummary.severity.isCritical, isTrue);
-      final ticker = NowTicker(clock: () => mondayMorning);
-      addTearDown(ticker.dispose);
+    testWidgets(
+      'shows the strong warning once the limit of unexcused hours is reached',
+      (tester) async {
+        setWindowSize(tester, const Size(400, 860));
+        final controller = await demoController(
+          mondayMorning,
+          // The demo student has 18 unexcused hours.
+          settings: const UserSettings(absenceThresholdHours: 18),
+        );
+        addTearDown(controller.dispose);
+        expect(controller.absenceSummary.severity.isCritical, isTrue);
+        final ticker = NowTicker(clock: () => mondayMorning);
+        addTearDown(ticker.dispose);
 
-      await tester.pumpWidget(screenApp(controller, const HomeScreen(), ticker: ticker));
-      await tester.pump(const Duration(seconds: 1));
+        await tester.pumpWidget(
+          screenApp(controller, const HomeScreen(), ticker: ticker),
+        );
+        await tester.pump(const Duration(seconds: 1));
 
-      expect(find.textContaining('20 unentschuldigte Stunden erreicht'), findsWidgets);
-      expect(find.textContaining('Abmeldung vom Schulbesuch'), findsWidgets);
-    });
+        expect(
+          find.textContaining('18 unentschuldigte Stunden erreicht'),
+          findsWidgets,
+        );
+        expect(find.textContaining('Abmeldung vom Schulbesuch'), findsWidgets);
+      },
+    );
   });
 
   group('Timetable', () {
@@ -82,20 +94,29 @@ void main() {
       addTearDown(controller.dispose);
       final ticker = NowTicker(clock: () => now);
       addTearDown(ticker.dispose);
-      await tester.pumpWidget(screenApp(controller, const TimetableScreen(), ticker: ticker));
+      await tester.pumpWidget(
+        screenApp(controller, const TimetableScreen(), ticker: ticker),
+      );
       await tester.pumpAndSettle();
       return (controller, ticker);
     }
 
-    testWidgets('opens the current week in week view; on weekends the next week', (tester) async {
-      final (controller, _) = await pumpTimetable(tester, DateTime(2026, 12, 5, 10));
-      expect(controller.selectedWeekStart, DateTime(2026, 12, 7));
-      expect(find.textContaining('KW 50'), findsWidgets);
-      final segmented = tester.widget<SegmentedButton<String>>(
-        find.byWidgetPredicate((w) => w is SegmentedButton<String> && w.selected.contains('week')),
-      );
-      expect(segmented.selected, {'week'});
-    });
+    testWidgets(
+      'opens the current week in week view; on weekends the next week',
+      (tester) async {
+        final (controller, _) = await pumpTimetable(
+          tester,
+          DateTime(2026, 12, 5, 10),
+        );
+        expect(controller.selectedWeekStart, DateTime(2026, 12, 7));
+        expect(find.textContaining('KW 50'), findsWidgets);
+        // Segment value `false` = week view, `true` = day view.
+        final toggle = tester.widget<SegmentedButton<bool>>(
+          find.byType(SegmentedButton<bool>),
+        );
+        expect(toggle.selected, {false});
+      },
+    );
 
     testWidgets('joins double lessons into one block', (tester) async {
       await pumpTimetable(tester, mondayMorning);
@@ -103,7 +124,9 @@ void main() {
       expect(find.byKey(_mondayAmSecondPeriod), findsNothing);
     });
 
-    testWidgets('keeps periods separate when merging is switched off', (tester) async {
+    testWidgets('keeps periods separate when merging is switched off', (
+      tester,
+    ) async {
       await pumpTimetable(
         tester,
         mondayMorning,
@@ -116,7 +139,12 @@ void main() {
     testWidgets('dims lessons that are already over', (tester) async {
       await pumpTimetable(tester, DateTime(2026, 12, 2, 12));
       Iterable<double> opacities(Key key) => tester
-          .widgetList<Opacity>(find.descendant(of: find.byKey(key), matching: find.byType(Opacity)))
+          .widgetList<Opacity>(
+            find.descendant(
+              of: find.byKey(key),
+              matching: find.byType(Opacity),
+            ),
+          )
           .map((o) => o.opacity);
       expect(opacities(_mondayAm), contains(lessThan(0.6)));
       expect(opacities(_fridaySyp).where((o) => o < 0.6), isEmpty);
@@ -131,29 +159,43 @@ void main() {
     });
 
     for (final size in const [Size(400, 860), Size(1440, 900)]) {
-      testWidgets('lesson details open on tap and close on outside tap (${size.width.toInt()} px)',
-          (tester) async {
-        await pumpTimetable(tester, mondayMorning, size: size);
-        await tester.ensureVisible(find.byKey(_mondayPos));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(_mondayPos));
-        await tester.pumpAndSettle();
+      testWidgets(
+        'lesson details open on tap and close on outside tap (${size.width.toInt()} px)',
+        (tester) async {
+          await pumpTimetable(tester, mondayMorning, size: size);
+          await tester.ensureVisible(find.byKey(_mondayPos));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(_mondayPos));
+          await tester.pumpAndSettle();
 
-        expect(find.text('Programmieren & Software Engineering'), findsWidgets);
-        expect(find.text('Prof. DI Gruber'), findsWidgets);
+          expect(
+            find.text('Programmieren & Software Engineering'),
+            findsWidgets,
+          );
+          final teacher = find.textContaining(
+            'Prof. DI Gruber',
+            findRichText: true,
+          );
+          expect(teacher, findsWidgets);
 
-        await tester.tapAt(const Offset(4, 4));
-        await tester.pumpAndSettle();
-        expect(find.text('Prof. DI Gruber'), findsNothing);
-      });
+          await tester.tapAt(const Offset(4, 4));
+          await tester.pumpAndSettle();
+          expect(teacher, findsNothing);
+        },
+      );
     }
   });
 
   group('Start flow', () {
-    testWidgets('first start shows onboarding; the demo leads to the app', (tester) async {
+    testWidgets('first start shows onboarding; the demo leads to the app', (
+      tester,
+    ) async {
       setWindowSize(tester, const Size(400, 860));
       seedStorage();
-      final controller = controllerWith(() => DemoUntisClient(clock: () => mondayMorning), now: mondayMorning);
+      final controller = controllerWith(
+        () => DemoUntisClient(clock: () => mondayMorning),
+        now: mondayMorning,
+      );
       addTearDown(controller.dispose);
       final ticker = NowTicker(clock: () => mondayMorning);
       addTearDown(ticker.dispose);
@@ -177,41 +219,49 @@ void main() {
       expect(find.byType(SchoolSearchScreen), findsOneWidget);
     });
 
-    testWidgets('asks which school to use when there is more than one profile', (tester) async {
-      setWindowSize(tester, const Size(400, 860));
-      seedStorage(profiles: const [
-        SchoolProfile(
-          id: 'a',
-          server: 'htbla-grieskirchen.webuntis.com',
-          schoolLoginName: 'htbla-grieskirchen',
-          username: 'max',
-          schoolDisplayName: 'HTBLA Grieskirchen',
-        ),
-        SchoolProfile(
-          id: 'b',
-          server: 'borg-ried.webuntis.com',
-          schoolLoginName: 'borg-ried',
-          username: 'max',
-          schoolDisplayName: 'BORG Ried',
-          colorIndex: 2,
-        ),
-      ]);
-      final controller = controllerWith(() => DemoUntisClient(clock: () => mondayMorning), now: mondayMorning);
-      addTearDown(controller.dispose);
-      final ticker = NowTicker(clock: () => mondayMorning);
-      addTearDown(ticker.dispose);
-      final router = appRouter(controller);
-      addTearDown(router.dispose);
+    testWidgets(
+      'asks which school to use when there is more than one profile',
+      (tester) async {
+        setWindowSize(tester, const Size(400, 860));
+        seedStorage(
+          profiles: const [
+            SchoolProfile(
+              id: 'a',
+              server: 'htbla-grieskirchen.webuntis.com',
+              schoolLoginName: 'htbla-grieskirchen',
+              username: 'max',
+              schoolDisplayName: 'HTBLA Grieskirchen',
+            ),
+            SchoolProfile(
+              id: 'b',
+              server: 'borg-ried.webuntis.com',
+              schoolLoginName: 'borg-ried',
+              username: 'max',
+              schoolDisplayName: 'BORG Ried',
+              colorIndex: 2,
+            ),
+          ],
+        );
+        final controller = controllerWith(
+          () => DemoUntisClient(clock: () => mondayMorning),
+          now: mondayMorning,
+        );
+        addTearDown(controller.dispose);
+        final ticker = NowTicker(clock: () => mondayMorning);
+        addTearDown(ticker.dispose);
+        final router = appRouter(controller);
+        addTearDown(router.dispose);
 
-      await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
-      await controller.initialize();
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
+        await controller.initialize();
+        await tester.pumpAndSettle();
 
-      expect(controller.phase, AppPhase.choosingProfile);
-      expect(find.text('Welche Schule?'), findsOneWidget);
-      expect(find.text('HTBLA Grieskirchen'), findsOneWidget);
-      expect(find.text('BORG Ried'), findsOneWidget);
-    });
+        expect(controller.phase, AppPhase.choosingProfile);
+        expect(find.text('Welche Schule?'), findsOneWidget);
+        expect(find.text('HTBLA Grieskirchen'), findsOneWidget);
+        expect(find.text('BORG Ried'), findsOneWidget);
+      },
+    );
   });
 
   group('Settings', () {
@@ -222,7 +272,9 @@ void main() {
       final ticker = NowTicker(clock: () => mondayMorning);
       addTearDown(ticker.dispose);
 
-      await tester.pumpWidget(screenApp(controller, const SettingsScreen(), ticker: ticker));
+      await tester.pumpWidget(
+        screenApp(controller, const SettingsScreen(), ticker: ticker),
+      );
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('English'));
       await tester.tap(find.text('English'));
@@ -249,27 +301,33 @@ void main() {
       for (final locale in const [Locale('de'), Locale('en')]) {
         for (final brightness in Brightness.values) {
           testWidgets(
-              'render without errors: ${size.key}, ${locale.languageCode}, ${brightness.name}',
-              (tester) async {
-            setWindowSize(tester, size.value);
-            final controller = await demoController(mondayMorning);
-            addTearDown(controller.dispose);
-            final ticker = NowTicker(clock: () => mondayMorning);
-            addTearDown(ticker.dispose);
+            'render without errors: ${size.key}, ${locale.languageCode}, ${brightness.name}',
+            (tester) async {
+              setWindowSize(tester, size.value);
+              final controller = await demoController(mondayMorning);
+              addTearDown(controller.dispose);
+              final ticker = NowTicker(clock: () => mondayMorning);
+              addTearDown(ticker.dispose);
 
-            for (final screen in screens.entries) {
-              await tester.pumpWidget(screenApp(
-                controller,
-                KeyedSubtree(key: ValueKey(screen.key), child: screen.value),
-                ticker: ticker,
-                locale: locale,
-                brightness: brightness,
-              ));
-              await tester.pump(const Duration(milliseconds: 500));
-              await tester.pump(const Duration(seconds: 2));
-              expect(tester.takeException(), isNull, reason: screen.key);
-            }
-          });
+              for (final screen in screens.entries) {
+                await tester.pumpWidget(
+                  screenApp(
+                    controller,
+                    KeyedSubtree(
+                      key: ValueKey(screen.key),
+                      child: screen.value,
+                    ),
+                    ticker: ticker,
+                    locale: locale,
+                    brightness: brightness,
+                  ),
+                );
+                await tester.pump(const Duration(milliseconds: 500));
+                await tester.pump(const Duration(seconds: 2));
+                expect(tester.takeException(), isNull, reason: screen.key);
+              }
+            },
+          );
         }
       }
     }

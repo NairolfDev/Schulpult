@@ -535,3 +535,55 @@ String formatEntities(List<UntisEntity> entities, {bool long = false}) {
       .where((s) => s.isNotEmpty)
       .join(', ');
 }
+
+/// Icon + text + action button in one row; on narrow widths the button moves
+/// below the text so neither gets squeezed.
+class ActionRow extends StatelessWidget {
+  const ActionRow({
+    super.key,
+    required this.leading,
+    required this.text,
+    this.action,
+    this.breakpoint = 420,
+  });
+
+  final Widget leading;
+  final Widget text;
+  final Widget? action;
+
+  /// Below this width the action wraps under the text.
+  final double breakpoint;
+
+  @override
+  Widget build(BuildContext context) {
+    final action = this.action;
+    final head = Row(
+      children: [
+        leading,
+        const SizedBox(width: 12),
+        Expanded(child: text),
+      ],
+    );
+    if (action == null) return head;
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < breakpoint) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            head,
+            const SizedBox(height: 10),
+            Align(alignment: AlignmentDirectional.centerEnd, child: action),
+          ],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: head),
+          const SizedBox(width: 8),
+          action,
+        ],
+      );
+    });
+  }
+}

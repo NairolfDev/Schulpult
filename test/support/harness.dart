@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,13 +35,18 @@ void seedStorage({
   SharedPreferences.setMockInitialValues({
     if (settings != null) LocalCache.settingsKey: jsonEncode(settings.toJson()),
     if (profiles.isNotEmpty)
-      LocalCache.profilesKey: jsonEncode(profiles.map((p) => p.toJson()).toList()),
+      LocalCache.profilesKey: jsonEncode(
+        profiles.map((p) => p.toJson()).toList(),
+      ),
   });
-  FlutterSecureStorage.setMockInitialValues(credentials);
+  FlutterSecureStorage.setMockInitialValues({...credentials});
 }
 
 /// Controller running the offline demo profile at a fixed time.
-Future<AppController> demoController(DateTime now, {UserSettings? settings}) async {
+Future<AppController> demoController(
+  DateTime now, {
+  UserSettings? settings,
+}) async {
   seedStorage(settings: settings);
   final controller = AppController(
     cache: LocalCache(),
@@ -53,12 +59,19 @@ Future<AppController> demoController(DateTime now, {UserSettings? settings}) asy
 }
 
 /// Controller with a real (mocked-HTTP) client and an empty store.
-AppController controllerWith(WebUntisClient Function() clientFactory, {DateTime? now}) {
+AppController controllerWith(
+  WebUntisClient Function() clientFactory, {
+  DateTime? now,
+}) {
   final clock = now == null ? DateTime.now : () => now;
-  return AppController(cache: LocalCache(), clock: clock, clientFactory: clientFactory);
+  return AppController(
+    cache: LocalCache(),
+    clock: clock,
+    clientFactory: clientFactory,
+  );
 }
 
-const localizationDelegates = <LocalizationsDelegate<Object>>[
+const localizationDelegates = <LocalizationsDelegate<dynamic>>[
   AppLocalizations.delegate,
   ...GlobalMaterialLocalizations.delegates,
 ];
@@ -89,16 +102,17 @@ Widget screenApp(
 
 /// The full router (same builders as `main.dart`).
 GoRouter appRouter(AppController controller) => createAppRouter(
-      controller,
-      homeBuilder: (_) => const HomeScreen(),
-      timetableBuilder: (_) => const TimetableScreen(),
-      gradesBuilder: (_) => const GradesScreen(),
-      absencesBuilder: (_) => const AbsencesScreen(),
-      filterBuilder: (_, UntisEntity? initial) => FilterScreen(initialEntity: initial),
-      tasksBuilder: (_) => const TasksScreen(),
-      messagesBuilder: (_) => const MessagesScreen(),
-      settingsBuilder: (_) => const SettingsScreen(),
-    );
+  controller,
+  homeBuilder: (_) => const HomeScreen(),
+  timetableBuilder: (_) => const TimetableScreen(),
+  gradesBuilder: (_) => const GradesScreen(),
+  absencesBuilder: (_) => const AbsencesScreen(),
+  filterBuilder: (_, UntisEntity? initial) =>
+      FilterScreen(initialEntity: initial),
+  tasksBuilder: (_) => const TasksScreen(),
+  messagesBuilder: (_) => const MessagesScreen(),
+  settingsBuilder: (_) => const SettingsScreen(),
+);
 
 Widget routerApp(
   AppController controller,

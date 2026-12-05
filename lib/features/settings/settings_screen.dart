@@ -28,7 +28,8 @@ class SettingsScreen extends StatelessWidget {
     final controller = AppScope.of(context);
     final l10n = context.l10n;
     final settings = controller.settings;
-    void update(UserSettings next) => unawaited(controller.updateSettings(next));
+    void update(UserSettings next) =>
+        unawaited(controller.updateSettings(next));
     final wide = MediaQuery.sizeOf(context).width >= 1000;
 
     final left = <Widget>[
@@ -96,8 +97,12 @@ class SettingsScreen extends StatelessWidget {
           _ChoiceRow<String>(
             label: l10n.settingsDefaultView,
             value: settings.defaultTimetableView,
-            options: {'week': l10n.timetableViewWeek, 'day': l10n.timetableViewDay},
-            onChanged: (v) => update(settings.copyWith(defaultTimetableView: v)),
+            options: {
+              'week': l10n.timetableViewWeek,
+              'day': l10n.timetableViewDay,
+            },
+            onChanged: (v) =>
+                update(settings.copyWith(defaultTimetableView: v)),
           ),
           _Switch(
             title: l10n.settingsMerge,
@@ -114,13 +119,17 @@ class SettingsScreen extends StatelessWidget {
           _ChoiceRow<String>(
             label: l10n.settingsTimeAxis,
             value: settings.timeAxisMode,
-            options: {'time': l10n.settingsTimeAxisTime, 'periods': l10n.settingsTimeAxisPeriods},
+            options: {
+              'time': l10n.settingsTimeAxisTime,
+              'periods': l10n.settingsTimeAxisPeriods,
+            },
             onChanged: (v) => update(settings.copyWith(timeAxisMode: v)),
           ),
           _Switch(
             title: l10n.settingsLongTeacherNames,
             value: settings.preferLongTeacherNames,
-            onChanged: (v) => update(settings.copyWith(preferLongTeacherNames: v)),
+            onChanged: (v) =>
+                update(settings.copyWith(preferLongTeacherNames: v)),
           ),
           _Switch(
             title: l10n.settingsShowLegend,
@@ -158,13 +167,16 @@ class SettingsScreen extends StatelessWidget {
         children: [
           _Tile(
             title: l10n.settingsThreshold,
-            subtitle: l10n.settingsThresholdHint(settings.absenceThresholdHours),
+            subtitle: l10n.settingsThresholdHint(
+              settings.absenceThresholdHours,
+            ),
             trailing: _Stepper(
               value: settings.absenceThresholdHours,
               min: 4,
               max: 200,
               step: 2,
-              onChanged: (v) => update(settings.copyWith(absenceThresholdHours: v)),
+              onChanged: (v) =>
+                  update(settings.copyWith(absenceThresholdHours: v)),
             ),
           ),
           _Tile(
@@ -174,7 +186,8 @@ class SettingsScreen extends StatelessWidget {
               value: settings.excuseDeadlineDays,
               min: 1,
               max: 60,
-              onChanged: (v) => update(settings.copyWith(excuseDeadlineDays: v)),
+              onChanged: (v) =>
+                  update(settings.copyWith(excuseDeadlineDays: v)),
             ),
           ),
         ],
@@ -194,12 +207,20 @@ class SettingsScreen extends StatelessWidget {
             subtitle: controller.gradeBook.gradeKey.thresholds
                 .asMap()
                 .entries
-                .map((e) => '${e.key + 1}: ≥${e.value.toStringAsFixed(e.value == e.value.roundToDouble() ? 0 : 1)} %')
+                .map(
+                  (e) =>
+                      '${e.key + 1}: ≥${e.value.toStringAsFixed(e.value == e.value.roundToDouble() ? 0 : 1)} %',
+                )
                 .join('  '),
             onTap: () async {
-              final key = await showGradeKeyDialog(context, controller.gradeBook.gradeKey);
+              final key = await showGradeKeyDialog(
+                context,
+                controller.gradeBook.gradeKey,
+              );
               if (key != null) {
-                await controller.updateGradeBook(controller.gradeBook.copyWith(gradeKey: key));
+                await controller.updateGradeBook(
+                  controller.gradeBook.copyWith(gradeKey: key),
+                );
               }
             },
           ),
@@ -224,39 +245,56 @@ class SettingsScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Text(
                 l10n.settingsNotifyAndroidOnly,
-                style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: context.colors.textTertiary,
+                ),
               ),
             ),
           _Switch(
             title: l10n.settingsBackgroundSync,
             subtitle: l10n.settingsBackgroundSyncHint,
             value: settings.backgroundSyncEnabled,
-            onChanged: (v) => update(settings.copyWith(backgroundSyncEnabled: v)),
+            onChanged: (v) =>
+                update(settings.copyWith(backgroundSyncEnabled: v)),
           ),
           if (settings.backgroundSyncEnabled) ...[
             _Tile(
               title: l10n.settingsInterval,
               trailing: DropdownButton<int>(
-                value: const [15, 30, 60, 120, 240].contains(settings.syncIntervalMinutes)
+                value:
+                    const [
+                      15,
+                      30,
+                      60,
+                      120,
+                      240,
+                    ].contains(settings.syncIntervalMinutes)
                     ? settings.syncIntervalMinutes
                     : 30,
                 underline: const SizedBox.shrink(),
                 items: [
                   for (final m in const [15, 30, 60, 120, 240])
-                    DropdownMenuItem(value: m, child: Text(l10n.settingsIntervalValue(m))),
+                    DropdownMenuItem(
+                      value: m,
+                      child: Text(l10n.settingsIntervalValue(m)),
+                    ),
                 ],
-                onChanged: (v) => update(settings.copyWith(syncIntervalMinutes: v)),
+                onChanged: (v) =>
+                    update(settings.copyWith(syncIntervalMinutes: v)),
               ),
             ),
             _Switch(
               title: l10n.settingsNotifyCancellations,
               value: settings.notifyCancellations,
-              onChanged: (v) => update(settings.copyWith(notifyCancellations: v)),
+              onChanged: (v) =>
+                  update(settings.copyWith(notifyCancellations: v)),
             ),
             _Switch(
               title: l10n.settingsNotifySubstitutions,
               value: settings.notifySubstitutions,
-              onChanged: (v) => update(settings.copyWith(notifySubstitutions: v)),
+              onChanged: (v) =>
+                  update(settings.copyWith(notifySubstitutions: v)),
             ),
             _Switch(
               title: l10n.settingsNotifyRooms,
@@ -279,7 +317,9 @@ class SettingsScreen extends StatelessWidget {
             title: l10n.settingsDiagnostics,
             subtitle: l10n.settingsDiagnosticsHint,
             leading: Icons.network_check,
-            onTap: controller.isAuthenticated ? () => _diagnostics(context, controller) : null,
+            onTap: controller.isAuthenticated
+                ? () => _diagnostics(context, controller)
+                : null,
           ),
           _Tile(
             title: l10n.settingsClearCache,
@@ -288,7 +328,9 @@ class SettingsScreen extends StatelessWidget {
             onTap: () async {
               final messenger = ScaffoldMessenger.of(context);
               await controller.clearCache();
-              messenger.showSnackBar(SnackBar(content: Text(l10n.settingsCacheCleared)));
+              messenger.showSnackBar(
+                SnackBar(content: Text(l10n.settingsCacheCleared)),
+              );
               unawaited(controller.refreshAll());
             },
           ),
@@ -313,10 +355,19 @@ class SettingsScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Units', style: Theme.of(context).textTheme.titleMedium),
-                      Text(l10n.settingsVersion(appVersion), style: Theme.of(context).textTheme.bodySmall),
+                      Text(
+                        'Units',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        l10n.settingsVersion(appVersion),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                       const SizedBox(height: 4),
-                      Text(l10n.settingsAboutText, style: Theme.of(context).textTheme.bodySmall),
+                      Text(
+                        l10n.settingsAboutText,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 ),
@@ -331,7 +382,11 @@ class SettingsScreen extends StatelessWidget {
           _Tile(
             title: MaterialLocalizations.of(context).licensesPageTitle,
             leading: Icons.description_outlined,
-            onTap: () => showLicensePage(context: context, applicationName: 'Units', applicationVersion: appVersion),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: 'Units',
+              applicationVersion: appVersion,
+            ),
           ),
         ],
       ),
@@ -341,7 +396,10 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
-          ContentWidth(maxWidth: 1200, child: PageHeader(title: l10n.settingsTitle)),
+          ContentWidth(
+            maxWidth: 1200,
+            child: PageHeader(title: l10n.settingsTitle),
+          ),
           ContentWidth(
             maxWidth: 1200,
             child: Padding(
@@ -363,21 +421,35 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  static Future<void> _exportGrades(BuildContext context, AppController controller) async {
+  static Future<void> _exportGrades(
+    BuildContext context,
+    AppController controller,
+  ) async {
     final json = const JsonEncoder.withIndent('  ').convert({
       'format': 'units-grades',
       'version': 1,
       'gradeBook': controller.gradeBook.toJson(),
     });
     final bytes = Uint8List.fromList(utf8.encode(json));
-    await SharePlus.instance.share(ShareParams(
-      files: [XFile.fromData(bytes, mimeType: 'application/json', name: 'units-noten.json')],
-      fileNameOverrides: const ['units-noten.json'],
-      downloadFallbackEnabled: true,
-    ));
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [
+          XFile.fromData(
+            bytes,
+            mimeType: 'application/json',
+            name: 'units-noten.json',
+          ),
+        ],
+        fileNameOverrides: const ['units-noten.json'],
+        downloadFallbackEnabled: true,
+      ),
+    );
   }
 
-  static Future<void> _importGrades(BuildContext context, AppController controller) async {
+  static Future<void> _importGrades(
+    BuildContext context,
+    AppController controller,
+  ) async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final text = TextEditingController();
@@ -390,12 +462,20 @@ class SettingsScreen extends StatelessWidget {
           child: TextField(
             controller: text,
             maxLines: 8,
-            decoration: InputDecoration(hintText: l10n.settingsImportGradesHint),
+            decoration: InputDecoration(
+              hintText: l10n.settingsImportGradesHint,
+            ),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.commonCancel)),
-          FilledButton(onPressed: () => Navigator.pop(context, text.text), child: Text(l10n.commonOk)),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, text.text),
+            child: Text(l10n.commonOk),
+          ),
         ],
       ),
     );
@@ -403,7 +483,9 @@ class SettingsScreen extends StatelessWidget {
     if (raw == null || raw.trim().isEmpty) return;
     try {
       final decoded = jsonDecode(raw);
-      final map = decoded is Map && decoded['gradeBook'] is Map ? decoded['gradeBook'] : decoded;
+      final map = decoded is Map && decoded['gradeBook'] is Map
+          ? decoded['gradeBook']
+          : decoded;
       if (map is! Map || map['entries'] is! List) throw const FormatException();
       final imported = GradeBook.fromJson(Map<String, dynamic>.from(map));
       var book = controller.gradeBook;
@@ -416,13 +498,20 @@ class SettingsScreen extends StatelessWidget {
         targetGrades: {...book.targetGrades, ...imported.targetGrades},
       );
       await controller.updateGradeBook(book);
-      messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported(imported.entries.length))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.settingsImported(imported.entries.length))),
+      );
     } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImportFailed)));
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.settingsImportFailed)),
+      );
     }
   }
 
-  static Future<void> _diagnostics(BuildContext context, AppController controller) async {
+  static Future<void> _diagnostics(
+    BuildContext context,
+    AppController controller,
+  ) async {
     final l10n = context.l10n;
     final future = controller.probeEndpoints();
     await showDialog<void>(
@@ -435,7 +524,10 @@ class SettingsScreen extends StatelessWidget {
             future: future,
             builder: (context, snapshot) {
               if (!snapshot.hasData) {
-                return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()));
+                return const SizedBox(
+                  height: 120,
+                  child: Center(child: CircularProgressIndicator()),
+                );
               }
               final colors = context.colors;
               return Column(
@@ -446,13 +538,20 @@ class SettingsScreen extends StatelessWidget {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
-                        e.value == 'ok' ? Icons.check_circle : Icons.remove_circle_outline,
-                        color: e.value == 'ok' ? colors.signalSuccess : colors.textTertiary,
+                        e.value == 'ok'
+                            ? Icons.check_circle
+                            : Icons.remove_circle_outline,
+                        color: e.value == 'ok'
+                            ? colors.signalSuccess
+                            : colors.textTertiary,
                       ),
                       title: Text(e.key),
                       trailing: Text(
                         e.value == 'ok' ? l10n.settingsDiagnosticsOk : e.value,
-                        style: TextStyle(fontSize: 12, color: colors.textSecondary),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.textSecondary,
+                        ),
                       ),
                     ),
                 ],
@@ -461,7 +560,10 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.commonClose)),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.commonClose),
+          ),
         ],
       ),
     );
@@ -482,7 +584,9 @@ class _ProfileSection extends StatelessWidget {
     final l10n = context.l10n;
     final profile = controller.activeProfile;
     if (profile == null) return const SizedBox.shrink();
-    final others = controller.profiles.where((p) => p.id != profile.id && !p.isDemo).toList();
+    final others = controller.profiles
+        .where((p) => p.id != profile.id && !p.isDemo)
+        .toList();
     void save(SchoolProfile next) => unawaited(controller.updateProfile(next));
 
     return _Section(
@@ -535,7 +639,10 @@ class _ProfileSection extends StatelessWidget {
         if (others.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            child: Text(l10n.settingsOtherProfiles, style: Theme.of(context).textTheme.titleSmall),
+            child: Text(
+              l10n.settingsOtherProfiles,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
           ),
           for (final other in others)
             Padding(
@@ -569,7 +676,9 @@ class _ProfileSection extends StatelessWidget {
                   label: Text(l10n.settingsSignOut),
                 ),
               TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: context.colors.signalDanger),
+                style: TextButton.styleFrom(
+                  foregroundColor: context.colors.signalDanger,
+                ),
                 onPressed: () async {
                   if (await confirmRemoveProfile(context, profile)) {
                     await controller.removeProfile(profile.id);
@@ -591,7 +700,11 @@ class _ProfileSection extends StatelessWidget {
 // -----------------------------------------------------------------------------
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.icon, required this.children});
+  const _Section({
+    required this.title,
+    required this.icon,
+    required this.children,
+  });
 
   final String title;
   final IconData icon;
@@ -613,7 +726,12 @@ class _Section extends StatelessWidget {
                 children: [
                   Icon(icon, size: 20, color: colors.accent),
                   const SizedBox(width: 10),
-                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -626,7 +744,13 @@ class _Section extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.title, this.subtitle, this.trailing, this.leading, this.onTap});
+  const _Tile({
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.leading,
+    this.onTap,
+  });
 
   final String title;
   final String? subtitle;
@@ -640,14 +764,20 @@ class _Tile extends StatelessWidget {
       leading: leading != null ? Icon(leading) : null,
       title: Text(title),
       subtitle: subtitle != null ? Text(subtitle!) : null,
-      trailing: trailing ?? (onTap != null ? const Icon(Icons.chevron_right) : null),
+      trailing:
+          trailing ?? (onTap != null ? const Icon(Icons.chevron_right) : null),
       onTap: onTap,
     );
   }
 }
 
 class _Switch extends StatelessWidget {
-  const _Switch({required this.title, this.subtitle, required this.value, required this.onChanged});
+  const _Switch({
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
 
   final String title;
   final String? subtitle;
@@ -694,7 +824,8 @@ class _ChoiceRow<T extends Object> extends StatelessWidget {
           SegmentedButton<T>(
             showSelectedIcon: false,
             segments: [
-              for (final e in options.entries) ButtonSegment(value: e.key, label: Text(e.value)),
+              for (final e in options.entries)
+                ButtonSegment(value: e.key, label: Text(e.value)),
             ],
             selected: {value},
             onSelectionChanged: (s) => onChanged(s.first),
@@ -706,7 +837,12 @@ class _ChoiceRow<T extends Object> extends StatelessWidget {
 }
 
 class _Swatch extends StatelessWidget {
-  const _Swatch({required this.color, required this.selected, required this.label, required this.onTap});
+  const _Swatch({
+    required this.color,
+    required this.selected,
+    required this.label,
+    required this.onTap,
+  });
 
   final Color color;
   final bool selected;
@@ -734,7 +870,9 @@ class _Swatch extends StatelessWidget {
               width: 2.5,
             ),
           ),
-          child: selected ? const Icon(Icons.check, size: 16, color: Colors.white) : null,
+          child: selected
+              ? const Icon(Icons.check, size: 16, color: Colors.white)
+              : null,
         ),
       ),
     );
@@ -771,7 +909,9 @@ class _Stepper extends StatelessWidget {
           child: Text(
             '$value',
             textAlign: TextAlign.center,
-            style: tabularStyle(const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            style: tabularStyle(
+              const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
           ),
         ),
         IconButton(
@@ -808,7 +948,9 @@ class _TextSetting extends StatefulWidget {
 }
 
 class _TextSettingState extends State<_TextSetting> {
-  late final TextEditingController _text = TextEditingController(text: widget.value);
+  late final TextEditingController _text = TextEditingController(
+    text: widget.value,
+  );
   final _focus = FocusNode();
 
   @override
@@ -837,7 +979,9 @@ class _TextSettingState extends State<_TextSetting> {
     final auto = widget.autoValue;
     String? helper = widget.hint;
     if (auto != null) {
-      helper = auto.trim().isNotEmpty ? l10n.settingsAutoDetected(auto) : l10n.settingsNotDetected;
+      helper = auto.trim().isNotEmpty
+          ? l10n.settingsAutoDetected(auto)
+          : l10n.settingsNotDetected;
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
@@ -847,7 +991,9 @@ class _TextSettingState extends State<_TextSetting> {
         onSubmitted: (_) => _commit(),
         decoration: InputDecoration(
           labelText: widget.label,
-          hintText: auto != null && auto.trim().isNotEmpty ? auto : (auto != null ? null : l10n.settingsOverrideHint),
+          hintText: auto != null && auto.trim().isNotEmpty
+              ? auto
+              : (auto != null ? null : l10n.settingsOverrideHint),
           helperText: helper,
           helperMaxLines: 2,
           prefixIcon: widget.icon != null ? Icon(widget.icon) : null,

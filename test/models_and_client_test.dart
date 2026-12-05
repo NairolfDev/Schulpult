@@ -157,10 +157,18 @@ void main() {
   group('MasterData JSON round-trip', () {
     test('serializes and deserializes teachers, klassen, rooms, subjects, timegrid', () {
       const original = MasterData(
-        teachers: [UntisEntity(id: 1, name: 'MUE', longName: 'Müller', type: 2)],
-        klassen: [UntisEntity(id: 2, name: '10A', longName: 'Klasse 10A', type: 1)],
-        rooms: [UntisEntity(id: 3, name: 'A101', longName: 'Raum A101', type: 4)],
-        subjects: [UntisEntity(id: 4, name: 'MAT', longName: 'Mathematik', type: 3)],
+        teachers: [
+          UntisEntity(id: 1, name: 'MUE', longName: 'Müller', type: 2),
+        ],
+        klassen: [
+          UntisEntity(id: 2, name: '10A', longName: 'Klasse 10A', type: 1),
+        ],
+        rooms: [
+          UntisEntity(id: 3, name: 'A101', longName: 'Raum A101', type: 4),
+        ],
+        subjects: [
+          UntisEntity(id: 4, name: 'MAT', longName: 'Mathematik', type: 3),
+        ],
         timegrid: [TimegridSlot(name: '1', startTime: 800, endTime: 845)],
       );
 
@@ -224,81 +232,84 @@ void main() {
   });
 
   group('Additional models round-trip', () {
-    test('UntisSession, SavedCredentials, Exam, Homework, ClassRegEvent, Message', () {
-      const session = UntisSession(
-        server: 'mese.webuntis.com',
-        school: 'demo',
-        username: 'alice',
-        sessionId: 'sid-1',
-        personId: 42,
-        personType: 5,
-        klasseId: 7,
-        jwtToken: 'jwt-123',
-        cookies: {'JSESSIONID': 'abc'},
-      );
-      final s2 = UntisSession.fromJson(session.toJson());
-      expect(s2.server, 'mese.webuntis.com');
-      expect(s2.cookies['JSESSIONID'], 'abc');
-      expect(s2.jwtToken, 'jwt-123');
+    test(
+      'UntisSession, SavedCredentials, Exam, Homework, ClassRegEvent, Message',
+      () {
+        const session = UntisSession(
+          server: 'mese.webuntis.com',
+          school: 'demo',
+          username: 'alice',
+          sessionId: 'sid-1',
+          personId: 42,
+          personType: 5,
+          klasseId: 7,
+          jwtToken: 'jwt-123',
+          cookies: {'JSESSIONID': 'abc'},
+        );
+        final s2 = UntisSession.fromJson(session.toJson());
+        expect(s2.server, 'mese.webuntis.com');
+        expect(s2.cookies['JSESSIONID'], 'abc');
+        expect(s2.jwtToken, 'jwt-123');
 
-      const creds = SavedCredentials(
-        server: 'mese.webuntis.com',
-        school: 'demo',
-        username: 'alice',
-        password: 'secret',
-      );
-      expect(SavedCredentials.fromJson(creds.toJson()).password, 'secret');
+        const creds = SavedCredentials(
+          server: 'mese.webuntis.com',
+          school: 'demo',
+          username: 'alice',
+          password: 'secret',
+        );
+        expect(SavedCredentials.fromJson(creds.toJson()).password, 'secret');
 
-      final exam = UntisExam.fromJson({
-        'id': 9,
-        'name': 'Mathe LK',
-        'examType': 'Klausur',
-        'examDate': 20261201,
-        'startTime': 900,
-        'endTime': 1030,
-        'subject': {'name': 'MAT'},
-        'teachers': [
-          {'name': 'MUE'},
-        ],
-        'rooms': ['B202'],
-        'text': 'Analysis',
-      });
-      expect(exam.date, 20261201);
-      expect(exam.subject, 'MAT');
-      expect(exam.teachers, ['MUE']);
-      expect(exam.rooms, ['B202']);
+        final exam = UntisExam.fromJson({
+          'id': 9,
+          'name': 'Mathe LK',
+          'examType': 'Klausur',
+          'examDate': 20261201,
+          'startTime': 900,
+          'endTime': 1030,
+          'subject': {'name': 'MAT'},
+          'teachers': [
+            {'name': 'MUE'},
+          ],
+          'rooms': ['B202'],
+          'text': 'Analysis',
+        });
+        expect(exam.date, 20261201);
+        expect(exam.subject, 'MAT');
+        expect(exam.teachers, ['MUE']);
+        expect(exam.rooms, ['B202']);
 
-      final hw = UntisHomework.fromJson({
-        'id': 11,
-        'date': 20261125,
-        'dueDate': 20261127,
-        'subject': 'ENG',
-        'text': 'Essay',
-        'completed': true,
-      });
-      expect(UntisHomework.fromJson(hw.toJson()).completed, isTrue);
+        final hw = UntisHomework.fromJson({
+          'id': 11,
+          'date': 20261125,
+          'dueDate': 20261127,
+          'subject': 'ENG',
+          'text': 'Essay',
+          'completed': true,
+        });
+        expect(UntisHomework.fromJson(hw.toJson()).completed, isTrue);
 
-      final event = UntisClassRegEvent.fromJson({
-        'id': 12,
-        'date': 20261125,
-        'subject': 'PHY',
-        'category': {'name': 'Lob'},
-        'text': 'Great lab work',
-      });
-      expect(event.category, 'Lob');
+        final event = UntisClassRegEvent.fromJson({
+          'id': 12,
+          'date': 20261125,
+          'subject': 'PHY',
+          'category': {'name': 'Lob'},
+          'text': 'Great lab work',
+        });
+        expect(event.category, 'Lob');
 
-      final msg = UntisMessage.fromJson({
-        'id': 13,
-        'subject': 'Exkursion',
-        'sender': {'displayName': 'Sekretariat'},
-        'sentDateTime': '2026-11-25T08:00:00.000Z',
-        'contentPreview': 'Bitte mitbringen',
-        'isRead': false,
-      });
-      expect(msg.sender, 'Sekretariat');
-      expect(msg.body, 'Bitte mitbringen');
-      expect(msg.sentDateTime?.toUtc().year, 2026);
-    });
+        final msg = UntisMessage.fromJson({
+          'id': 13,
+          'subject': 'Exkursion',
+          'sender': {'displayName': 'Sekretariat'},
+          'sentDateTime': '2026-11-25T08:00:00.000Z',
+          'contentPreview': 'Bitte mitbringen',
+          'isRead': false,
+        });
+        expect(msg.sender, 'Sekretariat');
+        expect(msg.body, 'Bitte mitbringen');
+        expect(msg.sentDateTime?.toUtc().year, 2026);
+      },
+    );
   });
 
   group('AppTheme and AppColors', () {
@@ -312,7 +323,10 @@ void main() {
       expect(darkColors.accent, const Color(0xFF818CF8));
 
       // Selectable accent colors.
-      final teal = AppTheme.build(Brightness.light, accent: 'teal').extension<AppColors>()!;
+      final teal = AppTheme.build(
+        Brightness.light,
+        accent: 'teal',
+      ).extension<AppColors>()!;
       expect(teal.accent, const Color(0xFF0D9488));
 
       final lerped = lightColors.lerp(darkColors, 0.0);

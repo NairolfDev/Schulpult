@@ -17,7 +17,12 @@ import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 
-const _am = UntisEntity(id: 11, name: 'AM', longName: 'Angewandte Mathematik', type: 3);
+const _am = UntisEntity(
+  id: 11,
+  name: 'AM',
+  longName: 'Angewandte Mathematik',
+  type: 3,
+);
 const _d = UntisEntity(id: 12, name: 'D', longName: 'Deutsch', type: 3);
 const _may = UntisEntity(id: 31, name: 'MAY', longName: 'Prof. Mayer', type: 2);
 const _r112 = UntisEntity(id: 51, name: '112', type: 4);
@@ -55,7 +60,12 @@ const _grid = [
   TimegridSlot(name: '4', startTime: 1045, endTime: 1135),
 ];
 
-const _year = SchoolYear(id: 1, name: '2026/27', startDate: 20260914, endDate: 20270702);
+const _year = SchoolYear(
+  id: 1,
+  name: '2026/27',
+  startDate: 20260914,
+  endDate: 20270702,
+);
 
 void main() {
   setUpAll(() async {
@@ -111,11 +121,26 @@ void main() {
 
   group('Current school week', () {
     test('weekdays show their own week, weekends the next one', () {
-      expect(AppController.currentSchoolWeek(DateTime(2026, 11, 30, 7)), DateTime(2026, 11, 30));
-      expect(AppController.currentSchoolWeek(DateTime(2026, 12, 2, 13)), DateTime(2026, 11, 30));
-      expect(AppController.currentSchoolWeek(DateTime(2026, 12, 4, 18)), DateTime(2026, 11, 30));
-      expect(AppController.currentSchoolWeek(DateTime(2026, 12, 5, 10)), DateTime(2026, 12, 7));
-      expect(AppController.currentSchoolWeek(DateTime(2026, 12, 6, 23, 59)), DateTime(2026, 12, 7));
+      expect(
+        AppController.currentSchoolWeek(DateTime(2026, 11, 30, 7)),
+        DateTime(2026, 11, 30),
+      );
+      expect(
+        AppController.currentSchoolWeek(DateTime(2026, 12, 2, 13)),
+        DateTime(2026, 11, 30),
+      );
+      expect(
+        AppController.currentSchoolWeek(DateTime(2026, 12, 4, 18)),
+        DateTime(2026, 11, 30),
+      );
+      expect(
+        AppController.currentSchoolWeek(DateTime(2026, 12, 5, 10)),
+        DateTime(2026, 12, 7),
+      );
+      expect(
+        AppController.currentSchoolWeek(DateTime(2026, 12, 6, 23, 59)),
+        DateTime(2026, 12, 7),
+      );
     });
   });
 
@@ -135,31 +160,62 @@ void main() {
 
     test('color gets redder with more hours', () {
       double redShare(Color c) => c.r / (c.r + c.g + c.b);
-      final shares = [0, 8, 16, 24, 31, 32]
-          .map((h) => redShare(AbsenceSeverity.of(h, 32).color))
-          .toList();
+      final shares = [
+        0,
+        8,
+        16,
+        24,
+        31,
+        32,
+      ].map((h) => redShare(AbsenceSeverity.of(h, 32).color)).toList();
       for (var i = 1; i < shares.length - 1; i++) {
-        expect(shares[i], greaterThanOrEqualTo(shares[i - 1]), reason: 'hours index $i');
+        expect(
+          shares[i],
+          greaterThanOrEqualTo(shares[i - 1]),
+          reason: 'hours index $i',
+        );
       }
       expect(AbsenceSeverity.of(32, 32).color, const Color(0xFFB91C1C));
     });
 
-    test('counts unexcused lesson hours via the timegrid within the school year', () {
-      final summary = AbsenceStats.summarize(
-        absences: const [
-          UntisAbsence(id: 1, startDate: 20261123, endDate: 20261123, startTime: 800, endTime: 940),
-          UntisAbsence(id: 2, startDate: 20261124, endDate: 20261124, startTime: 955, endTime: 1135, isExcused: true),
-          UntisAbsence(id: 3, startDate: 20260601, endDate: 20260601, startTime: 800, endTime: 1135),
-        ],
-        timegrid: _grid,
-        schoolYear: _year,
-        threshold: 32,
-      );
-      expect(summary.unexcusedHours, 2);
-      expect(summary.excusedHours, 2);
-      expect(summary.openEntries, 1);
-      expect(summary.severity.level, AbsenceSeverityLevel.low);
-    });
+    test(
+      'counts unexcused lesson hours via the timegrid within the school year',
+      () {
+        final summary = AbsenceStats.summarize(
+          absences: const [
+            UntisAbsence(
+              id: 1,
+              startDate: 20261123,
+              endDate: 20261123,
+              startTime: 800,
+              endTime: 940,
+            ),
+            UntisAbsence(
+              id: 2,
+              startDate: 20261124,
+              endDate: 20261124,
+              startTime: 955,
+              endTime: 1135,
+              isExcused: true,
+            ),
+            UntisAbsence(
+              id: 3,
+              startDate: 20260601,
+              endDate: 20260601,
+              startTime: 800,
+              endTime: 1135,
+            ),
+          ],
+          timegrid: _grid,
+          schoolYear: _year,
+          threshold: 32,
+        );
+        expect(summary.unexcusedHours, 2);
+        expect(summary.excusedHours, 2);
+        expect(summary.openEntries, 1);
+        expect(summary.severity.level, AbsenceSeverityLevel.low);
+      },
+    );
   });
 
   group('Grades', () {
@@ -172,17 +228,16 @@ void main() {
       String subject = 'AM',
       GradeEntryStatus status = GradeEntryStatus.done,
       DateTime? date,
-    }) =>
-        GradeEntry(
-          id: id,
-          subject: subject,
-          category: category,
-          date: date ?? DateTime(2026, 11, 10),
-          actualGrade: actual,
-          actualPercent: actualPercent,
-          estimateGrade: estimate,
-          status: status,
-        );
+    }) => GradeEntry(
+      id: id,
+      subject: subject,
+      category: category,
+      date: date ?? DateTime(2026, 11, 10),
+      actualGrade: actual,
+      actualPercent: actualPercent,
+      estimateGrade: estimate,
+      status: status,
+    );
 
     test('grade key converts percent to grades', () {
       const key = GradeKey();
@@ -195,16 +250,18 @@ void main() {
     });
 
     test('weighted average uses category weights', () {
-      final book = const GradeBook().upsert(entry('a', GradeCategory.schoolwork, actual: 2)).upsert(
-            entry('b', GradeCategory.test, actualPercent: 90),
-          );
+      final book = const GradeBook()
+          .upsert(entry('a', GradeCategory.schoolwork, actual: 2))
+          .upsert(entry('b', GradeCategory.test, actualPercent: 90));
       final avg = GradeCalculator.subjectAverage(book, 'AM').average!;
       // (2 × 50 + 1 × 20) / 70
       expect(avg, closeTo(1.714, 0.01));
     });
 
     test('"what do I need" solves for the next assessment', () {
-      final book = const GradeBook().upsert(entry('a', GradeCategory.schoolwork, actual: 3));
+      final book = const GradeBook().upsert(
+        entry('a', GradeCategory.schoolwork, actual: 3),
+      );
       final result = GradeCalculator.requiredGrade(
         book,
         'AM',
@@ -231,7 +288,15 @@ void main() {
       final book = const GradeBook()
           .upsert(entry('a', GradeCategory.test, estimate: 2, actual: 3))
           .upsert(entry('b', GradeCategory.test, estimate: 3, actual: 3))
-          .upsert(entry('c', GradeCategory.test, estimate: 4, actual: 2, subject: 'D'));
+          .upsert(
+            entry(
+              'c',
+              GradeCategory.test,
+              estimate: 4,
+              actual: 2,
+              subject: 'D',
+            ),
+          );
       final stats = GradeCalculator.selfAssessment(book);
       expect(stats.pairs, hasLength(3));
       // (2-3) + (3-3) + (4-2) = 1 → +0.33 (too pessimistic on average).
@@ -244,10 +309,24 @@ void main() {
     test('prompts: estimate after the exam, result after the next lesson', () {
       final now = DateTime(2026, 12, 2, 12);
       final book = const GradeBook()
-          .upsert(entry('exam', GradeCategory.schoolwork,
-              status: GradeEntryStatus.awaitingEstimate, date: DateTime(2026, 12, 1, 8)))
-          .upsert(entry('waiting', GradeCategory.test,
-              subject: 'D', estimate: 2, status: GradeEntryStatus.awaitingResult, date: DateTime(2026, 11, 30, 8)));
+          .upsert(
+            entry(
+              'exam',
+              GradeCategory.schoolwork,
+              status: GradeEntryStatus.awaitingEstimate,
+              date: DateTime(2026, 12, 1, 8),
+            ),
+          )
+          .upsert(
+            entry(
+              'waiting',
+              GradeCategory.test,
+              subject: 'D',
+              estimate: 2,
+              status: GradeEntryStatus.awaitingResult,
+              date: DateTime(2026, 11, 30, 8),
+            ),
+          );
 
       // No D lesson after the test yet → only the estimate question.
       var prompts = GradeCalculator.pendingPrompts(book, const [], now);
@@ -255,11 +334,9 @@ void main() {
       expect(prompts.single.isResult, isFalse);
 
       // A D lesson on Tuesday → the "how did it really go" question appears.
-      prompts = GradeCalculator.pendingPrompts(
-        book,
-        [_lesson(9, 20261201, 955, 1045, subject: _d)],
-        now,
-      );
+      prompts = GradeCalculator.pendingPrompts(book, [
+        _lesson(9, 20261201, 955, 1045, subject: _d),
+      ], now);
       expect(prompts.map((p) => p.entry.id), ['waiting', 'exam']);
       expect(prompts.first.isResult, isTrue);
     });
@@ -268,7 +345,9 @@ void main() {
       final book = const GradeBook()
           .upsert(entry('a', GradeCategory.oral, actual: 1.5, estimate: 2))
           .copyWith(targetGrades: {'AM': 2});
-      final restored = GradeBook.fromJson(jsonDecode(jsonEncode(book.toJson())) as Map<String, dynamic>);
+      final restored = GradeBook.fromJson(
+        jsonDecode(jsonEncode(book.toJson())) as Map<String, dynamic>,
+      );
       expect(restored.entries.single.actualGrade, 1.5);
       expect(restored.entries.single.category, GradeCategory.oral);
       expect(restored.targetGrades['AM'], 2);
@@ -276,26 +355,36 @@ void main() {
   });
 
   group('Calendar export', () {
-    test('writes a VCALENDAR with Vienna times and skips cancelled lessons', () {
-      final ics = IcsExportService.build(
-        lessons: [
-          _lesson(1, 20261130, 800, 940),
-          _lesson(2, 20261130, 955, 1045, subject: _d, code: 'cancelled'),
-        ],
-        exams: const [
-          UntisExam(id: 5, name: '2. Schularbeit', date: 20261208, startTime: 800, endTime: 940, subject: 'AM'),
-        ],
-        stamp: DateTime.utc(2026, 11, 29),
-      );
-      expect(ics, startsWith('BEGIN:VCALENDAR'));
-      expect(ics.trim(), endsWith('END:VCALENDAR'));
-      expect(ics, contains('DTSTART;TZID=Europe/Vienna:20261130T080000'));
-      expect(ics, contains('DTEND;TZID=Europe/Vienna:20261130T094000'));
-      expect(ics, contains('Angewandte Mathematik'));
-      expect(ics, isNot(contains('Deutsch')));
-      expect(ics, contains('2. Schularbeit'));
-      expect('BEGIN:VEVENT'.allMatches(ics).length, 2);
-    });
+    test(
+      'writes a VCALENDAR with Vienna times and skips cancelled lessons',
+      () {
+        final ics = IcsExportService.build(
+          lessons: [
+            _lesson(1, 20261130, 800, 940),
+            _lesson(2, 20261130, 955, 1045, subject: _d, code: 'cancelled'),
+          ],
+          exams: const [
+            UntisExam(
+              id: 5,
+              name: '2. Schularbeit',
+              date: 20261208,
+              startTime: 800,
+              endTime: 940,
+              subject: 'AM',
+            ),
+          ],
+          stamp: DateTime.utc(2026, 11, 29),
+        );
+        expect(ics, startsWith('BEGIN:VCALENDAR'));
+        expect(ics.trim(), endsWith('END:VCALENDAR'));
+        expect(ics, contains('DTSTART;TZID=Europe/Vienna:20261130T080000'));
+        expect(ics, contains('DTEND;TZID=Europe/Vienna:20261130T094000'));
+        expect(ics, contains('Angewandte Mathematik'));
+        expect(ics, isNot(contains('Deutsch')));
+        expect(ics, contains('2. Schularbeit'));
+        expect('BEGIN:VEVENT'.allMatches(ics).length, 2);
+      },
+    );
   });
 
   group('School search', () {
@@ -303,10 +392,15 @@ void main() {
       final client = SchoolSearchClient(
         httpClient: MockClient((request) async {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
-          final search = ((body['params'] as List).first as Map)['search'] as String;
+          final search =
+              ((body['params'] as List).first as Map)['search'] as String;
           if (search == 'schule') {
             return http.Response(
-              jsonEncode({'jsonrpc': '2.0', 'id': body['id'], 'error': {'code': -6003, 'message': 'too many'}}),
+              jsonEncode({
+                'jsonrpc': '2.0',
+                'id': body['id'],
+                'error': {'code': -6003, 'message': 'too many'},
+              }),
               200,
             );
           }
@@ -335,7 +429,10 @@ void main() {
       final results = await client.search('grieskirchen');
       expect(results.single.loginName, 'htbla-grieskirchen');
       expect(results.single.server, 'htbla-grieskirchen.webuntis.com');
-      expect(() => client.search('schule'), throwsA(isA<SchoolSearchTooManyResults>()));
+      expect(
+        () => client.search('schule'),
+        throwsA(isA<SchoolSearchTooManyResults>()),
+      );
     });
   });
 
@@ -347,7 +444,15 @@ void main() {
         _lesson(1, 20261130, 800, 850),
         _lesson(2, 20261130, 850, 940),
         _lesson(3, 20261130, 955, 1045, subject: _d),
-        _lesson(4, 20261130, 1045, 1135, subject: _d, room: _r204, code: 'cancelled'),
+        _lesson(
+          4,
+          20261130,
+          1045,
+          1135,
+          subject: _d,
+          room: _r204,
+          code: 'cancelled',
+        ),
       ];
       final payload = WidgetSyncService.buildPayload(
         WidgetInput(
@@ -391,13 +496,25 @@ void main() {
     test('respect the per-type toggles and are localized', () {
       final lesson = _lesson(1, 20261201, 800, 850, code: 'cancelled');
       final changes = [
-        TimetableChange(lesson: lesson, type: TimetableChangeType.cancelled, summary: ''),
-        TimetableChange(lesson: lesson, type: TimetableChangeType.roomChanged, summary: ''),
+        TimetableChange(
+          lesson: lesson,
+          type: TimetableChangeType.cancelled,
+          summary: '',
+        ),
+        TimetableChange(
+          lesson: lesson,
+          type: TimetableChangeType.roomChanged,
+          summary: '',
+        ),
       ];
       final de = lookupAppLocalizations(const Locale('de'));
       final en = lookupAppLocalizations(const Locale('en'));
 
-      final all = BackgroundSync.describeChanges(changes, const UserSettings(), de);
+      final all = BackgroundSync.describeChanges(
+        changes,
+        const UserSettings(),
+        de,
+      );
       expect(all.map((n) => n.kind), ['cancelled', 'room']);
       expect(all.first.text, contains('AM'));
 

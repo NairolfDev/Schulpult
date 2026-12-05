@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/theme/app_theme.dart';
+import 'package:units/core/widgets/common.dart';
 import 'package:units/l10n/l10n.dart';
 
 /// Localized explanation of the current severity level.
@@ -213,38 +214,32 @@ class _AbsenceWarningBannerState extends State<AbsenceWarningBanner>
       },
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-        child: Row(
-          children: [
-            Icon(
-              critical ? Icons.report_rounded : Icons.warning_amber_rounded,
-              color: critical ? Colors.white : color,
-              size: 28,
+        child: ActionRow(
+          leading: Icon(
+            critical ? Icons.report_rounded : Icons.warning_amber_rounded,
+            color: critical ? Colors.white : color,
+            size: 28,
+          ),
+          text: Text(
+            absenceLevelText(l10n, widget.summary),
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              height: 1.3,
+              color: critical ? Colors.white : context.colors.textPrimary,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                absenceLevelText(l10n, widget.summary),
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  height: 1.3,
-                  color: critical ? Colors.white : context.colors.textPrimary,
+          ),
+          action: widget.onExcuse == null
+              ? null
+              : FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: critical ? Colors.white : color,
+                    foregroundColor: critical ? color : Colors.white,
+                    minimumSize: const Size(0, 38),
+                  ),
+                  onPressed: widget.onExcuse,
+                  child: Text(l10n.absencesExcuseNow),
                 ),
-              ),
-            ),
-            if (widget.onExcuse != null) ...[
-              const SizedBox(width: 8),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: critical ? Colors.white : color,
-                  foregroundColor: critical ? color : Colors.white,
-                  minimumSize: const Size(0, 38),
-                ),
-                onPressed: widget.onExcuse,
-                child: Text(l10n.absencesExcuseNow),
-              ),
-            ],
-          ],
         ),
       ),
     );

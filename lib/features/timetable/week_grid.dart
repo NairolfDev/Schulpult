@@ -81,12 +81,20 @@ class WeekGrid extends StatelessWidget {
     var startMin = 8 * 60;
     var endMin = 16 * 60;
     if (timegrid.isNotEmpty) {
-      startMin = timegrid.map((s) => parseUntisTime(s.startTime)).reduce(math.min);
+      startMin = timegrid
+          .map((s) => parseUntisTime(s.startTime))
+          .reduce(math.min);
       endMin = timegrid.map((s) => parseUntisTime(s.endTime)).reduce(math.max);
     }
     if (lessons.isNotEmpty) {
-      startMin = math.min(startMin, lessons.map((l) => l.startMinutes).reduce(math.min));
-      endMin = math.max(endMin, lessons.map((l) => l.endMinutes).reduce(math.max));
+      startMin = math.min(
+        startMin,
+        lessons.map((l) => l.startMinutes).reduce(math.min),
+      );
+      endMin = math.max(
+        endMin,
+        lessons.map((l) => l.endMinutes).reduce(math.max),
+      );
     }
     if (timegrid.isEmpty && lessons.isNotEmpty) {
       // Without a timegrid only show the hours with lessons.
@@ -105,7 +113,12 @@ class WeekGrid extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _DayHeaderRow(days: days, axisWidth: axisWidth, now: now, lessons: byDay),
+        _DayHeaderRow(
+          days: days,
+          axisWidth: axisWidth,
+          now: now,
+          lessons: byDay,
+        ),
         Expanded(
           child: SingleChildScrollView(
             controller: scrollController,
@@ -188,64 +201,74 @@ class _DayHeaderRow extends StatelessWidget {
           SizedBox(width: axisWidth),
           for (final day in days)
             Expanded(
-              child: Builder(builder: (context) {
-                final isToday = day == today;
-                final isPast = day.isBefore(today);
-                final dayLessons = lessons[formatUntisDate(day)] ?? const [];
-                final hasExam = dayLessons.any((l) => l.isExam);
-                final allCancelled = dayLessons.isNotEmpty &&
-                    dayLessons.every((l) => l.isCancelled);
-                return Opacity(
-                  opacity: isPast ? 0.5 : 1,
-                  child: Column(
-                    children: [
-                      Text(
-                        dates.weekdayShort(day).toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: isToday ? colors.accent : colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isToday ? colors.accent : Colors.transparent,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          dates.dayMonth(day),
-                          style: tabularStyle(TextStyle(
-                            fontSize: 12.5,
+              child: Builder(
+                builder: (context) {
+                  final isToday = day == today;
+                  final isPast = day.isBefore(today);
+                  final dayLessons = lessons[formatUntisDate(day)] ?? const [];
+                  final hasExam = dayLessons.any((l) => l.isExam);
+                  final allCancelled =
+                      dayLessons.isNotEmpty &&
+                      dayLessons.every((l) => l.isCancelled);
+                  return Opacity(
+                    opacity: isPast ? 0.5 : 1,
+                    child: Column(
+                      children: [
+                        Text(
+                          dates.weekdayShort(day).toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: isToday ? colors.onAccent : colors.textPrimary,
-                            decoration:
-                                allCancelled ? TextDecoration.lineThrough : null,
-                          )),
+                            letterSpacing: 0.6,
+                            color: isToday
+                                ? colors.accent
+                                : colors.textSecondary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 3),
-                      SizedBox(
-                        height: 5,
-                        child: hasExam
-                            ? Container(
-                                width: 5,
-                                decoration: BoxDecoration(
-                                  color: colors.statusExam,
-                                  shape: BoxShape.circle,
-                                ),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                );
-              }),
+                        const SizedBox(height: 3),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isToday ? colors.accent : Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            dates.dayMonth(day),
+                            style: tabularStyle(
+                              TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: isToday
+                                    ? colors.onAccent
+                                    : colors.textPrimary,
+                                decoration: allCancelled
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        SizedBox(
+                          height: 5,
+                          child: hasExam
+                              ? Container(
+                                  width: 5,
+                                  decoration: BoxDecoration(
+                                    color: colors.statusExam,
+                                    shape: BoxShape.circle,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
         ],
       ),
@@ -277,7 +300,12 @@ class _AxisPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final width = size.width;
-    void label(String text, double y, {bool bold = false, double fontSize = 10.5}) {
+    void label(
+      String text,
+      double y, {
+      bool bold = false,
+      double fontSize = 10.5,
+    }) {
       final painter = TextPainter(
         text: TextSpan(
           text: text,
@@ -310,14 +338,19 @@ class _AxisPainter extends CustomPainter {
             ? slot.name
             : '${i + 1}';
         label(name, y, bold: true, fontSize: 13);
-        label(formatUntisTime(slot.startTime), y + 16,
-            fontSize: compact ? 9 : 10);
+        label(
+          formatUntisTime(slot.startTime),
+          y + 16,
+          fontSize: compact ? 9 : 10,
+        );
       } else {
         label(formatUntisTime(slot.startTime), y);
         if (!compact) {
-          label(formatUntisTime(slot.endTime),
-              (parseUntisTime(slot.endTime) - startMin) * minuteHeight - 14,
-              fontSize: 9.5);
+          label(
+            formatUntisTime(slot.endTime),
+            (parseUntisTime(slot.endTime) - startMin) * minuteHeight - 14,
+            fontSize: 9.5,
+          );
         }
       }
     }
@@ -377,7 +410,8 @@ class _DayColumn extends StatelessWidget {
             for (final slot in timegrid)
               Positioned(
                 top: (parseUntisTime(slot.startTime) - startMin) * minuteHeight,
-                height: (parseUntisTime(slot.endTime) -
+                height:
+                    (parseUntisTime(slot.endTime) -
                         parseUntisTime(slot.startTime)) *
                     minuteHeight,
                 left: 0,
@@ -394,8 +428,12 @@ class _DayColumn extends StatelessWidget {
             if (loading && lessons.isEmpty)
               for (final slot in timegrid.take(6))
                 Positioned(
-                  top: (parseUntisTime(slot.startTime) - startMin) * minuteHeight + 2,
-                  height: (parseUntisTime(slot.endTime) -
+                  top:
+                      (parseUntisTime(slot.startTime) - startMin) *
+                          minuteHeight +
+                      2,
+                  height:
+                      (parseUntisTime(slot.endTime) -
                               parseUntisTime(slot.startTime)) *
                           minuteHeight -
                       4,
@@ -404,26 +442,38 @@ class _DayColumn extends StatelessWidget {
                   child: const SkeletonBox(radius: 10),
                 ),
             for (final lesson in lessons)
-              Builder(builder: (context) {
-                final lane = lanes[lesson]!;
-                final laneWidth = width / lane.$2;
-                return Positioned(
-                  key: ValueKey('${lesson.id}-${lesson.date}-${lesson.startTime}'),
-                  top: (lesson.startMinutes - startMin) * minuteHeight + 1,
-                  height: math.max(18, lesson.durationMinutes * minuteHeight - 2),
-                  left: laneWidth * lane.$1 + 1,
-                  width: laneWidth - 2,
-                  child: LessonBlock(
-                    lesson: lesson,
-                    now: now,
-                    options: options,
-                    compact: compact,
-                    onTap: onLessonTap,
-                    onSecondary: onLessonSecondary,
-                  ),
-                );
-              }),
-            if (isToday) _NowLine(now: now, startMin: startMin, minuteHeight: minuteHeight),
+              Builder(
+                builder: (context) {
+                  final lane = lanes[lesson]!;
+                  final laneWidth = width / lane.$2;
+                  return Positioned(
+                    key: ValueKey(
+                      '${lesson.id}-${lesson.date}-${lesson.startTime}',
+                    ),
+                    top: (lesson.startMinutes - startMin) * minuteHeight + 1,
+                    height: math.max(
+                      18,
+                      lesson.durationMinutes * minuteHeight - 2,
+                    ),
+                    left: laneWidth * lane.$1 + 1,
+                    width: laneWidth - 2,
+                    child: LessonBlock(
+                      lesson: lesson,
+                      now: now,
+                      options: options,
+                      compact: compact,
+                      onTap: onLessonTap,
+                      onSecondary: onLessonSecondary,
+                    ),
+                  );
+                },
+              ),
+            if (isToday)
+              _NowLine(
+                now: now,
+                startMin: startMin,
+                minuteHeight: minuteHeight,
+              ),
           ],
         );
       },
@@ -568,8 +618,10 @@ class _LessonBlockState extends State<LessonBlock> {
     final stripe = cancelled ? colors.statusCancelled : tint.stripe;
     final textColor = cancelled ? colors.textTertiary : tint.text;
     final room = formatEntities(lesson.rooms);
-    final teacher =
-        formatEntities(lesson.teachers, long: widget.options.longTeacherNames);
+    final teacher = formatEntities(
+      lesson.teachers,
+      long: widget.options.longTeacherNames,
+    );
     final badgeKind = hasExam
         ? LessonKind.exam
         : (kind.isNotable && !cancelled ? kind : null);
@@ -584,139 +636,175 @@ class _LessonBlockState extends State<LessonBlock> {
       if (hasHomework) l10n.statusHomework,
     ].join(', ');
 
-    Widget block = LayoutBuilder(builder: (context, constraints) {
-      final h = constraints.maxHeight;
-      final showRoom = h >= 34;
-      final showTeacher = h >= 62 && teacher.isNotEmpty;
-      return Container(
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(10),
-          border: isCurrent
-              ? Border.all(color: colors.accent, width: 2)
-              : (cancelled
-                  ? Border.all(
-                      color: colors.statusCancelled.withValues(alpha: 0.45),
-                    )
-                  : null),
-          boxShadow: isCurrent || _hover
-              ? [
-                  BoxShadow(
-                    color: (isCurrent ? colors.accent : tint.stripe)
-                        .withValues(alpha: 0.25),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: 3.5,
-              child: ColoredBox(color: stripe),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                widget.compact ? 6 : 8,
-                h < 30 ? 1 : 4,
-                widget.compact ? 2 : 6,
-                2,
+    final textScaler = MediaQuery.textScalerOf(context);
+    final subjectSize = widget.compact ? 12.0 : 13.5;
+    final roomSize = widget.compact ? 10.0 : 11.5;
+    final teacherSize = widget.compact ? 10.0 : 11.0;
+    const cancelSize = 10.5;
+    double lineHeight(double size) => textScaler.scale(size) * _tileLineHeight;
+
+    Widget block = LayoutBuilder(
+      builder: (context, constraints) {
+        final h = constraints.maxHeight;
+        final topPadding = h < 30 ? 1.0 : 4.0;
+        // Show as many secondary lines as fit; the rest is in the details sheet.
+        final available = h - topPadding - 2;
+        var used = lineHeight(subjectSize);
+        bool fits(double extra) {
+          if (used + extra > available) return false;
+          used += extra;
+          return true;
+        }
+
+        final showRoom = room.isNotEmpty && fits(lineHeight(roomSize));
+        final showTeacher = teacher.isNotEmpty && fits(lineHeight(teacherSize));
+        final showCancelLabel =
+            cancelled && !widget.compact && fits(2 + lineHeight(cancelSize));
+        return Container(
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(10),
+            border: isCurrent
+                ? Border.all(color: colors.accent, width: 2)
+                : (cancelled
+                      ? Border.all(
+                          color: colors.statusCancelled.withValues(alpha: 0.45),
+                        )
+                      : null),
+            boxShadow: isCurrent || _hover
+                ? [
+                    BoxShadow(
+                      color: (isCurrent ? colors.accent : tint.stripe)
+                          .withValues(alpha: 0.25),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 3.5,
+                child: ColoredBox(color: stripe),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    lesson.subjectLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: widget.compact ? 12 : 13.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
-                      color: textColor,
-                      decoration: cancelled ? TextDecoration.lineThrough : null,
-                      decorationColor: colors.statusCancelled,
-                      decorationThickness: 2,
-                    ),
-                  ),
-                  if (showRoom && room.isNotEmpty)
-                    Text(
-                      room,
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: widget.compact ? 10 : 11.5,
-                        fontWeight: lesson.isRoomChanged
-                            ? FontWeight.w800
-                            : FontWeight.w500,
-                        color: lesson.isRoomChanged && !cancelled
-                            ? colors.statusRoomChange
-                            : colors.textSecondary,
-                      ),
-                    ),
-                  if (showTeacher)
-                    Text(
-                      teacher,
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: widget.compact ? 10 : 11,
-                        fontWeight: lesson.isTeacherSubstituted
-                            ? FontWeight.w800
-                            : FontWeight.w500,
-                        color: lesson.isTeacherSubstituted && !cancelled
-                            ? colors.statusSubstitution
-                            : colors.textTertiary,
-                      ),
-                    ),
-                  if (cancelled && h >= 50 && !widget.compact)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        l10n.statusCancelled,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: colors.statusCancelled,
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  widget.compact ? 6 : 8,
+                  topPadding,
+                  widget.compact ? 2 : 6,
+                  2,
+                ),
+                // Clip instead of overflowing when a block is shorter than
+                // even the subject line (very short lessons, large fonts).
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          lesson.subjectLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.clip,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: subjectSize,
+                            height: _tileLineHeight,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                            color: textColor,
+                            decoration: cancelled
+                                ? TextDecoration.lineThrough
+                                : null,
+                            decorationColor: colors.statusCancelled,
+                            decorationThickness: 2,
+                          ),
                         ),
-                      ),
+                        if (showRoom)
+                          Text(
+                            room,
+                            maxLines: 1,
+                            overflow: TextOverflow.clip,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: roomSize,
+                              height: _tileLineHeight,
+                              fontWeight: lesson.isRoomChanged
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
+                              color: lesson.isRoomChanged && !cancelled
+                                  ? colors.statusRoomChange
+                                  : colors.textSecondary,
+                            ),
+                          ),
+                        if (showTeacher)
+                          Text(
+                            teacher,
+                            maxLines: 1,
+                            overflow: TextOverflow.clip,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: teacherSize,
+                              height: _tileLineHeight,
+                              fontWeight: lesson.isTeacherSubstituted
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
+                              color: lesson.isTeacherSubstituted && !cancelled
+                                  ? colors.statusSubstitution
+                                  : colors.textTertiary,
+                            ),
+                          ),
+                        if (showCancelLabel)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              l10n.statusCancelled,
+                              style: TextStyle(
+                                fontSize: cancelSize,
+                                height: _tileLineHeight,
+                                fontWeight: FontWeight.w800,
+                                color: colors.statusCancelled,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-            ),
-            if (badgeKind != null || cancelled)
-              Positioned(
-                top: 3,
-                right: 3,
-                child: _Badge(
-                  icon: (badgeKind ?? LessonKind.cancelled).icon,
-                  color: (badgeKind ?? LessonKind.cancelled).color(colors),
-                  small: widget.compact,
+                  ),
                 ),
               ),
-            if (hasHomework)
-              Positioned(
-                bottom: 3,
-                right: 3,
-                child: _Badge(
-                  icon: Icons.edit_note_rounded,
-                  color: colors.statusHomework,
-                  small: widget.compact,
+              if (badgeKind != null || cancelled)
+                Positioned(
+                  top: 3,
+                  right: 3,
+                  child: _Badge(
+                    icon: (badgeKind ?? LessonKind.cancelled).icon,
+                    color: (badgeKind ?? LessonKind.cancelled).color(colors),
+                    small: widget.compact,
+                  ),
                 ),
-              ),
-          ],
-        ),
-      );
-    });
+              if (hasHomework)
+                Positioned(
+                  bottom: 3,
+                  right: 3,
+                  child: _Badge(
+                    icon: Icons.edit_note_rounded,
+                    color: colors.statusHomework,
+                    small: widget.compact,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
 
     if (isPast) {
       block = Opacity(
@@ -738,16 +826,18 @@ class _LessonBlockState extends State<LessonBlock> {
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap == null ? null : () => widget.onTap!(lesson, _rect()),
+          onTap: widget.onTap == null
+              ? null
+              : () => widget.onTap!(lesson, _rect()),
           onLongPress: widget.onSecondary == null
               ? null
               : () => widget.onSecondary!(lesson, _rect()),
           onSecondaryTapUp: widget.onSecondary == null
               ? null
               : (details) => widget.onSecondary!(
-                    lesson,
-                    details.globalPosition & Size.zero,
-                  ),
+                  lesson,
+                  details.globalPosition & Size.zero,
+                ),
           child: AnimatedScale(
             scale: _hover ? 1.02 : 1,
             duration: const Duration(milliseconds: 120),
@@ -760,6 +850,9 @@ class _LessonBlockState extends State<LessonBlock> {
 }
 
 /// 70 % desaturation matrix for past lessons.
+/// Line height of the text inside lesson blocks (tighter than body text).
+const double _tileLineHeight = 1.2;
+
 const List<double> _desaturate = [
   0.5361, 0.4289, 0.0350, 0, 0, //
   0.1061, 0.8589, 0.0350, 0, 0, //

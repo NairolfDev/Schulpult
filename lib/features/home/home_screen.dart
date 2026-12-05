@@ -825,21 +825,16 @@ class _GradePromptCard extends StatelessWidget {
     return SectionCard(
       color: colors.accent.withValues(alpha: 0.08),
       borderColor: colors.accent.withValues(alpha: 0.4),
-      child: Row(
-        children: [
-          Icon(Icons.quiz_outlined, color: colors.accent),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              l10n.homeGradePrompts(prompts.length),
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-          ),
-          FilledButton(
-            onPressed: () => unawaited(showGradePromptSheet(context, prompts)),
-            child: Text(l10n.homeGradePromptsAction),
-          ),
-        ],
+      child: ActionRow(
+        leading: Icon(Icons.quiz_outlined, color: colors.accent),
+        text: Text(
+          l10n.homeGradePrompts(prompts.length),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        action: FilledButton(
+          onPressed: () => unawaited(showGradePromptSheet(context, prompts)),
+          child: Text(l10n.homeGradePromptsAction),
+        ),
       ),
     );
   }
