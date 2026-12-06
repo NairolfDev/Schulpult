@@ -2638,4 +2638,41 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get qrLoginButton => 'Sign in with QR code';
+
+  @override
+  String get qrLoginTitle => 'Sign in with a QR code';
+
+  @override
+  String get qrLoginHint =>
+      'Also works for schools with Microsoft or school sign-in. Open WebUntis in a browser: Profile → Sharing → Data access → “Display”.';
+
+  @override
+  String get qrLoginScan => 'Point the camera at the QR code';
+
+  @override
+  String get qrLoginNoCamera =>
+      'Camera not available – paste the link instead.';
+
+  @override
+  String get qrLoginPaste => 'Paste link (untis://setschool…)';
+
+  @override
+  String get qrLoginPasteButton => 'From clipboard';
+
+  @override
+  String get qrLoginInvalid => 'That is not a valid WebUntis access code.';
+
+  @override
+  String qrLoginFound(String user, String school) {
+    return '$user at $school';
+  }
+
+  @override
+  String get qrLoginSubmit => 'Sign in';
+
+  @override
+  String get qrLoginSecretBadge => 'Signed in with QR code';
 }

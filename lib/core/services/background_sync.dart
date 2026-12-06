@@ -134,13 +134,7 @@ class BackgroundSync {
     final scope = profile.id;
     final client = WebUntisClient();
     try {
-      final session = await client.login(
-        server: creds.server,
-        school: creds.school,
-        username: creds.username,
-        password: creds.password,
-        corsProxyUrl: creds.corsProxyUrl.isNotEmpty ? creds.corsProxyUrl : settings.corsProxyUrl,
-      );
+      final session = await client.loginWithCredentials(creds, corsProxyUrl: settings.corsProxyUrl);
 
       final now = clock ?? DateTime.now();
       final today = DateTime(now.year, now.month, now.day);

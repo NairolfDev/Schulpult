@@ -144,6 +144,17 @@ class DemoUntisClient extends WebUntisClient {
   }
 
   @override
+  Future<UntisSession> loginWithSecret({
+    required String server,
+    required String school,
+    required String username,
+    required String secret,
+    String? corsProxyUrl,
+    DateTime? now,
+  }) =>
+      login(server: server, school: school, username: username, password: '');
+
+  @override
   Future<UntisSession> login({
     required String server,
     required String school,

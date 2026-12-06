@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/units_logo.dart';
+import 'package:units/features/auth/qr_login_sheet.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_scope.dart';
 
@@ -125,6 +126,8 @@ class WelcomeScreen extends StatelessWidget {
                         icon: const Icon(Icons.search),
                         label: Text(l10n.welcomeChooseSchool),
                       ),
+                      const SizedBox(height: 10),
+                      const QrLoginButton(),
                       const SizedBox(height: 10),
                       OutlinedButton.icon(
                         onPressed: controller.startDemo,

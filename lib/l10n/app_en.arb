@@ -696,5 +696,16 @@
   "settingsRemindTest": "Send test reminder",
   "settingsRemindTestBody": "This is how Units reminders look.",
   "settingsRemindPlanned": "{count, plural, =0{No reminders scheduled} =1{1 reminder scheduled} other{{count} reminders scheduled}}",
-  "settingsRemindDaysShort": "{days, plural, =1{1 day} other{{days} days}}"
+  "settingsRemindDaysShort": "{days, plural, =1{1 day} other{{days} days}}",
+  "qrLoginButton": "Sign in with QR code",
+  "qrLoginTitle": "Sign in with a QR code",
+  "qrLoginHint": "Also works for schools with Microsoft or school sign-in. Open WebUntis in a browser: Profile → Sharing → Data access → “Display”.",
+  "qrLoginScan": "Point the camera at the QR code",
+  "qrLoginNoCamera": "Camera not available – paste the link instead.",
+  "qrLoginPaste": "Paste link (untis://setschool…)",
+  "qrLoginPasteButton": "From clipboard",
+  "qrLoginInvalid": "That is not a valid WebUntis access code.",
+  "qrLoginFound": "{user} at {school}",
+  "qrLoginSubmit": "Sign in",
+  "qrLoginSecretBadge": "Signed in with QR code"
 }

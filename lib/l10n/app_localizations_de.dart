@@ -2654,4 +2654,41 @@ class AppLocalizationsDe extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get qrLoginButton => 'Mit QR-Code anmelden';
+
+  @override
+  String get qrLoginTitle => 'Anmelden mit QR-Code';
+
+  @override
+  String get qrLoginHint =>
+      'Funktioniert auch bei Schulen mit Microsoft- oder Schul-Login. Öffne WebUntis im Browser: Profil → Freigaben → Datenzugang → „Anzeigen“.';
+
+  @override
+  String get qrLoginScan => 'Halte die Kamera auf den QR-Code';
+
+  @override
+  String get qrLoginNoCamera =>
+      'Kamera nicht verfügbar – füge stattdessen den Link ein.';
+
+  @override
+  String get qrLoginPaste => 'Link einfügen (untis://setschool…)';
+
+  @override
+  String get qrLoginPasteButton => 'Aus Zwischenablage';
+
+  @override
+  String get qrLoginInvalid => 'Das ist kein gültiger WebUntis-Zugangscode.';
+
+  @override
+  String qrLoginFound(String user, String school) {
+    return '$user bei $school';
+  }
+
+  @override
+  String get qrLoginSubmit => 'Anmelden';
+
+  @override
+  String get qrLoginSecretBadge => 'Angemeldet per QR-Code';
 }

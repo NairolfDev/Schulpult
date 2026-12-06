@@ -1648,5 +1648,26 @@
         "type": "int"
       }
     }
-  }
+  },
+  "qrLoginButton": "Mit QR-Code anmelden",
+  "qrLoginTitle": "Anmelden mit QR-Code",
+  "qrLoginHint": "Funktioniert auch bei Schulen mit Microsoft- oder Schul-Login. Öffne WebUntis im Browser: Profil → Freigaben → Datenzugang → „Anzeigen“.",
+  "qrLoginScan": "Halte die Kamera auf den QR-Code",
+  "qrLoginNoCamera": "Kamera nicht verfügbar – füge stattdessen den Link ein.",
+  "qrLoginPaste": "Link einfügen (untis://setschool…)",
+  "qrLoginPasteButton": "Aus Zwischenablage",
+  "qrLoginInvalid": "Das ist kein gültiger WebUntis-Zugangscode.",
+  "qrLoginFound": "{user} bei {school}",
+  "@qrLoginFound": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      },
+      "school": {
+        "type": "String"
+      }
+    }
+  },
+  "qrLoginSubmit": "Anmelden",
+  "qrLoginSecretBadge": "Angemeldet per QR-Code"
 }

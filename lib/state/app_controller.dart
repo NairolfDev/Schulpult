@@ -562,6 +562,7 @@ class AppController extends ChangeNotifier {
     String schoolDisplayName = '',
     String schoolAddress = '',
     String corsProxyUrl = '',
+    String otpSecret = '',
   }) async {
     final trimmedServer = _normalizeServer(server);
     final trimmedSchool = school.trim();
@@ -573,13 +574,22 @@ class AppController extends ChangeNotifier {
     _begin();
     try {
       final client = _clientFactory();
-      final session = await client.login(
-        server: trimmedServer,
-        school: trimmedSchool,
-        username: trimmedUser,
-        password: password,
-        corsProxyUrl: proxy,
-      );
+      final secret = otpSecret.trim();
+      final session = secret.isNotEmpty
+          ? await client.loginWithSecret(
+              server: trimmedServer,
+              school: trimmedSchool,
+              username: trimmedUser,
+              secret: secret,
+              corsProxyUrl: proxy,
+            )
+          : await client.login(
+              server: trimmedServer,
+              school: trimmedSchool,
+              username: trimmedUser,
+              password: password,
+              corsProxyUrl: proxy,
+            );
 
       final existing = _profiles.where(
         (p) =>
@@ -636,8 +646,9 @@ class AppController extends ChangeNotifier {
           server: trimmedServer,
           school: trimmedSchool,
           username: trimmedUser,
-          password: password,
+          password: secret.isNotEmpty ? '' : password,
           corsProxyUrl: proxy,
+          otpSecret: secret,
         ),
       );
       if (switching) {
@@ -770,14 +781,7 @@ class AppController extends ChangeNotifier {
   Future<bool> _connect(SavedCredentials creds) async {
     _begin();
     try {
-      _session = await _client.login(
-        server: creds.server,
-        school: creds.school,
-        username: creds.username,
-        password: creds.password,
-        corsProxyUrl:
-            creds.corsProxyUrl.isNotEmpty ? creds.corsProxyUrl : _settings.corsProxyUrl,
-      );
+      _session = await _client.loginWithCredentials(creds, corsProxyUrl: _settings.corsProxyUrl);
       if (_error?.kind != AppErrorKind.server) _error = null;
       return true;
     } on UntisAuthException catch (e) {

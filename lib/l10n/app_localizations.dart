@@ -4279,6 +4279,72 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'{days, plural, =1{1 Tag} other{{days} Tage}}'**
   String settingsRemindDaysShort(int days);
+
+  /// No description provided for @qrLoginButton.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit QR-Code anmelden'**
+  String get qrLoginButton;
+
+  /// No description provided for @qrLoginTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Anmelden mit QR-Code'**
+  String get qrLoginTitle;
+
+  /// No description provided for @qrLoginHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Funktioniert auch bei Schulen mit Microsoft- oder Schul-Login. Öffne WebUntis im Browser: Profil → Freigaben → Datenzugang → „Anzeigen“.'**
+  String get qrLoginHint;
+
+  /// No description provided for @qrLoginScan.
+  ///
+  /// In de, this message translates to:
+  /// **'Halte die Kamera auf den QR-Code'**
+  String get qrLoginScan;
+
+  /// No description provided for @qrLoginNoCamera.
+  ///
+  /// In de, this message translates to:
+  /// **'Kamera nicht verfügbar – füge stattdessen den Link ein.'**
+  String get qrLoginNoCamera;
+
+  /// No description provided for @qrLoginPaste.
+  ///
+  /// In de, this message translates to:
+  /// **'Link einfügen (untis://setschool…)'**
+  String get qrLoginPaste;
+
+  /// No description provided for @qrLoginPasteButton.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus Zwischenablage'**
+  String get qrLoginPasteButton;
+
+  /// No description provided for @qrLoginInvalid.
+  ///
+  /// In de, this message translates to:
+  /// **'Das ist kein gültiger WebUntis-Zugangscode.'**
+  String get qrLoginInvalid;
+
+  /// No description provided for @qrLoginFound.
+  ///
+  /// In de, this message translates to:
+  /// **'{user} bei {school}'**
+  String qrLoginFound(String user, String school);
+
+  /// No description provided for @qrLoginSubmit.
+  ///
+  /// In de, this message translates to:
+  /// **'Anmelden'**
+  String get qrLoginSubmit;
+
+  /// No description provided for @qrLoginSecretBadge.
+  ///
+  /// In de, this message translates to:
+  /// **'Angemeldet per QR-Code'**
+  String get qrLoginSecretBadge;
 }
 
 class _AppLocalizationsDelegate

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:units/core/auth/totp.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 
@@ -86,6 +87,7 @@ class WebUntisClient {
   String? _school;
   String? _username;
   String? _password;
+  String? _otpSecret;
   String? _corsProxyUrl;
   int _rpcCounter = 0;
   Future<UntisSession>? _reauthInFlight;
@@ -108,6 +110,7 @@ class WebUntisClient {
   void restoreSession(
     UntisSession restored, {
     String? password,
+    String? otpSecret,
     String? corsProxyUrl,
   }) {
     session = restored;
@@ -115,6 +118,7 @@ class WebUntisClient {
     _school = restored.school;
     _username = restored.username;
     if (password != null) _password = password;
+    if (otpSecret != null && otpSecret.isNotEmpty) _otpSecret = otpSecret;
     if (corsProxyUrl != null) _corsProxyUrl = corsProxyUrl;
   }
 
@@ -198,6 +202,151 @@ class WebUntisClient {
     );
     session = newSession;
     return newSession;
+  }
+
+  /// Logs in with saved credentials: the app secret (QR login) when there
+  /// is one, else username and password.
+  Future<UntisSession> loginWithCredentials(SavedCredentials creds, {String? corsProxyUrl}) {
+    final proxy = creds.corsProxyUrl.isNotEmpty ? creds.corsProxyUrl : corsProxyUrl;
+    if (creds.usesSecret) {
+      return loginWithSecret(
+        server: creds.server,
+        school: creds.school,
+        username: creds.username,
+        secret: creds.otpSecret,
+        corsProxyUrl: proxy,
+      );
+    }
+    return login(
+      server: creds.server,
+      school: creds.school,
+      username: creds.username,
+      password: creds.password,
+      corsProxyUrl: proxy,
+    );
+  }
+
+  /// Logs in with the app secret from the WebUntis QR code (works for
+  /// schools with Microsoft/SSO login too): sends a fresh one-time code to
+  /// `jsonrpc_intern.do?m=getUserData2017` like the Untis Mobile app.
+  Future<UntisSession> loginWithSecret({
+    required String server,
+    required String school,
+    required String username,
+    required String secret,
+    String? corsProxyUrl,
+    DateTime? now,
+  }) async {
+    _server = server.trim();
+    _school = school.trim();
+    _username = username.trim();
+    _otpSecret = secret.trim();
+    _password = null;
+    _corsProxyUrl = corsProxyUrl;
+
+    final time = now ?? DateTime.now();
+    final String otp;
+    try {
+      otp = Totp.code(_otpSecret!, time);
+    } on FormatException {
+      throw const UntisAuthException('Invalid app secret');
+    }
+    final uri = Uri.parse(
+      '$_baseUrl/WebUntis/jsonrpc_intern.do?m=getUserData2017'
+      '&school=${Uri.encodeQueryComponent(_activeSchool)}&v=i2.2',
+    );
+    final response = await _httpClient.post(
+      uri,
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({
+        'id': '${++_rpcCounter}',
+        'method': 'getUserData2017',
+        'params': [
+          {
+            'auth': {
+              'clientTime': time.millisecondsSinceEpoch,
+              'user': _username,
+              'otp': int.parse(otp),
+            },
+          },
+        ],
+        'jsonrpc': '2.0',
+      }),
+    );
+    if (response.statusCode >= 400) {
+      throw UntisAuthException('Authentication failed with HTTP ${response.statusCode}');
+    }
+    final decoded = _decodeJsonMap(response.body);
+    final error = decoded['error'];
+    if (error is Map) {
+      throw UntisAuthException(error['message']?.toString() ?? 'Authentication failed');
+    }
+    final result = decoded['result'];
+    final userData = result is Map && result['userData'] is Map
+        ? Map<String, dynamic>.from(result['userData'] as Map)
+        : const <String, dynamic>{};
+
+    final cookies = _parseSetCookies(response.headers['set-cookie']);
+    final sessionId = cookies['JSESSIONID'] ?? '';
+    if (sessionId.isEmpty) {
+      throw const UntisAuthException('No session returned');
+    }
+    final jwtToken = await _fetchJwtToken(cookies);
+
+    var personId = _toInt(userData['elemId']);
+    var personType = _personTypeOf(userData['elemType']);
+    if (personId == 0 && jwtToken != null) {
+      // Fallback: the person behind the account from the app data.
+      try {
+        final appData = await _httpClient.get(
+          Uri.parse('$_baseUrl/WebUntis/api/rest/view/v1/app/data'),
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $jwtToken',
+            'Cookie': _formatCookieHeader(cookies),
+          },
+        );
+        final user = _decodeJsonMap(appData.body)['user'];
+        if (user is Map) {
+          final person = user['person'];
+          if (person is Map) personId = _toInt(person['id']);
+          final roles = user['roles'];
+          if (roles is List && roles.map((r) => r.toString().toUpperCase()).contains('TEACHER')) {
+            personType = 2;
+          }
+        }
+      } catch (_) {
+        // Keep what getUserData2017 returned.
+      }
+    }
+
+    final newSession = UntisSession(
+      server: _server!,
+      school: _school!,
+      username: _username!,
+      sessionId: sessionId,
+      personId: personId,
+      personType: personType,
+      klasseId: _toInt(userData['klasseId']),
+      jwtToken: jwtToken,
+      cookies: Map<String, String>.unmodifiable(cookies),
+    );
+    session = newSession;
+    return newSession;
+  }
+
+  static int _personTypeOf(Object? raw) {
+    if (raw is num) return raw.toInt();
+    return switch (raw?.toString().toUpperCase()) {
+      'KLASSE' || 'CLASS' => 1,
+      'TEACHER' => 2,
+      'SUBJECT' => 3,
+      'ROOM' => 4,
+      _ => 5,
+    };
   }
 
   /// Fetches timetable lessons for [elementId] / [elementType] within [start]..[end].
@@ -626,6 +775,7 @@ class WebUntisClient {
     }
     session = null;
     _password = null;
+    _otpSecret = null;
   }
 
   /// Closes the underlying HTTP client.
@@ -831,6 +981,24 @@ class WebUntisClient {
     final school = _school ?? session?.school;
     final username = _username ?? session?.username;
     final password = _password;
+    final secret = _otpSecret;
+    if (secret != null &&
+        secret.isNotEmpty &&
+        server != null &&
+        school != null &&
+        username != null) {
+      final future = loginWithSecret(
+        server: server,
+        school: school,
+        username: username,
+        secret: secret,
+        corsProxyUrl: _corsProxyUrl,
+      ).whenComplete(() {
+        _reauthInFlight = null;
+      });
+      _reauthInFlight = future;
+      return future;
+    }
     if (server == null ||
         server.isEmpty ||
         school == null ||

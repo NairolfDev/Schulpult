@@ -149,6 +149,7 @@ class SavedCredentials {
     required this.username,
     required this.password,
     this.corsProxyUrl = '',
+    this.otpSecret = '',
   });
 
   final String server;
@@ -157,6 +158,11 @@ class SavedCredentials {
   final String password;
   final String corsProxyUrl;
 
+  /// App secret from the WebUntis QR code (instead of a password).
+  final String otpSecret;
+
+  bool get usesSecret => otpSecret.isNotEmpty;
+
   factory SavedCredentials.fromJson(Map<String, dynamic> json) {
     return SavedCredentials(
       server: _asString(json['server']),
@@ -164,6 +170,7 @@ class SavedCredentials {
       username: _asString(json['username']),
       password: _asString(json['password']),
       corsProxyUrl: _asString(json['corsProxyUrl']),
+      otpSecret: _asString(json['otpSecret']),
     );
   }
 
@@ -173,6 +180,7 @@ class SavedCredentials {
         'username': username,
         'password': password,
         'corsProxyUrl': corsProxyUrl,
+        if (otpSecret.isNotEmpty) 'otpSecret': otpSecret,
       };
 }
 
