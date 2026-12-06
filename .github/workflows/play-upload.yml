@@ -1,0 +1,60 @@
+# Manually push the Play bundles of an existing GitHub release to Google Play
+# (e.g. the very first upload, or to retry one). Tag releases do this
+# automatically in release.yml.
+name: Play upload
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose *-play.aab files are uploaded
+        default: v2.0.0
+        required: true
+      track:
+        description: Play track (internal, alpha, beta, production)
+        default: internal
+        required: true
+      wear:
+        description: Also upload the Wear OS bundle (needs the Wear OS form factor in the Play Console)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Download bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" -p '*-play.aab' -D dist
+          ls -l dist
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Phone app
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.nairolf.schulpult
+          releaseFiles: dist/Schulpult-${{ env.VERSION }}-android-play.aab
+          track: ${{ inputs.track }}
+          status: draft
+          releaseName: ${{ env.VERSION }}
+          whatsNewDirectory: distribution/whatsnew
+      - name: Wear OS app
+        if: inputs.wear
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.nairolf.schulpult
+          releaseFiles: dist/Schulpult-${{ env.VERSION }}-wearos-play.aab
+          track: wear:${{ inputs.track }}
+          status: draft
+          releaseName: ${{ env.VERSION }} (Wear OS)
+          whatsNewDirectory: distribution/whatsnew
