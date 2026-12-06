@@ -2966,4 +2966,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeCardEduvidual => 'Eduvidual assignments';
+
+  @override
+  String get eduvidualDocsTitle => 'Documents folder';
+
+  @override
+  String get eduvidualDocsHint =>
+      'Downloads the files of all courses into a folder, with a sub folder per course and section. Pages, texts and links are saved as .md. Runs after every sync and never deletes anything.';
+
+  @override
+  String get eduvidualDocsChoose => 'Choose folder';
+
+  @override
+  String get eduvidualDocsNone => 'No folder chosen';
+
+  @override
+  String get eduvidualDocsSyncNow => 'Download now';
+
+  @override
+  String get eduvidualDocsRemove => 'Stop syncing';
+
+  @override
+  String get eduvidualDocsOpen => 'Open folder';
+
+  @override
+  String eduvidualDocsResult(int files, int notes, int unchanged) {
+    return '$files files and $notes notes new, $unchanged up to date';
+  }
+
+  @override
+  String eduvidualDocsFailed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files could not be downloaded',
+      one: '1 file could not be downloaded',
+    );
+    return '$_temp0';
+  }
 }

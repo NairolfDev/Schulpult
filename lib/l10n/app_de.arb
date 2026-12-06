@@ -1830,5 +1830,34 @@
   },
   "eduvidualCourseEmpty": "Dieser Kurs hat keine sichtbaren Inhalte.",
   "eduvidualDoneHint": "Abgehakt wird nur in Schulpult, in Eduvidual ändert sich nichts.",
-  "homeCardEduvidual": "Eduvidual-Abgaben"
+  "homeCardEduvidual": "Eduvidual-Abgaben",
+  "eduvidualDocsTitle": "Unterlagen-Ordner",
+  "eduvidualDocsHint": "Lädt die Dateien aller Kurse in einen Ordner, mit je einem Unterordner pro Kurs und Abschnitt. Seiten, Texte und Links werden als .md gespeichert. Läuft nach jedem Abgleich, löscht nie etwas.",
+  "eduvidualDocsChoose": "Ordner wählen",
+  "eduvidualDocsNone": "Kein Ordner gewählt",
+  "eduvidualDocsSyncNow": "Unterlagen jetzt laden",
+  "eduvidualDocsRemove": "Nicht mehr synchronisieren",
+  "eduvidualDocsOpen": "Ordner öffnen",
+  "eduvidualDocsResult": "{files} Dateien und {notes} Notizen neu, {unchanged} aktuell",
+  "@eduvidualDocsResult": {
+    "placeholders": {
+      "files": {
+        "type": "int"
+      },
+      "notes": {
+        "type": "int"
+      },
+      "unchanged": {
+        "type": "int"
+      }
+    }
+  },
+  "eduvidualDocsFailed": "{count, plural, =1{1 Datei konnte nicht geladen werden} other{{count} Dateien konnten nicht geladen werden}}",
+  "@eduvidualDocsFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

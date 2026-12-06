@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:units/core/models/school_profile.dart';
 import 'package:units/core/models/user_settings.dart';
 import 'package:units/core/services/absence_stats.dart';
@@ -30,6 +31,7 @@ import 'package:units/features/home/home_customizer.dart';
 import 'package:units/features/lock/app_lock.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:units/state/eduvidual_store.dart';
 import 'package:units/state/reminder_coordinator.dart';
 
 /// Installed version, read once from the platform's package metadata.
@@ -961,7 +963,78 @@ class _EduvidualSection extends StatelessWidget {
               ],
             ),
           ),
+          if (EduvidualStore.documentsSupported) _documents(context, store),
         ],
+      ],
+    );
+  }
+
+  Widget _documents(BuildContext context, EduvidualStore store) {
+    final l10n = context.l10n;
+    final folder = store.docsFolder;
+    final result = store.docsResult;
+    Future<void> choose() async {
+      final uri = await FilePicker.pickDirectory(dialogTitle: l10n.eduvidualDocsTitle);
+      if (uri == null || !uri.isScheme('file')) return;
+      await store.setDocsFolder(uri.toFilePath());
+      await store.syncDocuments();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(),
+        ListTile(
+          leading: const Icon(Icons.folder_copy_outlined),
+          title: Text(l10n.eduvidualDocsTitle),
+          subtitle: Text(folder ?? l10n.eduvidualDocsHint),
+        ),
+        if (store.docsSyncing)
+          const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: LinearProgressIndicator())
+        else if (store.docsError != null)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: ErrorNotice(error: store.docsError!))
+        else if (result != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              [
+                l10n.eduvidualDocsResult(result.downloaded, result.notes, result.unchanged),
+                if (result.failed.isNotEmpty) l10n.eduvidualDocsFailed(result.failed.length),
+              ].join(' · '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (folder == null)
+                FilledButton.icon(
+                  onPressed: () => unawaited(choose()),
+                  icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                  label: Text(l10n.eduvidualDocsChoose),
+                )
+              else ...[
+                OutlinedButton.icon(
+                  onPressed: store.docsSyncing ? null : () => unawaited(store.syncDocuments()),
+                  icon: const Icon(Icons.download, size: 18),
+                  label: Text(l10n.eduvidualDocsSyncNow),
+                ),
+                TextButton(
+                  onPressed: () => unawaited(launchUrl(Uri.directory(folder))),
+                  child: Text(l10n.eduvidualDocsOpen),
+                ),
+                TextButton(onPressed: () => unawaited(choose()), child: Text(l10n.eduvidualDocsChoose)),
+                TextButton(
+                  onPressed: () => unawaited(store.setDocsFolder(null)),
+                  child: Text(l10n.eduvidualDocsRemove),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }

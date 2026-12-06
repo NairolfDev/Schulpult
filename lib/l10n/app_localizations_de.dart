@@ -2987,4 +2987,42 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get homeCardEduvidual => 'Eduvidual-Abgaben';
+
+  @override
+  String get eduvidualDocsTitle => 'Unterlagen-Ordner';
+
+  @override
+  String get eduvidualDocsHint =>
+      'Lädt die Dateien aller Kurse in einen Ordner, mit je einem Unterordner pro Kurs und Abschnitt. Seiten, Texte und Links werden als .md gespeichert. Läuft nach jedem Abgleich, löscht nie etwas.';
+
+  @override
+  String get eduvidualDocsChoose => 'Ordner wählen';
+
+  @override
+  String get eduvidualDocsNone => 'Kein Ordner gewählt';
+
+  @override
+  String get eduvidualDocsSyncNow => 'Unterlagen jetzt laden';
+
+  @override
+  String get eduvidualDocsRemove => 'Nicht mehr synchronisieren';
+
+  @override
+  String get eduvidualDocsOpen => 'Ordner öffnen';
+
+  @override
+  String eduvidualDocsResult(int files, int notes, int unchanged) {
+    return '$files Dateien und $notes Notizen neu, $unchanged aktuell';
+  }
+
+  @override
+  String eduvidualDocsFailed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Dateien konnten nicht geladen werden',
+      one: '1 Datei konnte nicht geladen werden',
+    );
+    return '$_temp0';
+  }
 }

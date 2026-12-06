@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/eduvidual_models.dart';
+import 'package:units/core/services/eduvidual_documents.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/eduvidual_store.dart';
 import 'package:units/core/api/demo_untis_client.dart';
@@ -400,5 +401,75 @@ void main() {
     await tester.tap(find.text('Übung 5: SQL-Abfragen'));
     await tester.pumpAndSettle();
     expect(find.text('In Eduvidual öffnen'), findsOneWidget);
+  });
+
+  group('documents sync', () {
+    test('course/section folders, files, folder sub paths and .md notes; safe names; no re-download', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final sections = [
+        EduvidualSection.fromJson({
+          'name': 'Allgemeines',
+          'summary': '<p>Willkommen</p>',
+          'modules': [
+            {'id': 1, 'name': 'Skript: Kapitel 1/2', 'modname': 'resource', 'contents': [
+              {'type': 'file', 'filename': 'skript.pdf', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/1/skript.pdf', 'filesize': 3},
+            ]},
+            {'id': 2, 'name': 'Material', 'modname': 'folder', 'contents': [
+              {'type': 'file', 'filename': 'a.pdf', 'filepath': '/Woche 1/', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/2/a.pdf', 'filesize': 3},
+            ]},
+            {'id': 3, 'name': 'Hinweis', 'modname': 'label', 'description': '<b>Test am Freitag</b>'},
+            {'id': 4, 'name': 'Lernvideo', 'modname': 'url', 'url': 'https://www.eduvidual.at/mod/url/view.php?id=4', 'contents': [
+              {'type': 'url', 'fileurl': 'https://example.org/video'},
+            ]},
+            {'id': 5, 'name': '..', 'modname': 'page', 'contents': [
+              {'type': 'file', 'filename': 'index.html', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/5/index.html', 'filesize': 10},
+            ]},
+          ],
+        }),
+      ];
+      final downloads = <String>[];
+      final docs = EduvidualDocuments(
+        root: root,
+        contents: (_) async => sections,
+        download: (url) async {
+          downloads.add(url);
+          return url.endsWith('.html') ? utf8.encode('<h1>Seite</h1><p>Inhalt</p>') : [1, 2, 3];
+        },
+      );
+      const course = EduvidualCourse(id: 7, fullName: 'Mathe: 4AHIT', shortName: 'M');
+      final first = await docs.sync([course]);
+      final base = '${root.path}/Mathe 4AHIT/00 Allgemeines';
+      expect(File('$base/skript.pdf').readAsBytesSync(), [1, 2, 3]);
+      expect(File('$base/Material/Woche 1/a.pdf').existsSync(), isTrue);
+      expect(File('$base/Hinweis.md').readAsStringSync(), contains('Test am Freitag'));
+      expect(File('$base/Lernvideo.md').readAsStringSync(), contains('Link: https://example.org/video'));
+      expect(File('$base/page 5.md').readAsStringSync(), contains('Inhalt'), reason: '".." must not escape the folder');
+      expect(File('$base/_Abschnitt.md').readAsStringSync(), contains('Willkommen'));
+      expect(first.downloaded, 2);
+      expect(first.failed, isEmpty);
+
+      downloads.clear();
+      final second = await docs.sync([course]);
+      expect(second.downloaded, 0);
+      expect(second.notes, 0);
+      expect(downloads.where((u) => u.endsWith('.pdf')), isEmpty, reason: 'same size: kept');
+    });
+
+    test('the token is only ever sent to Eduvidual', () async {
+      final client = EduvidualClient(httpClient: MockClient((_) async => http.Response('x', 200)))..restore('tok');
+      expect(client.fileUri('https://evil.example/pluginfile.php/1/a.pdf').queryParameters, isNot(contains('token')));
+      await expectLater(
+        client.downloadFile('https://evil.example/pluginfile.php/1/a.pdf'),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.denied)),
+      );
+      expect(await client.downloadFile('https://eduvidual.at/pluginfile.php/1/a.pdf'), utf8.encode('x'));
+    });
+
+    test('safe names', () {
+      expect(EduvidualDocuments.safeName(r'a/b\c:d', fallback: 'x'), 'a b c d');
+      expect(EduvidualDocuments.safeName('..', fallback: 'x'), 'x');
+      expect(EduvidualDocuments.safeName('CON', fallback: 'x'), '_CON');
+    });
   });
 }

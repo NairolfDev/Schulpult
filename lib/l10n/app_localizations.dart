@@ -4849,6 +4849,60 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Eduvidual-Abgaben'**
   String get homeCardEduvidual;
+
+  /// No description provided for @eduvidualDocsTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Unterlagen-Ordner'**
+  String get eduvidualDocsTitle;
+
+  /// No description provided for @eduvidualDocsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Lädt die Dateien aller Kurse in einen Ordner, mit je einem Unterordner pro Kurs und Abschnitt. Seiten, Texte und Links werden als .md gespeichert. Läuft nach jedem Abgleich, löscht nie etwas.'**
+  String get eduvidualDocsHint;
+
+  /// No description provided for @eduvidualDocsChoose.
+  ///
+  /// In de, this message translates to:
+  /// **'Ordner wählen'**
+  String get eduvidualDocsChoose;
+
+  /// No description provided for @eduvidualDocsNone.
+  ///
+  /// In de, this message translates to:
+  /// **'Kein Ordner gewählt'**
+  String get eduvidualDocsNone;
+
+  /// No description provided for @eduvidualDocsSyncNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Unterlagen jetzt laden'**
+  String get eduvidualDocsSyncNow;
+
+  /// No description provided for @eduvidualDocsRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht mehr synchronisieren'**
+  String get eduvidualDocsRemove;
+
+  /// No description provided for @eduvidualDocsOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Ordner öffnen'**
+  String get eduvidualDocsOpen;
+
+  /// No description provided for @eduvidualDocsResult.
+  ///
+  /// In de, this message translates to:
+  /// **'{files} Dateien und {notes} Notizen neu, {unchanged} aktuell'**
+  String eduvidualDocsResult(int files, int notes, int unchanged);
+
+  /// No description provided for @eduvidualDocsFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Datei konnte nicht geladen werden} other{{count} Dateien konnten nicht geladen werden}}'**
+  String eduvidualDocsFailed(int count);
 }
 
 class _AppLocalizationsDelegate

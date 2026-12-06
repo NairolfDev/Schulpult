@@ -362,6 +362,7 @@ class EduvidualModule {
     this.url,
     this.description = '',
     this.files = const [],
+    this.link,
   });
 
   factory EduvidualModule.fromJson(Map<String, dynamic> j) => EduvidualModule(
@@ -373,8 +374,18 @@ class EduvidualModule {
         files: [
           for (final c in (j['contents'] as List? ?? j['files'] as List? ?? const []))
             if (c is Map && (c['type'] == 'file' || c['type'] == null) && _str(c['fileurl']).isNotEmpty)
-              EduvidualFile(name: _str(c['filename']), url: _str(c['fileurl']), size: _int(c['filesize']) ?? 0),
+              EduvidualFile(
+                name: _str(c['filename']),
+                url: _str(c['fileurl']),
+                size: _int(c['filesize']) ?? 0,
+                path: _str(c['filepath']).isEmpty ? '/' : _str(c['filepath']),
+              ),
         ],
+        link: j['link'] as String? ??
+            [
+              for (final c in (j['contents'] as List? ?? const []))
+                if (c is Map && c['type'] == 'url' && _str(c['fileurl']).isNotEmpty) _str(c['fileurl']),
+            ].firstOrNull,
       );
 
   final int id;
@@ -386,20 +397,29 @@ class EduvidualModule {
   final String description;
   final List<EduvidualFile> files;
 
+  /// Target of a `url` activity (external link).
+  final String? link;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
         'module': module,
         'url': url,
         'description': description,
-        'files': [for (final f in files) {'type': 'file', 'filename': f.name, 'fileurl': f.url, 'filesize': f.size}],
+        'files': [
+          for (final f in files) {'type': 'file', 'filename': f.name, 'fileurl': f.url, 'filesize': f.size, 'filepath': f.path},
+        ],
+        'link': link,
       };
 }
 
 class EduvidualFile {
-  const EduvidualFile({required this.name, required this.url, this.size = 0});
+  const EduvidualFile({required this.name, required this.url, this.size = 0, this.path = '/'});
 
   final String name;
   final String url;
   final int size;
+
+  /// Sub folder inside a `folder` activity, e.g. `/Arbeitsblätter/`.
+  final String path;
 }

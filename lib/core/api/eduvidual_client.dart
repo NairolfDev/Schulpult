@@ -301,10 +301,38 @@ class EduvidualClient {
   /// `webservice/pluginfile.php?token=…`). Only for opening in the browser.
   Uri fileUri(String fileUrl) {
     final uri = Uri.parse(fileUrl);
+    if (!isSiteUrl(uri)) return uri; // the token never leaves Eduvidual
     final path = uri.path.contains('/webservice/pluginfile.php')
         ? uri.path
         : uri.path.replaceFirst('/pluginfile.php', '/webservice/pluginfile.php');
     return uri.replace(path: path, queryParameters: {...uri.queryParameters, 'token': _token ?? ''});
+  }
+
+  /// Same host as the Eduvidual site (with or without `www.`), https only.
+  bool isSiteUrl(Uri uri) {
+    String bare(String h) => h.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+    return uri.isScheme('https') && bare(uri.host) == bare(Uri.parse(_base).host);
+  }
+
+  /// Downloads a course file (with the token, Eduvidual only).
+  Future<List<int>> downloadFile(String fileUrl) async {
+    final uri = fileUri(fileUrl);
+    if (!isSiteUrl(uri)) {
+      throw const EduvidualException(EduvidualErrorKind.denied, 'Datei liegt nicht auf Eduvidual.');
+    }
+    final resp = await _send(() => _http.get(uri), timeout: const Duration(minutes: 5));
+    final type = resp.headers['content-type'] ?? '';
+    if (type.contains('json')) {
+      final body = _json(resp, 'Datei');
+      if (body is Map && body.containsKey('errorcode')) _throwMoodle(body['errorcode']);
+    }
+    if (type.contains('text/html') && utf8.decode(resp.bodyBytes, allowMalformed: true).contains('name="logintoken"')) {
+      throw const EduvidualException(EduvidualErrorKind.auth, 'Datei: Eduvidual hat die Anmeldeseite geliefert.');
+    }
+    if (resp.statusCode != 200) {
+      throw EduvidualException(EduvidualErrorKind.other, 'Datei: HTTP ${resp.statusCode}.');
+    }
+    return resp.bodyBytes;
   }
 
   void close() => _http.close();
@@ -341,9 +369,9 @@ class EduvidualClient {
     return body;
   }
 
-  Future<http.Response> _send(Future<http.Response> Function() send) async {
+  Future<http.Response> _send(Future<http.Response> Function() send, {Duration? timeout}) async {
     try {
-      return await send().timeout(requestTimeout);
+      return await send().timeout(timeout ?? requestTimeout);
     } on TimeoutException {
       throw const EduvidualException(EduvidualErrorKind.network, 'Zeitüberschreitung bei Eduvidual.');
     } on http.ClientException catch (e) {

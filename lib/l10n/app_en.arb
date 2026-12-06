@@ -791,5 +791,14 @@
   "eduvidualCourseProgress": "{percent}% complete",
   "eduvidualCourseEmpty": "This course has no visible content.",
   "eduvidualDoneHint": "Ticks stay in Schulpult; nothing changes on Eduvidual.",
-  "homeCardEduvidual": "Eduvidual assignments"
+  "homeCardEduvidual": "Eduvidual assignments",
+  "eduvidualDocsTitle": "Documents folder",
+  "eduvidualDocsHint": "Downloads the files of all courses into a folder, with a sub folder per course and section. Pages, texts and links are saved as .md. Runs after every sync and never deletes anything.",
+  "eduvidualDocsChoose": "Choose folder",
+  "eduvidualDocsNone": "No folder chosen",
+  "eduvidualDocsSyncNow": "Download now",
+  "eduvidualDocsRemove": "Stop syncing",
+  "eduvidualDocsOpen": "Open folder",
+  "eduvidualDocsResult": "{files} files and {notes} notes new, {unchanged} up to date",
+  "eduvidualDocsFailed": "{count, plural, =1{1 file could not be downloaded} other{{count} files could not be downloaded}}"
 }

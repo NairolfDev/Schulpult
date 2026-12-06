@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/eduvidual_models.dart';
+import 'package:units/core/services/eduvidual_documents.dart';
 import 'package:units/core/storage/local_cache.dart';
 
 /// Eduvidual (Moodle) linked to the active school profile: account, courses,
@@ -40,6 +42,18 @@ class EduvidualStore extends ChangeNotifier {
   Set<String> _manualDone = {};
   DateTime? _lastSyncedAt;
   EduvidualException? _error;
+  String? _docsFolder;
+  bool _docsSyncing = false;
+  DocumentSyncResult? _docsResult;
+  Object? _docsError;
+
+  /// Documents sync into a local folder: desktop only.
+  static bool get documentsSupported =>
+      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+  String? get docsFolder => _docsFolder;
+  bool get docsSyncing => _docsSyncing;
+  DocumentSyncResult? get docsResult => _docsResult;
+  Object? get docsError => _docsError;
 
   /// A token is stored for this profile.
   bool get isConnected => _hasToken;
@@ -105,6 +119,7 @@ class EduvidualStore extends ChangeNotifier {
       _readSnapshot(await _cache.loadSnapshot(scope, snapshotKey));
       final done = await _cache.loadSnapshot(scope, doneKey);
       _manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
+      _docsFolder = done?['docsFolder'] as String?;
     }
     notifyListeners();
   }
@@ -121,6 +136,9 @@ class EduvidualStore extends ChangeNotifier {
     _manualDone = {};
     _lastSyncedAt = null;
     _error = null;
+    _docsFolder = null;
+    _docsResult = null;
+    _docsError = null;
     if (notify) notifyListeners();
   }
 
@@ -208,6 +226,7 @@ class EduvidualStore extends ChangeNotifier {
       _lastSyncedAt = _clock();
       _error = null;
       if (_persist && scope != null) await _cache.saveSnapshot(scope, snapshotKey, _snapshot());
+      if (documentsSupported && _docsFolder != null) unawaited(syncDocuments());
     } on EduvidualException catch (e) {
       if (scope == _scope) _error = e;
     }
@@ -279,9 +298,53 @@ class EduvidualStore extends ChangeNotifier {
     done ? next.add(a.key) : next.remove(a.key);
     _manualDone = next;
     notifyListeners();
+    await _savePrefs();
+  }
+
+  Future<void> _savePrefs() async {
     final scope = _scope;
     if (_persist && scope != null) {
-      await _cache.saveSnapshot(scope, doneKey, {'done': next.toList()..sort()});
+      await _cache.saveSnapshot(scope, doneKey, {
+        'done': _manualDone.toList()..sort(),
+        'docsFolder': ?_docsFolder,
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------ documents
+
+  /// Folder for the course material (null turns the sync off).
+  Future<void> setDocsFolder(String? path) async {
+    _docsFolder = path;
+    _docsResult = null;
+    _docsError = null;
+    notifyListeners();
+    await _savePrefs();
+  }
+
+  /// Downloads all course files into [docsFolder] (see [EduvidualDocuments]).
+  // ponytail: no security-scoped bookmark, so the macOS sandbox forgets the
+  // folder after a restart (shown as an error, pick it again). Add a bookmark
+  // plugin if that bothers people.
+  Future<void> syncDocuments() async {
+    final folder = _docsFolder;
+    if (folder == null || _docsSyncing || !_hasToken) return;
+    _docsSyncing = true;
+    _docsError = null;
+    notifyListeners();
+    try {
+      final client = await _ensureClient();
+      if (client == null) return;
+      _docsResult = await EduvidualDocuments(
+        root: Directory(folder),
+        contents: client.courseContents,
+        download: client.downloadFile,
+      ).sync(_courses);
+    } catch (e) {
+      _docsError = e;
+    } finally {
+      _docsSyncing = false;
+      notifyListeners();
     }
   }
 
