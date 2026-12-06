@@ -188,3 +188,11 @@ test/              Logik-, Client- und UI-Tests (UI-Tests laufen mit Beispieldat
 Datenschutz: [docs/PRIVACY.md](docs/PRIVACY.md)
 
 Units ist kein offizielles Produkt von Untis GmbH.
+
+## Lizenz
+
+Units steht unter der **GNU General Public License, Version 3 oder (nach deiner Wahl) jeder späteren Version** (GPL-3.0-or-later), siehe [`LICENSE`](LICENSE).
+Die Lizenzen der verwendeten Pakete zeigt die App unter *Einstellungen → Über → Lizenzen*.
+
+Kurz gesagt (rechtlich gilt nur der Lizenztext): Du darfst Units benutzen, untersuchen, verändern und weitergeben. Weitergegebene, auch veränderte Fassungen müssen unter derselben Lizenz und mit Quellcode erscheinen. Es gibt keine Gewährleistung.
+Units ist ein privates Schülerprojekt ohne Verbindung zu Untis GmbH, Eduvidual oder Google.
