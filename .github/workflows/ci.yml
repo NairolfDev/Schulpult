@@ -63,6 +63,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Gradle memory
+        # The hosted runner has 16 GB RAM. The project asks for an 8 GB Gradle
+        # heap and the Kotlin daemon inherits it, so the runner got killed
+        # ("received a shutdown signal"). User-level properties win over the
+        # project's, local builds keep the defaults.
+        run: |
+          mkdir -p ~/.gradle
+          printf '%s\n' \
+            'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' \
+            'kotlin.daemon.jvmargs=-Xmx2g' \
+            >> ~/.gradle/gradle.properties
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
