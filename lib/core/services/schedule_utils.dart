@@ -6,7 +6,8 @@ abstract final class ScheduleUtils {
   /// reported school year has not started yet, the last 180 days are used.
   static DateTime yearFetchStart(SchoolYear year, DateTime today) {
     final day = DateTime(today.year, today.month, today.day);
-    return year.start.isAfter(day) ? day.subtract(const Duration(days: 180)) : year.start;
+    // Calendar days, not Duration: 180 × 24 h would cross a DST switch.
+    return year.start.isAfter(day) ? DateTime(day.year, day.month, day.day - 180) : year.start;
   }
 
   /// The next day (today or later) with lessons that are not all cancelled.
