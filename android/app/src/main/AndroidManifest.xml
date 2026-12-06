@@ -1,20 +1,37 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Restores scheduled reminders after a reboot (no exact-alarm permission needed). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- Googlebook / ChromeOS / tablets: keyboard + touchpad devices without touch must be allowed. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
 
     <application
-        android:label="Units"
+        android:label="@string/app_name"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true"
+        android:resizeableActivity="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode|navigation"
             android:hardwareAccelerated="true"
+            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize">
+            <!-- Default window size when launched as a free-form window (Googlebook laptop mode). -->
+            <layout
+                android:defaultWidth="1180dp"
+                android:defaultHeight="780dp"
+                android:gravity="center"
+                android:minWidth="340dp"
+                android:minHeight="480dp" />
             <!-- Specifies an Android theme to apply to this Activity as soon as
                  the Android process has started. This theme is visible to the user
                  while the Flutter UI initializes. After that, this theme continues
@@ -43,7 +60,7 @@
         <receiver
             android:name=".TimetableWidgetProvider"
             android:exported="true"
-            android:label="Units Tagesplan">
+            android:label="@string/widget_timetable_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -55,7 +72,7 @@
         <receiver
             android:name=".WeeklyTimetableWidgetProvider"
             android:exported="true"
-            android:label="Units Wochenplan">
+            android:label="@string/widget_weekly_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -67,13 +84,69 @@
         <receiver
             android:name=".AbsenceWidgetProvider"
             android:exported="true"
-            android:label="Units Abwesenheiten">
+            android:label="@string/widget_absence_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_absence_info" />
+        </receiver>
+
+        <receiver
+            android:name=".NowNextWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_now_next_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_now_next_info" />
+        </receiver>
+
+        <receiver
+            android:name=".AgendaWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_agenda_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_agenda_info" />
+        </receiver>
+
+        <!-- Redraws the live widgets at lesson boundaries (inexact, no wakeups). -->
+        <receiver
+            android:name=".WidgetRefreshReceiver"
+            android:exported="false" />
+
+        <!-- Quick settings tile: next lesson with room. -->
+        <service
+            android:name=".NextLessonTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_units"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- flutter_local_notifications: scheduled reminders and their restore after reboot. -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
         </receiver>
 
         <!-- Don't delete the meta-data below.
@@ -92,5 +165,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Watch companion apps: lets watch_connectivity see a paired watch
+             (the plugin itself only declares the older Wear OS app). -->
+        <package android:name="com.google.android.apps.wear.companion" />
+        <package android:name="com.google.android.wearable.app" />
+        <package android:name="com.samsung.android.app.watchmanager" />
     </queries>
 </manifest>

@@ -1,686 +1,328 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
-import 'package:units/features/shell/app_shell.dart';
+import 'package:units/core/widgets/common.dart';
+import 'package:units/core/widgets/linkified_text.dart';
+import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:units/state/app_scope.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-/// Displays WebUntis inbox messages with responsive master-detail layout.
+/// WebUntis inbox: list + detail side by side on wide windows.
 class MessagesScreen extends StatefulWidget {
-  const MessagesScreen({
-    super.key,
-    this.controller,
-  });
-
-  final AppController? controller;
+  const MessagesScreen({super.key});
 
   @override
   State<MessagesScreen> createState() => _MessagesScreenState();
 }
 
 class _MessagesScreenState extends State<MessagesScreen> {
-  int? _selectedMessageId;
+  int? _selectedId;
+  String? _handledLink;
 
-  AppController _resolveController(BuildContext context) {
-    return widget.controller ?? AppScope.of(context);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    String? raw;
+    try {
+      raw = GoRouterState.of(context).uri.queryParameters['id'];
+    } catch (_) {}
+    final id = int.tryParse(raw ?? '');
+    if (id == null || raw == _handledLink) return;
+    _handledLink = raw;
+    _selectedId = id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (MediaQuery.sizeOf(context).width < 900) _openDetail(id);
+      GoRouter.maybeOf(context)?.go('/messages');
+    });
+  }
+
+  void _openDetail(int id) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(),
+        body: _MessageDetail(messageId: id),
+      ),
+    ));
+  }
+
+  static List<UntisMessage> _sorted(List<UntisMessage> source) {
+    final list = List.of(source);
+    list.sort((a, b) {
+      final at = a.sentDateTime;
+      final bt = b.sentDateTime;
+      if (at != null && bt != null) return bt.compareTo(at);
+      if (at != null) return -1;
+      if (bt != null) return 1;
+      return 0;
+    });
+    return list;
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = _resolveController(context);
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => _buildContent(context, controller),
-    );
-  }
+    final controller = AppScope.of(context);
+    final l10n = context.l10n;
+    final messages = _sorted(controller.messages);
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final issue = controller.issueFor(AppModules.messages);
+    final selected = messages.where((m) => m.id == _selectedId).firstOrNull ??
+        (wide && messages.isNotEmpty ? messages.first : null);
 
-  Widget _buildContent(BuildContext context, AppController controller) {
-    final colors = context.colors;
-    final messages = _sortedMessages(controller.messages);
-    final notice = controller.permissionNotices['messages'];
-    final unreadCount = controller.unreadMessageCount;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Text(
-                      'Postfach',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    if (unreadCount > 0) ...[
-                      const SizedBox(width: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.accent.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: colors.accent.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        child: Text(
-                          '$unreadCount neu',
-                          style: tabularStyle(
-                            TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: colors.accent,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (controller.isLoading)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: colors.accent,
-                    ),
-                  ),
-                ),
-              IconButton(
-                tooltip: 'Aktualisieren',
-                constraints: const BoxConstraints(
-                  minWidth: 48,
-                  minHeight: 48,
-                ),
-                onPressed: controller.isLoading ? null : controller.refreshAll,
-                icon: Icon(
-                  Icons.refresh,
-                  color: colors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Divider(height: 1, thickness: 1, color: colors.border),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 700;
-              if (!isWide) {
-                return _buildInboxList(
-                  context: context,
-                  controller: controller,
-                  messages: messages,
-                  notice: notice,
-                  selectedId: null,
-                  onSelect: (message) => _openDetailModal(context, message),
-                );
-              }
-
-              final selectedMessage = _resolveSelectedMessage(messages);
-              final listWidth = (constraints.maxWidth * 0.38).clamp(300.0, 400.0);
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: listWidth,
-                    child: _buildInboxList(
-                      context: context,
-                      controller: controller,
-                      messages: messages,
-                      notice: notice,
-                      selectedId: selectedMessage?.id,
-                      onSelect: (message) {
-                        setState(() {
-                          _selectedMessageId = message.id;
-                        });
-                      },
-                    ),
-                  ),
-                  VerticalDivider(width: 1, thickness: 1, color: colors.border),
-                  Expanded(
-                    child: selectedMessage == null
-                        ? _EmptyDetailPane(hasMessages: messages.isNotEmpty)
-                        : _MessageDetailPane(message: selectedMessage),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  UntisMessage? _resolveSelectedMessage(List<UntisMessage> messages) {
-    if (messages.isEmpty) return null;
-    if (_selectedMessageId != null) {
-      for (final message in messages) {
-        if (message.id == _selectedMessageId) return message;
-      }
-    }
-    return messages.first;
-  }
-
-  Future<void> _openDetailModal(BuildContext context, UntisMessage message) {
-    setState(() {
-      _selectedMessageId = message.id;
-    });
-    return Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (routeContext) => _MessageDetailScreen(message: message),
-      ),
-    );
-  }
-
-  Widget _buildInboxList({
-    required BuildContext context,
-    required AppController controller,
-    required List<UntisMessage> messages,
-    required String? notice,
-    required int? selectedId,
-    required ValueChanged<UntisMessage> onSelect,
-  }) {
-    final hasNotice = notice != null && notice.isNotEmpty;
-
-    return RefreshIndicator(
+    final list = RefreshIndicator(
       onRefresh: controller.refreshAll,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         children: [
-          if (hasNotice) ...[
-            _PermissionNoticeCard(message: notice),
+          if (issue != null) ...[
+            ModuleIssueNotice(issue: issue, onRetry: controller.refreshAll),
             const SizedBox(height: 12),
           ],
-          if (messages.isEmpty && !hasNotice)
-            const _EmptyInboxState()
+          if (messages.isEmpty)
+            EmptyState(
+              icon: Icons.mark_email_read_outlined,
+              title: l10n.messagesEmpty,
+              message: l10n.messagesEmptyHint,
+            )
           else
-            for (var i = 0; i < messages.length; i++) ...[
-              _MessageRowTile(
-                message: messages[i],
-                isSelected: selectedId == messages[i].id,
-                onTap: () => onSelect(messages[i]),
+            for (final message in messages)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _MessageTile(
+                  message: message,
+                  selected: wide && message.id == selected?.id,
+                  onTap: () {
+                    setState(() => _selectedId = message.id);
+                    if (!wide) _openDetail(message.id);
+                  },
+                ),
               ),
-              if (i < messages.length - 1) const SizedBox(height: 8),
-            ],
+        ],
+      ),
+    );
+
+    return Scaffold(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ContentWidth(
+            maxWidth: 1200,
+            child: PageHeader(
+              title: l10n.messagesTitle,
+              subtitle: l10n.messagesUnread(controller.unreadMessageCount),
+            ),
+          ),
+          Expanded(
+            child: ContentWidth(
+              maxWidth: 1200,
+              child: wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(width: 400, child: list),
+                        VerticalDivider(width: 1, color: context.colors.border),
+                        Expanded(
+                          child: selected == null
+                              ? EmptyState(icon: Icons.mail_outline, title: l10n.messagesSelect)
+                              : _MessageDetail(messageId: selected.id),
+                        ),
+                      ],
+                    )
+                  : list,
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-List<UntisMessage> _sortedMessages(List<UntisMessage> source) {
-  if (source.length <= 1) return source;
-  final indexed = source.asMap().entries.toList(growable: false);
-  indexed.sort((a, b) {
-    final aTime = a.value.sentDateTime;
-    final bTime = b.value.sentDateTime;
-    if (aTime != null && bTime != null) {
-      final cmp = bTime.compareTo(aTime);
-      if (cmp != 0) return cmp;
-    } else if (aTime != null) {
-      return -1;
-    } else if (bTime != null) {
-      return 1;
-    }
-    return a.key.compareTo(b.key);
-  });
-  return indexed.map((entry) => entry.value).toList(growable: false);
-}
-
-class _MessageRowTile extends StatelessWidget {
-  const _MessageRowTile({
-    required this.message,
-    required this.isSelected,
-    required this.onTap,
-  });
+class _MessageTile extends StatelessWidget {
+  const _MessageTile({required this.message, required this.selected, required this.onTap});
 
   final UntisMessage message;
-  final bool isSelected;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final isUnread = !message.isRead;
-    final subjectText =
-        message.subject.isNotEmpty ? message.subject : '(Kein Betreff)';
-    final senderText =
-        message.sender.isNotEmpty ? message.sender : 'Unbekannter Absender';
-    final dateLabel = _formatDateTimeCompact(message.sentDateTime);
-
-    return Material(
-      color: isSelected
-          ? colors.accent.withValues(alpha: 0.08)
-          : colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: isSelected
-              ? colors.accent.withValues(alpha: 0.45)
-              : colors.border,
-          width: 1,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 68),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final sent = message.sentDateTime;
+    final unread = !message.isRead;
+    return SectionCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      onTap: onTap,
+      color: selected ? colors.accent.withValues(alpha: 0.08) : null,
+      borderColor: selected ? colors.accent.withValues(alpha: 0.5) : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Container(
+              key: unread ? const ValueKey('unread-dot') : null,
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: unread ? colors.accent : Colors.transparent,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    if (isUnread) ...[
-                      Container(
-                        width: 8,
-                        height: 8,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: colors.accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
                     Expanded(
                       child: Text(
-                        senderText,
+                        message.subject.isNotEmpty ? message.subject : '–',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight:
-                              isUnread ? FontWeight.w600 : FontWeight.w500,
-                          color: colors.textSecondary,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: unread ? FontWeight.w800 : FontWeight.w600,
                         ),
                       ),
                     ),
-                    if (isUnread) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.accent.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: colors.accent.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: Text(
-                          'Neu',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: colors.accent,
-                          ),
-                        ),
+                    if (message.hasAttachments)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Icon(Icons.attach_file, size: 16, color: colors.textTertiary,
+                            semanticLabel: l10n.messagesAttachments),
                       ),
-                    ],
-                    if (dateLabel.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        dateLabel,
-                        style: tabularStyle(
-                          TextStyle(
-                            fontSize: 12,
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
-                const SizedBox(height: 6),
                 Text(
-                  subjectText,
-                  maxLines: 2,
+                  [
+                    if (message.sender.isNotEmpty) l10n.messagesFrom(message.sender),
+                    if (sent != null) Dates.of(context).medium(sent),
+                  ].join(' · '),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
-                    color: colors.textPrimary,
-                  ),
+                  style: theme.textTheme.bodySmall,
                 ),
-                if (message.body.isNotEmpty) ...[
-                  const SizedBox(height: 4),
+                if (message.body.isNotEmpty)
                   Text(
-                    message.body.replaceAll(RegExp(r'\s+'), ' ').trim(),
+                    htmlToPlainText(message.body),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.35,
-                      color: colors.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 13, color: colors.textSecondary),
                   ),
-                ],
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _MessageDetailPane extends StatelessWidget {
-  const _MessageDetailPane({required this.message});
+class _MessageDetail extends StatefulWidget {
+  const _MessageDetail({required this.messageId});
 
-  final UntisMessage message;
+  final int messageId;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final subjectText =
-        message.subject.isNotEmpty ? message.subject : '(Kein Betreff)';
-    final senderText =
-        message.sender.isNotEmpty ? message.sender : 'Unbekannter Absender';
-    final dateFull = _formatDateTimeFull(message.sentDateTime);
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      subjectText,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  if (!message.isRead) ...[
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: colors.accent.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        'Neu',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: colors.accent,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 16,
-                runSpacing: 6,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.person_outline,
-                        size: 16,
-                        color: colors.textSecondary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        senderText,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (dateFull.isNotEmpty)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.schedule_outlined,
-                          size: 16,
-                          color: colors.textSecondary,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          dateFull,
-                          style: tabularStyle(
-                            TextStyle(
-                              fontSize: 13,
-                              color: colors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Divider(height: 1, thickness: 1, color: colors.border),
-              const SizedBox(height: 18),
-              SelectableText(
-                message.body.isNotEmpty
-                    ? message.body
-                    : 'Diese Nachricht enthält keinen Text.',
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.55,
-                  color: message.body.isNotEmpty
-                      ? colors.textPrimary
-                      : colors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  State<_MessageDetail> createState() => _MessageDetailState();
 }
 
-class _MessageDetailScreen extends StatelessWidget {
-  const _MessageDetailScreen({required this.message});
-
-  final UntisMessage message;
-
+class _MessageDetailState extends State<_MessageDetail> {
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Nachricht'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: colors.border),
-        ),
-      ),
-      body: SafeArea(
-        child: _MessageDetailPane(message: message),
-      ),
-    );
+  void initState() {
+    super.initState();
+    _open();
   }
-}
-
-class _EmptyDetailPane extends StatelessWidget {
-  const _EmptyDetailPane({required this.hasMessages});
-
-  final bool hasMessages;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.mail_outline,
-              size: 36,
-              color: colors.textSecondary,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              hasMessages
-                  ? 'Nachricht auswählen'
-                  : 'Keine Nachricht zum Anzeigen',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: colors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  void didUpdateWidget(_MessageDetail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.messageId != widget.messageId) _open();
   }
-}
 
-class _EmptyInboxState extends StatelessWidget {
-  const _EmptyInboxState();
+  void _open() {
+    final controller = AppScope.read(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) controller.openMessage(widget.messageId);
+    });
+  }
+
+  Future<void> _openAttachment(UntisAttachment attachment) async {
+    final controller = AppScope.read(context);
+    final target = attachment.url.isNotEmpty
+        ? Uri.tryParse(attachment.url)
+        : controller.webAppUri('/messages');
+    if (target != null) await launchUrl(target, mode: LaunchMode.externalApplication);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final controller = AppScope.of(context);
+    final message = controller.messages.where((m) => m.id == widget.messageId).firstOrNull;
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
     final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    if (message == null) {
+      return EmptyState(icon: Icons.mail_outline, title: l10n.messagesSelect);
+    }
+    final sent = message.sentDateTime;
+    final dates = Dates.of(context);
+    final body = htmlToPlainText(message.body);
+    final web = controller.webAppUri('/messages');
+    return SelectionArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: colors.surfaceNested,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: colors.border),
-            ),
-            child: Icon(
-              Icons.inbox_outlined,
-              size: 26,
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Postfach ist leer',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: colors.textPrimary,
-            ),
-          ),
+          Text(message.subject, style: theme.textTheme.headlineSmall),
           const SizedBox(height: 6),
           Text(
-            'Aktuell liegen keine WebUntis-Nachrichten vor.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: colors.textSecondary,
-              height: 1.4,
-            ),
+            [
+              if (message.sender.isNotEmpty) l10n.messagesFrom(message.sender),
+              if (sent != null) '${dates.full(sent)}, ${dates.time(sent)}',
+            ].join(' · '),
+            style: theme.textTheme.bodySmall,
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PermissionNoticeCard extends StatelessWidget {
-  const _PermissionNoticeCard({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.signalChange.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.signalChange.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.lock_outline,
-            size: 18,
-            color: colors.signalChange,
+          const Divider(height: 32),
+          LinkifiedText(
+            body.isNotEmpty ? body : l10n.messagesNoBody,
+            style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.35,
-                color: colors.textPrimary,
+          if (!message.fullLoaded && body.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(l10n.messagesPreviewOnly,
+                style: TextStyle(fontSize: 12, color: colors.textTertiary)),
+          ],
+          if (message.attachments.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text(l10n.messagesAttachments, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            for (final a in message.attachments)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
+                  onPressed: () => _openAttachment(a),
+                  icon: const Icon(Icons.attach_file, size: 18),
+                  label: Text(a.name.isNotEmpty ? a.name : l10n.messagesAttachment,
+                      overflow: TextOverflow.ellipsis),
+                ),
               ),
+          ] else if (message.hasAttachments && web != null) ...[
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: () => launchUrl(web, mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: Text(l10n.messagesOpenInWebUntis),
             ),
-          ),
+          ],
         ],
       ),
     );
   }
-}
-
-String _formatDateTimeCompact(DateTime? dt) {
-  if (dt == null) return '';
-  final local = dt.toLocal();
-  final day = local.day.toString().padLeft(2, '0');
-  final month = local.month.toString().padLeft(2, '0');
-  return '$day.$month.${local.year}';
-}
-
-String _formatDateTimeFull(DateTime? dt) {
-  if (dt == null) return '';
-  final local = dt.toLocal();
-  final day = local.day.toString().padLeft(2, '0');
-  final month = local.month.toString().padLeft(2, '0');
-  final hour = local.hour.toString().padLeft(2, '0');
-  final minute = local.minute.toString().padLeft(2, '0');
-  return '$day.$month.${local.year}, $hour:$minute';
 }

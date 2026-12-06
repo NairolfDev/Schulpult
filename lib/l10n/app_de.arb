@@ -1,0 +1,1731 @@
+{
+  "@@locale": "de",
+  "appName": "Units",
+  "appTagline": "Dein Stundenplan. Klar, schnell, überall.",
+  "commonCancel": "Abbrechen",
+  "commonSave": "Speichern",
+  "commonDelete": "Löschen",
+  "commonClose": "Schließen",
+  "commonBack": "Zurück",
+  "commonNext": "Weiter",
+  "commonDone": "Fertig",
+  "commonRetry": "Erneut versuchen",
+  "commonEdit": "Bearbeiten",
+  "commonAdd": "Hinzufügen",
+  "commonReset": "Zurücksetzen",
+  "commonSkip": "Überspringen",
+  "commonDetails": "Details",
+  "commonShare": "Teilen",
+  "commonToday": "Heute",
+  "commonTomorrow": "Morgen",
+  "commonYesterday": "Gestern",
+  "commonNow": "Jetzt",
+  "commonNone": "Keine",
+  "commonUnknown": "Unbekannt",
+  "commonAutomatic": "Automatisch",
+  "commonOn": "An",
+  "commonOff": "Aus",
+  "commonSearch": "Suchen",
+  "commonLoading": "Lädt …",
+  "commonOffline": "Offline",
+  "commonMore": "Mehr",
+  "commonOk": "OK",
+  "commonYes": "Ja",
+  "commonNo": "Nein",
+  "commonMinutes": "{count, plural, =1{1 Minute} other{{count} Minuten}}",
+  "@commonMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonMinutesShort": "{count} min",
+  "@commonMinutesShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonHours": "{count, plural, =1{1 Stunde} other{{count} Stunden}}",
+  "@commonHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonDays": "{count, plural, =1{1 Tag} other{{count} Tage}}",
+  "@commonDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonInDays": "{count, plural, =0{heute} =1{morgen} other{in {count} Tagen}}",
+  "@commonInDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonDaysAgo": "{count, plural, =0{heute} =1{gestern} other{vor {count} Tagen}}",
+  "@commonDaysAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonLastSynced": "Aktualisiert {time}",
+  "@commonLastSynced": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "commonNeverSynced": "Noch nicht synchronisiert",
+  "commonPeriodRange": "{from}.–{to}. Stunde",
+  "@commonPeriodRange": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "commonPeriodSingle": "{number}. Stunde",
+  "@commonPeriodSingle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "navHome": "Start",
+  "navTimetable": "Plan",
+  "navGrades": "Noten",
+  "navAbsences": "Fehlzeiten",
+  "navMore": "Mehr",
+  "navFilter": "Suche & Räume",
+  "navTasks": "Planer",
+  "navMessages": "Nachrichten",
+  "navSettings": "Einstellungen",
+  "errorAuth": "Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen.",
+  "errorNetwork": "Keine Verbindung zu WebUntis. Es werden gespeicherte Daten angezeigt.",
+  "errorNetworkShort": "Keine Verbindung",
+  "errorServer": "WebUntis hat einen Fehler gemeldet.",
+  "errorGeneric": "Etwas ist schiefgelaufen.",
+  "issueForbidden": "Deine Schule gibt diese Daten für Schüler:innen nicht frei.",
+  "issueUnavailable": "Dieser Bereich wird von deinem WebUntis-Server nicht angeboten.",
+  "issueOffline": "Offline – zuletzt gespeicherte Daten.",
+  "issueFailed": "Konnte nicht geladen werden.",
+  "statusCancelled": "Entfall",
+  "statusSubstitution": "Vertretung",
+  "statusRoomChange": "Raumänderung",
+  "statusExam": "Prüfung",
+  "statusSpecial": "Sonderstunde",
+  "statusAdditional": "Zusatzstunde",
+  "statusCurrent": "Läuft gerade",
+  "statusPast": "Vorbei",
+  "statusRegular": "Regulär",
+  "statusHomework": "Hausübung",
+  "statusInfo": "Info",
+  "timeJustNow": "gerade eben",
+  "timeMinutesAgo": "vor {count} min",
+  "@timeMinutesAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "weekLabel": "KW {week}",
+  "@weekLabel": {
+    "placeholders": {
+      "week": {
+        "type": "int"
+      }
+    }
+  },
+  "timetableTitle": "Stundenplan",
+  "timetableViewWeek": "Woche",
+  "timetableViewDay": "Tag",
+  "timetablePrevWeek": "Vorherige Woche",
+  "timetableNextWeek": "Nächste Woche",
+  "timetablePrevDay": "Vorheriger Tag",
+  "timetableNextDay": "Nächster Tag",
+  "timetableToCurrentWeek": "Zur aktuellen Woche",
+  "timetableEmptyWeek": "Keine Stunden in dieser Woche",
+  "timetableEmptyWeekHint": "Vielleicht Ferien? Wische zur nächsten Woche.",
+  "timetableEmptyDay": "Keine Stunden an diesem Tag",
+  "timetableFreePeriod": "Freistunde",
+  "timetableBreak": "Pause · {minutes} min",
+  "@timetableBreak": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timetableNextWeekHint": "Wochenende – du siehst schon die nächste Woche.",
+  "timetableRefresh": "Aktualisieren",
+  "timetableExport": "Kalender-Export (.ics)",
+  "legendTitle": "Legende",
+  "legendShow": "Legende anzeigen",
+  "legendStatusSection": "Status",
+  "legendSubjectsSection": "Fächer diese Woche",
+  "legendCurrent": "Aktuelle Stunde",
+  "legendPast": "Bereits vorbei",
+  "legendHomework": "Hausübung fällig",
+  "legendMerged": "Doppelstunde (verbunden)",
+  "legendNowLine": "Aktuelle Uhrzeit",
+  "detailsTeacher": "Lehrkraft",
+  "detailsRoom": "Raum",
+  "detailsClass": "Klasse",
+  "detailsGroup": "Gruppe",
+  "detailsInfo": "Info",
+  "detailsLessonText": "Lehrstoff",
+  "detailsSubstText": "Vertretungstext",
+  "detailsInsteadOf": "statt {name}",
+  "@detailsInsteadOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "detailsExams": "Prüfungen",
+  "detailsHomework": "Hausübungen",
+  "detailsTeacherPlan": "Plan dieser Lehrkraft",
+  "detailsRoomPlan": "Plan dieses Raums",
+  "detailsClassPlan": "Plan dieser Klasse",
+  "detailsFreeRooms": "Freie Räume jetzt",
+  "detailsDuration": "{minutes} min",
+  "@detailsDuration": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "detailsRemaining": "noch {minutes} min",
+  "@detailsRemaining": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "detailsStartsIn": "beginnt in {minutes} min",
+  "@detailsStartsIn": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "shortcutsTitle": "Tastenkürzel",
+  "shortcutPrevNext": "Woche/Tag zurück/vor",
+  "shortcutToday": "Zu heute springen",
+  "shortcutRefresh": "Aktualisieren",
+  "shortcutTabs": "Bereiche wechseln",
+  "shortcutHelp": "Diese Übersicht",
+  "shortcutViewToggle": "Woche/Tag umschalten",
+  "shortcutPrint": "Entschuldigung drucken",
+  "exportTitle": "Kalender exportieren",
+  "exportHint": "Erstellt eine .ics-Datei für Google Kalender, Outlook & Co.",
+  "exportThisWeek": "Angezeigte Woche",
+  "exportFourWeeks": "Nächste 4 Wochen",
+  "exportExamsOnly": "Nur Prüfungen",
+  "exportIncludeExams": "Prüfungen einschließen",
+  "exportSkipCancelled": "Entfallene Stunden weglassen",
+  "exportButton": "Exportieren & teilen",
+  "exportFailed": "Export fehlgeschlagen.",
+  "welcomeTitle": "Willkommen bei Units",
+  "welcomeSubtitle": "Der schnelle, schöne Stundenplan für WebUntis.",
+  "welcomeFeature1": "Stundenplan mit Änderungen auf einen Blick",
+  "welcomeFeature2": "Fehlstunden, Entschuldigungen & Noten im Griff",
+  "welcomeFeature3": "Mehrere Schulen & Profile",
+  "welcomeLanguage": "Sprache",
+  "welcomeChooseSchool": "Schule auswählen",
+  "welcomePrivacy": "Deine Zugangsdaten bleiben verschlüsselt auf diesem Gerät.",
+  "languageSystem": "Systemsprache",
+  "languageSystemShort": "System",
+  "@languageSystemShort": {
+    "description": "Short label for the system language option in narrow toggles"
+  },
+  "languageGerman": "Deutsch",
+  "languageEnglish": "English",
+  "schoolSearchTitle": "Schule suchen",
+  "schoolSearchHint": "Name, Ort oder Kürzel der Schule",
+  "schoolSearchMinChars": "Mindestens 3 Zeichen eingeben",
+  "schoolSearchTooMany": "Zu viele Treffer – bitte genauer suchen.",
+  "schoolSearchNoResults": "Keine Schule gefunden",
+  "schoolSearchUnavailable": "Die Schulsuche ist gerade nicht erreichbar.",
+  "schoolSearchManual": "Schule nicht gefunden? Manuell eingeben",
+  "schoolSearchManualTitle": "Manuelle Eingabe",
+  "loginTitle": "Anmelden",
+  "loginReauthTitle": "Bitte erneut anmelden",
+  "loginReauthHint": "Dein Passwort ist auf diesem Gerät nicht (mehr) gespeichert.",
+  "loginSchool": "Schule",
+  "loginChangeSchool": "Ändern",
+  "loginUsername": "Benutzername",
+  "loginPassword": "Passwort",
+  "loginShowPassword": "Passwort anzeigen",
+  "loginHidePassword": "Passwort verbergen",
+  "loginSubmit": "Anmelden",
+  "loginAdvanced": "Erweitert",
+  "loginServer": "Server",
+  "loginServerHint": "z. B. schule.webuntis.com",
+  "loginSchoolName": "Schul-Kürzel (Login-Name)",
+  "loginProxy": "CORS-Proxy (nur Web)",
+  "loginProxyHint": "Wird später über Firebase bereitgestellt",
+  "loginRequired": "Pflichtfeld",
+  "loginOtherProfile": "Anderes Profil wählen",
+  "loginRemoveProfile": "Profil entfernen",
+  "loginWebHint": "Im Browser blockiert WebUntis direkte Anfragen (CORS). Nutze die Android-App oder einen Proxy.",
+  "profilesTitle": "Welche Schule?",
+  "profilesSubtitle": "Wähle dein Profil für diese Sitzung.",
+  "profilesAdd": "Schule hinzufügen",
+  "profilesManage": "Profile verwalten",
+  "profilesSwitch": "Profil wechseln",
+  "profilesLastUsed": "Zuletzt: {date}",
+  "@profilesLastUsed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "profilesRemoveConfirm": "Profil „{name}“ mit allen gespeicherten Daten und Noten entfernen?",
+  "@profilesRemoveConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "profilesActive": "Aktiv",
+  "profilesSignOut": "Abmelden",
+  "splashLoading": "Units startet …",
+  "homeGreetingMorning": "Guten Morgen, {name}",
+  "@homeGreetingMorning": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeGreetingDay": "Hallo, {name}",
+  "@homeGreetingDay": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeGreetingEvening": "Guten Abend, {name}",
+  "@homeGreetingEvening": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNow": "Jetzt",
+  "homeNext": "Danach",
+  "homeUpNext": "Als Nächstes",
+  "homeRemaining": "noch {minutes} min",
+  "@homeRemaining": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "homeStartsIn": "in {minutes} min",
+  "@homeStartsIn": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBreak": "Pause",
+  "homeBreakUntil": "Pause bis {time}",
+  "@homeBreakUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeBeforeSchool": "Gleich geht's los",
+  "homeSchoolOver": "Schulschluss",
+  "homeSchoolOverHint": "Für heute hast du es geschafft.",
+  "homeNoSchoolToday": "Heute kein Unterricht",
+  "homeNextSchoolDay": "Nächster Schultag: {day}",
+  "@homeNextSchoolDay": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "homeToday": "Heute",
+  "homeTodayCount": "{count, plural, =0{Keine Stunden} =1{1 Stunde} other{{count} Stunden}}",
+  "@homeTodayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeChanges": "Änderungen",
+  "homeChangesEmpty": "Keine Änderungen in den nächsten Tagen",
+  "homeChangesCount": "{count, plural, =1{1 Änderung} other{{count} Änderungen}}",
+  "@homeChangesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeNextExam": "Nächste Prüfung",
+  "homeNoExams": "Keine Prüfungen eingetragen",
+  "homeExamIn": "{days, plural, =0{Heute!} =1{Morgen} other{in {days} Tagen}}",
+  "@homeExamIn": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "homeMoreExams": "+{count} weitere",
+  "@homeMoreExams": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeHomework": "Hausübungen",
+  "homeHomeworkEmpty": "Nichts fällig",
+  "homeMessages": "{count, plural, =1{1 ungelesene Nachricht} other{{count} ungelesene Nachrichten}}",
+  "@homeMessages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeGradePrompts": "{count, plural, =1{1 Frage zu deinen Prüfungen} other{{count} Fragen zu deinen Prüfungen}}",
+  "@homeGradePrompts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeGradePromptsAction": "Jetzt beantworten",
+  "homeOpenTimetable": "Zum Stundenplan",
+  "homeSynced": "Stand {time}",
+  "@homeSynced": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "absencesUnexcusedTitle": "Unentschuldigt",
+  "absencesHoursOf": "{hours} / {limit} Std.",
+  "@absencesHoursOf": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "absencesLevelNone": "Alles entschuldigt – super!",
+  "absencesLevelLow": "Noch im grünen Bereich.",
+  "absencesLevelElevated": "Behalte das im Auge und entschuldige bald.",
+  "absencesLevelHigh": "Achtung: nur noch {left} Stunden bis zur Grenze! Bitte jetzt entschuldigen.",
+  "@absencesLevelHigh": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      }
+    }
+  },
+  "absencesLevelCritical": "{limit} unentschuldigte Stunden erreicht! Entschuldige SOFORT – sonst droht die Abmeldung vom Schulbesuch.",
+  "@absencesLevelCritical": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "absencesExcuseNow": "Jetzt entschuldigen",
+  "absencesOpenEntries": "{count, plural, =0{keine offenen Einträge} =1{1 offener Eintrag} other{{count} offene Einträge}}",
+  "@absencesOpenEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gradesTitle": "Noten",
+  "gradesTabOverview": "Übersicht",
+  "gradesTabEntries": "Einträge",
+  "gradesTabStats": "Statistik",
+  "gradesOverall": "Gesamtschnitt",
+  "gradesNoGrades": "Noch keine Noten",
+  "gradesNoGradesHint": "Nach jeder Prüfung fragt Units, wie es gelaufen ist. Du kannst auch selbst Noten eintragen.",
+  "gradesAdd": "Note eintragen",
+  "gradesEdit": "Eintrag bearbeiten",
+  "gradesSubject": "Fach",
+  "gradesCategory": "Kategorie",
+  "gradesTitleField": "Bezeichnung",
+  "gradesDate": "Datum",
+  "gradesGrade": "Note",
+  "gradesPercent": "Prozent",
+  "gradesEstimate": "Deine Einschätzung",
+  "gradesResult": "Ergebnis",
+  "gradesGradeOrPercent": "Note und/oder Prozent",
+  "gradesPercentMeans": "entspricht Note {grade}",
+  "@gradesPercentMeans": {
+    "placeholders": {
+      "grade": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesNeedValue": "Gib eine Note oder Prozent an.",
+  "gradesCount": "{count, plural, =0{keine Noten} =1{1 Note} other{{count} Noten}}",
+  "@gradesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gradesPendingCount": "{count, plural, =1{1 offen} other{{count} offen}}",
+  "@gradesPendingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gradesSourceWebUntis": "aus WebUntis",
+  "gradesSourceExam": "Prüfung",
+  "gradesSourceManual": "manuell",
+  "gradesStatusAwaitingEstimate": "Einschätzung offen",
+  "gradesStatusAwaitingResult": "Ergebnis offen",
+  "gradesStatusDone": "Fertig",
+  "gradesStatusSkipped": "Nicht bewertet",
+  "gradesCategorySchoolwork": "Schularbeit",
+  "gradesCategoryTest": "Test",
+  "gradesCategoryOral": "Mündlich",
+  "gradesCategoryParticipation": "Mitarbeit",
+  "gradesCategoryHomework": "Hausübung",
+  "gradesCategoryProject": "Projekt",
+  "gradesCategoryOther": "Sonstiges",
+  "gradesWeights": "Gewichtung",
+  "gradesWeightsHint": "Wie stark zählt jede Kategorie in diesem Fach?",
+  "gradesWeightsDefault": "Standard-Gewichtung",
+  "gradesWeightsReset": "Auf Standard zurücksetzen",
+  "gradesWhatDoINeed": "Was brauche ich?",
+  "gradesTarget": "Zielnote",
+  "gradesNextIn": "Nächste Leistung",
+  "gradesNeedResult": "Du brauchst mindestens eine {grade} (≈ {percent} %).",
+  "@gradesNeedResult": {
+    "placeholders": {
+      "grade": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesNeedSafe": "Das Ziel ist sicher – selbst mit einer 5.",
+  "gradesNeedUnreachable": "Mit einer Leistung nicht mehr erreichbar – selbst eine 1 reicht nicht.",
+  "gradesNeedNoData": "Trage zuerst Noten in diesem Fach ein.",
+  "gradesByCategory": "Nach Kategorie",
+  "gradesEntriesIn": "Einträge in {subject}",
+  "@gradesEntriesIn": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesDeleteConfirm": "Diesen Eintrag löschen?",
+  "gradesUntisImported": "{count, plural, =1{1 Note aus WebUntis übernommen} other{{count} Noten aus WebUntis übernommen}}",
+  "@gradesUntisImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gradesKey": "Notenschlüssel",
+  "gradesKeyHint": "Mindestprozent für jede Note",
+  "gradesKeyFrom": "Note {grade} ab",
+  "@gradesKeyFrom": {
+    "placeholders": {
+      "grade": {
+        "type": "int"
+      }
+    }
+  },
+  "gradesStatsAccuracy": "Treffsicherheit",
+  "gradesStatsAccuracyHint": "Wie nah deine Einschätzung am echten Ergebnis liegt",
+  "gradesStatsHitRate": "Treffer (± 0,5)",
+  "gradesStatsMeanError": "Ø Abweichung",
+  "gradesStatsPessimistic": "Du schätzt dich im Schnitt um {value} Noten zu schlecht ein.",
+  "@gradesStatsPessimistic": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesStatsOptimistic": "Du schätzt dich im Schnitt um {value} Noten zu gut ein.",
+  "@gradesStatsOptimistic": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesStatsSpotOn": "Deine Einschätzungen sind im Schnitt genau richtig.",
+  "gradesStatsEmpty": "Noch keine Statistik",
+  "gradesStatsEmptyHint": "Sobald du Prüfungen eingeschätzt und das Ergebnis erhalten hast, siehst du hier, wie gut du dich einschätzt.",
+  "gradesStatsScatter": "Einschätzung vs. Ergebnis",
+  "gradesStatsScatterHint": "Punkte auf der Linie = perfekt eingeschätzt",
+  "gradesStatsTrend": "Notenverlauf",
+  "gradesStatsPerSubject": "Genauigkeit pro Fach",
+  "gradesStatsPairs": "{count, plural, =1{aus 1 Prüfung} other{aus {count} Prüfungen}}",
+  "@gradesStatsPairs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gradesAxisEstimate": "Einschätzung",
+  "gradesAxisResult": "Ergebnis",
+  "promptEstimateTitle": "Wie ist es gelaufen?",
+  "promptEstimateQuestion": "Wie schätzt du „{title}“ ein?",
+  "@promptEstimateQuestion": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "promptResultTitle": "Schon zurück?",
+  "promptResultQuestion": "Hast du „{title}“ schon zurückbekommen? Wie war es wirklich?",
+  "@promptResultQuestion": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "promptYourEstimate": "Deine Einschätzung: {value}",
+  "@promptYourEstimate": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "promptNotYet": "Noch nicht",
+  "promptDontTrack": "Nicht bewerten",
+  "promptLater": "Später",
+  "promptProgress": "{current} von {total}",
+  "@promptProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "promptAllDone": "Danke! Alles eingetragen.",
+  "promptCompare": "Geschätzt {estimate} · Echt {actual}",
+  "@promptCompare": {
+    "placeholders": {
+      "estimate": {
+        "type": "String"
+      },
+      "actual": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesStatsDeviation": "Wie weit lagst du daneben?",
+  "gradesStatsDeviationHint": "Einschätzung minus Ergebnis, in Noten",
+  "gradesStatsTooOptimistic": "← zu optimistisch",
+  "gradesStatsTooPessimistic": "zu pessimistisch →",
+  "gradesStatsExams": "{count, plural, =1{1 Prüfung} other{{count} Prüfungen}}",
+  "@gradesStatsExams": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gradesStatsRecent": "Letzte Vergleiche",
+  "gradesStatsAvgOff": "Ø {value} daneben",
+  "@gradesStatsAvgOff": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesSubjectAverage": "Schnitt",
+  "gradesWeightPercent": "{value} %",
+  "@gradesWeightPercent": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "gradesEstimateOptional": "Einschätzung (optional)",
+  "gradesInvalidKey": "Die Grenzen müssen absteigend sein (Note 1 am höchsten).",
+  "widgetNow": "Jetzt: {subject} · noch {minutes} min",
+  "@widgetNow": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "widgetNext": "Als Nächstes: {subject} in {minutes} min",
+  "@widgetNext": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "widgetSchoolOver": "Unterricht für heute vorbei",
+  "widgetNoLessons": "Heute kein Unterricht",
+  "widgetNextDay": "Nächster Schultag: {day}",
+  "@widgetNextDay": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetCancelled": "entfällt",
+  "widgetSubstitution": "Vertretung",
+  "widgetExam": "Prüfung",
+  "widgetWeekTitle": "Wochenplan",
+  "widgetAbsencesTitle": "Fehlstunden",
+  "widgetAbsenceUnit": "unentschuldigt · Grenze {limit}",
+  "@widgetAbsenceUnit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "widgetQuickPrint": "Entschuldigung drucken",
+  "notifyChannelName": "Stundenplan-Änderungen",
+  "notifyChannelDescription": "Entfall, Vertretung, Raumänderung und neue Prüfungen",
+  "notifyTitle": "{count, plural, =1{Stundenplan-Änderung} other{{count} Stundenplan-Änderungen}}",
+  "@notifyTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notifyCancelled": "{subject} entfällt ({day}, {time})",
+  "@notifyCancelled": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "notifySubstitution": "Vertretung in {subject} ({day}, {time})",
+  "@notifySubstitution": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyRoomChange": "{subject}: Raum {room} ({day}, {time})",
+  "@notifyRoomChange": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "room": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyNewExam": "Neue Prüfung: {subject} am {day}",
+  "@notifyNewExam": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyMore": "+{count} weitere",
+  "@notifyMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "absencesTitle": "Fehlzeiten",
+  "absencesExcused": "Entschuldigt",
+  "absencesHoursUnit": "{count, plural, =1{1 Std.} other{{count} Std.}}",
+  "@absencesHoursUnit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "absencesSchoolYear": "Schuljahr {year}",
+  "@absencesSchoolYear": {
+    "placeholders": {
+      "year": {
+        "type": "String"
+      }
+    }
+  },
+  "absencesFilterOpen": "Offen",
+  "absencesFilterExcused": "Entschuldigt",
+  "absencesFilterAll": "Alle",
+  "absencesEmpty": "Keine Fehlzeiten",
+  "absencesEmptyHint": "Hier erscheinen deine Fehlzeiten aus WebUntis.",
+  "absencesEmptyOpen": "Nichts offen – alles entschuldigt.",
+  "absencesStatusOpen": "offen",
+  "absencesStatusExcused": "entschuldigt",
+  "absencesOverdue": "{count, plural, =1{1 Eintrag ist älter als die Frist} other{{count} Einträge sind älter als die Frist}}",
+  "@absencesOverdue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "absencesDeadlineIn": "{days, plural, =0{Frist läuft heute ab} =1{noch 1 Tag Frist} other{noch {days} Tage Frist}}",
+  "@absencesDeadlineIn": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "absencesReport": "Abwesenheit melden",
+  "absencesReportFrom": "Von",
+  "absencesReportTo": "Bis",
+  "absencesReportReason": "Grund",
+  "absencesReportNote": "Notiz (optional)",
+  "absencesReportSubmit": "An WebUntis senden",
+  "absencesReportSent": "Abwesenheit gemeldet",
+  "absencesReportForbidden": "Deine Schule erlaubt keine Meldung über die App. Du kannst aber eine Entschuldigung drucken.",
+  "absencesReportPrintInstead": "Stattdessen als Entschuldigung drucken",
+  "absencesPrint": "Entschuldigung drucken",
+  "absencesPrintDay": "Für diesen Tag drucken",
+  "absencesPrintSummary": "{days, plural, =1{1 Tag} other{{days} Tage}} · {hours} Schulstunden",
+  "@absencesPrintSummary": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "absencesPrintEmptyForm": "Leeres Formular",
+  "absencesPrintAll": "Alle Abwesenheiten drucken",
+  "absencesPrintReasonTitle": "Abwesenheitsgrund",
+  "absencesReasonIllness": "Krankheit",
+  "absencesReasonDoctor": "Arzttermin",
+  "absencesReasonPrivate": "Privater Grund",
+  "absencesReasonBlank": "Leer lassen",
+  "absencesReasonCustom": "Eigener Grund (optional)",
+  "absencesReasonCustomHint": "z. B. Facharzttermin",
+  "absencesPrintFailed": "PDF konnte nicht erstellt werden: {error}",
+  "@absencesPrintFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "absencesPrintPdfNote": "Das Formular ist auf Deutsch, weil es in der Schule abgegeben wird.",
+  "absencesMissingTeacher": "Klassenlehrkraft fehlt auf der Entschuldigung.",
+  "absencesMissingTeacherAction": "Eintragen",
+  "absencesSettingsHint": "Grenze und Frist änderst du in den Einstellungen.",
+  "absencesMinutes": "{time} h",
+  "@absencesMinutes": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "filterTitle": "Suche & Räume",
+  "filterModePlans": "Pläne",
+  "filterModeFreeRooms": "Freie Räume",
+  "filterModeTeachers": "Lehrkräfte finden",
+  "filterCategoryTeacher": "Lehrkraft",
+  "filterCategoryClass": "Klasse",
+  "filterCategoryRoom": "Raum",
+  "filterCategorySubject": "Fach",
+  "filterSearchHint": "Suchen nach Kürzel oder Name…",
+  "filterNoMasterData": "Keine Stammdaten",
+  "filterNoMasterDataHint": "Deine Schule gibt diese Liste nicht frei oder sie wurde noch nicht geladen.",
+  "filterNoResults": "Keine Treffer",
+  "filterNoResultsHint": "Versuch es mit einem anderen Suchbegriff.",
+  "filterBackToSearch": "Zurück zur Suche",
+  "filterPlanEmpty": "In dieser Woche keine Stunden",
+  "filterAt": "Stand {time}",
+  "@filterAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "filterFreeCount": "{count, plural, =0{kein Raum frei} =1{1 Raum frei} other{{count} Räume frei}}",
+  "@filterFreeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterFreeUntil": "frei bis {time}",
+  "@filterFreeUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "filterFreeRestOfDay": "den restlichen Tag frei",
+  "filterLoadDay": "Tagesplan laden",
+  "filterRefresh": "Aktualisieren",
+  "filterDayNotLoaded": "Für freie Räume und Lehrkräfte wird der Tagesplan der Schule benötigt.",
+  "filterTeacherNow": "jetzt in {room} · {subject}",
+  "@filterTeacherNow": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      },
+      "subject": {
+        "type": "String"
+      }
+    }
+  },
+  "filterTeacherNext": "ab {time} in {room}",
+  "@filterTeacherNext": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "filterTeacherFree": "gerade keine Stunde",
+  "filterTeacherDone": "heute keine Stunden mehr",
+  "filterTeachersCount": "{count, plural, =1{1 Lehrkraft} other{{count} Lehrkräfte}}",
+  "@filterTeachersCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterOpenPlan": "Plan öffnen",
+  "tasksTitle": "Planer",
+  "tasksTabExams": "Prüfungen",
+  "tasksTabHomework": "Hausübungen",
+  "tasksTabClassReg": "Klassenbuch",
+  "tasksExamsEmpty": "Keine Prüfungen eingetragen",
+  "tasksExamsEmptyHint": "Sobald in WebUntis Prüfungen stehen, siehst du sie hier – mit Countdown.",
+  "tasksHomeworkEmpty": "Keine Hausübungen",
+  "tasksHomeworkEmptyHint": "Aktuell ist nichts in WebUntis eingetragen.",
+  "tasksClassRegEmpty": "Keine Einträge",
+  "tasksClassRegEmptyHint": "Im Klassenbuch gibt es für dich gerade keine Einträge.",
+  "tasksUpcoming": "Bevorstehend",
+  "tasksPast": "Vergangen",
+  "tasksDue": "fällig {day}",
+  "@tasksDue": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "tasksDone": "erledigt",
+  "tasksOverdue": "überfällig",
+  "tasksExamCountdownToday": "Heute!",
+  "tasksExamCountdownTomorrow": "Morgen",
+  "tasksExamCountdownDays": "in {days} Tagen",
+  "@tasksExamCountdownDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "tasksExamRate": "Einschätzen",
+  "tasksExamTime": "{start}–{end}",
+  "@tasksExamTime": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "messagesTitle": "Nachrichten",
+  "messagesEmpty": "Keine Nachrichten",
+  "messagesEmptyHint": "Mitteilungen aus WebUntis erscheinen hier.",
+  "messagesUnread": "{count, plural, =0{alles gelesen} =1{1 ungelesen} other{{count} ungelesen}}",
+  "@messagesUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messagesFrom": "von {sender}",
+  "@messagesFrom": {
+    "placeholders": {
+      "sender": {
+        "type": "String"
+      }
+    }
+  },
+  "messagesNoBody": "Diese Nachricht hat keinen Text.",
+  "messagesSelect": "Wähle eine Nachricht aus.",
+  "settingsTitle": "Einstellungen",
+  "settingsSectionProfile": "Profil",
+  "settingsSectionAppearance": "Darstellung",
+  "settingsSectionTimetable": "Stundenplan",
+  "settingsSectionAbsences": "Fehlzeiten & Entschuldigung",
+  "settingsSectionGrades": "Noten",
+  "settingsSectionNotifications": "Benachrichtigungen & Sync",
+  "settingsSectionData": "Daten & Diagnose",
+  "settingsSectionAbout": "Über Units",
+  "settingsOtherProfiles": "Weitere Profile",
+  "settingsStudentName": "Name auf der Entschuldigung",
+  "settingsClassTeacher": "Klassenlehrkraft",
+  "settingsAutoDetected": "Automatisch erkannt: {value}",
+  "@settingsAutoDetected": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsNotDetected": "Nicht automatisch erkannt – bitte eintragen.",
+  "settingsOverrideHint": "Leer lassen für den erkannten Wert",
+  "settingsSelfAuthorized": "Ich bin eigenberechtigt (18+)",
+  "settingsSelfAuthorizedHint": "Ändert das Unterschriftsfeld auf der Entschuldigung.",
+  "settingsSchoolName": "Schulname",
+  "settingsSchoolAddress": "Schuladresse",
+  "settingsSchoolHint": "Erscheint im Kopf der Entschuldigung.",
+  "settingsSignOut": "Abmelden",
+  "settingsSignOutHint": "Passwort vergessen, Profil bleibt erhalten",
+  "settingsLanguage": "Sprache",
+  "settingsTheme": "Design",
+  "settingsThemeSystem": "System",
+  "settingsThemeLight": "Hell",
+  "settingsThemeDark": "Dunkel",
+  "settingsAccent": "Akzentfarbe",
+  "settingsSubjectColors": "Fachfarben",
+  "settingsSubjectColorsUnits": "Units",
+  "settingsSubjectColorsWebUntis": "WebUntis",
+  "settingsSubjectColorsHint": "Units nutzt ruhige Farben, die sich nicht mit den Statusfarben beißen.",
+  "settingsCompact": "Kompakte Darstellung",
+  "settingsDefaultView": "Standardansicht",
+  "settingsMerge": "Doppelstunden verbinden",
+  "settingsMergeHint": "Gleiche Stunden direkt hintereinander werden ein Block.",
+  "settingsDimPast": "Vergangenes abdunkeln",
+  "settingsDimPastHint": "Im Stundenplan, auf der Startseite und in den Widgets",
+  "settingsTimeAxis": "Zeitachse",
+  "settingsTimeAxisTime": "Uhrzeit",
+  "settingsTimeAxisPeriods": "Stundennummer",
+  "settingsLongTeacherNames": "Lange Lehrernamen",
+  "settingsShowLegend": "Legende anzeigen",
+  "settingsStartTab": "Start-Tab",
+  "settingsThreshold": "Grenze unentschuldigter Stunden",
+  "settingsThresholdHint": "Ab {hours} Stunden wird alles knallrot.",
+  "@settingsThresholdHint": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsDeadline": "Frist zum Entschuldigen",
+  "settingsDeadlineValue": "{days, plural, =1{1 Tag} other{{days} Tage}}",
+  "@settingsDeadlineValue": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsGradePrompts": "Nach Prüfungen fragen",
+  "settingsGradePromptsHint": "„Wie ist es gelaufen?“ beim nächsten Öffnen der App",
+  "settingsGradeKey": "Notenschlüssel",
+  "settingsExportGrades": "Sicherung exportieren",
+  "settingsImportGrades": "Sicherung importieren",
+  "settingsImportGradesHint": "Füge hier den Inhalt der Sicherungsdatei (JSON) ein.",
+  "settingsImportFailed": "Das sieht nicht nach einer Units-Sicherung aus.",
+  "settingsImported": "{count, plural, =1{1 Eintrag importiert} other{{count} Einträge importiert}}",
+  "@settingsImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBackgroundSync": "Im Hintergrund aktualisieren",
+  "settingsBackgroundSyncHint": "Für Widgets und Benachrichtigungen (Android)",
+  "settingsInterval": "Intervall",
+  "settingsIntervalValue": "alle {minutes} min",
+  "@settingsIntervalValue": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsNotifyCancellations": "Entfall",
+  "settingsNotifySubstitutions": "Vertretungen",
+  "settingsNotifyRooms": "Raumänderungen",
+  "settingsNotifyExams": "Neue Prüfungen",
+  "settingsNotifyAndroidOnly": "Benachrichtigungen gibt es derzeit nur in der Android-App.",
+  "settingsClearCache": "Zwischenspeicher leeren",
+  "settingsClearCacheHint": "Gespeicherte Stundenpläne und Daten dieses Profils",
+  "settingsCacheCleared": "Zwischenspeicher geleert",
+  "settingsDiagnostics": "Verbindungsdiagnose",
+  "settingsDiagnosticsHint": "Zeigt, welche WebUntis-Bereiche deine Schule freigibt",
+  "settingsDiagnosticsOk": "OK",
+  "settingsShortcuts": "Tastenkürzel",
+  "settingsVersion": "Version {version}",
+  "@settingsVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAboutText": "Ein schneller, schöner WebUntis-Client. Nicht offiziell mit Untis verbunden.",
+  "settingsProxy": "CORS-Proxy (Web)",
+  "updateTitle": "Update verfügbar",
+  "updateBody": "Units {version} ist da – du nutzt {current}.",
+  "@updateBody": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "updateWhatsNew": "Neu in dieser Version",
+  "updateNow": "Jetzt aktualisieren",
+  "updateLater": "Später",
+  "updateSkip": "Diese Version überspringen",
+  "updateHintAndroid": "Die APK wird im Browser heruntergeladen. Tippe sie danach an und bestätige „Installieren“ – deine Daten bleiben erhalten.",
+  "updateHintWindows": "Lade das Setup herunter und starte es – es ersetzt die alte Version.",
+  "updateHintMacos": "Lade die DMG herunter und ziehe Units in den Ordner „Programme“, um die alte Version zu ersetzen.",
+  "updateHintLinux": "Lade das Archiv herunter und entpacke es über die alte Version.",
+  "updateHintIos": "Installiere die neue Version wie beim ersten Mal (AltStore, Sideloadly oder Xcode) – die Anleitung steht auf der Release-Seite.",
+  "updateUpToDate": "Du hast die neueste Version ({version}).",
+  "@updateUpToDate": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckFailed": "Update-Prüfung fehlgeschlagen. Bist du online?",
+  "settingsCheckUpdates": "Automatisch nach Updates suchen",
+  "settingsCheckUpdatesHint": "Beim Start, höchstens zweimal am Tag – über GitHub bzw. Google Play.",
+  "settingsCheckNow": "Jetzt nach Updates suchen",
+  "settingsSyncWatch": "An Smartwatch senden",
+  "settingsSyncWatchHint": "Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch.",
+  "filterNow": "Jetzt",
+  "filterSlot": "{name}. · {time}",
+  "@filterSlot": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "absencesPrintFailedShort": "PDF konnte nicht erstellt werden.",
+  "diagStatusForbidden": "nicht freigegeben",
+  "diagStatusMissing": "nicht vorhanden",
+  "diagStatusOffline": "keine Verbindung",
+  "diagStatusError": "Fehler",
+  "messagesAttachments": "Anhänge",
+  "messagesAttachment": "Anhang",
+  "messagesPreviewOnly": "Nur Vorschau – der volle Text lädt, sobald eine Verbindung besteht.",
+  "messagesOpenInWebUntis": "In WebUntis öffnen",
+  "absencesDeadlinePassed": "Frist abgelaufen am {date}",
+  "@absencesDeadlinePassed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "absencesReportWholeDay": "Ganzer Tag",
+  "absencesReportFromTime": "ab",
+  "absencesReportToTime": "bis",
+  "tasksTabMine": "Meine",
+  "todoAdd": "Neue Aufgabe",
+  "todoEmpty": "Noch keine eigenen Aufgaben",
+  "todoEmptyHint": "Plane Referate, Lernen oder Erledigungen. Deine Aufgaben bleiben nur auf diesem Gerät.",
+  "todoEdit": "Aufgabe bearbeiten",
+  "todoTitle": "Titel",
+  "todoTitleHint": "Was ist zu tun?",
+  "todoSubject": "Fach",
+  "todoNoSubject": "Kein Fach",
+  "todoDue": "Fällig",
+  "todoNoDue": "Kein Datum",
+  "todoRemind": "Erinnerung",
+  "todoNoRemind": "Keine Erinnerung",
+  "todoNote": "Notiz",
+  "todoChecklist": "Checkliste",
+  "todoChecklistAdd": "Schritt hinzufügen",
+  "todoDeleted": "Aufgabe gelöscht",
+  "todoUndo": "Rückgängig",
+  "todoClearDone": "Erledigte entfernen",
+  "todoSectionOpen": "Offen",
+  "todoSectionDone": "Erledigt",
+  "todoToggleDone": "Erledigt umschalten",
+  "studyPlanCreate": "Lernplan erstellen",
+  "studyPlanRemove": "Lernplan entfernen",
+  "studyPlanActive": "Lernplan aktiv",
+  "studyPlanSessions": "Lerneinheiten: {count}",
+  "@studyPlanSessions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "studyPlanHint": "Units verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.",
+  "studyPlanStep": "{subject}: lernen ({step}/{total})",
+  "@studyPlanStep": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "studyPlanFinal": "{subject}: wiederholen",
+  "@studyPlanFinal": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      }
+    }
+  },
+  "studyPlanCreated": "{count, plural, =1{1 Lerneinheit angelegt} other{{count} Lerneinheiten angelegt}}",
+  "@studyPlanCreated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "studyPlanTooLate": "Für einen Lernplan ist die Zeit zu knapp.",
+  "homeworkMarkDone": "Als erledigt markieren",
+  "homeworkMarkOpen": "Als offen markieren",
+  "homeworkFilterOpen": "Offen",
+  "homeworkFilterAll": "Alle",
+  "homeworkTeacher": "von {teacher}",
+  "@homeworkTeacher": {
+    "placeholders": {
+      "teacher": {
+        "type": "String"
+      }
+    }
+  },
+  "homeworkAllDone": "Alles erledigt",
+  "homeworkAllDoneHint": "Keine offenen Hausübungen. Erledigte findest du unter „Alle“.",
+  "notesLesson": "Notiz zu dieser Stunde",
+  "notesSubject": "Notiz zum Fach",
+  "notesHint": "Nur auf diesem Gerät gespeichert",
+  "notesHasNote": "Notiz vorhanden",
+  "detailsTopic": "Lehrstoff",
+  "detailsLessonNotes": "Stundeninfo",
+  "detailsLoadingTopic": "Lehrstoff wird geladen…",
+  "holidayCountdown": "{days, plural, =0{Ab morgen frei} =1{Noch 1 Schultag} other{Noch {days} Schultage}}",
+  "@holidayCountdown": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "holidayNow": "Bis {date}",
+  "@holidayNow": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "holidayFrom": "{start} – {end}",
+  "@holidayFrom": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "holidayNoSchool": "{name}: keine Schule",
+  "@holidayNoSchool": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNewsTitle": "Heute an der Schule",
+  "homeDueTitle": "Heute fällig",
+  "homeDueTomorrow": "Morgen fällig",
+  "homeDueOverdue": "{count} überfällig",
+  "@homeDueOverdue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeHolidayTitle": "Ferien",
+  "searchTitle": "Suche",
+  "searchHint": "Fächer, Lehrkräfte, Räume, Aufgaben …",
+  "searchNoResults": "Keine Treffer für „{query}“",
+  "@searchNoResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "searchQuick": "Schnellzugriff",
+  "searchGroupAction": "Aktionen",
+  "searchGroupTodo": "Meine Aufgaben",
+  "searchGroupExam": "Prüfungen",
+  "searchGroupHomework": "Hausübungen",
+  "searchGroupSubject": "Fächer",
+  "searchGroupTeacher": "Lehrkräfte",
+  "searchGroupRoom": "Räume",
+  "searchGroupClass": "Klassen",
+  "searchGroupMessage": "Nachrichten",
+  "searchGroupNote": "Notizen",
+  "searchGroupGrade": "Noten",
+  "searchGroupSetting": "Seiten & Einstellungen",
+  "searchActionPrint": "Entschuldigung drucken",
+  "searchActionReport": "Abwesenheit melden",
+  "searchKeywordsAppearance": "design theme dunkel hell farbe akzent schrift dark mode",
+  "searchKeywordsTimetable": "stundenplan raster anzeige doppelstunden legende",
+  "searchKeywordsNotifications": "benachrichtigung erinnerung push ton",
+  "searchKeywordsData": "cache export import backup löschen speicher",
+  "searchKeywordsGrades": "noten schnitt rechner gewichtung",
+  "searchKeywordsAbsences": "fehlstunden grenze frist entschuldigung",
+  "shortcutSearch": "Suchen",
+  "homeCustomize": "Startseite anpassen",
+  "homeCustomizeHint": "Ziehe die Karten in deine Reihenfolge und blende aus, was du nicht brauchst.",
+  "homeCardNow": "Jetzt & Nächste",
+  "homeCardDay": "Heute",
+  "homeCardAbsences": "Fehlstunden",
+  "homeCardDue": "Heute fällig",
+  "homeCardNews": "Heute an der Schule",
+  "homeCardExams": "Nächste Prüfung",
+  "homeCardChanges": "Änderungen",
+  "homeCardHomework": "Hausübungen",
+  "homeCardHolidays": "Ferien-Countdown",
+  "homeCardMessages": "Ungelesene Nachrichten",
+  "timetableJumpToDate": "Datum wählen",
+  "timetableShareImage": "Woche als Bild teilen",
+  "timetableShareImageFailed": "Das Bild konnte nicht erstellt werden.",
+  "shareLesson": "Stunde teilen",
+  "shareExam": "Prüfung teilen",
+  "shareRoom": "Raum {room}",
+  "@shareRoom": {
+    "placeholders": {
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "gradesCategoryAverages": "Schnitt nach Kategorie",
+  "gradesExportCsv": "Noten als CSV exportieren",
+  "absencesExportCsv": "Fehlzeiten als CSV exportieren",
+  "settingsImportFromFile": "Aus Datei importieren",
+  "settingsBackup": "Sicherung (Noten, Planer, Notizen)",
+  "settingsBackupHint": "Exportiert alles, was nur auf diesem Gerät liegt, als Datei.",
+  "settingsBackupExport": "Sicherung exportieren",
+  "settingsBackupImport": "Sicherung importieren",
+  "settingsStartTabTasks": "Planer",
+  "settingsStartTabMessages": "Nachrichten",
+  "settingsStartTabFilter": "Suche & Filter",
+  "csvGradesHeader": "Datum;Fach;Kategorie;Titel;Einschätzung;Ergebnis;Status",
+  "csvAbsencesHeader": "Datum;Von;Bis;Bis Datum;Stunden;Grund;Notiz;Entschuldigt",
+  "settingsPasteInstead": "Text einfügen",
+  "settingsImportChoose": "Datei wählen",
+  "reminderBriefingTitle": "{weekday}: {count, plural, =1{1 Stunde} other{{count} Stunden}}",
+  "@reminderBriefingTitle": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderBriefingAllCancelled": "{weekday}: Alle Stunden entfallen",
+  "@reminderBriefingAllCancelled": {
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBriefingStart": "Beginn {details}",
+  "@reminderBriefingStart": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBriefingCancelled": "{count, plural, =1{1 Entfall} other{{count} Entfälle}}",
+  "@reminderBriefingCancelled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderBriefingChanges": "{count, plural, =1{1 Änderung} other{{count} Änderungen}}",
+  "@reminderBriefingChanges": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderBriefingHomework": "HÜ fällig: {subjects}",
+  "@reminderBriefingHomework": {
+    "placeholders": {
+      "subjects": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBriefingExam": "Prüfung: {subjects}",
+  "@reminderBriefingExam": {
+    "placeholders": {
+      "subjects": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBriefingTodos": "{count, plural, =1{1 Aufgabe fällig} other{{count} Aufgaben fällig}}",
+  "@reminderBriefingTodos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderNextTitle": "{subject} in {minutes} min",
+  "@reminderNextTitle": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderLiveUntil": "bis {time}",
+  "@reminderLiveUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderLiveNext": "danach {lesson}",
+  "@reminderLiveNext": {
+    "placeholders": {
+      "lesson": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderExamTomorrow": "Morgen Prüfung: {subject}",
+  "@reminderExamTomorrow": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderExamInDays": "In {days} Tagen Prüfung: {subject}",
+  "@reminderExamInDays": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderHomeworkTitle": "Morgen fällig: {subjects}",
+  "@reminderHomeworkTitle": {
+    "placeholders": {
+      "subjects": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderExcuseTitle": "{count, plural, =1{Entschuldigung bis morgen abgeben} other{{count} Entschuldigungen bis morgen abgeben}}",
+  "@reminderExcuseTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderChannelBriefing": "Morgen-Übersicht",
+  "reminderChannelLessons": "Nächste Stunde",
+  "reminderChannelPlanner": "Prüfungen, HÜ und Aufgaben",
+  "reminderChannelLive": "Laufende Stunde",
+  "reminderChannelExcuse": "Entschuldigungsfristen",
+  "settingsSectionReminders": "Erinnerungen",
+  "settingsRemindersHint": "Werden lokal auf diesem Gerät geplant und nach jedem Abgleich aktualisiert.",
+  "settingsRemindersLinuxHint": "Unter Linux erscheinen Erinnerungen nur, solange Units läuft.",
+  "settingsRemindBriefing": "Morgen-Übersicht",
+  "settingsRemindBriefingHint": "Stunden, erster Raum, Entfälle, HÜ und Prüfungen des Tages",
+  "settingsRemindAt": "Um {time}",
+  "@settingsRemindAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRemindNextLesson": "Vor jeder Stunde",
+  "settingsRemindNextLessonHint": "{minutes} Minuten vorher, mit Raum",
+  "@settingsRemindNextLessonHint": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRemindExams": "Vor Prüfungen",
+  "settingsRemindExamDays": "{days, plural, =1{Am Abend davor} other{{days} Tage vorher}}",
+  "@settingsRemindExamDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRemindHomework": "HÜ am Vorabend",
+  "settingsRemindTodos": "Eigene Aufgaben",
+  "settingsRemindTodosHint": "Zur Erinnerungszeit der Aufgabe",
+  "settingsRemindExcuse": "Entschuldigungsfrist",
+  "settingsRemindExcuseHint": "Am Abend vor Fristende",
+  "settingsRemindEvening": "Uhrzeit für Abend-Erinnerungen",
+  "settingsLiveLesson": "Live-Stunde",
+  "settingsLiveLessonHint": "Laufende Benachrichtigung mit Restzeit und nächster Stunde",
+  "settingsRemindTest": "Test-Erinnerung senden",
+  "settingsRemindTestBody": "So sehen Erinnerungen von Units aus.",
+  "settingsRemindPlanned": "{count, plural, =0{Keine Erinnerung geplant} =1{1 Erinnerung geplant} other{{count} Erinnerungen geplant}}",
+  "@settingsRemindPlanned": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRemindDaysShort": "{days, plural, =1{1 Tag} other{{days} Tage}}",
+  "@settingsRemindDaysShort": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "qrLoginButton": "Mit QR-Code anmelden",
+  "qrLoginTitle": "Anmelden mit QR-Code",
+  "qrLoginHint": "Funktioniert auch bei Schulen mit Microsoft- oder Schul-Login. Öffne WebUntis im Browser: Profil → Freigaben → Datenzugang → „Anzeigen“.",
+  "qrLoginScan": "Halte die Kamera auf den QR-Code",
+  "qrLoginNoCamera": "Kamera nicht verfügbar – füge stattdessen den Link ein.",
+  "qrLoginPaste": "Link einfügen (untis://setschool…)",
+  "qrLoginPasteButton": "Aus Zwischenablage",
+  "qrLoginInvalid": "Das ist kein gültiger WebUntis-Zugangscode.",
+  "qrLoginFound": "{user} bei {school}",
+  "@qrLoginFound": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      },
+      "school": {
+        "type": "String"
+      }
+    }
+  },
+  "qrLoginSubmit": "Anmelden",
+  "qrLoginSecretBadge": "Angemeldet per QR-Code",
+  "lockReason": "Entsperre Units, um deinen Stundenplan zu sehen",
+  "lockTitle": "Units ist gesperrt",
+  "lockHint": "Mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren.",
+  "lockFailed": "Nicht entsperrt. Versuch es noch einmal.",
+  "lockUnlock": "Entsperren",
+  "accentIndigo": "Indigo",
+  "accentBlue": "Blau",
+  "accentTeal": "Türkis",
+  "accentGreen": "Grün",
+  "accentOrange": "Orange",
+  "accentPink": "Pink",
+  "accentSystem": "Systemfarbe",
+  "accentSystemHint": "Passt sich deinem Hintergrundbild bzw. der Systemakzentfarbe an.",
+  "accentCustom": "Eigene Farbe",
+  "accentHue": "Farbton",
+  "settingsAmoled": "Reines Schwarz",
+  "settingsAmoledHint": "Dunkles Design mit schwarzem Hintergrund, spart Akku bei OLED-Displays.",
+  "settingsReduceMotion": "Bewegung reduzieren",
+  "settingsReduceMotionHint": "Schaltet Animationen und Seitenübergänge ab.",
+  "settingsHaptics": "Haptisches Feedback",
+  "settingsHapticsHint": "Kurze Vibration beim Abhaken und Umschalten.",
+  "settingsSectionSecurity": "Sicherheit",
+  "settingsAppLock": "App-Sperre",
+  "settingsAppLockHint": "Beim Öffnen Fingerabdruck, Gesicht oder Geräte-PIN abfragen.",
+  "settingsAppLockUnavailable": "Richte zuerst eine Bildschirmsperre auf diesem Gerät ein.",
+  "settingsAppLockAfter": "Sperren nach",
+  "settingsAppLockImmediately": "Sofort",
+  "settingsAppLockMinutes": "{minutes} min",
+  "@settingsAppLockMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAppLockConfirm": "Bestätige, um die App-Sperre einzuschalten",
+  "commonOfflineRetry": "Offline. Tippen, um es erneut zu versuchen.",
+  "widgetMinutesLeft": "noch {minutes} min",
+  "@widgetMinutesLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "widgetNowLabel": "Jetzt",
+  "widgetThenLabel": "Danach",
+  "widgetFreeNow": "Gerade frei",
+  "widgetAgendaTitle": "Prüfungen & HÜ",
+  "widgetAgendaExams": "Prüfungen",
+  "widgetAgendaHomework": "Hausübungen",
+  "widgetAgendaNoExams": "Keine Prüfungen in Sicht",
+  "widgetAgendaNoHomework": "Alles erledigt",
+  "shortcutTimetable": "Stundenplan",
+  "shortcutNewTask": "Neue Aufgabe",
+  "shortcutPrintExcuse": "Entschuldigung drucken",
+  "menuGo": "Gehe zu",
+  "menuWindow": "Fenster",
+  "menuSearch": "Suchen …",
+  "menuSettings": "Einstellungen …",
+  "menuRefresh": "Aktualisieren",
+  "errorKeychain": "Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Units neu, damit deine Anmeldung sicher gespeichert werden kann."
+}

@@ -1,3 +1,6 @@
+export 'school_profile.dart';
+export 'user_settings.dart';
+
 DateTime parseUntisDate(int yyyymmdd) {
   final year = yyyymmdd ~/ 10000;
   final month = (yyyymmdd % 10000) ~/ 100;
@@ -146,6 +149,7 @@ class SavedCredentials {
     required this.username,
     required this.password,
     this.corsProxyUrl = '',
+    this.otpSecret = '',
   });
 
   final String server;
@@ -154,6 +158,11 @@ class SavedCredentials {
   final String password;
   final String corsProxyUrl;
 
+  /// App secret from the WebUntis QR code (instead of a password).
+  final String otpSecret;
+
+  bool get usesSecret => otpSecret.isNotEmpty;
+
   factory SavedCredentials.fromJson(Map<String, dynamic> json) {
     return SavedCredentials(
       server: _asString(json['server']),
@@ -161,6 +170,7 @@ class SavedCredentials {
       username: _asString(json['username']),
       password: _asString(json['password']),
       corsProxyUrl: _asString(json['corsProxyUrl']),
+      otpSecret: _asString(json['otpSecret']),
     );
   }
 
@@ -170,6 +180,7 @@ class SavedCredentials {
         'username': username,
         'password': password,
         'corsProxyUrl': corsProxyUrl,
+        if (otpSecret.isNotEmpty) 'otpSecret': otpSecret,
       };
 }
 
@@ -180,6 +191,9 @@ class UntisEntity {
     required this.name,
     this.longName = '',
     this.type = 0,
+    this.orgName = '',
+    this.foreColor = '',
+    this.backColor = '',
   });
 
   final int id;
@@ -187,12 +201,28 @@ class UntisEntity {
   final String longName;
   final int type;
 
+  /// Original (planned) name when WebUntis reports a substitution/room change.
+  final String orgName;
+
+  /// Hex colors (without `#`) as configured in WebUntis, e.g. for subjects.
+  final String foreColor;
+  final String backColor;
+
+  /// True when WebUntis reports a different originally planned entity.
+  bool get isReplaced => orgName.isNotEmpty && orgName != name;
+
+  /// Preferred human readable label.
+  String get displayName => name.isNotEmpty ? name : longName;
+
   factory UntisEntity.fromJson(Map<String, dynamic> json, {int defaultType = 0}) {
     return UntisEntity(
       id: _asInt(json['id']),
       name: _asString(json['name']),
       longName: _asString(json['longName'] ?? json['longname']),
       type: _asInt(json['type'], defaultType),
+      orgName: _asString(json['orgName'] ?? json['orgname']),
+      foreColor: _asString(json['foreColor']),
+      backColor: _asString(json['backColor']),
     );
   }
 
@@ -201,6 +231,69 @@ class UntisEntity {
         'name': name,
         'longName': longName,
         'type': type,
+        if (orgName.isNotEmpty) 'orgName': orgName,
+        if (foreColor.isNotEmpty) 'foreColor': foreColor,
+        if (backColor.isNotEmpty) 'backColor': backColor,
+      };
+}
+
+/// The school year as reported by WebUntis (`getCurrentSchoolyear`).
+class SchoolYear {
+  const SchoolYear({
+    required this.id,
+    required this.name,
+    required this.startDate,
+    required this.endDate,
+  });
+
+  final int id;
+  final String name;
+
+  /// `yyyymmdd`
+  final int startDate;
+
+  /// `yyyymmdd`
+  final int endDate;
+
+  DateTime get start => parseUntisDate(startDate);
+  DateTime get end => parseUntisDate(endDate);
+
+  /// Fallback when WebUntis reports no school year: a deliberately wide
+  /// window (1 September .. 15 July) so no absence of the year is missed.
+  factory SchoolYear.fallbackFor(DateTime now) {
+    final startYear = now.month >= 9 ? now.year : now.year - 1;
+    return SchoolYear(
+      id: 0,
+      name: '$startYear/${startYear + 1}',
+      startDate: startYear * 10000 + 901,
+      endDate: (startYear + 1) * 10000 + 715,
+    );
+  }
+
+  factory SchoolYear.fromJson(Map<String, dynamic> json) {
+    int parseDate(Object? raw) {
+      if (raw is int) return raw;
+      if (raw is String) {
+        final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+        if (digits.length >= 8) return int.parse(digits.substring(0, 8));
+      }
+      return 0;
+    }
+
+    final range = json['dateRange'];
+    return SchoolYear(
+      id: _asInt(json['id']),
+      name: _asString(json['name']),
+      startDate: parseDate(json['startDate'] ?? (range is Map ? range['start'] : null)),
+      endDate: parseDate(json['endDate'] ?? (range is Map ? range['end'] : null)),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'startDate': startDate,
+        'endDate': endDate,
       };
 }
 
@@ -288,6 +381,10 @@ class UntisLesson {
     this.lessonText,
     this.info,
     this.lstype,
+    this.lessonNumber = 0,
+    this.studentGroup,
+    this.activityType,
+    this.partIds = const [],
   });
 
   final int id;
@@ -304,11 +401,93 @@ class UntisLesson {
   final String? info;
   final String? lstype;
 
+  /// WebUntis lesson number (`lsnumber`), shared by all periods of one lesson.
+  final int lessonNumber;
+
+  /// Student group (`sg`), e.g. `4AHIF_POS_1`.
+  final String? studentGroup;
+
+  /// Activity type, e.g. `Unterricht`.
+  final String? activityType;
+
+  /// Period ids merged into this block (empty or single = not merged).
+  final List<int> partIds;
+
   bool get isCancelled => code == 'cancelled';
   bool get isIrregular => code == 'irregular';
-  bool get isExam => lstype == 'exam';
+
+  /// JSON-RPC reports `ex`, some REST views `exam`.
+  bool get isExam => lstype == 'ex' || lstype == 'exam';
+
+  /// Office hour / standby / break supervision etc.
+  bool get isSpecialType =>
+      lstype == 'oh' || lstype == 'sb' || lstype == 'bs';
+
+  bool get isRoomChanged => rooms.any((r) => r.isReplaced);
+  bool get isTeacherSubstituted => teachers.any((t) => t.isReplaced);
+
+  /// Number of periods in this (possibly merged) block.
+  int get periodCount => partIds.length > 1 ? partIds.length : 1;
+  bool get isMerged => partIds.length > 1;
+
+  int get startMinutes => parseUntisTime(startTime);
+  int get endMinutes => parseUntisTime(endTime);
+  int get durationMinutes => endMinutes - startMinutes;
+  DateTime get day => parseUntisDate(date);
+
+  DateTime get startDateTime {
+    final d = day;
+    return DateTime(d.year, d.month, d.day, startTime ~/ 100, startTime % 100);
+  }
+
+  DateTime get endDateTime {
+    final d = day;
+    return DateTime(d.year, d.month, d.day, endTime ~/ 100, endTime % 100);
+  }
+
+  /// Short subject label, falling back to the lesson text.
+  String get subjectLabel {
+    final names = subjects
+        .map((s) => s.displayName)
+        .where((s) => s.isNotEmpty)
+        .join('/');
+    if (names.isNotEmpty) return names;
+    return lessonText?.trim() ?? '';
+  }
+
+  /// Key used for subject colors and grade matching.
+  String get subjectKey =>
+      subjects.isNotEmpty ? subjects.first.displayName.toUpperCase() : '';
+
+  UntisLesson copyWith({
+    int? endTime,
+    int? startTime,
+    String? lstype,
+    List<int>? partIds,
+  }) {
+    return UntisLesson(
+      id: id,
+      date: date,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      subjects: subjects,
+      teachers: teachers,
+      rooms: rooms,
+      classes: classes,
+      code: code,
+      substText: substText,
+      lessonText: lessonText,
+      info: info,
+      lstype: lstype ?? this.lstype,
+      lessonNumber: lessonNumber,
+      studentGroup: studentGroup,
+      activityType: activityType,
+      partIds: partIds ?? this.partIds,
+    );
+  }
 
   factory UntisLesson.fromJson(Map<String, dynamic> json) {
+    final rawParts = json['partIds'];
     return UntisLesson(
       id: _asInt(json['id']),
       date: _asInt(json['date']),
@@ -323,6 +502,12 @@ class UntisLesson {
       lessonText: _asNullableString(json['lessonText'] ?? json['lstext']),
       info: _asNullableString(json['info']),
       lstype: _asNullableString(json['lstype']),
+      lessonNumber: _asInt(json['lsnumber'] ?? json['lessonNumber']),
+      studentGroup: _asNullableString(json['sg'] ?? json['studentGroup']),
+      activityType: _asNullableString(json['activityType']),
+      partIds: rawParts is List
+          ? rawParts.map((e) => _asInt(e)).toList(growable: false)
+          : const [],
     );
   }
 
@@ -340,6 +525,10 @@ class UntisLesson {
         'lessonText': lessonText,
         'info': info,
         'lstype': lstype,
+        if (lessonNumber != 0) 'lessonNumber': lessonNumber,
+        if (studentGroup != null) 'studentGroup': studentGroup,
+        if (activityType != null) 'activityType': activityType,
+        if (partIds.isNotEmpty) 'partIds': partIds,
       };
 }
 
@@ -413,6 +602,7 @@ class UntisExam {
     this.teachers = const [],
     this.rooms = const [],
     this.text = '',
+    this.grade = '',
   });
 
   final int id;
@@ -425,6 +615,9 @@ class UntisExam {
   final List<String> teachers;
   final List<String> rooms;
   final String text;
+
+  /// Grade entered by the teacher (`exams?withGrades=true`), empty if none.
+  final String grade;
 
   factory UntisExam.fromJson(Map<String, dynamic> json) {
     final rawSubject = json['subject'];
@@ -442,7 +635,13 @@ class UntisExam {
       teachers: _stringList(json['teachers']),
       rooms: _stringList(json['rooms']),
       text: _asString(json['text']),
+      grade: _examGrade(json['grade']),
     );
+  }
+
+  static String _examGrade(Object? raw) {
+    if (raw is Map) return _asString(raw['mark'] is Map ? raw['mark']['name'] : raw['name'] ?? raw['markDisplayValue']).trim();
+    return _asString(raw).trim();
   }
 
   Map<String, dynamic> toJson() => {
@@ -456,6 +655,7 @@ class UntisExam {
         'teachers': teachers,
         'rooms': rooms,
         'text': text,
+        if (grade.isNotEmpty) 'grade': grade,
       };
 }
 
@@ -467,6 +667,9 @@ class UntisHomework {
     this.subject = '',
     this.text = '',
     this.completed = false,
+    this.remark = '',
+    this.teacher = '',
+    this.attachments = const [],
   });
 
   final int id;
@@ -475,6 +678,9 @@ class UntisHomework {
   final String subject;
   final String text;
   final bool completed;
+  final String remark;
+  final String teacher;
+  final List<UntisAttachment> attachments;
 
   factory UntisHomework.fromJson(Map<String, dynamic> json) {
     return UntisHomework(
@@ -484,6 +690,9 @@ class UntisHomework {
       subject: _asString(json['subject']),
       text: _asString(json['text']),
       completed: _asBool(json['completed']),
+      remark: _asString(json['remark']),
+      teacher: _asString(json['teacher']),
+      attachments: UntisAttachment.listFrom(json['attachments']),
     );
   }
 
@@ -494,6 +703,9 @@ class UntisHomework {
         'subject': subject,
         'text': text,
         'completed': completed,
+        if (remark.isNotEmpty) 'remark': remark,
+        if (teacher.isNotEmpty) 'teacher': teacher,
+        if (attachments.isNotEmpty) 'attachments': attachments.map((a) => a.toJson()).toList(),
       };
 }
 
@@ -535,6 +747,33 @@ class UntisClassRegEvent {
       };
 }
 
+/// A file attached to a message, homework or lesson (all fields optional).
+class UntisAttachment {
+  const UntisAttachment({this.id = 0, this.name = '', this.url = ''});
+
+  final int id;
+  final String name;
+
+  /// Absolute download URL, empty when WebUntis does not send one.
+  final String url;
+
+  factory UntisAttachment.fromJson(Map<String, dynamic> json) => UntisAttachment(
+        id: _asInt(json['id']),
+        name: _asString(json['name'] ?? json['fileName'] ?? json['displayName']),
+        url: _asString(json['src'] ?? json['url'] ?? json['downloadUrl'] ?? json['link']),
+      );
+
+  static List<UntisAttachment> listFrom(Object? raw) => raw is List
+      ? raw
+          .whereType<Map>()
+          .map((e) => UntisAttachment.fromJson(Map<String, dynamic>.from(e)))
+          .where((a) => a.name.isNotEmpty || a.url.isNotEmpty)
+          .toList(growable: false)
+      : const [];
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'url': url};
+}
+
 class UntisMessage {
   const UntisMessage({
     required this.id,
@@ -543,29 +782,63 @@ class UntisMessage {
     this.sentDateTime,
     this.body = '',
     this.isRead = false,
+    this.fullLoaded = false,
+    this.hasAttachments = false,
+    this.attachments = const [],
   });
 
   final int id;
   final String subject;
   final String sender;
   final DateTime? sentDateTime;
+
+  /// Full content once [fullLoaded], otherwise the list preview. May be HTML.
   final String body;
   final bool isRead;
+  final bool fullLoaded;
+  final bool hasAttachments;
+  final List<UntisAttachment> attachments;
 
   factory UntisMessage.fromJson(Map<String, dynamic> json) {
     final rawSender = json['sender'];
     final sender = rawSender is Map
         ? _asString(rawSender['displayName'] ?? rawSender['name'])
         : _asString(rawSender);
+    final attachments = UntisAttachment.listFrom(
+      json['attachments'] ?? json['storageAttachments'],
+    );
+    final content = json['content'] ?? json['body'];
     return UntisMessage(
       id: _asInt(json['id']),
       subject: _asString(json['subject']),
       sender: sender,
       sentDateTime: _parseDateTime(json['sentDateTime']),
-      body: _asString(json['body'] ?? json['contentPreview']),
-      isRead: _asBool(json['isRead']),
+      body: _asString(content ?? json['contentPreview']),
+      // The v1 API calls it isMessageRead; older payloads and our cache isRead.
+      isRead: _asBool(json['isMessageRead'] ?? json['isRead']),
+      fullLoaded: _asBool(json['fullLoaded'], content != null && json['contentPreview'] == null),
+      hasAttachments: _asBool(json['hasAttachments'], attachments.isNotEmpty),
+      attachments: attachments,
     );
   }
+
+  UntisMessage copyWith({
+    String? body,
+    bool? isRead,
+    bool? fullLoaded,
+    List<UntisAttachment>? attachments,
+  }) =>
+      UntisMessage(
+        id: id,
+        subject: subject,
+        sender: sender,
+        sentDateTime: sentDateTime,
+        body: body ?? this.body,
+        isRead: isRead ?? this.isRead,
+        fullLoaded: fullLoaded ?? this.fullLoaded,
+        hasAttachments: hasAttachments || (attachments ?? this.attachments).isNotEmpty,
+        attachments: attachments ?? this.attachments,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -574,77 +847,136 @@ class UntisMessage {
         'sentDateTime': sentDateTime?.toIso8601String(),
         'body': body,
         'isRead': isRead,
+        'fullLoaded': fullLoaded,
+        'hasAttachments': hasAttachments,
+        if (attachments.isNotEmpty)
+          'attachments': attachments.map((a) => a.toJson()).toList(),
       };
 }
 
-class UserSettings {
-  const UserSettings({
-    this.themeMode = 'system',
-    this.excuseDeadlineDays = 7,
-    this.classTeacherName = '',
-    this.studentFullName = '',
-    this.isSelfAuthorized = false,
-    this.backgroundSyncEnabled = true,
-    this.syncIntervalMinutes = 30,
-    this.corsProxyUrl = '',
+
+/// A grade released in WebUntis (structure is undocumented; parsed defensively).
+class UntisGrade {
+  const UntisGrade({
+    required this.subject,
+    required this.date,
+    required this.grade,
+    this.text = '',
+    this.examType = '',
   });
 
-  final String themeMode;
-  final int excuseDeadlineDays;
-  final String classTeacherName;
-  final String studentFullName;
-  final bool isSelfAuthorized;
-  final bool backgroundSyncEnabled;
-  final int syncIntervalMinutes;
-  final String corsProxyUrl;
+  final String subject;
 
-  factory UserSettings.fromJson(Map<String, dynamic> json) {
-    final mode = _asString(json['themeMode'], 'system');
-    return UserSettings(
-      themeMode: (mode == 'light' || mode == 'dark' || mode == 'system')
-          ? mode
-          : 'system',
-      excuseDeadlineDays: _asInt(json['excuseDeadlineDays'], 7),
-      classTeacherName: _asString(json['classTeacherName']),
-      studentFullName: _asString(json['studentFullName']),
-      isSelfAuthorized: _asBool(json['isSelfAuthorized']),
-      backgroundSyncEnabled: _asBool(json['backgroundSyncEnabled'], true),
-      syncIntervalMinutes: _asInt(json['syncIntervalMinutes'], 30),
-      corsProxyUrl: _asString(json['corsProxyUrl']),
+  /// `yyyymmdd`
+  final int date;
+
+  /// Austrian grade 1..5 (may contain decimals for +/- marks).
+  final double grade;
+  final String text;
+  final String examType;
+
+  /// Parses a displayed mark such as "2", "2,5", "2+" or "3-" (1..5).
+  static double? parseMark(String raw) {
+    final text = raw.trim();
+    final number = double.tryParse(
+      text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), ''),
+    );
+    if (number == null || number < 1 || number > 5) return null;
+    if (text.endsWith('+')) return (number - 0.25).clamp(1, 5).toDouble();
+    if (text.endsWith('-') || text.endsWith('–')) return (number + 0.25).clamp(1, 5).toDouble();
+    return number;
+  }
+
+  /// The grade of [exam] as a WebUntis grade, or null without a usable mark.
+  static UntisGrade? fromExam(UntisExam exam) {
+    final value = parseMark(exam.grade);
+    if (value == null || exam.subject.isEmpty) return null;
+    return UntisGrade(
+      subject: exam.subject.toUpperCase(),
+      date: exam.date,
+      grade: value,
+      text: exam.name,
+      examType: exam.examType,
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        'themeMode': themeMode,
-        'excuseDeadlineDays': excuseDeadlineDays,
-        'classTeacherName': classTeacherName,
-        'studentFullName': studentFullName,
-        'isSelfAuthorized': isSelfAuthorized,
-        'backgroundSyncEnabled': backgroundSyncEnabled,
-        'syncIntervalMinutes': syncIntervalMinutes,
-        'corsProxyUrl': corsProxyUrl,
-      };
+  /// Walks any JSON structure and collects objects that look like grades
+  /// (`mark` + `date`), inheriting the subject from enclosing `lesson` objects.
+  static List<UntisGrade> collect(Object? json) {
+    final result = <UntisGrade>[];
 
-  UserSettings copyWith({
-    String? themeMode,
-    int? excuseDeadlineDays,
-    String? classTeacherName,
-    String? studentFullName,
-    bool? isSelfAuthorized,
-    bool? backgroundSyncEnabled,
-    int? syncIntervalMinutes,
-    String? corsProxyUrl,
-  }) {
-    return UserSettings(
-      themeMode: themeMode ?? this.themeMode,
-      excuseDeadlineDays: excuseDeadlineDays ?? this.excuseDeadlineDays,
-      classTeacherName: classTeacherName ?? this.classTeacherName,
-      studentFullName: studentFullName ?? this.studentFullName,
-      isSelfAuthorized: isSelfAuthorized ?? this.isSelfAuthorized,
-      backgroundSyncEnabled:
-          backgroundSyncEnabled ?? this.backgroundSyncEnabled,
-      syncIntervalMinutes: syncIntervalMinutes ?? this.syncIntervalMinutes,
-      corsProxyUrl: corsProxyUrl ?? this.corsProxyUrl,
-    );
+    String subjectOf(Object? raw) {
+      if (raw is String) return raw.split(',').first.trim();
+      if (raw is Map) {
+        return (raw['name'] ?? raw['shortName'] ?? raw['subjects'] ?? '')
+            .toString()
+            .split(',')
+            .first
+            .trim();
+      }
+      if (raw is List && raw.isNotEmpty) return subjectOf(raw.first);
+      return '';
+    }
+
+    double? markValue(Object? mark) {
+      if (mark is num) return mark.toDouble();
+      if (mark is String) {
+        return double.tryParse(mark.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), ''));
+      }
+      if (mark is Map) {
+        final display = mark['markDisplayValue'];
+        if (display is num && display > 0) return display.toDouble();
+        final name = mark['name']?.toString() ?? '';
+        final fromName = double.tryParse(name.replaceAll(',', '.'));
+        if (fromName != null) return fromName;
+        final value = mark['markValue'];
+        if (value is num && value > 0) return value > 10 ? value / 100 : value.toDouble();
+      }
+      return null;
+    }
+
+    void walk(Object? node, String inheritedSubject) {
+      if (node is List) {
+        for (final item in node) {
+          walk(item, inheritedSubject);
+        }
+        return;
+      }
+      if (node is! Map) return;
+      var subject = inheritedSubject;
+      final lesson = node['lesson'];
+      if (lesson is Map) {
+        final s = subjectOf(lesson['subjects'] ?? lesson['subject']);
+        if (s.isNotEmpty) subject = s;
+      }
+      final ownSubject = subjectOf(node['subject']);
+      if (ownSubject.isNotEmpty) subject = ownSubject;
+
+      if (node.containsKey('mark') && node['date'] != null) {
+        final value = markValue(node['mark']);
+        final rawDate = node['date'];
+        final date = rawDate is int
+            ? rawDate
+            : int.tryParse(rawDate.toString().replaceAll('-', '').padRight(8, '0').substring(0, 8)) ?? 0;
+        if (value != null && value >= 1 && value <= 5 && subject.isNotEmpty) {
+          final examType = node['examType'];
+          result.add(UntisGrade(
+            subject: subject.toUpperCase(),
+            date: date,
+            grade: value,
+            text: node['text']?.toString() ?? '',
+            examType: examType is Map
+                ? (examType['longname'] ?? examType['name'] ?? '').toString()
+                : examType?.toString() ?? '',
+          ));
+        }
+      }
+      for (final value in node.values) {
+        if (value is Map || value is List) walk(value, subject);
+      }
+    }
+
+    walk(json, '');
+    return result;
   }
 }

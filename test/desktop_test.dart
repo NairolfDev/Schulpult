@@ -1,0 +1,144 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:units/core/api/demo_untis_client.dart';
+import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/services/desktop_window.dart';
+import 'package:units/core/storage/local_cache.dart';
+import 'package:units/state/app_controller.dart';
+import 'package:units/features/shell/desktop_menu.dart';
+import 'package:units/l10n/l10n.dart';
+
+import 'support/harness.dart';
+
+List<PlatformMenuItem> _flatten(List<PlatformMenuItem> items) => [
+      for (final item in items)
+        if (item is PlatformMenu)
+          ..._flatten(item.menus)
+        else if (item is PlatformMenuItemGroup)
+          ..._flatten(item.members)
+        else
+          item,
+    ];
+
+void main() {
+  group('desktop window', () {
+    const display = Rect.fromLTWH(0, 0, 1920, 1040);
+
+    test('saved bounds survive a round trip', () {
+      const bounds = Rect.fromLTWH(120, 80, 1100, 760);
+      final back = DesktopWindow.decode(DesktopWindow.encode(bounds, maximized: true))!;
+      expect(back.bounds, bounds);
+      expect(back.maximized, isTrue);
+      expect(DesktopWindow.decode(DesktopWindow.encode(bounds))!.maximized, isFalse);
+      expect(DesktopWindow.decode('{"x":1}'), isNull);
+      expect(DesktopWindow.decode('nonsense'), isNull);
+      expect(DesktopWindow.decode('{"x":0,"y":0,"w":-5,"h":100}'), isNull);
+    });
+
+    test('bounds are put back on a visible display and grown to the minimum', () {
+      expect(DesktopWindow.restore(const Rect.fromLTWH(100, 100, 900, 700), [display]),
+          const Rect.fromLTWH(100, 100, 900, 700));
+      // Too small: grown to 360 × 560.
+      expect(DesktopWindow.restore(const Rect.fromLTWH(50, 50, 200, 300), [display]),
+          const Rect.fromLTWH(50, 50, 360, 560));
+      // A second monitor on the left, at negative coordinates.
+      const left = Rect.fromLTWH(-1280, 0, 1280, 1000);
+      expect(DesktopWindow.restore(const Rect.fromLTWH(-1000, 100, 800, 600), [display, left]),
+          isNotNull);
+    });
+
+    test('a window on an unplugged monitor falls back to the default', () {
+      expect(DesktopWindow.restore(const Rect.fromLTWH(-1000, 100, 800, 600), [display]), isNull);
+      // Only a sliver visible: not enough to grab it.
+      expect(DesktopWindow.restore(const Rect.fromLTWH(1880, 100, 800, 600), [display]), isNull);
+    });
+  });
+
+  group('macOS menu bar', () {
+    test('Go menu opens today, the neighbour weeks, tabs, search and refresh', () async {
+      final controller = await demoController(mondayMorning);
+      final links = <String>[];
+      final menu = DesktopMenuBar(
+        controller: controller,
+        onLink: (uri) => links.add(uri.toString()),
+        enabled: true,
+        child: const SizedBox(),
+      );
+      final l10n = lookupAppLocalizations(const Locale('de'));
+      final top = menu.menus(l10n);
+      expect([for (final m in top) (m as PlatformMenu).label], ['Units', 'Gehe zu', 'Fenster']);
+
+      final items = {
+        for (final item in _flatten(top))
+          if (item is! PlatformProvidedMenuItem) item.label: item,
+      };
+      for (final label in ['Heute', 'Vorherige Woche', 'Nächste Woche', 'Plan', 'Suchen …', 'Aktualisieren', 'Einstellungen …']) {
+        items[label]!.onSelected!();
+      }
+      final monday = controller.selectedWeekStart;
+      String day(DateTime d) =>
+          '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
+      expect(links, [
+        'units://timetable?date=20261130',
+        'units://timetable?date=${day(monday.subtract(const Duration(days: 7)))}',
+        'units://timetable?date=${day(monday.add(const Duration(days: 7)))}',
+        'units://timetable',
+        'units://search',
+        'units://refresh',
+        'units://settings',
+      ]);
+      // Every item has a ⌘ shortcut.
+      for (final item in items.values) {
+        expect((item.shortcut as SingleActivator?)?.meta, isTrue, reason: item.label);
+      }
+      controller.dispose();
+    });
+
+    testWidgets('other platforms keep the plain app', (tester) async {
+      final controller = await demoController(mondayMorning);
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: localizationDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DesktopMenuBar(controller: controller, onLink: (_) {}, child: const Text('App')),
+      ));
+      expect(find.byType(PlatformMenuBar), findsNothing);
+      expect(find.text('App'), findsOneWidget);
+      controller.dispose();
+    });
+  });
+
+  group('Linux without a keyring', () {
+    test('credentials are neither read nor written, login explains why', () async {
+      seedStorage();
+      final cache = LocalCache(secretServiceCheck: () async => false);
+      expect(await cache.secretStoreAvailable(), isFalse);
+      expect(await cache.loadCredentials('p1'), isNull);
+      await expectLater(
+        cache.saveCredentials(
+          'p1',
+          const SavedCredentials(server: 's', school: 'x', username: 'u', password: 'p'),
+        ),
+        throwsA(isA<SecretStoreUnavailableException>()),
+      );
+      await cache.clearCredentials('p1');
+
+      final controller = AppController(
+        cache: cache,
+        clock: () => mondayMorning,
+        clientFactory: () => DemoUntisClient(clock: () => mondayMorning),
+      );
+      await controller.initialize();
+      final ok = await controller.login(
+        server: 'school.webuntis.com',
+        school: 'demo',
+        username: 'max',
+        password: 'secret',
+      );
+      expect(ok, isFalse);
+      expect(controller.error?.kind, AppErrorKind.keychain);
+      expect(controller.profiles, isEmpty, reason: 'nothing half-saved');
+      expect(lookupAppLocalizations(const Locale('de')).errorKeychain, contains('gnome-keyring'));
+      controller.dispose();
+    });
+  });
+}

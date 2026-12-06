@@ -37,43 +37,45 @@ UntisLesson _lesson({
 
 void main() {
   group('TimetableAnalyzer.resolveCurrentStatus', () {
-    test('calculates active lesson progress, remaining minutes, and next lesson',
-        () {
-      final first = _lesson(
-        id: 1,
-        startTime: 800,
-        endTime: 850,
-        subjects: [_subject(10, 'AM')],
-      );
-      final second = _lesson(
-        id: 2,
-        startTime: 900,
-        endTime: 950,
-        subjects: [_subject(11, 'POS')],
-      );
+    test(
+      'calculates active lesson progress, remaining minutes, and next lesson',
+      () {
+        final first = _lesson(
+          id: 1,
+          startTime: 800,
+          endTime: 850,
+          subjects: [_subject(10, 'AM')],
+        );
+        final second = _lesson(
+          id: 2,
+          startTime: 900,
+          endTime: 950,
+          subjects: [_subject(11, 'POS')],
+        );
 
-      final status = TimetableAnalyzer.resolveCurrentStatus(
-        [second, first],
-        DateTime(2026, 11, 25, 8, 25),
-      );
+        final status = TimetableAnalyzer.resolveCurrentStatus([
+          second,
+          first,
+        ], DateTime(2026, 11, 25, 8, 25));
 
-      expect(status.currentLesson?.id, 1);
-      expect(status.nextLesson?.id, 2);
-      expect(status.remainingMinutes, 25);
-      expect(status.minutesUntilNext, 35);
-      expect(status.progress, closeTo(0.5, 0.0001));
-      expect(status.isInBreak, isFalse);
-      expect(status.isSchoolOver, isFalse);
-    });
+        expect(status.currentLesson?.id, 1);
+        expect(status.nextLesson?.id, 2);
+        expect(status.remainingMinutes, 25);
+        expect(status.minutesUntilNext, 35);
+        expect(status.progress, closeTo(0.5, 0.0001));
+        expect(status.isInBreak, isFalse);
+        expect(status.isSchoolOver, isFalse);
+      },
+    );
 
     test('detects break between lessons with countdown', () {
       final first = _lesson(id: 1, startTime: 800, endTime: 850);
       final second = _lesson(id: 2, startTime: 905, endTime: 955);
 
-      final status = TimetableAnalyzer.resolveCurrentStatus(
-        [first, second],
-        DateTime(2026, 11, 25, 8, 55),
-      );
+      final status = TimetableAnalyzer.resolveCurrentStatus([
+        first,
+        second,
+      ], DateTime(2026, 11, 25, 8, 55));
 
       expect(status.currentLesson, isNull);
       expect(status.nextLesson?.id, 2);
@@ -84,21 +86,22 @@ void main() {
       expect(status.isSchoolOver, isFalse);
     });
 
-    test('handles before first lesson without marking break or school over',
-        () {
-      final first = _lesson(id: 1, startTime: 800, endTime: 850);
+    test(
+      'handles before first lesson without marking break or school over',
+      () {
+        final first = _lesson(id: 1, startTime: 800, endTime: 850);
 
-      final status = TimetableAnalyzer.resolveCurrentStatus(
-        [first],
-        DateTime(2026, 11, 25, 7, 45),
-      );
+        final status = TimetableAnalyzer.resolveCurrentStatus([
+          first,
+        ], DateTime(2026, 11, 25, 7, 45));
 
-      expect(status.currentLesson, isNull);
-      expect(status.nextLesson?.id, 1);
-      expect(status.minutesUntilNext, 15);
-      expect(status.isInBreak, isFalse);
-      expect(status.isSchoolOver, isFalse);
-    });
+        expect(status.currentLesson, isNull);
+        expect(status.nextLesson?.id, 1);
+        expect(status.minutesUntilNext, 15);
+        expect(status.isInBreak, isFalse);
+        expect(status.isSchoolOver, isFalse);
+      },
+    );
 
     test('handles empty day', () {
       final status = TimetableAnalyzer.resolveCurrentStatus(
@@ -118,10 +121,9 @@ void main() {
     test('handles after-school time', () {
       final last = _lesson(id: 1, startTime: 800, endTime: 1330);
 
-      final status = TimetableAnalyzer.resolveCurrentStatus(
-        [last],
-        DateTime(2026, 11, 25, 13, 30),
-      );
+      final status = TimetableAnalyzer.resolveCurrentStatus([
+        last,
+      ], DateTime(2026, 11, 25, 13, 30));
 
       expect(status.currentLesson, isNull);
       expect(status.nextLesson, isNull);
@@ -148,10 +150,10 @@ void main() {
         code: 'irregular',
       );
 
-      final status = TimetableAnalyzer.resolveCurrentStatus(
-        [cancelled, replacement],
-        DateTime(2026, 11, 25, 8, 10),
-      );
+      final status = TimetableAnalyzer.resolveCurrentStatus([
+        cancelled,
+        replacement,
+      ], DateTime(2026, 11, 25, 8, 10));
 
       expect(status.currentLesson?.id, 2);
       expect(status.remainingMinutes, 40);
@@ -160,43 +162,45 @@ void main() {
   });
 
   group('TimetableAnalyzer.findFreeRooms', () {
-    test('returns free rooms with next occupied time or null for rest of day',
-        () {
-      final r101 = _room(1, 'E101');
-      final r102 = _room(2, 'E102');
-      final r103 = _room(3, 'E103');
-      final timegrid = const [
-        TimegridSlot(name: '1', startTime: 800, endTime: 850),
-        TimegridSlot(name: '2', startTime: 850, endTime: 940),
-        TimegridSlot(name: '3', startTime: 955, endTime: 1045),
-      ];
-      final lessons = [
-        // r101 occupied right now (08:00-08:50)
-        _lesson(id: 1, startTime: 800, endTime: 850, rooms: [r101]),
-        // r102 cancelled right now, occupied at 09:55
-        _lesson(
-          id: 2,
-          startTime: 800,
-          endTime: 850,
-          rooms: [r102],
-          code: 'cancelled',
-        ),
-        _lesson(id: 3, startTime: 955, endTime: 1045, rooms: [r102]),
-      ];
+    test(
+      'returns free rooms with next occupied time or null for rest of day',
+      () {
+        final r101 = _room(1, 'E101');
+        final r102 = _room(2, 'E102');
+        final r103 = _room(3, 'E103');
+        final timegrid = const [
+          TimegridSlot(name: '1', startTime: 800, endTime: 850),
+          TimegridSlot(name: '2', startTime: 850, endTime: 940),
+          TimegridSlot(name: '3', startTime: 955, endTime: 1045),
+        ];
+        final lessons = [
+          // r101 occupied right now (08:00-08:50)
+          _lesson(id: 1, startTime: 800, endTime: 850, rooms: [r101]),
+          // r102 cancelled right now, occupied at 09:55
+          _lesson(
+            id: 2,
+            startTime: 800,
+            endTime: 850,
+            rooms: [r102],
+            code: 'cancelled',
+          ),
+          _lesson(id: 3, startTime: 955, endTime: 1045, rooms: [r102]),
+        ];
 
-      final free = TimetableAnalyzer.findFreeRooms(
-        allRooms: [r101, r102, r103],
-        dayLessons: lessons,
-        timegrid: timegrid,
-        at: DateTime(2026, 11, 25, 8, 15),
-      );
+        final free = TimetableAnalyzer.findFreeRooms(
+          allRooms: [r101, r102, r103],
+          dayLessons: lessons,
+          timegrid: timegrid,
+          at: DateTime(2026, 11, 25, 8, 15),
+        );
 
-      expect(free.length, 2);
-      expect(free[0].room.id, r103.id);
-      expect(free[0].freeUntilHhmm, isNull);
-      expect(free[1].room.id, r102.id);
-      expect(free[1].freeUntilHhmm, 955);
-    });
+        expect(free.length, 2);
+        expect(free[0].room.id, r103.id);
+        expect(free[0].freeUntilHhmm, isNull);
+        expect(free[1].room.id, r102.id);
+        expect(free[1].freeUntilHhmm, 955);
+      },
+    );
   });
 
   group('TimetableAnalyzer.findTeacher', () {
@@ -225,12 +229,7 @@ void main() {
           teachers: [teacher],
           rooms: [_room(2, 'B202')],
         ),
-        _lesson(
-          id: 4,
-          startTime: 800,
-          endTime: 850,
-          teachers: [other],
-        ),
+        _lesson(id: 4, startTime: 800, endTime: 850, teachers: [other]),
       ];
 
       final duringFirst = TimetableAnalyzer.findTeacher(
@@ -388,8 +387,7 @@ void main() {
       expect(TimetableAnalyzer.groupAbsencesByDay(const []), isEmpty);
     });
 
-    test('merges multiple absences on same day, sorts chronologically, and formats duration',
-        () {
+    test('merges multiple absences on same day, sorts chronologically, and formats duration', () {
       final absences = [
         // Day 2 (listed first to verify ascending sort)
         const UntisAbsence(

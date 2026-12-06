@@ -1,17 +1,190 @@
-# units
+# Units – WebUntis, aber schön
 
-A new Flutter project.
+Units ist ein inoffizieller Client für [WebUntis](https://webuntis.com) in Flutter.
+Schwerpunkt ist Android, auch im Laptop-Modus auf dem Googlebook bzw. Chromebook.
+Die App läuft außerdem unter Windows, macOS, Linux, auf dem iPhone und im Browser.
+Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
 
-## Getting Started
+## Download
 
-This project is a starting point for a Flutter application.
+**[→ Neueste Version](https://github.com/NairolfDev/Units/releases/latest)** · [Installationsanleitung](docs/INSTALL.md)
 
-A few resources to get you started if this is your first Flutter project:
+| Android | Wear OS | Windows | macOS | Linux | iPhone + Apple Watch |
+|---|---|---|---|---|---|
+| APK | APK | Setup / ZIP | DMG | tar.gz | IPA zum [Selbstsignieren](docs/INSTALL.md#ios-und-apple-watch) |
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Die App prüft selbst, ob es eine neue Version gibt, und fragt dann nach dem Update.
+Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+![Units auf dem Handy: Willkommen, Start, Stundenplan (dunkel), Planer, Noten, Fehlzeiten](docs/screenshots/phone-de.png)
+
+| Stundenplan im Laptop-Fenster | Details (dunkel, Englisch) | Notenstatistik |
+|---|---|---|
+| ![](docs/screenshots/laptop-timetable.png) | ![](docs/screenshots/laptop-details-dark.png) | ![](docs/screenshots/laptop-grade-stats.png) |
+
+## Funktionen
+
+**Stundenplan**
+- Startet in der Wochenansicht auf der aktuellen Woche. Am Samstag und Sonntag zeigt er die nächste Woche.
+- Gleiche Stunden direkt hintereinander werden zu einem Block verbunden, z. B. Doppelstunden. Das lässt sich abschalten.
+- Vergangene Stunden sind abgedunkelt. Die aktuelle Stunde und die aktuelle Uhrzeit sind markiert.
+- Eine Legende erklärt Entfall, Vertretung, Raumänderung, Prüfung, Hausübung und die Fachfarben.
+- Ein Tipp auf eine Stunde öffnet die Details:
+  - auf dem Handy als Bottom-Sheet, im großen Fenster als Popover
+  - mit Lehrstoff, Hausübung und Anhängen, sofern die Schule sie freigibt
+  - mit einer eigenen **Notiz** zur Stunde. Ein Punkt im Plan zeigt, dass es eine gibt.
+- Prüfungen und Hausübungen erscheinen als Badges im Plan. In den Ferien zeigt eine leere Woche den Feriennamen.
+- Weitere Wochen erreichst du per Wischen, mit den Pfeiltasten, mit `T` für heute oder über die Datumsauswahl. Mehrere Wochen bleiben offline im Cache.
+- Die Woche lässt sich **als Bild teilen**, einzelne Stunden und Prüfungen als Text.
+
+**Start**
+- Eine „Jetzt“-Karte mit live laufender Fortschrittsleiste.
+- Dazu: die heutigen Stunden, die nächste Prüfung, Änderungen, „Heute fällig“, der Fehlstunden-Stand, ein Ferien-Countdown und „Heute an der Schule“ (Tagesnachrichten).
+- Die Karten lassen sich umsortieren und ausblenden.
+
+**Planer**
+- **Meine Aufgaben** mit Fach, Fälligkeit, Erinnerung, Checkliste und Notiz.
+- Bei einer Prüfung erstellt „Lernplan erstellen“ verteilte Lernaufgaben bis zum Termin.
+- Hausübungen von WebUntis lassen sich abhaken und nach offen/erledigt filtern. Lehrkraft, Bemerkung und Anhänge werden angezeigt.
+- Prüfungen mit Countdown. Noten aus WebUntis landen im Notenbuch.
+
+**Suche**
+- Eine Suche für alles: Fächer, Lehrkräfte, Räume, Klassen, Prüfungen, Hausübungen, Nachrichten, Aufgaben, Notizen, Noten und Einstellungen.
+- Öffnet über die Lupe, mit `Strg`/`⌘` + `K` oder `/`. Ein Treffer springt direkt an die richtige Stelle.
+
+**Erinnerungen und Benachrichtigungen**
+- **Morgen-Briefing** zur gewählten Uhrzeit: Stunden heute, erste Stunde mit Raum, Entfälle, fällige Hausübungen, Prüfungen.
+- Erinnerungen vor der nächsten Stunde, vor Prüfungen, für fällige Hausübungen, eigene Aufgaben und die Entschuldigungsfrist.
+- Benachrichtigungen bei Entfall, Vertretung, Raumänderung oder neuer Prüfung.
+- **Live-Stunde** (Android, optional): eine laufende Benachrichtigung mit Countdown bis zum Stundenende.
+- Jede Art ist einzeln schaltbar. Ein Tipp öffnet die passende Seite.
+
+**Fehlzeiten**
+- Unentschuldigte Stunden werden über das ganze Schuljahr gezählt. Ferien zählen nicht mit.
+- Die Anzeige färbt sich mit steigender Zahl von grün über gelb nach rot.
+- Ab der Grenze (Standard 32 Stunden, einstellbar) erscheint eine deutliche Warnung vor der Abmeldung vom Schulbesuch.
+- Entschuldigungsstatus und Frist kommen vom Server.
+- Entschuldigungen gibt es als PDF. Schule, Klassenlehrkraft und Schülername werden automatisch erkannt und lassen sich überschreiben.
+- Abwesenheiten lassen sich auch für einzelne Stunden melden.
+
+**Noten und Notenrechner**
+- Nach einer Prüfung fragt die App beim nächsten Öffnen: „Wie ist es gelaufen?“
+- Nach der nächsten Stunde im Fach fragt sie nach dem echten Ergebnis.
+- Eingabe in Prozent und/oder als Note von 1 bis 5. Der Notenschlüssel ist einstellbar.
+- Gewichtete Kategorien pro Fach: Schularbeit, Test, Mündlich, Mitarbeit, HÜ, Projekt.
+- „Was brauche ich?“ berechnet, welche Note du bei der nächsten Prüfung für deine Wunschnote brauchst.
+- Die Statistik zeigt, wie gut du dich selbst einschätzt: Treffsicherheit, Abweichung, Schätzung gegen Ergebnis, Genauigkeit pro Fach und Notenverlauf.
+- Export von Noten und Fehlzeiten als CSV. Import einer Sicherung als Datei.
+
+**Nachrichten**
+- Volltext mit klickbaren Links und Anhängen. Beim Öffnen wird die Nachricht als gelesen markiert.
+
+**Anmeldung**
+- Benutzername und Passwort, oder **per QR-Code**. Der Code steht in WebUntis unter *Profil → Freigaben → Datenzugang*. Das klappt auch an Schulen mit Microsoft- oder anderem SSO-Login.
+- Mehrere Schulen bzw. Profile. Bei mehr als einem Profil fragt die App beim Start, welches du willst.
+- Schulsuche beim ersten Start.
+
+**Design und Komfort**
+- Hell, dunkel, **AMOLED-Schwarz**. Akzentfarben, eine eigene Farbe per Farbton-Regler oder **Material You** (die Farben des Hintergrundbilds, ab Android 12).
+- **App-Sperre** mit Fingerabdruck, Gesicht oder Geräte-PIN. Auf Wunsch erst nach einer gewählten Zeit im Hintergrund.
+- Ein Offline-Hinweis zeigt, wie alt die Daten sind. Beim Zurückkehren in die App wird neu geladen.
+- „Bewegung reduzieren“ und Haptik lassen sich schalten. Bis 200 % Schriftgröße bleibt alles lesbar.
+- Deutsch und Englisch. Standard ist die Systemsprache, umstellbar in den Einstellungen.
+- Kalender-Export als `.ics`.
+- Update-Prüfung über GitHub Releases mit Dialog „Später“ / „Diese Version überspringen“. Builds aus Google Play nutzen das In-App-Update von Google.
+
+**Android-Extras**
+- Widgets: Tagesplan, Wochenplan, „Jetzt & Nächste“, „Prüfungen & HÜ“, Fehlstunden.
+  - Ab Android 12 in Material-You-Farben.
+  - Sie wechseln an jeder Stundengrenze selbst, ohne dass die App läuft.
+- Eine Kachel in den Schnelleinstellungen mit der nächsten Stunde und dem Raum.
+- App-Shortcuts (lange auf das Icon drücken): Stundenplan, Suche, Neue Aufgabe, Entschuldigung drucken.
+
+**Desktop**
+- Das Fenster merkt sich Größe und Position.
+- Tastenkürzel für alle Tabs, Suche, Aktualisieren und Drucken. `?` zeigt die Übersicht.
+- Unter macOS eine Menüleiste mit Heute, Woche vor/zurück, den Tabs, Suche und Aktualisieren.
+
+**Uhr-Apps (Wear OS und Apple Watch)**
+
+![Units auf Wear OS](docs/screenshots/wearos.png)
+
+- Aktuelle Stunde mit Fortschritt, nächste Stunde, restlicher Tag und die nächsten Schultage.
+- Dazu die nächste Prüfung und der Fehlstunden-Stand.
+- Die Daten kommen nach jedem Sync vom Handy. Die Uhr behält die letzte Kopie und funktioniert auch ohne Handy in der Nähe.
+- Auf runden Displays werden Einträge am Rand verkleinert. Krone bzw. Lünette scrollen.
+- **Wear OS:**
+  - ein Tile „Jetzt & Nächste“
+  - eine Komplikation für das Zifferblatt: Restzeit der Stunde bzw. das nächste Fach mit Raum
+  - Beide aktualisieren sich, auch wenn die Uhr-App geschlossen ist.
+
+Module, die eine Schule nicht freigibt (z. B. Klassenbuch-Ereignisse oder Noten), erscheinen nur als Hinweis im jeweiligen Tab. Sie lösen keinen roten Fehlerbanner aus. Welche WebUntis-Endpunkte an deiner Schule antworten, zeigt *Einstellungen → Verbindungsdiagnose*.
+
+## Entwicklung
+
+Du brauchst Flutter 3.50 / Dart 3.14 oder neuer.
+
+```bash
+flutter pub get
+flutter gen-l10n          # passiert auch automatisch beim Build
+flutter analyze
+flutter test
+```
+
+| Ziel | Befehl |
+|---|---|
+| Android (Debug-APK) | `flutter build apk --debug` |
+| Android (Release) | `flutter build appbundle` (Signierung über `android/key.properties`, siehe [RELEASING.md](docs/RELEASING.md)) |
+| Wear OS | `cd apps/wear && flutter build apk` (siehe [apps/wear](apps/wear/README.md)) |
+| iPhone + Apple Watch | in Xcode: `ios/Runner.xcworkspace` (siehe [INSTALL.md](docs/INSTALL.md#variante-c-mit-xcode-selbst-bauen-mac-nötig-am-zuverlässigsten-inkl-apple-watch)) |
+| Web | `flutter build web` |
+| Windows / macOS / Linux | `flutter build windows` / `macos` / `linux` |
+
+Releases entstehen automatisch aus einem Git-Tag `vX.Y.Z` für alle Plattformen. Wie das funktioniert, steht in [docs/RELEASING.md](docs/RELEASING.md).
+
+Texte stehen in `lib/l10n/app_de.arb` (Vorlage) und `lib/l10n/app_en.arb`.
+Die Logo-Quellen liegen unter `assets/brand/`; wie die Icons neu erzeugt werden, steht in [`assets/brand/README.md`](assets/brand/README.md).
+
+### Web und CORS
+
+WebUntis sendet keine CORS-Header. Deshalb braucht die Web-Version einen Proxy.
+
+**Lokal:**
+```bash
+TARGET_HOST=deine-schule.webuntis.com dart run tool/cors_proxy.dart   # Port 8085
+```
+Danach `http://localhost:8085` als Proxy im Login bzw. in den Einstellungen eintragen.
+
+**Gehostet:** Ein Proxy für das Hosting folgt später zusammen mit Firebase.
+
+### Screenshots
+
+Die Bilder in `docs/screenshots/` entstehen aus einem eigenen Build mit Beispieldaten. Die App selbst hat keinen Demo-Modus.
+
+```bash
+flutter build web -t tool/screenshots/main.dart -o build/screenshots
+# build/screenshots ausliefern; mit ?welcome erscheint der Startbildschirm
+```
+
+## Struktur
+
+```
+lib/
+  core/api/        WebUntis-Client, Schulsuche, Beispieldaten für Tests und Screenshots
+  core/models/     Stundenplan-, Profil- und Noten-Modelle
+  core/services/   Merge/Diff, Fehlstunden, Notenrechner, PDF, ICS, Hintergrund-Sync, Widgets
+  core/time/       NowTicker (treibt Fortschritt, Live-Linie und Abdunkeln)
+  features/        Screens: Onboarding, Start, Stundenplan, Noten, Fehlzeiten, …
+  state/           AppController (Profile, Login, Sync, Cache)
+android/           Widgets (Kotlin + XML), Manifest
+ios/               iPhone-App; ios/UnitsWatch: SwiftUI-App für die Apple Watch
+apps/wear/         Wear-OS-App (Flutter)
+packages/units_watch_payload/   Datenformat Handy → Uhr (gemeinsam für Wear OS und watchOS)
+packaging/         Installer und Pakete (Inno Setup, DMG, Linux, unsignierte IPA)
+distribution/      Release-Texte („Neu in …“) und Play-Store-Grafiken
+test/              Logik-, Client- und UI-Tests (UI-Tests laufen mit Beispieldaten)
+```
+
+Datenschutz: [docs/PRIVACY.md](docs/PRIVACY.md)
+
+Units ist kein offizielles Produkt von Untis GmbH.

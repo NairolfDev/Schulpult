@@ -46,3 +46,14 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Gradle reports from local builds
+/android/build/
+
+# Signing material – never commit (see docs/RELEASING.md)
+*.jks
+*.keystore
+key.properties
+*.p12
+*.mobileprovision
+play-service-account*.json

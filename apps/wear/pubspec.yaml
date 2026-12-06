@@ -1,0 +1,29 @@
+name: units_wear
+description: "Units für Wear OS: der Stundenplan vom Handy am Handgelenk."
+publish_to: 'none'
+
+# Kept in step with the phone app (the release workflow passes the tag).
+version: 2.0.0+20000
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  intl: ^0.20.3
+  shared_preferences: ^2.5.6
+  watch_connectivity: ^0.2.11
+  units_watch_payload:
+    path: ../../packages/units_watch_payload
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.png

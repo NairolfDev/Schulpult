@@ -28,5 +28,18 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Units uses the camera only to scan the WebUntis login QR code. Nothing is recorded or uploaded.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.nairolf.units</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>units</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

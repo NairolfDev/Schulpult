@@ -1,0 +1,79 @@
+# Releases veröffentlichen
+
+Ein Git-Tag `vX.Y.Z` reicht. Den Rest erledigt [`.github/workflows/release.yml`](../.github/workflows/release.yml):
+1. Analyse und Tests (Handy-App und Wear-OS-App)
+2. Builds für alle Plattformen
+3. GitHub-Release mit allen Dateien, Prüfsummen und Notizen
+4. optional Upload zu Google Play
+
+| Datei | Gebaut auf | Hinweis |
+|---|---|---|
+| `Units-X.Y.Z-android.apk` | Ubuntu | signiert mit dem Release-Schlüssel, Kanal `github` (Update-Prüfung über GitHub) |
+| `Units-X.Y.Z-android-play.aab` | Ubuntu | für Google Play, Kanal `play` (In-App-Update von Google) |
+| `Units-X.Y.Z-wearos.apk` / `-wearos-play.aab` | Ubuntu | gleiche Application-ID, versionCode `1_000_000_000 + Build` |
+| `Units-X.Y.Z-linux-x64.tar.gz` | Ubuntu 22.04 | mit `install.sh` und Menüeintrag |
+| `Units-X.Y.Z-windows-setup.exe` / `-windows.zip` | Windows | Inno Setup, VC++-Runtime liegt bei |
+| `Units-X.Y.Z-macos.dmg` | macOS | ad-hoc signiert, nicht notarisiert |
+| `Units-X.Y.Z-ios-unsigned.ipa` | macOS | unsigniert, enthält die Apple-Watch-App |
+| `SHA256SUMS.txt` | | Prüfsummen |
+
+## Einmalig: Signierschlüssel für Android
+
+Handy- und Uhr-App werden mit **demselben** Schlüssel signiert.
+Das ist Pflicht, damit Updates über alte Versionen installiert werden und Handy und Uhr Daten austauschen können.
+**Den Schlüssel nie verlieren und nie ändern.** Sonst können bestehende Installationen nicht mehr aktualisiert werden.
+
+```bash
+keytool -genkeypair -v -keystore units-release.jks -alias units \
+  -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=Units, O=Units, C=AT"
+
+base64 -w0 units-release.jks | gh secret set UNITS_KEYSTORE_BASE64   # macOS: base64 -i units-release.jks
+gh secret set UNITS_KEYSTORE_PASSWORD     # fragt nach dem Wert
+gh secret set UNITS_KEY_ALIAS --body units
+gh secret set UNITS_KEY_PASSWORD
+```
+
+- Die `.jks`-Datei und die Passwörter sicher sichern, z. B. im Passwortmanager und offline.
+- Ins Repository gehören sie nicht: `.gitignore` schließt `*.jks`, `*.keystore` und `key.properties` aus.
+- **Lokal signieren** (optional): `android/key.properties` mit `storeFile=/pfad/units-release.jks`, `storePassword=…`, `keyAlias=units`, `keyPassword=…` anlegen. Für die Uhr-App dasselbe als `apps/wear/android/key.properties`.
+- Ohne Schlüssel signieren lokale Builds mit dem Debug-Schlüssel. Ein Tag-Release bricht dann bewusst ab.
+
+## Jedes Release
+
+1. Trage die Neuerungen in `distribution/whatsnew/whatsnew-de-DE` und `…-en-US` ein (je höchstens 500 Zeichen). Der Text erscheint im Release, im Update-Dialog der App und im Play Store.
+2. Optional: `version:` in `pubspec.yaml` und `apps/wear/pubspec.yaml` anpassen. Maßgeblich ist der Tag.
+3. Committen, mergen, taggen:
+   ```bash
+   git tag v2.1.0
+   git push origin v2.1.0
+   ```
+4. Beobachte unter *Actions → Release* den Lauf. Danach liegt alles unter *Releases*.
+5. Prüfen: Lädt die APK? Bietet eine ältere installierte Version das Update an? (*Einstellungen → Über → Jetzt prüfen*)
+
+**Versionsnummern:** Der Tag `vMAJOR.MINOR.PATCH` ergibt die Build-Nummer `MAJOR*10000 + MINOR*100 + PATCH`, also `v2.1.0` → `20100`. MINOR und PATCH müssen unter 100 bleiben.
+
+**Vorabversionen:** `v2.1.0-beta.1` wird ein GitHub-Pre-Release.
+Die Update-Prüfung der App bietet es nicht an, weil sie nur `releases/latest` abfragt. Zu Google Play geht es auch nicht.
+
+**Testlauf ohne Veröffentlichung:** Starte unter *Actions → Release → Run workflow* einen Lauf, optional mit einer Version.
+Alle Dateien landen nur als Artefakte am Lauf. Ohne Schlüssel werden sie mit dem Debug-Schlüssel signiert.
+
+**Die Update-Prüfung braucht ein öffentliches Repository:** Die App fragt `api.github.com/repos/NairolfDev/Units/releases/latest` ohne Token ab.
+Bei einem privaten Repository antwortet GitHub mit 404, und die App meldet einfach kein Update.
+
+## iOS und watchOS
+
+- Ohne bezahltes Apple-Konto gibt es keine signierte IPA und keinen App Store. Nutzer signieren selbst, siehe [INSTALL.md](INSTALL.md#ios-und-apple-watch).
+- `packaging/ios/build-unsigned-ipa.sh` baut mit `flutter build ios --config-only` und danach `xcodebuild archive` für `generic/platform=iOS`. `flutter build ipa` würde `-sdk iphoneos` erzwingen und das watchOS-Target kaputt machen.
+- Das Watch-Target legt `tool/ios/add_watch_target.rb` an (Ruby-Gem `xcodeproj`). Das ist nur nötig, wenn `ios/Runner.xcodeproj` neu erzeugt wird.
+- Die Bundle-ID steht zentral in `ios/Signing.xcconfig`.
+
+## macOS und Windows ohne Zertifikate
+
+- **macOS:** Die App ist ad-hoc signiert und nicht notarisiert. Beim ersten Start muss man sie freigeben (siehe INSTALL.md). Mit einem Apple-Developer-Konto könnte man `codesign` und `notarytool` in `packaging/macos/dmg.sh` ergänzen.
+- **Windows:** Ohne Code-Signing-Zertifikat warnt SmartScreen beim ersten Start.
+
+## Google Play
+
+Siehe [PLAY_STORE.md](PLAY_STORE.md).
