@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units_watch_payload/units_watch_payload.dart';
 import 'package:watch_connectivity/watch_connectivity.dart';
@@ -27,14 +28,32 @@ class WatchConnectivityLink implements PhoneLink {
 /// Holds the newest timetable from the phone and keeps a copy on the watch,
 /// so the app works without the phone nearby.
 class PayloadStore extends ChangeNotifier {
-  PayloadStore({PhoneLink? link, Future<SharedPreferences>? prefs})
-    : _link = link ?? WatchConnectivityLink(),
-      _prefs = prefs ?? SharedPreferences.getInstance();
+  PayloadStore({
+    PhoneLink? link,
+    Future<SharedPreferences>? prefs,
+    Future<void> Function()? refreshSurfaces,
+  }) : _link = link ?? WatchConnectivityLink(),
+       _prefs = prefs ?? SharedPreferences.getInstance(),
+       _refreshSurfaces = refreshSurfaces ?? _refreshNative;
 
   static const storageKey = 'units_watch_payload';
 
   final PhoneLink _link;
   final Future<SharedPreferences> _prefs;
+  final Future<void> Function() _refreshSurfaces;
+
+  static const _surfaces = MethodChannel('units/surfaces');
+
+  /// Redraws the tile and the complication, which read the saved copy.
+  static Future<void> _refreshNative() async {
+    try {
+      await _surfaces.invokeMethod<void>('refresh');
+    } on MissingPluginException {
+      // Tests and platforms without the native side.
+    } on PlatformException catch (e) {
+      debugPrint('Surfaces: $e');
+    }
+  }
   StreamSubscription<Map<String, dynamic>>? _sub;
 
   WatchPayload? _payload;
@@ -76,7 +95,9 @@ class PayloadStore extends ChangeNotifier {
     notifyListeners();
     if (save) {
       unawaited(
-        _prefs.then((p) => p.setString(storageKey, candidate.encode())),
+        _prefs
+            .then((p) => p.setString(storageKey, candidate.encode()))
+            .then((_) => _refreshSurfaces()),
       );
     }
   }

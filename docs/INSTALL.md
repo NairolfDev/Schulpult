@@ -55,6 +55,11 @@ Sie braucht die Units-App auf dem Handy und Wear OS 3 oder neuer.
 Ohne Computer geht es auch mit Apps wie *Wear Installer 2* oder *Bugjaeger* vom Handy aus.
 Kommen keine Daten an, sind Handy- und Uhr-App wahrscheinlich aus verschiedenen Quellen installiert (siehe oben).
 
+**Tile und Komplikation:**
+- **Tile:** Wische auf dem Zifferblatt nach links bis zum Ende, tippe auf *+* und wähle **Jetzt & Nächste**.
+- **Komplikation:** Halte das Zifferblatt gedrückt, tippe auf *Bearbeiten*, wähle einen Platz und dann **Units → Nächste Stunde**.
+- Beide zeigen die Daten, die zuletzt vom Handy kamen, und aktualisieren sich auch bei geschlossener Uhr-App.
+
 ## Windows
 
 **Mit Installation (empfohlen):** Starte `Units-<Version>-windows-setup.exe`.
@@ -146,5 +151,37 @@ Nicht jedes Signier-Werkzeug nimmt die Uhr-App mit. Erscheint sie nicht, nimm Va
 6. Wähle oben dein iPhone und das Schema **Runner** und klicke auf ▶︎. Die Uhr-App installierst du danach über die *Watch*-App auf dem iPhone (siehe oben) oder direkt mit dem Schema **UnitsWatch**.
 7. Nach 7 Tagen klickst du einfach wieder auf ▶︎.
 
-**Unterschiede zu Android:** Unter iOS gibt es keine Hintergrund-Synchronisierung, keine Änderungs-Benachrichtigungen und keine Home-Widgets. Der Stundenplan aktualisiert sich beim Öffnen der App.
+**Unterschiede zu Android:** Unter iOS gibt es keine Hintergrund-Synchronisierung, keine Home-Widgets und keine Live-Stunde. Der Stundenplan aktualisiert sich beim Öffnen der App. Erinnerungen (Morgen-Briefing, Prüfungen, Hausübungen, eigene Aufgaben) plant die App dabei für die nächsten Tage im Voraus.
 Die Update-Prüfung führt unter iOS zur Release-Seite. Die neue IPA signierst du dann wie oben.
+
+---
+
+## Erste Schritte
+
+**Anmelden:**
+- **Mit Benutzername und Passwort:** Schule suchen, Zugangsdaten eingeben.
+- **Per QR-Code**, z. B. wenn deine Schule den Login über Microsoft oder ein anderes SSO macht:
+  1. Öffne WebUntis im Browser und melde dich an.
+  2. Gehe zu *Profil → Freigaben → Datenzugang* und lass den QR-Code anzeigen.
+  3. Tippe in Units auf *Mit QR-Code anmelden* und scanne ihn. Am Computer oder ohne Kamera kopierst du den Link unter dem Code und fügst ihn ein.
+  - Der QR-Code enthält einen Schlüssel für deinen Account. Zeig ihn niemandem und lösche die Freigabe in WebUntis, wenn du Units nicht mehr nutzt.
+- **Ohne Account:** *Demo ansehen*.
+
+**Berechtigungen** (jeweils erst, wenn du die Funktion einschaltest):
+
+| Berechtigung | Wofür |
+|---|---|
+| Benachrichtigungen | Änderungen, Erinnerungen, Morgen-Briefing, Live-Stunde |
+| Kamera | nur zum Scannen des QR-Codes beim Login |
+| Fingerabdruck / Gesicht / Geräte-PIN | App-Sperre (*Einstellungen → Sicherheit*) |
+| Hintergrundaktivität (Android) | Sync und Widgets ohne geöffnete App. Bei manchen Herstellern zusätzlich den Akku-Optimierer für Units ausschalten. |
+
+**Android-Extras:**
+- **Widgets:** Lange auf den Startbildschirm drücken → *Widgets* → Units. Zur Wahl stehen Tagesplan, Wochenplan, Jetzt & Nächste, Prüfungen & HÜ und Fehlstunden.
+- **Kachel in den Schnelleinstellungen:** Zweimal von oben wischen, auf den Stift tippen und **Units** in die aktiven Kacheln ziehen.
+- **Shortcuts:** Lange auf das Units-Icon drücken: Stundenplan, Suche, Neue Aufgabe, Entschuldigung drucken.
+
+**Desktop:**
+- `?` zeigt alle Tastenkürzel.
+- `Strg`/`⌘` + `K` öffnet die Suche.
+- Unter macOS stehen Heute, Woche vor/zurück und die Tabs auch im Menü *Gehe zu*.

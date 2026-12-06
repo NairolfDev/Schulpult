@@ -4597,6 +4597,42 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Entschuldigung drucken'**
   String get shortcutPrintExcuse;
+
+  /// No description provided for @menuGo.
+  ///
+  /// In de, this message translates to:
+  /// **'Gehe zu'**
+  String get menuGo;
+
+  /// No description provided for @menuWindow.
+  ///
+  /// In de, this message translates to:
+  /// **'Fenster'**
+  String get menuWindow;
+
+  /// No description provided for @menuSearch.
+  ///
+  /// In de, this message translates to:
+  /// **'Suchen …'**
+  String get menuSearch;
+
+  /// No description provided for @menuSettings.
+  ///
+  /// In de, this message translates to:
+  /// **'Einstellungen …'**
+  String get menuSettings;
+
+  /// No description provided for @menuRefresh.
+  ///
+  /// In de, this message translates to:
+  /// **'Aktualisieren'**
+  String get menuRefresh;
+
+  /// No description provided for @errorKeychain.
+  ///
+  /// In de, this message translates to:
+  /// **'Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Units neu, damit deine Anmeldung sicher gespeichert werden kann.'**
+  String get errorKeychain;
 }
 
 class _AppLocalizationsDelegate

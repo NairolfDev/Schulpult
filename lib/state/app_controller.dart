@@ -46,7 +46,14 @@ class ModuleIssue {
 }
 
 /// Errors that affect the whole app (login or timetable failed).
-enum AppErrorKind { auth, network, server }
+enum AppErrorKind {
+  auth,
+  network,
+  server,
+
+  /// No system keychain to keep the login in (Linux without Secret Service).
+  keychain,
+}
 
 class AppError {
   const AppError(this.kind, this.detail);
@@ -574,6 +581,11 @@ class AppController extends ChangeNotifier {
         corsProxyUrl.trim().isNotEmpty ? corsProxyUrl.trim() : _settings.corsProxyUrl;
 
     _error = null;
+    if (!await _cache.secretStoreAvailable()) {
+      _error = const AppError(AppErrorKind.keychain, 'No Secret Service (keyring) available');
+      notifyListeners();
+      return false;
+    }
     _begin();
     try {
       final client = _clientFactory();

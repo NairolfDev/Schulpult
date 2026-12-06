@@ -349,6 +349,11 @@ class AppErrorBanner extends StatelessWidget {
           l10n.errorServer,
           colors.signalDanger,
         ),
+      AppErrorKind.keychain => (
+          Icons.key_off_outlined,
+          l10n.errorKeychain,
+          colors.signalDanger,
+        ),
     };
     return Material(
       color: color.withValues(alpha: 0.10),

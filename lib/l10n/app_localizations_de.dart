@@ -2830,4 +2830,23 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get shortcutPrintExcuse => 'Entschuldigung drucken';
+
+  @override
+  String get menuGo => 'Gehe zu';
+
+  @override
+  String get menuWindow => 'Fenster';
+
+  @override
+  String get menuSearch => 'Suchen …';
+
+  @override
+  String get menuSettings => 'Einstellungen …';
+
+  @override
+  String get menuRefresh => 'Aktualisieren';
+
+  @override
+  String get errorKeychain =>
+      'Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Units neu, damit deine Anmeldung sicher gespeichert werden kann.';
 }

@@ -31,19 +31,41 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Eine Legende erklärt Entfall, Vertretung, Raumänderung, Prüfung, Hausübung und die Fachfarben.
 - Ein Tipp auf eine Stunde öffnet die Details:
   - auf dem Handy als Bottom-Sheet, im großen Fenster als Popover
-  - schließt bei Klick daneben, mit Esc oder per Wischen
-- Prüfungen und Hausübungen erscheinen als Badges im Plan.
-- Weitere Wochen erreichst du per Wischen, mit den Pfeiltasten oder mit `T` für heute. Mehrere Wochen bleiben offline im Cache.
+  - mit Lehrstoff, Hausübung und Anhängen, sofern die Schule sie freigibt
+  - mit einer eigenen **Notiz** zur Stunde. Ein Punkt im Plan zeigt, dass es eine gibt.
+- Prüfungen und Hausübungen erscheinen als Badges im Plan. In den Ferien zeigt eine leere Woche den Feriennamen.
+- Weitere Wochen erreichst du per Wischen, mit den Pfeiltasten, mit `T` für heute oder über die Datumsauswahl. Mehrere Wochen bleiben offline im Cache.
+- Die Woche lässt sich **als Bild teilen**, einzelne Stunden und Prüfungen als Text.
 
 **Start**
 - Eine „Jetzt“-Karte mit live laufender Fortschrittsleiste.
-- Dazu: die heutigen Stunden, die nächste Prüfung, Änderungen, Hausübungen und der Fehlstunden-Stand.
+- Dazu: die heutigen Stunden, die nächste Prüfung, Änderungen, „Heute fällig“, der Fehlstunden-Stand, ein Ferien-Countdown und „Heute an der Schule“ (Tagesnachrichten).
+- Die Karten lassen sich umsortieren und ausblenden.
+
+**Planer**
+- **Meine Aufgaben** mit Fach, Fälligkeit, Erinnerung, Checkliste und Notiz.
+- Bei einer Prüfung erstellt „Lernplan erstellen“ verteilte Lernaufgaben bis zum Termin.
+- Hausübungen von WebUntis lassen sich abhaken und nach offen/erledigt filtern. Lehrkraft, Bemerkung und Anhänge werden angezeigt.
+- Prüfungen mit Countdown. Noten aus WebUntis landen im Notenbuch.
+
+**Suche**
+- Eine Suche für alles: Fächer, Lehrkräfte, Räume, Klassen, Prüfungen, Hausübungen, Nachrichten, Aufgaben, Notizen, Noten und Einstellungen.
+- Öffnet über die Lupe, mit `Strg`/`⌘` + `K` oder `/`. Ein Treffer springt direkt an die richtige Stelle.
+
+**Erinnerungen und Benachrichtigungen**
+- **Morgen-Briefing** zur gewählten Uhrzeit: Stunden heute, erste Stunde mit Raum, Entfälle, fällige Hausübungen, Prüfungen.
+- Erinnerungen vor der nächsten Stunde, vor Prüfungen, für fällige Hausübungen, eigene Aufgaben und die Entschuldigungsfrist.
+- Benachrichtigungen bei Entfall, Vertretung, Raumänderung oder neuer Prüfung.
+- **Live-Stunde** (Android, optional): eine laufende Benachrichtigung mit Countdown bis zum Stundenende.
+- Jede Art ist einzeln schaltbar. Ein Tipp öffnet die passende Seite.
 
 **Fehlzeiten**
-- Unentschuldigte Stunden werden über das ganze Schuljahr gezählt.
+- Unentschuldigte Stunden werden über das ganze Schuljahr gezählt. Ferien zählen nicht mit.
 - Die Anzeige färbt sich mit steigender Zahl von grün über gelb nach rot.
 - Ab der Grenze (Standard 32 Stunden, einstellbar) erscheint eine deutliche Warnung vor der Abmeldung vom Schulbesuch.
+- Entschuldigungsstatus und Frist kommen vom Server.
 - Entschuldigungen gibt es als PDF. Schule, Klassenlehrkraft und Schülername werden automatisch erkannt und lassen sich überschreiben.
+- Abwesenheiten lassen sich auch für einzelne Stunden melden.
 
 **Noten und Notenrechner**
 - Nach einer Prüfung fragt die App beim nächsten Öffnen: „Wie ist es gelaufen?“
@@ -51,18 +73,38 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Eingabe in Prozent und/oder als Note von 1 bis 5. Der Notenschlüssel ist einstellbar.
 - Gewichtete Kategorien pro Fach: Schularbeit, Test, Mündlich, Mitarbeit, HÜ, Projekt.
 - „Was brauche ich?“ berechnet, welche Note du bei der nächsten Prüfung für deine Wunschnote brauchst.
-- Die Statistik zeigt, wie gut du dich selbst einschätzt: Treffsicherheit, Abweichung, Genauigkeit pro Fach und Notenverlauf.
+- Die Statistik zeigt, wie gut du dich selbst einschätzt: Treffsicherheit, Abweichung, Schätzung gegen Ergebnis, Genauigkeit pro Fach und Notenverlauf.
+- Export von Noten und Fehlzeiten als CSV. Import einer Sicherung als Datei.
 
-**Weiteres**
+**Nachrichten**
+- Volltext mit klickbaren Links und Anhängen. Beim Öffnen wird die Nachricht als gelesen markiert.
+
+**Anmeldung**
+- Benutzername und Passwort, oder **per QR-Code**. Der Code steht in WebUntis unter *Profil → Freigaben → Datenzugang*. Das klappt auch an Schulen mit Microsoft- oder anderem SSO-Login.
 - Mehrere Schulen bzw. Profile. Bei mehr als einem Profil fragt die App beim Start, welches du willst.
 - Schulsuche beim ersten Start.
-- Deutsch und Englisch. Standard ist die Systemsprache, umstellbar in den Einstellungen.
-- Hell, dunkel und mehrere Akzentfarben.
-- Benachrichtigungen bei Entfall, Vertretung, Raumänderung oder neuer Prüfung. Jede Art ist einzeln schaltbar.
-- Kalender-Export als `.ics`.
-- Android-Widgets: Tagesplan, Wochenplan, Fehlstunden.
 - Einen **Demo-Modus** ohne Login erreichst du über „Demo ansehen“. Im Web geht es auch direkt mit `?demo` an der URL.
+
+**Design und Komfort**
+- Hell, dunkel, **AMOLED-Schwarz**. Akzentfarben, eine eigene Farbe per Farbton-Regler oder **Material You** (die Farben des Hintergrundbilds, ab Android 12).
+- **App-Sperre** mit Fingerabdruck, Gesicht oder Geräte-PIN. Auf Wunsch erst nach einer gewählten Zeit im Hintergrund.
+- Ein Offline-Hinweis zeigt, wie alt die Daten sind. Beim Zurückkehren in die App wird neu geladen.
+- „Bewegung reduzieren“ und Haptik lassen sich schalten. Bis 200 % Schriftgröße bleibt alles lesbar.
+- Deutsch und Englisch. Standard ist die Systemsprache, umstellbar in den Einstellungen.
+- Kalender-Export als `.ics`.
 - Update-Prüfung über GitHub Releases mit Dialog „Später“ / „Diese Version überspringen“. Builds aus Google Play nutzen das In-App-Update von Google.
+
+**Android-Extras**
+- Widgets: Tagesplan, Wochenplan, „Jetzt & Nächste“, „Prüfungen & HÜ“, Fehlstunden.
+  - Ab Android 12 in Material-You-Farben.
+  - Sie wechseln an jeder Stundengrenze selbst, ohne dass die App läuft.
+- Eine Kachel in den Schnelleinstellungen mit der nächsten Stunde und dem Raum.
+- App-Shortcuts (lange auf das Icon drücken): Stundenplan, Suche, Neue Aufgabe, Entschuldigung drucken.
+
+**Desktop**
+- Das Fenster merkt sich Größe und Position.
+- Tastenkürzel für alle Tabs, Suche, Aktualisieren und Drucken. `?` zeigt die Übersicht.
+- Unter macOS eine Menüleiste mit Heute, Woche vor/zurück, den Tabs, Suche und Aktualisieren.
 
 **Uhr-Apps (Wear OS und Apple Watch)**
 
@@ -72,6 +114,10 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Dazu die nächste Prüfung und der Fehlstunden-Stand.
 - Die Daten kommen nach jedem Sync vom Handy. Die Uhr behält die letzte Kopie und funktioniert auch ohne Handy in der Nähe.
 - Auf runden Displays werden Einträge am Rand verkleinert. Krone bzw. Lünette scrollen.
+- **Wear OS:**
+  - ein Tile „Jetzt & Nächste“
+  - eine Komplikation für das Zifferblatt: Restzeit der Stunde bzw. das nächste Fach mit Raum
+  - Beide aktualisieren sich, auch wenn die Uhr-App geschlossen ist.
 
 Module, die eine Schule nicht freigibt (z. B. Klassenbuch-Ereignisse oder Noten), erscheinen nur als Hinweis im jeweiligen Tab. Sie lösen keinen roten Fehlerbanner aus. Welche WebUntis-Endpunkte an deiner Schule antworten, zeigt *Einstellungen → Verbindungsdiagnose*.
 

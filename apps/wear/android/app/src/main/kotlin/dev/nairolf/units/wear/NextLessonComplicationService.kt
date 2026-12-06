@@ -1,0 +1,150 @@
+package dev.nairolf.units.wear
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.graphics.drawable.Icon
+import androidx.wear.watchface.complications.data.ComplicationData
+import androidx.wear.watchface.complications.data.ComplicationText
+import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.data.CountDownTimeReference
+import androidx.wear.watchface.complications.data.LongTextComplicationData
+import androidx.wear.watchface.complications.data.MonochromaticImage
+import androidx.wear.watchface.complications.data.NoDataComplicationData
+import androidx.wear.watchface.complications.data.PlainComplicationText
+import androidx.wear.watchface.complications.data.ShortTextComplicationData
+import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
+import androidx.wear.watchface.complications.data.TimeDifferenceStyle
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceService
+import androidx.wear.watchface.complications.datasource.ComplicationDataTimeline
+import androidx.wear.watchface.complications.datasource.ComplicationRequest
+import androidx.wear.watchface.complications.datasource.TimeInterval
+import androidx.wear.watchface.complications.datasource.TimelineEntry
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+
+/**
+ * Complication: during a lesson the time left (counting down by itself) and
+ * the subject; in a break the next subject and its room. A timeline entry per
+ * lesson boundary keeps it right without waking the app.
+ */
+class NextLessonComplicationService : ComplicationDataSourceService() {
+    override fun onComplicationRequest(
+        request: ComplicationRequest,
+        listener: ComplicationRequestListener,
+    ) {
+        val type = request.complicationType
+        val payload = WearPayload.load(this)
+        val now = System.currentTimeMillis()
+        if (payload == null) {
+            listener.onComplicationData(build(type, null, null, now))
+            return
+        }
+        val boundaries = payload.boundariesAfter(now, MAX_ENTRIES)
+        val first = build(type, payload, payload.at(now), now)
+        if (boundaries.isEmpty()) {
+            listener.onComplicationData(first)
+            return
+        }
+        val entries = mutableListOf<TimelineEntry>()
+        var from = now
+        for ((index, until) in boundaries.withIndex()) {
+            val data = if (index == 0) first else build(type, payload, payload.at(from), from)
+            entries += TimelineEntry(
+                TimeInterval(Instant.ofEpochMilli(from), Instant.ofEpochMilli(until)),
+                data,
+            )
+            from = until
+        }
+        // After the last boundary: whatever holds then (usually "free").
+        val after = build(type, payload, payload.at(from), from)
+        listener.onComplicationDataTimeline(ComplicationDataTimeline(after, entries))
+    }
+
+    override fun getPreviewData(type: ComplicationType): ComplicationData? {
+        val texts = WearTexts("de")
+        return when (type) {
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
+                plain("AM"), plain("AM · R204"),
+            ).setTitle(plain("R204")).setMonochromaticImage(icon()).build()
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(
+                plain("AM · R204"), plain("AM · R204"),
+            ).setTitle(plain(texts.from("09:50"))).setMonochromaticImage(icon()).build()
+            else -> null
+        }
+    }
+
+    private fun build(type: ComplicationType, payload: WearPayload?, state: WearNow?, time: Long): ComplicationData {
+        val texts = payload?.texts ?: WearTexts("")
+        val current = state?.current
+        val next = state?.next
+        val tap = tapIntent()
+        val description: String
+        val shortText: ComplicationText
+        val shortTitle: String
+        val longText: String
+        val longTitle: String
+        when {
+            current != null -> {
+                val end = payload!!.time(current.end)
+                shortText = TimeDifferenceComplicationText.Builder(
+                    TimeDifferenceStyle.SHORT_SINGLE_UNIT,
+                    CountDownTimeReference(Instant.ofEpochMilli(current.end)),
+                ).setMinimumTimeUnit(TimeUnit.MINUTES).build()
+                shortTitle = current.subject.ifEmpty { current.label }
+                longText = listOf(current.label, current.room).filter { it.isNotEmpty() }.joinToString(" · ")
+                longTitle = texts.until(end)
+                description = "${texts.now}: $longText, ${texts.until(end)}"
+            }
+            next != null -> {
+                val start = payload!!.time(next.start)
+                val today = payload.isToday(next.start, time)
+                shortText = plain(next.subject.ifEmpty { next.label })
+                shortTitle = next.room.ifEmpty { if (today) start else "" }
+                longText = listOf(next.label, next.room).filter { it.isNotEmpty() }.joinToString(" · ")
+                longTitle = if (today) texts.from(start)
+                else "${texts.dayLabel(payload.day(next.start), payload.day(time))} · $start"
+                description = "${texts.next}: $longText, $longTitle"
+            }
+            else -> {
+                if (type != ComplicationType.SHORT_TEXT && type != ComplicationType.LONG_TEXT) {
+                    return NoDataComplicationData()
+                }
+                shortText = plain(texts.free)
+                shortTitle = "Units"
+                longText = if (payload == null) texts.openPhone else texts.noLessons
+                longTitle = "Units"
+                description = longText
+            }
+        }
+        return when (type) {
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(plain(longText), plain(description))
+                .setTitle(plain(longTitle))
+                .setMonochromaticImage(icon())
+                .setTapAction(tap)
+                .build()
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(shortText, plain(description))
+                .apply { if (shortTitle.isNotEmpty()) setTitle(plain(shortTitle)) }
+                .setMonochromaticImage(icon())
+                .setTapAction(tap)
+                .build()
+            else -> NoDataComplicationData()
+        }
+    }
+
+    private fun plain(text: String) = PlainComplicationText.Builder(text).build()
+
+    private fun icon() = MonochromaticImage.Builder(
+        Icon.createWithResource(this, R.drawable.ic_complication_units),
+    ).build()
+
+    private fun tapIntent(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    companion object {
+        private const val MAX_ENTRIES = 24
+    }
+}

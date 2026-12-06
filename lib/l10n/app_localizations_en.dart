@@ -2811,4 +2811,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutPrintExcuse => 'Print excuse note';
+
+  @override
+  String get menuGo => 'Go';
+
+  @override
+  String get menuWindow => 'Window';
+
+  @override
+  String get menuSearch => 'Search…';
+
+  @override
+  String get menuSettings => 'Settings…';
+
+  @override
+  String get menuRefresh => 'Refresh';
+
+  @override
+  String get errorKeychain =>
+      'No keyring found. Install gnome-keyring or KWallet, for example, and restart Units so your login can be stored securely.';
 }

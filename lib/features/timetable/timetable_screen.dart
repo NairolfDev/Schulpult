@@ -82,12 +82,14 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
   /// `/timetable?date=yyyymmdd` (e.g. from the search) jumps to that day.
   void _handleDateLink() {
-    String? raw;
+    Uri? uri;
     try {
-      raw = GoRouterState.of(context).uri.queryParameters['date'];
+      uri = GoRouterState.of(context).uri;
     } catch (_) {}
-    if (raw == null || raw == _handledDateLink) return;
-    _handledDateLink = raw;
+    final raw = uri?.queryParameters['date'];
+    // The whole query, so a link with a new counter (`n`) jumps again.
+    if (raw == null || uri!.query == _handledDateLink) return;
+    _handledDateLink = uri.query;
     final date = int.tryParse(raw);
     if (date == null || date < 19000101) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {

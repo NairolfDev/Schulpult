@@ -1725,5 +1725,11 @@
   "widgetAgendaNoHomework": "Alles erledigt",
   "shortcutTimetable": "Stundenplan",
   "shortcutNewTask": "Neue Aufgabe",
-  "shortcutPrintExcuse": "Entschuldigung drucken"
+  "shortcutPrintExcuse": "Entschuldigung drucken",
+  "menuGo": "Gehe zu",
+  "menuWindow": "Fenster",
+  "menuSearch": "Suchen …",
+  "menuSettings": "Einstellungen …",
+  "menuRefresh": "Aktualisieren",
+  "errorKeychain": "Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Units neu, damit deine Anmeldung sicher gespeichert werden kann."
 }

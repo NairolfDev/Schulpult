@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/app_shortcuts.dart';
 import 'package:units/core/services/background_sync.dart';
+import 'package:units/core/services/desktop_window.dart';
 import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/system_accent.dart';
@@ -22,6 +23,7 @@ import 'package:units/features/lock/app_lock.dart';
 import 'package:units/features/messages/messages_screen.dart';
 import 'package:units/features/settings/settings_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
+import 'package:units/features/shell/desktop_menu.dart';
 import 'package:units/features/tasks/tasks_screen.dart';
 import 'package:units/features/timetable/timetable_screen.dart';
 import 'package:units/features/update/update_prompt.dart';
@@ -29,8 +31,10 @@ import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/reminder_coordinator.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Size and place the desktop window before the first frame.
+  await DesktopWindow.initialize().timeout(const Duration(seconds: 2), onTimeout: () {});
   runApp(const UnitsApp());
 }
 
@@ -210,13 +214,21 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     }
   }
 
+  int _linkCount = 0;
+
   void _handleWidgetUri(Uri? uri) {
     if (uri == null || uri.scheme != 'units') return;
     final host = uri.host.toLowerCase();
     final path = uri.path.toLowerCase();
     switch (host) {
       case 'timetable':
-        _router.go('/timetable');
+        final date = int.tryParse(uri.queryParameters['date'] ?? '');
+        // The counter lets the same day be opened again after scrolling away.
+        _router.go(date == null ? '/timetable' : '/timetable?date=$date&n=${_linkCount++}');
+      case 'settings':
+        _router.go('/settings');
+      case 'refresh':
+        if (_controller.phase == AppPhase.ready) unawaited(_controller.refreshAll());
       case 'home':
         _router.go('/home');
       case 'grades':
@@ -305,11 +317,15 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
                   data: media.copyWith(
                     disableAnimations: media.disableAnimations || settings.reduceMotion,
                   ),
-                  child: AppLockGate(
-                    enabled: settings.appLock && AppLockService.isSupported,
-                    timeout: Duration(minutes: settings.appLockMinutes),
-                    authenticate: widget.authenticate ?? AppLockService.authenticate,
-                    child: child ?? const SizedBox.shrink(),
+                  child: DesktopMenuBar(
+                    controller: _controller,
+                    onLink: _handleWidgetUri,
+                    child: AppLockGate(
+                      enabled: settings.appLock && AppLockService.isSupported,
+                      timeout: Duration(minutes: settings.appLockMinutes),
+                      authenticate: widget.authenticate ?? AppLockService.authenticate,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 );
               },

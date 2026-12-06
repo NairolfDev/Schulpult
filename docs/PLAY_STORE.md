@@ -39,18 +39,27 @@ Die Play-Builds nutzen für Updates das In-App-Update von Google (Kanal `play`) 
 - DE: `Stundenplan, Noten und Fehlzeiten für WebUntis – schnell, schön, offline.`
 - EN: `Timetable, grades and absences for WebUntis – fast, clean, offline.`
 
-**Ausführliche Beschreibung (DE)**
+**Ausführliche Beschreibung (DE)** (höchstens 4000 Zeichen)
 ```
-Units ist ein moderner, inoffizieller Client für WebUntis.
+Units ist ein moderner, inoffizieller Client für WebUntis – Stundenplan, Planer, Noten und Fehlzeiten in einer App.
 
 STUNDENPLAN
 • Startet in der aktuellen Woche (am Wochenende in der nächsten)
 • Doppelstunden als ein Block, vergangene Stunden abgedunkelt, aktuelle Stunde markiert
 • Entfall, Vertretung, Raumänderung, Prüfungen und Hausübungen auf einen Blick – mit Legende
-• Offline verfügbar, Wischen zwischen Wochen
+• Lehrstoff, Anhänge und eigene Notizen zu jeder Stunde
+• Ferien im Plan, Woche als Bild teilen, offline verfügbar
 
-START
-• „Jetzt“-Karte mit live laufendem Fortschritt, nächste Prüfung, Änderungen
+PLANER
+• Eigene Aufgaben mit Erinnerung und Checkliste
+• „Lernplan erstellen“ verteilt das Lernen bis zur Prüfung
+• Hausübungen abhaken, Prüfungen mit Countdown
+
+ERINNERUNGEN
+• Morgen-Briefing: dein Tag auf einen Blick
+• Vor der nächsten Stunde, vor Prüfungen, für fällige Hausübungen
+• Live-Stunde mit Countdown in der Benachrichtigung
+• Benachrichtigungen bei Entfall, Vertretung, Raumänderung und neuen Prüfungen
 
 FEHLZEITEN
 • Unentschuldigte Stunden im Schuljahr mit Warnung ab 32 Stunden (einstellbar)
@@ -58,13 +67,15 @@ FEHLZEITEN
 
 NOTEN UND NOTENRECHNER
 • Nach Prüfungen fragt die App, wie es gelaufen ist – und später nach dem Ergebnis
-• Gewichtete Kategorien, „Was brauche ich?“, Statistik zur Selbsteinschätzung
+• Gewichtete Kategorien, „Was brauche ich?“, Statistik zur Selbsteinschätzung, CSV-Export
 
 UND MEHR
-• Benachrichtigungen bei Entfall, Vertretung, Raumänderung und neuen Prüfungen
-• Mehrere Schulen/Profile, Schulsuche, Deutsch und Englisch, helles und dunkles Design
-• Widgets für Tagesplan, Wochenplan und Fehlstunden
-• Wear-OS-App: aktuelle und nächste Stunde am Handgelenk
+• Suche über alles: Fächer, Lehrkräfte, Räume, Prüfungen, Nachrichten, Aufgaben
+• Login per QR-Code – auch an Schulen mit Microsoft-Login
+• Startseite nach deinem Geschmack, Material You, AMOLED-Schwarz, App-Sperre mit Fingerabdruck
+• Widgets (Tagesplan, Wochenplan, Jetzt & Nächste, Prüfungen & HÜ, Fehlstunden), Schnelleinstellungs-Kachel und Shortcuts
+• Wear-OS-App mit Tile und Komplikation: aktuelle und nächste Stunde am Handgelenk
+• Mehrere Schulen/Profile, Deutsch und Englisch, Demo-Modus ohne Login
 
 Units ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule.
 
@@ -88,6 +99,11 @@ Units ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der U
   - Die App übermittelt Daten nur zur Funktion an den WebUntis-Server der Schule.
   - Angeben: *Personenbezogene Daten → Name, Nutzer-IDs* (Benutzername) als „erfasst“, Zweck „App-Funktionalität“, nicht weitergegeben, Übertragung verschlüsselt, kein Tracking.
   - Die Angaben vor dem Absenden mit dem aktuellen Stand der App abgleichen.
+- **Berechtigungen, die Google nachfragen kann:**
+  - *Kamera:* nur zum Scannen des Login-QR-Codes. Das Bild verlässt das Gerät nicht.
+  - *Biometrie:* App-Sperre über das System. Die App sieht keine biometrischen Daten.
+  - *Benachrichtigungen / beim Start ausführen:* Erinnerungen und Änderungs-Benachrichtigungen, auch nach einem Neustart.
+  - *Keine exakten Alarme:* Erinnerungen nutzen ungenaue Alarme. `SCHEDULE_EXACT_ALARM` wird nicht angefragt, dafür ist keine Erklärung nötig.
 - **Werbung:** Nein.
 - **Zielgruppe:**
   - Empfohlen sind 13–15, 16–17 und 18+.

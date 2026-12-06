@@ -749,5 +749,11 @@
   "widgetAgendaNoHomework": "All done",
   "shortcutTimetable": "Timetable",
   "shortcutNewTask": "New task",
-  "shortcutPrintExcuse": "Print excuse note"
+  "shortcutPrintExcuse": "Print excuse note",
+  "menuGo": "Go",
+  "menuWindow": "Window",
+  "menuSearch": "Search…",
+  "menuSettings": "Settings…",
+  "menuRefresh": "Refresh",
+  "errorKeychain": "No keyring found. Install gnome-keyring or KWallet, for example, and restart Units so your login can be stored securely."
 }

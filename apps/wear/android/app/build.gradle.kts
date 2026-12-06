@@ -70,3 +70,13 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Tile "Jetzt & Nächste" and the complication (read the cached payload).
+    implementation("androidx.wear.tiles:tiles:1.6.2")
+    implementation("androidx.wear.protolayout:protolayout:1.4.2")
+    implementation("androidx.wear.watchface:watchface-complications-data-source:1.3.0")
+    implementation("androidx.concurrent:concurrent-futures:1.2.0")
+    // Receives the phone's data while the app is closed.
+    implementation("com.google.android.gms:play-services-wearable:19.0.0")
+}

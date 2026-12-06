@@ -181,22 +181,35 @@ void main() {
 
   test('store keeps the newest payload and restores it offline', () async {
     final link = FakeLink([samplePayload(generatedAt: at(7, 0)).toContext()]);
-    final store = PayloadStore(link: link);
+    var redraws = 0;
+    final store = PayloadStore(
+      link: link,
+      refreshSurfaces: () async => redraws++,
+    );
     await store.start();
     expect(store.payload!.generatedAt, at(7, 0));
+    await Future<void>.delayed(Duration.zero);
+    expect(redraws, 1, reason: 'tile and complication redraw after new data');
 
     link.controller.add(samplePayload(generatedAt: at(6, 0)).toContext());
     await Future<void>.delayed(Duration.zero);
     expect(store.payload!.generatedAt, at(7, 0), reason: 'older is ignored');
+    expect(redraws, 1);
 
     link.controller.add(samplePayload(generatedAt: at(8, 0)).toContext());
     await Future<void>.delayed(Duration.zero);
     expect(store.payload!.generatedAt, at(8, 0));
+    await Future<void>.delayed(Duration.zero);
+    expect(redraws, 2);
     store.dispose();
 
     // Next start without the phone: the saved copy is shown.
-    final offline = PayloadStore(link: FakeLink());
+    final offline = PayloadStore(
+      link: FakeLink(),
+      refreshSurfaces: () async => redraws++,
+    );
     await offline.start();
+    expect(redraws, 2, reason: 'reading the saved copy changes nothing');
     expect(offline.payload!.generatedAt, at(8, 0));
     expect(offline.payload!.days.first.lessons.length, 4);
   });

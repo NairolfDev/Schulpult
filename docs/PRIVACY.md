@@ -10,14 +10,18 @@ Die App hat keinen eigenen Server. Die Entwickler erhalten **keine** Daten von d
 | Was | Wohin | Wozu |
 |---|---|---|
 | Schulname, Benutzername, Passwort | direkt an den WebUntis-Server deiner Schule (z. B. `xyz.webuntis.com`) | Anmeldung |
-| Stundenplan, Prüfungen, Hausübungen, Fehlzeiten, Noten, Nachrichten | vom WebUntis-Server deiner Schule auf dein Gerät | Anzeige in der App |
+| Beim QR-Login: der Schlüssel aus dem QR-Code | bleibt auf dem Gerät. An den Server geht nur ein daraus berechneter Einmalcode (alle 30 Sekunden neu). | Anmeldung ohne Passwort |
+| Stundenplan, Prüfungen, Hausübungen, Lehrstoff, Fehlzeiten, Noten, Nachrichten, Ferien, Tagesnachrichten der Schule | vom WebUntis-Server deiner Schule auf dein Gerät | Anzeige in der App |
 | Suchbegriff der Schulsuche | `mobile.webuntis.com` (Untis GmbH) | Schule finden |
 | Versionsabfrage (ohne persönliche Daten, deine IP-Adresse ist für GitHub sichtbar) | `api.github.com` | Update-Prüfung, abschaltbar unter *Einstellungen → Über* |
 | Kompakter Stundenplan | von deinem Handy auf deine Uhr (Google Wearable Data Layer bzw. Apple WatchConnectivity) | Uhr-App, abschaltbar unter *Einstellungen* |
 
 - Zugangsdaten werden nur auf deinem Gerät gespeichert, verschlüsselt im System-Schlüsselbund (Android Keystore, Apple Keychain, Windows Credential Manager, libsecret).
-- Noten, die du selbst einträgst, und deine Einstellungen bleiben auf dem Gerät.
-- Benachrichtigungen werden auf dem Gerät erzeugt. Es gibt keinen Push-Dienst.
+- Noten, die du selbst einträgst, eigene Aufgaben, Notizen und deine Einstellungen bleiben auf dem Gerät.
+- **Kamera:** nur zum Scannen des QR-Codes beim Login. Das Bild wird auf dem Gerät ausgewertet und nicht gespeichert oder gesendet.
+- **Fingerabdruck / Gesicht:** Die App-Sperre fragt das Betriebssystem. Die App bekommt nur „entsperrt“ oder „nicht entsperrt“ zurück, nie biometrische Daten.
+- **Export und Import** (CSV, Sicherung, Wochenbild) gehen nur dorthin, wo du die Datei speicherst oder sie teilst.
+- Benachrichtigungen und Erinnerungen werden auf dem Gerät erzeugt und geplant. Es gibt keinen Push-Dienst.
 - Es gibt **keine** Werbung, **kein** Tracking, **keine** Analyse- oder Absturzdienste.
 - Für Daten bei WebUntis ist deine Schule bzw. die Untis GmbH verantwortlich. Für Auskunft oder Löschung dort wende dich an deine Schule.
 
@@ -32,11 +36,15 @@ Bei Fragen erstelle bitte ein Issue: https://github.com/NairolfDev/Units/issues
 Units is an unofficial, open-source WebUntis client. It has no server of its own, and the developers receive **no** data from you.
 
 - **Login data** (school, username, password) goes only to your school's WebUntis server. It is stored on your device in the system keychain.
-- **Timetable, exams, homework, absences, grades and messages** are loaded from your school's WebUntis server and shown on your device.
+- **QR login:** the key from the QR code stays on your device. Only a one-time code derived from it (new every 30 seconds) is sent to your school's server.
+- **Timetable, exams, homework, lesson topics, absences, grades, messages, holidays and the school's daily news** are loaded from your school's WebUntis server and shown on your device.
+- **Camera:** only used to scan the login QR code. The image is processed on the device and neither stored nor sent.
+- **Fingerprint / face:** the app lock asks the operating system and only learns "unlocked" or "not unlocked", never any biometric data.
+- **Exports** (CSV, backup, week image) only go where you save or share the file.
 - **School search:** the search text is sent to `mobile.webuntis.com` (Untis GmbH).
 - **Update check:** queries `api.github.com` for the latest version. No personal data is sent, but GitHub sees your IP address. You can turn this off in *Settings → About*.
 - **Watch sync:** a compact timetable goes from your phone to your own watch (Google Wearable Data Layer / Apple WatchConnectivity). You can turn this off in *Settings*.
-- Grades you enter yourself and your settings stay on the device.
+- Grades you enter yourself, your own tasks, notes and your settings stay on the device. Notifications and reminders are created on the device; there is no push service.
 - There are no ads, no tracking and no analytics or crash reporting.
 - Data held by WebUntis is the responsibility of your school or Untis GmbH.
 - Removing the profile or uninstalling the app deletes all local data.

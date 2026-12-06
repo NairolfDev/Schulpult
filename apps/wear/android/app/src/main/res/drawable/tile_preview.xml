@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Preview in the tile picker: a round tile with a heading, a large
+     subject line and two detail lines, in the watch app's colors. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="192"
+    android:viewportHeight="192">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M96,0a96,96 0,1 1,0 192a96,96 0,1 1,0 -192z" />
+    <path
+        android:fillColor="#FFA5B4FC"
+        android:pathData="M78,50h36a3,3 0,0 1,0 6h-36a3,3 0,0 1,0 -6z" />
+    <path
+        android:fillColor="#FFF2F3F8"
+        android:pathData="M52,66h88a7,7 0,0 1,0 14h-88a7,7 0,0 1,0 -14z" />
+    <path
+        android:fillColor="#FFA2A8BA"
+        android:pathData="M64,90h64a4,4 0,0 1,0 8h-64a4,4 0,0 1,0 -8z" />
+    <path
+        android:fillColor="#FFA2A8BA"
+        android:pathData="M82,114h28a3,3 0,0 1,0 6h-28a3,3 0,0 1,0 -6z" />
+    <path
+        android:fillColor="#FFF2F3F8"
+        android:pathData="M60,128h72a4,4 0,0 1,0 8h-72a4,4 0,0 1,0 -8z" />
+</vector>

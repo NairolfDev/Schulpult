@@ -1,9 +1,21 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform, Process;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/models/grades.dart';
 import 'package:units/core/models/untis_models.dart';
+
+/// Thrown when there is no system keychain to keep the login in (Linux
+/// without a Secret Service such as gnome-keyring or KWallet).
+class SecretStoreUnavailableException implements Exception {
+  const SecretStoreUnavailableException();
+
+  @override
+  String toString() => 'No Secret Service (keyring) available';
+}
 
 /// Persists profiles, credentials (secure storage), JSON data snapshots per
 /// profile, grade books and global settings.
@@ -11,13 +23,15 @@ class LocalCache {
   LocalCache({
     FlutterSecureStorage? secureStorage,
     Future<SharedPreferences>? prefsFuture,
+    Future<bool> Function()? secretServiceCheck,
   })  : _secureStorage = secureStorage ??
             const FlutterSecureStorage(
               // The data-protection keychain needs a paid signing team; the
               // classic keychain works for self-signed/unsigned builds.
               mOptions: MacOsOptions(usesDataProtectionKeychain: false),
             ),
-        _prefsFuture = prefsFuture ?? SharedPreferences.getInstance();
+        _prefsFuture = prefsFuture ?? SharedPreferences.getInstance(),
+        _secretServiceCheck = secretServiceCheck ?? linuxSecretServiceAvailable;
 
   static const legacyCredentialsKey = 'units_saved_credentials';
   static const legacySnapshotPrefix = 'units_snapshot_';
@@ -28,6 +42,45 @@ class LocalCache {
 
   final FlutterSecureStorage _secureStorage;
   final Future<SharedPreferences> _prefsFuture;
+  final Future<bool> Function() _secretServiceCheck;
+  Future<bool>? _secretStoreAvailable;
+
+  /// Whether the system keychain can be used. On Linux the secure storage
+  /// plugin aborts the whole app when no Secret Service runs, so it is only
+  /// touched after this check.
+  Future<bool> secretStoreAvailable() => _secretStoreAvailable ??= _secretServiceCheck();
+
+  /// Asks D-Bus whether `org.freedesktop.secrets` runs or can be started.
+  /// True everywhere else, and when it cannot tell (no `gdbus`).
+  static Future<bool> linuxSecretServiceAvailable() async {
+    if (kIsWeb || !Platform.isLinux || Platform.environment.containsKey('FLUTTER_TEST')) {
+      return true;
+    }
+    Future<String?> call(String method, [List<String> args = const []]) async {
+      final result = await Process.run('gdbus', [
+        'call',
+        '--session',
+        '--dest',
+        'org.freedesktop.DBus',
+        '--object-path',
+        '/org/freedesktop/DBus',
+        '--method',
+        'org.freedesktop.DBus.$method',
+        ...args,
+      ]).timeout(const Duration(seconds: 3));
+      return result.exitCode == 0 ? result.stdout.toString() : null;
+    }
+
+    try {
+      final owner = await call('NameHasOwner', ['org.freedesktop.secrets']);
+      if (owner == null) return true;
+      if (owner.contains('true')) return true;
+      final activatable = await call('ListActivatableNames');
+      return activatable == null || activatable.contains("'org.freedesktop.secrets'");
+    } catch (_) {
+      return true;
+    }
+  }
 
   static String snapshotKey(String scope, String key) => 'units_p_${scope}_$key';
 
@@ -94,7 +147,8 @@ class LocalCache {
   // Credentials (secure storage, per profile)
   // ---------------------------------------------------------------------------
 
-  Future<void> saveCredentials(String profileId, SavedCredentials credentials) {
+  Future<void> saveCredentials(String profileId, SavedCredentials credentials) async {
+    if (!await secretStoreAvailable()) throw const SecretStoreUnavailableException();
     return _secureStorage.write(
       key: '$_credentialPrefix$profileId',
       value: jsonEncode(credentials.toJson()),
@@ -102,6 +156,7 @@ class LocalCache {
   }
 
   Future<SavedCredentials?> loadCredentials(String profileId) async {
+    if (!await secretStoreAvailable()) return null;
     try {
       final raw = await _secureStorage.read(key: '$_credentialPrefix$profileId');
       return _decodeCredentials(raw);
@@ -111,6 +166,7 @@ class LocalCache {
   }
 
   Future<void> clearCredentials(String profileId) async {
+    if (!await secretStoreAvailable()) return;
     try {
       await _secureStorage.delete(key: '$_credentialPrefix$profileId');
     } catch (_) {
@@ -190,11 +246,12 @@ class LocalCache {
   /// profile. Returns the created profile or `null` when nothing to migrate.
   Future<SchoolProfile?> migrateLegacyAccount() async {
     final prefs = await _prefsFuture;
+    final secrets = await secretStoreAvailable();
     SavedCredentials? legacy;
     try {
-      legacy = _decodeCredentials(
-        await _secureStorage.read(key: legacyCredentialsKey),
-      );
+      legacy = secrets
+          ? _decodeCredentials(await _secureStorage.read(key: legacyCredentialsKey))
+          : null;
     } catch (_) {
       legacy = null;
     }
@@ -242,7 +299,7 @@ class LocalCache {
       await prefs.remove(key);
     }
     try {
-      await _secureStorage.delete(key: legacyCredentialsKey);
+      if (secrets) await _secureStorage.delete(key: legacyCredentialsKey);
     } catch (_) {
       // Best effort.
     }

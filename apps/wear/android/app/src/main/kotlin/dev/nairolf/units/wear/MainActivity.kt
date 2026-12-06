@@ -6,10 +6,13 @@ import android.view.ViewConfiguration
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
 
 /**
  * Forwards the crown / rotating bezel to Flutter, which does not turn rotary
  * input into scroll events by itself. Dart scrolls the list by the delta.
+ * `units/surfaces` lets Dart redraw the tile and the complication after new
+ * data arrived.
  */
 class MainActivity : FlutterActivity() {
     private var rotarySink: EventChannel.EventSink? = null
@@ -26,6 +29,15 @@ class MainActivity : FlutterActivity() {
                     rotarySink = null
                 }
             })
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "units/surfaces")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "refresh") {
+                    Surfaces.refresh(applicationContext)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
