@@ -9,10 +9,12 @@ import 'package:units/core/models/user_settings.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/backup_codec.dart';
 import 'package:units/core/services/csv_export.dart';
+import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/reminder_planner.dart';
 import 'package:units/core/services/reminder_scheduler.dart';
 import 'package:units/core/services/share_service.dart';
+import 'package:units/core/services/system_accent.dart';
 import 'package:units/core/services/update_service.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
@@ -24,6 +26,7 @@ import 'package:units/features/profiles/profile_picker_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
 import 'package:units/features/update/update_prompt.dart';
 import 'package:units/features/home/home_customizer.dart';
+import 'package:units/features/lock/app_lock.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/reminder_coordinator.dart';
@@ -76,21 +79,14 @@ class SettingsScreen extends StatelessWidget {
             },
             onChanged: (v) => update(settings.copyWith(themeMode: v)),
           ),
-          _Tile(
-            title: l10n.settingsAccent,
-            trailing: Wrap(
-              spacing: 8,
-              children: [
-                for (final key in UserSettings.accentColors)
-                  _Swatch(
-                    color: AccentPalette.swatch(key),
-                    selected: settings.accentColor == key,
-                    label: key,
-                    onTap: () => update(settings.copyWith(accentColor: key)),
-                  ),
-              ],
+          _AccentPicker(settings: settings, onChanged: update),
+          if (settings.themeMode != 'light')
+            _Switch(
+              title: l10n.settingsAmoled,
+              subtitle: l10n.settingsAmoledHint,
+              value: settings.amoledDark,
+              onChanged: (v) => update(settings.copyWith(amoledDark: v)),
             ),
-          ),
           _ChoiceRow<String>(
             label: l10n.settingsSubjectColors,
             hint: l10n.settingsSubjectColorsHint,
@@ -106,8 +102,52 @@ class SettingsScreen extends StatelessWidget {
             value: settings.compactDensity,
             onChanged: (v) => update(settings.copyWith(compactDensity: v)),
           ),
+          _Switch(
+            title: l10n.settingsReduceMotion,
+            subtitle: l10n.settingsReduceMotionHint,
+            value: settings.reduceMotion,
+            onChanged: (v) => update(settings.copyWith(reduceMotion: v)),
+          ),
+          if (!kIsWeb)
+            _Switch(
+              title: l10n.settingsHaptics,
+              subtitle: l10n.settingsHapticsHint,
+              value: settings.haptics,
+              onChanged: (v) => update(settings.copyWith(haptics: v)),
+            ),
         ],
       ),
+      if (AppLockService.isSupported)
+        _Section(
+          title: l10n.settingsSectionSecurity,
+          icon: Icons.lock_outline_rounded,
+          children: [
+            _Switch(
+              title: l10n.settingsAppLock,
+              subtitle: l10n.settingsAppLockHint,
+              value: settings.appLock,
+              onChanged: (v) => _toggleAppLock(context, settings, v, update),
+            ),
+            if (settings.appLock)
+              _Tile(
+                title: l10n.settingsAppLockAfter,
+                trailing: DropdownButton<int>(
+                  isExpanded: context.largeText,
+                  value: const [0, 1, 5, 15].contains(settings.appLockMinutes) ? settings.appLockMinutes : 0,
+                  underline: const SizedBox.shrink(),
+                  borderRadius: BorderRadius.circular(AppTheme.radius),
+                  items: [
+                    for (final minutes in const [0, 1, 5, 15])
+                      DropdownMenuItem(
+                        value: minutes,
+                        child: Text(minutes == 0 ? l10n.settingsAppLockImmediately : l10n.settingsAppLockMinutes(minutes)),
+                      ),
+                  ],
+                  onChanged: (v) => update(settings.copyWith(appLockMinutes: v ?? 0)),
+                ),
+              ),
+          ],
+        ),
       _Section(
         title: l10n.settingsSectionTimetable,
         icon: Icons.calendar_view_week_outlined,
@@ -157,6 +197,7 @@ class SettingsScreen extends StatelessWidget {
           _Tile(
             title: l10n.settingsStartTab,
             trailing: DropdownButton<String>(
+              isExpanded: context.largeText,
               value: settings.startTab,
               underline: const SizedBox.shrink(),
               items: [
@@ -313,6 +354,7 @@ class SettingsScreen extends StatelessWidget {
             _Tile(
               title: l10n.settingsInterval,
               trailing: DropdownButton<int>(
+                isExpanded: context.largeText,
                 value:
                     const [
                       15,
@@ -403,6 +445,7 @@ class SettingsScreen extends StatelessWidget {
               _Tile(
                 title: l10n.settingsRemindNextLessonHint(settings.remindNextLessonLead),
                 trailing: DropdownButton<int>(
+                  isExpanded: context.largeText,
                   value: const [2, 5, 10, 15].contains(settings.remindNextLessonLead)
                       ? settings.remindNextLessonLead
                       : 5,
@@ -431,6 +474,7 @@ class SettingsScreen extends StatelessWidget {
               _Tile(
                 title: l10n.settingsRemindExamDays(settings.remindExamDays),
                 trailing: DropdownButton<int>(
+                  isExpanded: context.largeText,
                   value: const [1, 2, 3, 5, 7].contains(settings.remindExamDays) ? settings.remindExamDays : 1,
                   underline: const SizedBox.shrink(),
                   items: [
@@ -1041,6 +1085,21 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Large text: controls move below the title instead of squeezing it.
+    if (trailing != null && context.largeText) {
+      return ListTile(
+        leading: leading != null ? Icon(leading) : null,
+        title: Text(title),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (subtitle != null) Text(subtitle!),
+            Align(alignment: AlignmentDirectional.centerStart, child: trailing),
+          ],
+        ),
+        onTap: onTap,
+      );
+    }
     return ListTile(
       leading: leading != null ? Icon(leading) : null,
       title: Text(title),
@@ -1080,6 +1139,123 @@ class _TimeTile extends StatelessWidget {
   }
 }
 
+/// Turning the lock on asks for the device prompt first, so nobody locks
+/// themselves out on a device without a screen lock.
+Future<void> _toggleAppLock(
+  BuildContext context,
+  UserSettings settings,
+  bool enable,
+  void Function(UserSettings) update,
+) async {
+  if (!enable) {
+    update(settings.copyWith(appLock: false));
+    return;
+  }
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (!await AppLockService.available()) {
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.settingsAppLockUnavailable)));
+    return;
+  }
+  if (await AppLockService.authenticate(l10n.settingsAppLockConfirm)) {
+    update(settings.copyWith(appLock: true));
+  }
+}
+
+/// Accent swatches: six presets, the system color (wallpaper / desktop
+/// accent, where available) and a custom hue with a slider.
+class _AccentPicker extends StatelessWidget {
+  const _AccentPicker({required this.settings, required this.onChanged});
+
+  final UserSettings settings;
+  final void Function(UserSettings) onChanged;
+
+  static String _name(AppLocalizations l10n, String key) => switch (key) {
+        'blue' => l10n.accentBlue,
+        'teal' => l10n.accentTeal,
+        'green' => l10n.accentGreen,
+        'orange' => l10n.accentOrange,
+        'pink' => l10n.accentPink,
+        'system' => l10n.accentSystem,
+        'custom' => l10n.accentCustom,
+        _ => l10n.accentIndigo,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    return ValueListenableBuilder<Color?>(
+      valueListenable: SystemAccent.color,
+      builder: (context, system, _) {
+        final keys = [
+          for (final key in UserSettings.accentColors)
+            if (key != 'system' || system != null || settings.accentColor == 'system') key,
+        ];
+        final selected = settings.accentColor;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.settingsAccent, style: theme.textTheme.bodyLarge),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final key in keys)
+                    _Swatch(
+                      color: switch (key) {
+                        'system' => AccentPalette.resolve('system', Brightness.light, system: system),
+                        'custom' => AccentPalette.fromHue(settings.accentHue, Brightness.light),
+                        _ => AccentPalette.swatch(key),
+                      },
+                      gradient: key == 'custom'
+                          ? const SweepGradient(colors: [
+                              Color(0xFFEF4444), Color(0xFFF59E0B), Color(0xFF22C55E),
+                              Color(0xFF06B6D4), Color(0xFF6366F1), Color(0xFFD946EF), Color(0xFFEF4444),
+                            ])
+                          : null,
+                      icon: key == 'system' ? Icons.wallpaper_rounded : null,
+                      selected: selected == key,
+                      label: _name(l10n, key),
+                      onTap: () => onChanged(settings.copyWith(accentColor: key)),
+                    ),
+                ],
+              ),
+              if (selected == 'system') ...[
+                const SizedBox(height: 8),
+                Text(l10n.accentSystemHint, style: theme.textTheme.bodySmall),
+              ],
+              if (selected == 'custom') ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Text(l10n.accentHue, style: theme.textTheme.bodySmall),
+                    Expanded(
+                      child: Slider(
+                        value: settings.accentHue.toDouble(),
+                        max: 359,
+                        divisions: 72,
+                        activeColor: AccentPalette.fromHue(settings.accentHue, brightness),
+                        label: '${settings.accentHue}°',
+                        semanticFormatterCallback: (v) => '${l10n.accentHue} ${v.round()}°',
+                        onChanged: (v) => onChanged(settings.copyWith(accentHue: v.round())),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _Switch extends StatelessWidget {
   const _Switch({
     required this.title,
@@ -1099,7 +1275,10 @@ class _Switch extends StatelessWidget {
       title: Text(title),
       subtitle: subtitle != null ? Text(subtitle!) : null,
       value: value,
-      onChanged: onChanged,
+      onChanged: (v) {
+        Haptics.selection();
+        onChanged(v);
+      },
     );
   }
 }
@@ -1151,37 +1330,51 @@ class _Swatch extends StatelessWidget {
     required this.selected,
     required this.label,
     required this.onTap,
+    this.gradient,
+    this.icon,
   });
 
   final Color color;
   final bool selected;
   final String label;
   final VoidCallback onTap;
+  final Gradient? gradient;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: selected ? context.colors.textPrimary : Colors.transparent,
-              width: 2.5,
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () {
+            Haptics.selection();
+            onTap();
+          },
+          child: AnimatedContainer(
+            duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 150),
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: gradient == null ? color : null,
+              gradient: gradient,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? context.colors.textPrimary : Colors.transparent,
+                width: 2.5,
+              ),
             ),
+            child: selected
+                ? const Icon(Icons.check, size: 18, color: Colors.white)
+                : icon != null
+                    ? Icon(icon, size: 16, color: Colors.white)
+                    : null,
           ),
-          child: selected
-              ? const Icon(Icons.check, size: 16, color: Colors.white)
-              : null,
         ),
       ),
     );
@@ -1214,7 +1407,7 @@ class _Stepper extends StatelessWidget {
           icon: const Icon(Icons.remove_circle_outline),
         ),
         SizedBox(
-          width: 36,
+          width: context.scaled(36),
           child: Text(
             '$value',
             textAlign: TextAlign.center,

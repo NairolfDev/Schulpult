@@ -73,6 +73,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Units uses Face ID only for the optional app lock. Nothing leaves your device.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Units uses the camera only to scan the WebUntis login QR code. Nothing is recorded or uploaded.</string>
 	<key>CFBundleURLTypes</key>

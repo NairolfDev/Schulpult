@@ -203,7 +203,14 @@ class _AppShellState extends State<AppShell> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SyncBar(visible: controller.isLoading || controller.isSyncing),
-        if (controller.error != null && controller.error!.kind != AppErrorKind.auth)
+        if (controller.isOffline)
+          _OfflineChip(
+            syncedAt: controller.lastSyncedAt,
+            busy: controller.isLoading || controller.isSyncing,
+            onRetry: controller.reconnect,
+            onDetails: () => showErrorDetails(context, controller.error?.detail ?? ''),
+          )
+        else if (controller.error != null && controller.error!.kind != AppErrorKind.auth)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: ContentWidth(
@@ -570,7 +577,7 @@ class _DemoBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Container(
+    final banner = Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
       decoration: BoxDecoration(
@@ -589,6 +596,8 @@ class _DemoBanner extends StatelessWidget {
           Expanded(
             child: Text(
               l10n.demoBanner,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
           ),
@@ -596,6 +605,8 @@ class _DemoBanner extends StatelessWidget {
         ],
       ),
     );
+    // App chrome: grows with the text size, but never eats the screen.
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: banner);
   }
 }
 
@@ -805,4 +816,75 @@ GoRouter createAppRouter(
       ),
     ],
   );
+}
+
+/// Compact hint while WebUntis is unreachable: "Offline · As of 07:42".
+/// Tapping retries; saved data stays usable underneath.
+class _OfflineChip extends StatelessWidget {
+  const _OfflineChip({
+    required this.syncedAt,
+    required this.busy,
+    required this.onRetry,
+    required this.onDetails,
+  });
+
+  final DateTime? syncedAt;
+  final bool busy;
+  final VoidCallback onRetry;
+  final VoidCallback onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.colors;
+    final synced = syncedAt;
+    final label = [
+      l10n.commonOffline,
+      if (synced != null) l10n.homeSynced(Dates.of(context).relative(synced, DateTime.now(), l10n)),
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Center(
+        child: Semantics(
+          button: true,
+          liveRegion: true,
+          label: '$label. ${l10n.errorNetwork}',
+          hint: l10n.commonRetry,
+          excludeSemantics: true,
+          child: Material(
+            color: colors.signalChange.withValues(alpha: 0.12),
+            shape: StadiumBorder(side: BorderSide(color: colors.signalChange.withValues(alpha: 0.35))),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: busy ? null : onRetry,
+              onLongPress: onDetails,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.cloud_off_rounded, size: 16, color: colors.signalChange),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colors.textPrimary),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (busy)
+                      const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    else
+                      Icon(Icons.refresh_rounded, size: 18, color: colors.textSecondary),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

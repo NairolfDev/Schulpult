@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Restores scheduled reminders after a reboot (no exact-alarm permission needed). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- Googlebook / ChromeOS / tablets: keyboard + touchpad devices without touch must be allowed. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

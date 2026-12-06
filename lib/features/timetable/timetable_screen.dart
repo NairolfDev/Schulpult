@@ -189,6 +189,10 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
   void _animateTo(PageController pager, int page) {
     if (!pager.hasClients) return;
+    if (context.reduceMotion) {
+      pager.jumpToPage(page);
+      return;
+    }
     pager.animateToPage(
       page,
       duration: const Duration(milliseconds: 260),

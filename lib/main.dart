@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/background_sync.dart';
+import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
+import 'package:units/core/services/system_accent.dart';
 import 'package:units/core/services/watch_sync_service.dart';
 import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/core/theme/app_theme.dart';
@@ -15,6 +17,7 @@ import 'package:units/features/absences/absences_screen.dart';
 import 'package:units/features/filter/filter_screen.dart';
 import 'package:units/features/grades/grades_screen.dart';
 import 'package:units/features/home/home_screen.dart';
+import 'package:units/features/lock/app_lock.dart';
 import 'package:units/features/messages/messages_screen.dart';
 import 'package:units/features/settings/settings_screen.dart';
 import 'package:units/features/shell/app_shell.dart';
@@ -37,10 +40,14 @@ class UnitsApp extends StatefulWidget {
     this.controller,
     this.autoInitialize = true,
     this.ticker,
+    this.authenticate,
   });
 
   final AppController? controller;
   final bool autoInitialize;
+
+  /// App lock prompt (tests inject a fake).
+  final AppAuthenticator? authenticate;
 
   /// Injected clock ticker (tests).
   final NowTicker? ticker;
@@ -49,7 +56,7 @@ class UnitsApp extends StatefulWidget {
   State<UnitsApp> createState() => _UnitsAppState();
 }
 
-class _UnitsAppState extends State<UnitsApp> {
+class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
   late final AppController _controller;
   late final bool _ownsController;
   late final NowTicker _ticker;
@@ -83,8 +90,26 @@ class _UnitsAppState extends State<UnitsApp> {
 
     _widgetClickSub = WidgetSyncService.widgetClickStream.listen(_handleWidgetUri);
     _notificationTapSub = NotificationService.taps.listen(_handleWidgetUri);
+    WidgetsBinding.instance.addObserver(this);
 
     if (widget.autoInitialize) unawaited(_bootstrap());
+  }
+
+  DateTime? _pausedAt;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _pausedAt = DateTime.now();
+    if (state != AppLifecycleState.resumed) return;
+    final away = _pausedAt == null ? Duration.zero : DateTime.now().difference(_pausedAt!);
+    _pausedAt = null;
+    unawaited(SystemAccent.refresh());
+    // Back from the background: catch up when offline or after a while away.
+    if (_controller.phase == AppPhase.ready &&
+        !_controller.isDemo &&
+        (_controller.isOffline || away >= const Duration(minutes: 10))) {
+      unawaited(_controller.refreshAll());
+    }
   }
 
   Future<void> _onDataSynced() async {
@@ -141,6 +166,7 @@ class _UnitsAppState extends State<UnitsApp> {
   }
 
   Future<void> _bootstrap() async {
+    unawaited(SystemAccent.refresh());
     await _controller.initialize();
     if (!mounted) return;
 
@@ -215,6 +241,7 @@ class _UnitsAppState extends State<UnitsApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_widgetClickSub?.cancel());
     unawaited(_notificationTapSub?.cancel());
     _controller.planner.removeListener(_reminders.scheduleSoon);
@@ -232,23 +259,25 @@ class _UnitsAppState extends State<UnitsApp> {
       child: NowScope(
         ticker: _ticker,
         child: ListenableBuilder(
-          listenable: _controller,
+          listenable: Listenable.merge([_controller, SystemAccent.color]),
           builder: (context, _) {
             final settings = _controller.settings;
+            Haptics.enabled = settings.haptics;
+            ThemeData theme(Brightness brightness) => AppTheme.build(
+                  brightness,
+                  accent: settings.accentColor,
+                  compact: settings.compactDensity,
+                  systemAccent: SystemAccent.color.value,
+                  hue: settings.accentHue,
+                  amoled: settings.amoledDark,
+                  reduceMotion: settings.reduceMotion,
+                );
             return MaterialApp.router(
               title: 'Units',
               onGenerateTitle: (context) => context.l10n.appName,
               debugShowCheckedModeBanner: false,
-              theme: AppTheme.build(
-                Brightness.light,
-                accent: settings.accentColor,
-                compact: settings.compactDensity,
-              ),
-              darkTheme: AppTheme.build(
-                Brightness.dark,
-                accent: settings.accentColor,
-                compact: settings.compactDensity,
-              ),
+              theme: theme(Brightness.light),
+              darkTheme: theme(Brightness.dark),
               themeMode: _controller.themeMode,
               locale: _controller.locale,
               localizationsDelegates: const [
@@ -263,6 +292,21 @@ class _UnitsAppState extends State<UnitsApp> {
                 return const Locale('en');
               },
               routerConfig: _router,
+              builder: (context, child) {
+                final media = MediaQuery.of(context);
+                return MediaQuery(
+                  // The in-app "reduce motion" switch joins the system one.
+                  data: media.copyWith(
+                    disableAnimations: media.disableAnimations || settings.reduceMotion,
+                  ),
+                  child: AppLockGate(
+                    enabled: settings.appLock && AppLockService.isSupported,
+                    timeout: Duration(minutes: settings.appLockMinutes),
+                    authenticate: widget.authenticate ?? AppLockService.authenticate,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                );
+              },
             );
           },
         ),

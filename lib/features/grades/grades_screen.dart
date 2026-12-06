@@ -276,11 +276,15 @@ class _SubjectCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          '${categoryLabel(l10n, c.key)} ${gradeText(context, double.parse(c.value.toStringAsFixed(2)))}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colors.textSecondary,
+                        Flexible(
+                          child: Text(
+                            '${categoryLabel(l10n, c.key)} ${gradeText(context, double.parse(c.value.toStringAsFixed(2)))}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.textSecondary,
+                            ),
                           ),
                         ),
                       ],
@@ -567,7 +571,7 @@ class _WeightsCard extends StatelessWidget {
                     ),
                   ),
                   SizedBox(
-                    width: 48,
+                    width: context.scaled(48),
                     child: Text(
                       total > 0
                           ? '${(weights.of(c) / total * 100).round()} %'

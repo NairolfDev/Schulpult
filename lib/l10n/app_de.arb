@@ -1669,5 +1669,42 @@
     }
   },
   "qrLoginSubmit": "Anmelden",
-  "qrLoginSecretBadge": "Angemeldet per QR-Code"
+  "qrLoginSecretBadge": "Angemeldet per QR-Code",
+  "lockReason": "Entsperre Units, um deinen Stundenplan zu sehen",
+  "lockTitle": "Units ist gesperrt",
+  "lockHint": "Mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren.",
+  "lockFailed": "Nicht entsperrt. Versuch es noch einmal.",
+  "lockUnlock": "Entsperren",
+  "accentIndigo": "Indigo",
+  "accentBlue": "Blau",
+  "accentTeal": "Türkis",
+  "accentGreen": "Grün",
+  "accentOrange": "Orange",
+  "accentPink": "Pink",
+  "accentSystem": "Systemfarbe",
+  "accentSystemHint": "Passt sich deinem Hintergrundbild bzw. der Systemakzentfarbe an.",
+  "accentCustom": "Eigene Farbe",
+  "accentHue": "Farbton",
+  "settingsAmoled": "Reines Schwarz",
+  "settingsAmoledHint": "Dunkles Design mit schwarzem Hintergrund, spart Akku bei OLED-Displays.",
+  "settingsReduceMotion": "Bewegung reduzieren",
+  "settingsReduceMotionHint": "Schaltet Animationen und Seitenübergänge ab.",
+  "settingsHaptics": "Haptisches Feedback",
+  "settingsHapticsHint": "Kurze Vibration beim Abhaken und Umschalten.",
+  "settingsSectionSecurity": "Sicherheit",
+  "settingsAppLock": "App-Sperre",
+  "settingsAppLockHint": "Beim Öffnen Fingerabdruck, Gesicht oder Geräte-PIN abfragen.",
+  "settingsAppLockUnavailable": "Richte zuerst eine Bildschirmsperre auf diesem Gerät ein.",
+  "settingsAppLockAfter": "Sperren nach",
+  "settingsAppLockImmediately": "Sofort",
+  "settingsAppLockMinutes": "{minutes} min",
+  "@settingsAppLockMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAppLockConfirm": "Bestätige, um die App-Sperre einzuschalten",
+  "commonOfflineRetry": "Offline. Tippen, um es erneut zu versuchen."
 }

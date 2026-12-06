@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:units/core/services/haptics.dart';
 import 'package:units/core/auth/untis_qr.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
@@ -102,7 +103,7 @@ class _QrLoginSheetState extends State<_QrLoginSheet> {
       if (UntisQrData.parse(raw) != null) {
         _link.text = raw;
         _read(raw);
-        unawaited(HapticFeedback.mediumImpact());
+        Haptics.strong();
         unawaited(_submit());
         return;
       }

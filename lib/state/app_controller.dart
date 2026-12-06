@@ -171,6 +171,9 @@ class AppController extends ChangeNotifier {
   bool get isLoading => _busy > 0;
   bool get isSyncing => _syncFuture != null;
   AppError? get error => _error;
+
+  /// The last sync could not reach WebUntis; saved data is shown.
+  bool get isOffline => _error?.kind == AppErrorKind.network;
   String? get errorMessage => _error?.detail;
   Map<String, ModuleIssue> get moduleIssues =>
       Map<String, ModuleIssue>.unmodifiable(_moduleIssues);

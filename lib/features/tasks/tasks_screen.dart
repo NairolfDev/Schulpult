@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/services/haptics.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/grade_calculator.dart';
 import 'package:units/core/services/share_service.dart';
@@ -225,11 +225,14 @@ class _ExamHero extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 84,
-            height: 84,
+            width: context.scaled(84, max: 1.6),
+            height: context.scaled(84, max: 1.6),
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
             alignment: Alignment.center,
-            child: Column(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
@@ -247,6 +250,7 @@ class _ExamHero extends StatelessWidget {
                     style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
                   ),
               ],
+            ),
             ),
           ),
           const SizedBox(width: 16),
@@ -319,6 +323,7 @@ class _ExamTile extends StatelessWidget {
     final days = day.difference(DateTime(now.year, now.month, now.day)).inDays;
     final entry = controller.gradeBook.entries.where((e) => e.examId == exam.id).firstOrNull;
     final grade = entry?.resultGrade(controller.gradeBook.keyFor(entry.subject));
+    final stacked = context.largeText;
 
     Widget tile = Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -346,6 +351,10 @@ class _ExamTile extends StatelessWidget {
                     ].join(' · '),
                     style: theme.textTheme.bodySmall,
                   ),
+                  if (!past && stacked) ...[
+                    const SizedBox(height: 4),
+                    Pill(label: _countdown(l10n, days), color: colors.statusExam, dense: true),
+                  ],
                 ],
               ),
             ),
@@ -358,7 +367,7 @@ class _ExamTile extends StatelessWidget {
                     child: Icon(Icons.auto_awesome, size: 18, color: colors.statusExam),
                   ),
                 ),
-              Pill(label: _countdown(l10n, days), color: colors.statusExam, dense: true),
+              if (!stacked) Pill(label: _countdown(l10n, days), color: colors.statusExam, dense: true),
               PopupMenuButton<int>(
                 icon: Icon(Icons.more_vert, size: 20, color: colors.textTertiary),
                 itemBuilder: (_) => [
@@ -382,10 +391,16 @@ class _ExamTile extends StatelessWidget {
               ),
             ]
             else if (prompt != null)
-              TextButton(
-                onPressed: () => unawaited(showGradePromptSheet(context, [prompt!])),
-                child: Text(l10n.tasksExamRate),
-              )
+              stacked
+                  ? IconButton(
+                      tooltip: l10n.tasksExamRate,
+                      icon: Icon(Icons.rate_review_outlined, color: colors.accent),
+                      onPressed: () => unawaited(showGradePromptSheet(context, [prompt!])),
+                    )
+                  : TextButton(
+                      onPressed: () => unawaited(showGradePromptSheet(context, [prompt!])),
+                      child: Text(l10n.tasksExamRate),
+                    )
             else if (grade != null)
               Pill(label: formatGradeValue(grade, context.localeTag), color: colors.accent, dense: true),
           ],
@@ -445,7 +460,7 @@ class _HomeworkTabState extends State<_HomeworkTab> {
                   onPressed: hw.completed
                       ? null
                       : () {
-                          HapticFeedback.lightImpact();
+                          Haptics.success();
                           controller.setHomeworkDone(hw, !done);
                         },
                   icon: Icon(

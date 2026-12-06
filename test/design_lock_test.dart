@@ -1,0 +1,269 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:units/core/api/demo_untis_client.dart';
+import 'package:units/core/api/webuntis_client.dart';
+import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/theme/app_theme.dart';
+import 'package:units/core/time/now_ticker.dart';
+import 'package:units/features/lock/app_lock.dart';
+import 'package:units/l10n/l10n.dart';
+
+import 'support/harness.dart';
+
+/// Demo client whose timetable request fails while [offline] is set.
+class _FlakyDemoClient extends DemoUntisClient {
+  _FlakyDemoClient({super.clock});
+
+  bool offline = false;
+
+  @override
+  Future<List<UntisLesson>> getTimetable({
+    required int elementId,
+    required int elementType,
+    required DateTime start,
+    required DateTime end,
+  }) {
+    if (offline) throw const UntisNetworkException('no route to host');
+    return super.getTimetable(elementId: elementId, elementType: elementType, start: start, end: end);
+  }
+}
+
+Widget _lockApp({
+  required bool enabled,
+  required AppAuthenticator authenticate,
+  Duration timeout = Duration.zero,
+  DateTime Function()? clock,
+}) {
+  return MaterialApp(
+    theme: AppTheme.build(Brightness.light),
+    locale: const Locale('de'),
+    localizationsDelegates: localizationDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    builder: (context, child) => AppLockGate(
+      enabled: enabled,
+      timeout: timeout,
+      authenticate: authenticate,
+      clock: clock ?? DateTime.now,
+      child: child!,
+    ),
+    home: const Scaffold(body: Center(child: Text('Geheimer Stundenplan'))),
+  );
+}
+
+void main() {
+  group('accent and theme', () {
+    test('system accent falls back to indigo without a platform color', () {
+      expect(
+        AccentPalette.resolve('system', Brightness.light),
+        AccentPalette.of('indigo', Brightness.light),
+      );
+    });
+
+    test('system colors are brought into a readable lightness band', () {
+      const pale = Color(0xFFE0F0FF);
+      final light = HSLColor.fromColor(AccentPalette.resolve('system', Brightness.light, system: pale));
+      final dark = HSLColor.fromColor(AccentPalette.resolve('system', Brightness.dark, system: pale));
+      expect(light.lightness, closeTo(0.45, 0.01));
+      expect(dark.lightness, closeTo(0.72, 0.01));
+      // The hue of the wallpaper color is kept.
+      expect(light.hue, closeTo(HSLColor.fromColor(pale).hue, 1));
+    });
+
+    test('custom accent follows the chosen hue in both brightnesses', () {
+      for (final brightness in Brightness.values) {
+        final color = AccentPalette.resolve('custom', brightness, hue: 140);
+        expect(HSLColor.fromColor(color).hue, closeTo(140, 1.5));
+      }
+    });
+
+    test('AMOLED turns the dark canvas pure black, light mode is unaffected', () {
+      final amoled = AppTheme.build(Brightness.dark, amoled: true).extension<AppColors>()!;
+      final normal = AppTheme.build(Brightness.dark).extension<AppColors>()!;
+      final light = AppTheme.build(Brightness.light, amoled: true).extension<AppColors>()!;
+      expect(amoled.canvas, const Color(0xFF000000));
+      expect(normal.canvas, isNot(const Color(0xFF000000)));
+      expect(amoled.isDark, isTrue);
+      expect(light.canvas, AppColors.light(Colors.indigo).canvas);
+    });
+
+    test('reduce motion makes page transitions instant', () {
+      final theme = AppTheme.build(Brightness.light, reduceMotion: true);
+      final builder = theme.pageTransitionsTheme.builders[TargetPlatform.android]!;
+      expect(builder.transitionDuration, Duration.zero);
+    });
+
+    test('new settings survive a JSON round trip and are clamped', () {
+      const settings = UserSettings(
+        accentColor: 'custom',
+        accentHue: 33,
+        amoledDark: true,
+        appLock: true,
+        appLockMinutes: 5,
+        reduceMotion: true,
+        haptics: false,
+      );
+      final back = UserSettings.fromJson(settings.toJson());
+      expect(back.accentColor, 'custom');
+      expect(back.accentHue, 33);
+      expect(back.amoledDark, isTrue);
+      expect(back.appLock, isTrue);
+      expect(back.appLockMinutes, 5);
+      expect(back.reduceMotion, isTrue);
+      expect(back.haptics, isFalse);
+
+      final clamped = UserSettings.fromJson({'accentHue': 999, 'appLockMinutes': -3, 'accentColor': 'rainbow'});
+      expect(clamped.accentHue, 359);
+      expect(clamped.appLockMinutes, 0);
+      expect(clamped.accentColor, 'indigo');
+      expect(const UserSettings().haptics, isTrue);
+      expect(const UserSettings().appLock, isFalse);
+    });
+  });
+
+  group('app lock', () {
+    testWidgets('locks at start and opens after authentication', (tester) async {
+      final completer = Completer<bool>();
+      var calls = 0;
+      await tester.pumpWidget(_lockApp(
+        enabled: true,
+        authenticate: (reason) {
+          calls++;
+          expect(reason, isNotEmpty);
+          return completer.future;
+        },
+      ));
+      await tester.pump();
+      expect(find.text('Units ist gesperrt'), findsOneWidget);
+      expect(calls, 1, reason: 'the prompt opens by itself');
+      // The content is hidden from screen readers while locked.
+      expect(find.bySemanticsLabel('Geheimer Stundenplan'), findsNothing);
+
+      completer.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Units ist gesperrt'), findsNothing);
+      expect(find.text('Geheimer Stundenplan'), findsOneWidget);
+    });
+
+    testWidgets('a failed attempt keeps it locked and allows retrying', (tester) async {
+      final results = [false, true];
+      await tester.pumpWidget(_lockApp(enabled: true, authenticate: (_) async => results.removeAt(0)));
+      await tester.pumpAndSettle();
+      expect(find.text('Nicht entsperrt. Versuch es noch einmal.'), findsOneWidget);
+
+      await tester.tap(find.text('Entsperren'));
+      await tester.pumpAndSettle();
+      expect(find.text('Units ist gesperrt'), findsNothing);
+    });
+
+    testWidgets('locks again only after the timeout in the background', (tester) async {
+      var now = DateTime(2026, 12, 7, 8);
+      var calls = 0;
+      await tester.pumpWidget(_lockApp(
+        enabled: true,
+        timeout: const Duration(minutes: 5),
+        clock: () => now,
+        authenticate: (_) async {
+          calls++;
+          return true;
+        },
+      ));
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+
+      // Two minutes away: still open.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      now = now.add(const Duration(minutes: 2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(find.text('Geheimer Stundenplan'), findsOneWidget);
+
+      // Ten minutes away: locked, prompt shown again.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      now = now.add(const Duration(minutes: 10));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(calls, 2);
+    });
+
+    testWidgets('disabled lock never asks', (tester) async {
+      await tester.pumpWidget(_lockApp(enabled: false, authenticate: (_) async => fail('must not ask')));
+      await tester.pumpAndSettle();
+      expect(find.text('Geheimer Stundenplan'), findsOneWidget);
+    });
+  });
+
+  testWidgets('offline chip shows the last sync and retries', (tester) async {
+    setWindowSize(tester, const Size(400, 800));
+    seedStorage();
+    // A regular (non-demo) profile, served by the demo data.
+    final client = _FlakyDemoClient(clock: () => mondayMorning);
+    final controller = controllerWith(() => client, now: mondayMorning);
+    await controller.initialize();
+    expect(
+      await controller.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    await controller.refreshAll();
+    expect(controller.isOffline, isFalse);
+
+    client.offline = true;
+    await controller.refreshAll();
+    expect(controller.isOffline, isTrue);
+
+    final ticker = NowTicker(clock: () => mondayMorning);
+    await tester.pumpWidget(routerApp(controller, appRouter(controller)..go('/timetable'), ticker: ticker));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Offline · Stand'), findsOneWidget);
+    // The big error banner is not shown for a mere connection problem.
+    expect(find.text('Keine Verbindung zu WebUntis. Es werden gespeicherte Daten angezeigt.'), findsNothing);
+
+    client.offline = false;
+    // The grade prompt sheet may open after the first sync; close it.
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+      await tester.tapAt(const Offset(200, 10));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.textContaining('Offline · Stand'));
+    await tester.pumpAndSettle();
+    expect(controller.isOffline, isFalse);
+    expect(find.textContaining('Offline · Stand'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    ticker.dispose();
+    controller.dispose();
+  });
+
+  testWidgets('main tabs fit at 200 % text size on a phone', (tester) async {
+    setWindowSize(tester, const Size(360, 780));
+    final controller = await demoController(mondayMorning);
+    await controller.refreshAll();
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final ticker = NowTicker(clock: () => mondayMorning);
+    for (final location in ['/tasks?tab=exams', '/tasks?tab=homework', '/home', '/grades', '/absences', '/messages', '/settings']) {
+      await tester.pumpWidget(routerApp(controller, appRouter(controller)..go(location), ticker: ticker));
+      await tester.pumpAndSettle();
+      // Dismiss the demo's grade prompt if it shows up.
+      if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+        await tester.tapAt(const Offset(180, 20));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull, reason: location);
+      expect(MediaQuery.textScalerOf(tester.element(find.byType(Scaffold).first)).scale(10), 20);
+    }
+    await tester.pumpWidget(const SizedBox());
+    ticker.dispose();
+    controller.dispose();
+  });
+}

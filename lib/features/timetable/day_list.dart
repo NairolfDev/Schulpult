@@ -373,7 +373,7 @@ class _LiveProgress extends StatelessWidget {
     final value = total <= 0 ? 1.0 : (done / total).clamp(0.0, 1.0);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: value),
-      duration: const Duration(milliseconds: 600),
+      duration: context.motion(const Duration(milliseconds: 600)),
       builder: (context, v, _) => ClipRRect(
         borderRadius: BorderRadius.circular(99),
         child: LinearProgressIndicator(value: v, minHeight: 5),

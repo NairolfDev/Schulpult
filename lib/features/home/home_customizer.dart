@@ -105,11 +105,8 @@ class _HomeCustomizerState extends State<_HomeCustomizer> {
               buildDefaultDragHandles: false,
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
               itemCount: _order.length,
-              onReorder: (from, to) {
-                setState(() {
-                  final item = _order.removeAt(from);
-                  _order.insert(to > from ? to - 1 : to, item);
-                });
+              onReorderItem: (from, to) {
+                setState(() => _order.insert(to, _order.removeAt(from)));
                 _save();
               },
               itemBuilder: (context, i) {

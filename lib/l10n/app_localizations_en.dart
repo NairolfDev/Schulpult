@@ -2675,4 +2675,102 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get qrLoginSecretBadge => 'Signed in with QR code';
+
+  @override
+  String get lockReason => 'Unlock Units to see your timetable';
+
+  @override
+  String get lockTitle => 'Units is locked';
+
+  @override
+  String get lockHint => 'Unlock with fingerprint, face or device PIN.';
+
+  @override
+  String get lockFailed => 'Not unlocked. Please try again.';
+
+  @override
+  String get lockUnlock => 'Unlock';
+
+  @override
+  String get accentIndigo => 'Indigo';
+
+  @override
+  String get accentBlue => 'Blue';
+
+  @override
+  String get accentTeal => 'Teal';
+
+  @override
+  String get accentGreen => 'Green';
+
+  @override
+  String get accentOrange => 'Orange';
+
+  @override
+  String get accentPink => 'Pink';
+
+  @override
+  String get accentSystem => 'System color';
+
+  @override
+  String get accentSystemHint =>
+      'Follows your wallpaper or the system accent color.';
+
+  @override
+  String get accentCustom => 'Custom color';
+
+  @override
+  String get accentHue => 'Hue';
+
+  @override
+  String get settingsAmoled => 'Pure black';
+
+  @override
+  String get settingsAmoledHint =>
+      'Dark theme with a black background, saves battery on OLED screens.';
+
+  @override
+  String get settingsReduceMotion => 'Reduce motion';
+
+  @override
+  String get settingsReduceMotionHint =>
+      'Turns off animations and page transitions.';
+
+  @override
+  String get settingsHaptics => 'Haptic feedback';
+
+  @override
+  String get settingsHapticsHint =>
+      'Short vibration when checking off and switching.';
+
+  @override
+  String get settingsSectionSecurity => 'Security';
+
+  @override
+  String get settingsAppLock => 'App lock';
+
+  @override
+  String get settingsAppLockHint =>
+      'Ask for fingerprint, face or device PIN when opening.';
+
+  @override
+  String get settingsAppLockUnavailable =>
+      'Set up a screen lock on this device first.';
+
+  @override
+  String get settingsAppLockAfter => 'Lock after';
+
+  @override
+  String get settingsAppLockImmediately => 'Immediately';
+
+  @override
+  String settingsAppLockMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get settingsAppLockConfirm => 'Confirm to turn on the app lock';
+
+  @override
+  String get commonOfflineRetry => 'Offline. Tap to try again.';
 }

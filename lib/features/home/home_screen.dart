@@ -332,7 +332,7 @@ class _NowCard extends StatelessWidget {
                     const SizedBox(height: 16),
                     TweenAnimationBuilder<double>(
                       tween: Tween(end: progress),
-                      duration: const Duration(milliseconds: 800),
+                      duration: context.motion(const Duration(milliseconds: 800)),
                       curve: Curves.easeOut,
                       builder: (context, value, _) => ClipRRect(
                         borderRadius: BorderRadius.circular(99),
@@ -347,31 +347,37 @@ class _NowCard extends StatelessWidget {
                   ],
                   if (trailing != null || after != null) ...[
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        if (trailing != null)
-                          Text(
-                            trailing,
-                            style: tabularStyle(const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                            )),
-                          ),
-                        const Spacer(),
-                        if (after != null)
-                          Flexible(
-                            child: Text(
+                    Builder(builder: (context) {
+                      final large = context.largeText;
+                      final time = trailing == null
+                          ? null
+                          : Text(
+                              trailing,
+                              style: tabularStyle(const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              )),
+                            );
+                      final next = after == null
+                          ? null
+                          : Text(
                               '${l10n.homeNext}: ${after.subjectLabel} · ${formatUntisTime(after.startTime)}'
                               '${after.rooms.isNotEmpty ? ' · ${formatEntities(after.rooms)}' : ''}',
-                              maxLines: 1,
+                              maxLines: large ? 2 : 1,
                               overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.end,
+                              textAlign: large ? TextAlign.start : TextAlign.end,
                               style: const TextStyle(color: Colors.white70, fontSize: 13),
-                            ),
-                          ),
-                      ],
-                    ),
+                            );
+                      // Large text: one line each instead of squeezing both.
+                      if (large) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [?time, if (time != null && next != null) const SizedBox(height: 4), ?next],
+                        );
+                      }
+                      return Row(children: [?time, const Spacer(), if (next != null) Flexible(child: next)]);
+                    }),
                   ],
                   if (focus == null && after == null && colors.isDark) const SizedBox.shrink(),
                 ],
@@ -482,6 +488,7 @@ class _LessonRow extends StatelessWidget {
     final key = TimetableDisplayOptions.keyOf(lesson.date, lesson.subjectKey);
     final hasExam = kind == LessonKind.exam || options.examKeys.contains(key);
     final hasHomework = options.homeworkKeys.contains(key);
+    final stacked = context.largeText;
 
     Widget row = InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -498,7 +505,7 @@ class _LessonRow extends StatelessWidget {
         child: Row(
           children: [
             SizedBox(
-              width: 48,
+              width: context.scaled(48),
               child: Text(
                 formatUntisTime(lesson.startTime),
                 style: tabularStyle(TextStyle(
@@ -545,15 +552,28 @@ class _LessonRow extends StatelessWidget {
                       color: lesson.isRoomChanged ? colors.statusRoomChange : colors.textSecondary,
                     ),
                   ),
+                  if (stacked && (kind.isNotable || hasExam)) ...[
+                    const SizedBox(height: 4),
+                    Pill(
+                      label: (hasExam ? LessonKind.exam : kind).label(l10n),
+                      color: (hasExam ? LessonKind.exam : kind).color(colors),
+                      dense: true,
+                    ),
+                  ],
                 ],
               ),
             ),
             if (hasHomework)
               Padding(
                 padding: const EdgeInsets.only(left: 4),
-                child: Icon(Icons.edit_note_rounded, size: 18, color: colors.statusHomework),
+                child: Icon(
+                  Icons.edit_note_rounded,
+                  size: 18,
+                  color: colors.statusHomework,
+                  semanticLabel: l10n.statusHomework,
+                ),
               ),
-            if (kind.isNotable || hasExam)
+            if (!stacked && (kind.isNotable || hasExam))
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Pill(
@@ -567,6 +587,10 @@ class _LessonRow extends StatelessWidget {
       ),
     );
     if (past) row = Opacity(opacity: colors.pastOpacity + 0.1, child: row);
+    // Status shown only by color (a different room) is spoken as well.
+    if (lesson.isRoomChanged && !kind.isNotable) {
+      row = Semantics(hint: LessonKind.roomChange.label(l10n), child: row);
+    }
     return row;
   }
 }
@@ -789,18 +813,27 @@ class _HomeworkCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      '${hw.subject.isNotEmpty ? '${hw.subject}: ' : ''}${hw.text}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${hw.subject.isNotEmpty ? '${hw.subject}: ' : ''}${hw.text}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                        if (context.largeText)
+                          Text(dates.medium(parseUntisDate(hw.dueDate)), style: theme.textTheme.bodySmall),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    dates.medium(parseUntisDate(hw.dueDate)),
-                    style: theme.textTheme.bodySmall,
-                  ),
+                  if (!context.largeText) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      dates.medium(parseUntisDate(hw.dueDate)),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ],
               ),
             ),

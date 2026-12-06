@@ -39,6 +39,34 @@ abstract final class AccentPalette {
 
   /// Swatch shown in the settings picker.
   static Color swatch(String key) => _light[key] ?? _light['indigo']!;
+
+  /// Accent for a free hue (0–359), tuned per brightness for contrast.
+  static Color fromHue(num hue, Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return HSLColor.fromAHSL(1, hue.toDouble() % 360, dark ? 0.86 : 0.72, dark ? 0.72 : 0.47).toColor();
+  }
+
+  /// Brings any system color (wallpaper or desktop accent) into the same
+  /// lightness band as the built-in accents, so text on it stays readable.
+  static Color adapt(Color color, Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final hsl = HSLColor.fromColor(color);
+    // Nearly gray system colors stay calm instead of being blown up.
+    final saturation = hsl.saturation < 0.12 ? hsl.saturation : hsl.saturation.clamp(0.45, 0.9);
+    return hsl.withSaturation(saturation).withLightness(dark ? 0.72 : 0.45).toColor();
+  }
+
+  /// Resolves the accent of [key]: `system` uses [system] when available
+  /// (falls back to indigo), `custom` uses [hue].
+  static Color resolve(String key, Brightness brightness, {Color? system, int hue = 265}) {
+    switch (key) {
+      case 'system':
+        return system == null ? of('indigo', brightness) : adapt(system, brightness);
+      case 'custom':
+        return fromHue(hue, brightness);
+    }
+    return of(key, brightness);
+  }
 }
 
 /// Semantic color tokens exposed via `Theme.of(context).extension<AppColors>()`.
@@ -114,16 +142,18 @@ class AppColors extends ThemeExtension<AppColors> {
         pastOpacity: 0.45,
       );
 
-  static AppColors dark(Color accent) => AppColors(
-        canvas: const Color(0xFF0B0D14),
-        surface: const Color(0xFF141722),
-        surfaceNested: const Color(0xFF1C2030),
-        border: const Color(0xFF272C3D),
+  /// Dark tokens; [amoled] turns the canvas pure black and the surfaces
+  /// nearly black, separated by their borders.
+  static AppColors dark(Color accent, {bool amoled = false}) => AppColors(
+        canvas: amoled ? const Color(0xFF000000) : const Color(0xFF0B0D14),
+        surface: amoled ? const Color(0xFF0A0B10) : const Color(0xFF141722),
+        surfaceNested: amoled ? const Color(0xFF15171F) : const Color(0xFF1C2030),
+        border: amoled ? const Color(0xFF22252F) : const Color(0xFF272C3D),
         textPrimary: const Color(0xFFF2F3F8),
         textSecondary: const Color(0xFFA2A8BA),
         textTertiary: const Color(0xFF6E7488),
         accent: accent,
-        onAccent: const Color(0xFF0B0D14),
+        onAccent: amoled ? const Color(0xFF000000) : const Color(0xFF0B0D14),
         signalChange: const Color(0xFFFBBF24),
         signalDanger: const Color(0xFFF87171),
         signalSuccess: const Color(0xFF4ADE80),
@@ -284,15 +314,22 @@ class AppTheme {
   static const radius = 14.0;
   static const radiusLarge = 20.0;
 
+  /// [systemAccent] is the wallpaper/desktop color used for the `system`
+  /// accent, [hue] the one for `custom`; [amoled] only affects dark mode.
   static ThemeData build(
     Brightness brightness, {
     String accent = 'indigo',
     bool compact = false,
+    Color? systemAccent,
+    int hue = 265,
+    bool amoled = false,
+    bool reduceMotion = false,
   }) {
     final isDark = brightness == Brightness.dark;
-    final accentColor = AccentPalette.of(accent, brightness);
-    final colors =
-        isDark ? AppColors.dark(accentColor) : AppColors.light(accentColor);
+    final accentColor = AccentPalette.resolve(accent, brightness, system: systemAccent, hue: hue);
+    final colors = isDark
+        ? AppColors.dark(accentColor, amoled: amoled)
+        : AppColors.light(accentColor);
 
     final colorScheme = ColorScheme.fromSeed(
       seedColor: accentColor,
@@ -556,7 +593,18 @@ class AppTheme {
         hintStyle: TextStyle(color: colors.textTertiary),
         labelStyle: TextStyle(color: colors.textSecondary),
       ),
-      pageTransitionsTheme: const PageTransitionsTheme(
+      pageTransitionsTheme: reduceMotion
+          ? const PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: _InstantPageTransitionsBuilder(),
+                TargetPlatform.fuchsia: _InstantPageTransitionsBuilder(),
+                TargetPlatform.linux: _InstantPageTransitionsBuilder(),
+                TargetPlatform.windows: _InstantPageTransitionsBuilder(),
+                TargetPlatform.iOS: _InstantPageTransitionsBuilder(),
+                TargetPlatform.macOS: _InstantPageTransitionsBuilder(),
+              },
+            )
+          : const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
           TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
@@ -571,6 +619,37 @@ class AppTheme {
   }
 }
 
+/// Page transition without movement, for "reduce motion".
+class _InstantPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _InstantPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) =>
+      child;
+}
+
+/// Whether decorative animations should be skipped. The app folds its own
+/// "reduce motion" switch into [MediaQueryData.disableAnimations], so this
+/// covers both the system setting and the in-app one.
+extension ReduceMotionX on BuildContext {
+  bool get reduceMotion => MediaQuery.maybeDisableAnimationsOf(this) ?? false;
+
+  /// [duration], or zero when motion is reduced.
+  Duration motion(Duration duration) => reduceMotion ? Duration.zero : duration;
+}
+
 /// Convenience accessor for [AppColors] on [BuildContext].
 extension AppColorsX on BuildContext {
   AppColors get colors => Theme.of(this).extension<AppColors>()!;
@@ -583,6 +662,17 @@ TextStyle tabularStyle(TextStyle base) {
     features.add(const FontFeature.tabularFigures());
   }
   return base.copyWith(fontFeatures: features);
+}
+
+/// Sizes that grow with the system text size (up to [max] times), so boxes
+/// around text do not clip at 200 % font scale.
+extension ScaledSizeX on BuildContext {
+  double scaled(double base, {double max = 2.0}) =>
+      MediaQuery.textScalerOf(this).scale(base).clamp(base, base * max);
+
+  /// System font size of 130 % and more: rows should stack trailing badges
+  /// below their text instead of squeezing it.
+  bool get largeText => MediaQuery.textScalerOf(this).scale(10) >= 13;
 }
 
 /// Window size classes (Material 3).

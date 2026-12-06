@@ -2691,4 +2691,105 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get qrLoginSecretBadge => 'Angemeldet per QR-Code';
+
+  @override
+  String get lockReason => 'Entsperre Units, um deinen Stundenplan zu sehen';
+
+  @override
+  String get lockTitle => 'Units ist gesperrt';
+
+  @override
+  String get lockHint =>
+      'Mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren.';
+
+  @override
+  String get lockFailed => 'Nicht entsperrt. Versuch es noch einmal.';
+
+  @override
+  String get lockUnlock => 'Entsperren';
+
+  @override
+  String get accentIndigo => 'Indigo';
+
+  @override
+  String get accentBlue => 'Blau';
+
+  @override
+  String get accentTeal => 'Türkis';
+
+  @override
+  String get accentGreen => 'Grün';
+
+  @override
+  String get accentOrange => 'Orange';
+
+  @override
+  String get accentPink => 'Pink';
+
+  @override
+  String get accentSystem => 'Systemfarbe';
+
+  @override
+  String get accentSystemHint =>
+      'Passt sich deinem Hintergrundbild bzw. der Systemakzentfarbe an.';
+
+  @override
+  String get accentCustom => 'Eigene Farbe';
+
+  @override
+  String get accentHue => 'Farbton';
+
+  @override
+  String get settingsAmoled => 'Reines Schwarz';
+
+  @override
+  String get settingsAmoledHint =>
+      'Dunkles Design mit schwarzem Hintergrund, spart Akku bei OLED-Displays.';
+
+  @override
+  String get settingsReduceMotion => 'Bewegung reduzieren';
+
+  @override
+  String get settingsReduceMotionHint =>
+      'Schaltet Animationen und Seitenübergänge ab.';
+
+  @override
+  String get settingsHaptics => 'Haptisches Feedback';
+
+  @override
+  String get settingsHapticsHint =>
+      'Kurze Vibration beim Abhaken und Umschalten.';
+
+  @override
+  String get settingsSectionSecurity => 'Sicherheit';
+
+  @override
+  String get settingsAppLock => 'App-Sperre';
+
+  @override
+  String get settingsAppLockHint =>
+      'Beim Öffnen Fingerabdruck, Gesicht oder Geräte-PIN abfragen.';
+
+  @override
+  String get settingsAppLockUnavailable =>
+      'Richte zuerst eine Bildschirmsperre auf diesem Gerät ein.';
+
+  @override
+  String get settingsAppLockAfter => 'Sperren nach';
+
+  @override
+  String get settingsAppLockImmediately => 'Sofort';
+
+  @override
+  String settingsAppLockMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get settingsAppLockConfirm =>
+      'Bestätige, um die App-Sperre einzuschalten';
+
+  @override
+  String get commonOfflineRetry =>
+      'Offline. Tippen, um es erneut zu versuchen.';
 }

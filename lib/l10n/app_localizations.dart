@@ -4345,6 +4345,186 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Angemeldet per QR-Code'**
   String get qrLoginSecretBadge;
+
+  /// No description provided for @lockReason.
+  ///
+  /// In de, this message translates to:
+  /// **'Entsperre Units, um deinen Stundenplan zu sehen'**
+  String get lockReason;
+
+  /// No description provided for @lockTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Units ist gesperrt'**
+  String get lockTitle;
+
+  /// No description provided for @lockHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren.'**
+  String get lockHint;
+
+  /// No description provided for @lockFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht entsperrt. Versuch es noch einmal.'**
+  String get lockFailed;
+
+  /// No description provided for @lockUnlock.
+  ///
+  /// In de, this message translates to:
+  /// **'Entsperren'**
+  String get lockUnlock;
+
+  /// No description provided for @accentIndigo.
+  ///
+  /// In de, this message translates to:
+  /// **'Indigo'**
+  String get accentIndigo;
+
+  /// No description provided for @accentBlue.
+  ///
+  /// In de, this message translates to:
+  /// **'Blau'**
+  String get accentBlue;
+
+  /// No description provided for @accentTeal.
+  ///
+  /// In de, this message translates to:
+  /// **'Türkis'**
+  String get accentTeal;
+
+  /// No description provided for @accentGreen.
+  ///
+  /// In de, this message translates to:
+  /// **'Grün'**
+  String get accentGreen;
+
+  /// No description provided for @accentOrange.
+  ///
+  /// In de, this message translates to:
+  /// **'Orange'**
+  String get accentOrange;
+
+  /// No description provided for @accentPink.
+  ///
+  /// In de, this message translates to:
+  /// **'Pink'**
+  String get accentPink;
+
+  /// No description provided for @accentSystem.
+  ///
+  /// In de, this message translates to:
+  /// **'Systemfarbe'**
+  String get accentSystem;
+
+  /// No description provided for @accentSystemHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Passt sich deinem Hintergrundbild bzw. der Systemakzentfarbe an.'**
+  String get accentSystemHint;
+
+  /// No description provided for @accentCustom.
+  ///
+  /// In de, this message translates to:
+  /// **'Eigene Farbe'**
+  String get accentCustom;
+
+  /// No description provided for @accentHue.
+  ///
+  /// In de, this message translates to:
+  /// **'Farbton'**
+  String get accentHue;
+
+  /// No description provided for @settingsAmoled.
+  ///
+  /// In de, this message translates to:
+  /// **'Reines Schwarz'**
+  String get settingsAmoled;
+
+  /// No description provided for @settingsAmoledHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Dunkles Design mit schwarzem Hintergrund, spart Akku bei OLED-Displays.'**
+  String get settingsAmoledHint;
+
+  /// No description provided for @settingsReduceMotion.
+  ///
+  /// In de, this message translates to:
+  /// **'Bewegung reduzieren'**
+  String get settingsReduceMotion;
+
+  /// No description provided for @settingsReduceMotionHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Schaltet Animationen und Seitenübergänge ab.'**
+  String get settingsReduceMotionHint;
+
+  /// No description provided for @settingsHaptics.
+  ///
+  /// In de, this message translates to:
+  /// **'Haptisches Feedback'**
+  String get settingsHaptics;
+
+  /// No description provided for @settingsHapticsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Kurze Vibration beim Abhaken und Umschalten.'**
+  String get settingsHapticsHint;
+
+  /// No description provided for @settingsSectionSecurity.
+  ///
+  /// In de, this message translates to:
+  /// **'Sicherheit'**
+  String get settingsSectionSecurity;
+
+  /// No description provided for @settingsAppLock.
+  ///
+  /// In de, this message translates to:
+  /// **'App-Sperre'**
+  String get settingsAppLock;
+
+  /// No description provided for @settingsAppLockHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Beim Öffnen Fingerabdruck, Gesicht oder Geräte-PIN abfragen.'**
+  String get settingsAppLockHint;
+
+  /// No description provided for @settingsAppLockUnavailable.
+  ///
+  /// In de, this message translates to:
+  /// **'Richte zuerst eine Bildschirmsperre auf diesem Gerät ein.'**
+  String get settingsAppLockUnavailable;
+
+  /// No description provided for @settingsAppLockAfter.
+  ///
+  /// In de, this message translates to:
+  /// **'Sperren nach'**
+  String get settingsAppLockAfter;
+
+  /// No description provided for @settingsAppLockImmediately.
+  ///
+  /// In de, this message translates to:
+  /// **'Sofort'**
+  String get settingsAppLockImmediately;
+
+  /// No description provided for @settingsAppLockMinutes.
+  ///
+  /// In de, this message translates to:
+  /// **'{minutes} min'**
+  String settingsAppLockMinutes(int minutes);
+
+  /// No description provided for @settingsAppLockConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Bestätige, um die App-Sperre einzuschalten'**
+  String get settingsAppLockConfirm;
+
+  /// No description provided for @commonOfflineRetry.
+  ///
+  /// In de, this message translates to:
+  /// **'Offline. Tippen, um es erneut zu versuchen.'**
+  String get commonOfflineRetry;
 }
 
 class _AppLocalizationsDelegate

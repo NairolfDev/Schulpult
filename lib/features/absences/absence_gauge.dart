@@ -35,7 +35,7 @@ class AbsenceGauge extends StatelessWidget {
       label: '${summary.unexcusedHours} / ${summary.threshold}',
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: summary.ratio),
-        duration: const Duration(milliseconds: 900),
+        duration: context.motion(const Duration(milliseconds: 900)),
         curve: Curves.easeOutCubic,
         builder: (context, value, _) => SizedBox.square(
           dimension: size,
@@ -45,7 +45,10 @@ class AbsenceGauge extends StatelessWidget {
               color: color,
               track: colors.surfaceNested,
             ),
-            child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(size * 0.16),
+              child: FittedBox(
+              fit: BoxFit.scaleDown,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -70,6 +73,7 @@ class AbsenceGauge extends StatelessWidget {
                     )),
                   ),
                 ],
+              ),
               ),
             ),
           ),
@@ -153,8 +157,8 @@ class _AbsenceWarningBannerState extends State<AbsenceWarningBanner>
   );
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _syncAnimation();
   }
 
@@ -166,9 +170,7 @@ class _AbsenceWarningBannerState extends State<AbsenceWarningBanner>
 
   void _syncAnimation() {
     final critical = widget.summary.severity.isCritical;
-    final reduceMotion = WidgetsBinding
-        .instance.platformDispatcher.accessibilityFeatures.disableAnimations;
-    if (critical && !reduceMotion) {
+    if (critical && !context.reduceMotion) {
       if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
     } else {
       _pulse.stop();

@@ -1,5 +1,5 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/services/haptics.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
@@ -129,7 +129,7 @@ class TodoTile extends StatelessWidget {
               value: todo.done,
               shape: const CircleBorder(),
               onChanged: (_) {
-                HapticFeedback.lightImpact();
+                Haptics.success();
                 controller.planner.toggleTodo(todo.id);
               },
             ),

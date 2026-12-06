@@ -39,6 +39,12 @@ class UserSettings {
     this.remindExcuse = true,
     this.remindEveningMinutes = 1080,
     this.liveLesson = false,
+    this.amoledDark = false,
+    this.accentHue = 265,
+    this.appLock = false,
+    this.appLockMinutes = 0,
+    this.reduceMotion = false,
+    this.haptics = true,
   });
 
   static const themeModes = ['system', 'light', 'dark'];
@@ -50,6 +56,8 @@ class UserSettings {
     'green',
     'orange',
     'pink',
+    'system',
+    'custom',
   ];
   static const startTabs = [
     '/home',
@@ -92,6 +100,9 @@ class UserSettings {
 
   /// `system`, `de` or `en`.
   final String languageCode;
+
+  /// One of [accentColors]: `system` follows the wallpaper (Android 12+) or
+  /// the desktop accent, `custom` uses [accentHue].
   final String accentColor;
 
   /// `units` (calm palette) or `webuntis` (colors configured by the school).
@@ -165,6 +176,24 @@ class UserSettings {
 
   /// Android: ongoing notification with a countdown during lessons.
   final bool liveLesson;
+
+  /// Pure black canvas in dark mode (saves power on OLED screens).
+  final bool amoledDark;
+
+  /// Hue (0–359) of the accent when [accentColor] is `custom`.
+  final int accentHue;
+
+  /// Ask for fingerprint, face or device PIN when opening Units.
+  final bool appLock;
+
+  /// Minutes in the background before the lock applies again (0 = immediately).
+  final int appLockMinutes;
+
+  /// Turn off decorative animations (also follows the system setting).
+  final bool reduceMotion;
+
+  /// Short vibration when checking off items and switching options.
+  final bool haptics;
 
   bool get anyChangeNotification =>
       notifyCancellations ||
@@ -245,6 +274,12 @@ class UserSettings {
       remindExcuse: flag('remindExcuse', true),
       remindEveningMinutes: number('remindEveningMinutes', 1080, min: 0, max: 24 * 60 - 1),
       liveLesson: flag('liveLesson', false),
+      amoledDark: flag('amoledDark', false),
+      accentHue: number('accentHue', 265, min: 0, max: 359),
+      appLock: flag('appLock', false),
+      appLockMinutes: number('appLockMinutes', 0, min: 0, max: 60),
+      reduceMotion: flag('reduceMotion', false),
+      haptics: flag('haptics', true),
     );
   }
 
@@ -286,6 +321,12 @@ class UserSettings {
         'remindExcuse': remindExcuse,
         'remindEveningMinutes': remindEveningMinutes,
         'liveLesson': liveLesson,
+        'amoledDark': amoledDark,
+        'accentHue': accentHue,
+        'appLock': appLock,
+        'appLockMinutes': appLockMinutes,
+        'reduceMotion': reduceMotion,
+        'haptics': haptics,
       };
 
   UserSettings copyWith({
@@ -326,6 +367,12 @@ class UserSettings {
     bool? remindExcuse,
     int? remindEveningMinutes,
     bool? liveLesson,
+    bool? amoledDark,
+    int? accentHue,
+    bool? appLock,
+    int? appLockMinutes,
+    bool? reduceMotion,
+    bool? haptics,
   }) {
     return UserSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -368,6 +415,12 @@ class UserSettings {
       remindExcuse: remindExcuse ?? this.remindExcuse,
       remindEveningMinutes: remindEveningMinutes ?? this.remindEveningMinutes,
       liveLesson: liveLesson ?? this.liveLesson,
+      amoledDark: amoledDark ?? this.amoledDark,
+      accentHue: accentHue ?? this.accentHue,
+      appLock: appLock ?? this.appLock,
+      appLockMinutes: appLockMinutes ?? this.appLockMinutes,
+      reduceMotion: reduceMotion ?? this.reduceMotion,
+      haptics: haptics ?? this.haptics,
     );
   }
 }

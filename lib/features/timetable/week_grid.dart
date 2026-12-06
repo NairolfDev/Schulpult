@@ -863,7 +863,7 @@ class _LessonBlockState extends State<LessonBlock> {
                 ),
           child: AnimatedScale(
             scale: _hover ? 1.02 : 1,
-            duration: const Duration(milliseconds: 120),
+            duration: context.motion(const Duration(milliseconds: 120)),
             child: block,
           ),
         ),
