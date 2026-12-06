@@ -221,8 +221,6 @@ class _AppShellState extends State<AppShell> {
               ),
             ),
           ),
-        if (controller.isDemo)
-          _DemoBanner(onExit: () => controller.removeProfile(AppController.demoProfileId)),
         Expanded(child: widget.child),
       ],
     );
@@ -566,47 +564,6 @@ class _SyncBar extends StatelessWidget {
             : null,
       ),
     );
-  }
-}
-
-class _DemoBanner extends StatelessWidget {
-  const _DemoBanner({required this.onExit});
-
-  final VoidCallback onExit;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final banner = Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            BrandColors.indigo.withValues(alpha: 0.14),
-            BrandColors.violet.withValues(alpha: 0.14),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.auto_awesome, size: 18, color: context.colors.accent),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              l10n.demoBanner,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-          ),
-          TextButton(onPressed: onExit, child: Text(l10n.demoExit)),
-        ],
-      ),
-    );
-    // App chrome: grows with the text size, but never eats the screen.
-    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: banner);
   }
 }
 

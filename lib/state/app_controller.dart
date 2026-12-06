@@ -508,7 +508,8 @@ class AppController extends ChangeNotifier {
     }
 
     final creds = await _cache.loadCredentials(profile.id);
-    if (creds == null || creds.password.isEmpty) {
+    // QR logins keep a secret instead of a password.
+    if (creds == null || (creds.password.isEmpty && !creds.usesSecret)) {
       // E.g. web reload without stored password: ask again, prefilled.
       _phase = AppPhase.needsLogin;
       notifyListeners();
@@ -689,14 +690,18 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  /// Starts a demo profile with generated data (not persisted).
+  /// Starts a profile with generated offline data (not persisted).
+  ///
+  /// Only a fixture for tests and store screenshots: the app itself offers
+  /// no demo mode.
+  @visibleForTesting
   Future<void> startDemo() async {
     final demo = SchoolProfile(
       id: demoProfileId,
       server: 'demo',
       schoolLoginName: 'demo',
       username: 'demo',
-      schoolDisplayName: 'Units Demo',
+      schoolDisplayName: 'Musterschule Grieskirchen',
       schoolAddress: 'Musterstraße 1, 4710 Grieskirchen',
       colorIndex: 3,
       isDemo: true,

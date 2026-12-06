@@ -128,12 +128,6 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       const QrLoginButton(),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: controller.startDemo,
-                        icon: const Icon(Icons.auto_awesome_outlined),
-                        label: Text(l10n.welcomeTryDemo),
-                      ),
                       const SizedBox(height: 20),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,

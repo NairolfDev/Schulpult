@@ -27,7 +27,6 @@
   "commonOff": "Aus",
   "commonSearch": "Suchen",
   "commonLoading": "Lädt …",
-  "commonDemo": "Demo",
   "commonOffline": "Offline",
   "commonMore": "Mehr",
   "commonOk": "OK",
@@ -256,7 +255,6 @@
   "welcomeFeature3": "Mehrere Schulen & Profile",
   "welcomeLanguage": "Sprache",
   "welcomeChooseSchool": "Schule auswählen",
-  "welcomeTryDemo": "Demo ansehen",
   "welcomePrivacy": "Deine Zugangsdaten bleiben verschlüsselt auf diesem Gerät.",
   "languageSystem": "Systemsprache",
   "languageSystemShort": "System",
@@ -317,8 +315,6 @@
   "profilesActive": "Aktiv",
   "profilesSignOut": "Abmelden",
   "splashLoading": "Units startet …",
-  "demoBanner": "Demo-Modus – alle Daten sind Beispiele.",
-  "demoExit": "Beenden",
   "homeGreetingMorning": "Guten Morgen, {name}",
   "@homeGreetingMorning": {
     "placeholders": {

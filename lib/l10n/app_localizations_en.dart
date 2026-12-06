@@ -91,9 +91,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonLoading => 'Loading …';
 
   @override
-  String get commonDemo => 'Demo';
-
-  @override
   String get commonOffline => 'Offline';
 
   @override
@@ -502,9 +499,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeChooseSchool => 'Choose your school';
 
   @override
-  String get welcomeTryDemo => 'Try the demo';
-
-  @override
   String get welcomePrivacy =>
       'Your credentials stay encrypted on this device.';
 
@@ -641,12 +635,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get splashLoading => 'Starting Units …';
-
-  @override
-  String get demoBanner => 'Demo mode – all data is made up.';
-
-  @override
-  String get demoExit => 'Exit';
 
   @override
   String homeGreetingMorning(String name) {

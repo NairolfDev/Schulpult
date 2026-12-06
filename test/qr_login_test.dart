@@ -11,6 +11,7 @@ import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/features/auth/qr_login_sheet.dart';
+import 'package:units/state/app_controller.dart';
 
 import 'support/harness.dart';
 
@@ -211,6 +212,17 @@ void main() {
       expect(creds!.otpSecret, _secret);
       expect(creds.password, isEmpty);
       expect(controller.activeProfile!.username, 'max.muster');
+
+      // Next app start: signs in again with the secret, no login screen.
+      final restarted = controllerWith(
+        () => WebUntisClient(httpClient: _server(requests: requests)),
+        now: DateTime(2026, 12, 6, 7, 45),
+      );
+      addTearDown(restarted.dispose);
+      await restarted.initialize();
+      expect(restarted.phase, AppPhase.ready);
+      expect(restarted.activeProfile!.username, 'max.muster');
+      await restarted.refreshAll();
     });
   });
 

@@ -260,12 +260,6 @@ abstract class AppLocalizations {
   /// **'Lädt …'**
   String get commonLoading;
 
-  /// No description provided for @commonDemo.
-  ///
-  /// In de, this message translates to:
-  /// **'Demo'**
-  String get commonDemo;
-
   /// No description provided for @commonOffline.
   ///
   /// In de, this message translates to:
@@ -944,12 +938,6 @@ abstract class AppLocalizations {
   /// **'Schule auswählen'**
   String get welcomeChooseSchool;
 
-  /// No description provided for @welcomeTryDemo.
-  ///
-  /// In de, this message translates to:
-  /// **'Demo ansehen'**
-  String get welcomeTryDemo;
-
   /// No description provided for @welcomePrivacy.
   ///
   /// In de, this message translates to:
@@ -1207,18 +1195,6 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Units startet …'**
   String get splashLoading;
-
-  /// No description provided for @demoBanner.
-  ///
-  /// In de, this message translates to:
-  /// **'Demo-Modus – alle Daten sind Beispiele.'**
-  String get demoBanner;
-
-  /// No description provided for @demoExit.
-  ///
-  /// In de, this message translates to:
-  /// **'Beenden'**
-  String get demoExit;
 
   /// No description provided for @homeGreetingMorning.
   ///

@@ -16,7 +16,7 @@ Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
 Die App prüft selbst, ob es eine neue Version gibt, und fragt dann nach dem Update.
 Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
-![Units auf dem Handy: Willkommen, Start, Stundenplan, Noten, Fehlzeiten](docs/screenshots/phone-de.png)
+![Units auf dem Handy: Willkommen, Start, Stundenplan (dunkel), Planer, Noten, Fehlzeiten](docs/screenshots/phone-de.png)
 
 | Stundenplan im Laptop-Fenster | Details (dunkel, Englisch) | Notenstatistik |
 |---|---|---|
@@ -83,7 +83,6 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Benutzername und Passwort, oder **per QR-Code**. Der Code steht in WebUntis unter *Profil → Freigaben → Datenzugang*. Das klappt auch an Schulen mit Microsoft- oder anderem SSO-Login.
 - Mehrere Schulen bzw. Profile. Bei mehr als einem Profil fragt die App beim Start, welches du willst.
 - Schulsuche beim ersten Start.
-- Einen **Demo-Modus** ohne Login erreichst du über „Demo ansehen“. Im Web geht es auch direkt mit `?demo` an der URL.
 
 **Design und Komfort**
 - Hell, dunkel, **AMOLED-Schwarz**. Akzentfarben, eine eigene Farbe per Farbton-Regler oder **Material You** (die Farben des Hintergrundbilds, ab Android 12).
@@ -158,11 +157,20 @@ Danach `http://localhost:8085` als Proxy im Login bzw. in den Einstellungen eint
 
 **Gehostet:** Ein Proxy für das Hosting folgt später zusammen mit Firebase.
 
+### Screenshots
+
+Die Bilder in `docs/screenshots/` entstehen aus einem eigenen Build mit Beispieldaten. Die App selbst hat keinen Demo-Modus.
+
+```bash
+flutter build web -t tool/screenshots/main.dart -o build/screenshots
+# build/screenshots ausliefern; mit ?welcome erscheint der Startbildschirm
+```
+
 ## Struktur
 
 ```
 lib/
-  core/api/        WebUntis-Client, Schulsuche, Demo-Daten
+  core/api/        WebUntis-Client, Schulsuche, Beispieldaten für Tests und Screenshots
   core/models/     Stundenplan-, Profil- und Noten-Modelle
   core/services/   Merge/Diff, Fehlstunden, Notenrechner, PDF, ICS, Hintergrund-Sync, Widgets
   core/time/       NowTicker (treibt Fortschritt, Live-Linie und Abdunkeln)
@@ -174,7 +182,7 @@ apps/wear/         Wear-OS-App (Flutter)
 packages/units_watch_payload/   Datenformat Handy → Uhr (gemeinsam für Wear OS und watchOS)
 packaging/         Installer und Pakete (Inno Setup, DMG, Linux, unsignierte IPA)
 distribution/      Release-Texte („Neu in …“) und Play-Store-Grafiken
-test/              Logik-, Client- und UI-Tests (UI-Tests laufen auf dem Demo-Profil)
+test/              Logik-, Client- und UI-Tests (UI-Tests laufen mit Beispieldaten)
 ```
 
 Datenschutz: [docs/PRIVACY.md](docs/PRIVACY.md)

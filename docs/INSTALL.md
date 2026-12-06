@@ -165,7 +165,6 @@ Die Update-Prüfung führt unter iOS zur Release-Seite. Die neue IPA signierst d
   2. Gehe zu *Profil → Freigaben → Datenzugang* und lass den QR-Code anzeigen.
   3. Tippe in Units auf *Mit QR-Code anmelden* und scanne ihn. Am Computer oder ohne Kamera kopierst du den Link unter dem Code und fügst ihn ein.
   - Der QR-Code enthält einen Schlüssel für deinen Account. Zeig ihn niemandem und lösche die Freigabe in WebUntis, wenn du Units nicht mehr nutzt.
-- **Ohne Account:** *Demo ansehen*.
 
 **Berechtigungen** (jeweils erst, wenn du die Funktion einschaltest):
 

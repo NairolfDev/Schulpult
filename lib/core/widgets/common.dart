@@ -45,17 +45,15 @@ class ProfileAvatar extends StatelessWidget {
           colors: [color, Color.lerp(color, Colors.black, 0.25)!],
         ),
       ),
-      child: profile.isDemo
-          ? Icon(Icons.auto_awesome, size: size * 0.5, color: Colors.white)
-          : Text(
-              profile.initials,
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: size * 0.38,
-                letterSpacing: -0.3,
-              ),
-            ),
+      child: Text(
+        profile.initials,
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.38,
+          letterSpacing: -0.3,
+        ),
+      ),
     );
   }
 }

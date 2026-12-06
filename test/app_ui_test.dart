@@ -187,7 +187,7 @@ void main() {
   });
 
   group('Start flow', () {
-    testWidgets('first start shows onboarding; the demo leads to the app', (
+    testWidgets('first start shows onboarding without a demo; sign-in paths lead on', (
       tester,
     ) async {
       setWindowSize(tester, const Size(400, 860));
@@ -208,13 +208,11 @@ void main() {
       expect(controller.phase, AppPhase.onboarding);
       expect(find.text('Willkommen bei Units'), findsOneWidget);
 
-      await tester.tap(find.text('Demo ansehen'));
-      await tester.pumpAndSettle();
-      expect(controller.isDemo, isTrue);
-      expect(find.byType(HomeScreen), findsOneWidget);
+      // No demo mode: only real sign-in paths.
+      expect(find.text('Demo ansehen'), findsNothing);
+      expect(find.text('Mit QR-Code anmelden'), findsOneWidget);
 
-      // "Add school" from inside the app goes to the school search.
-      controller.beginAddProfile();
+      await tester.tap(find.text('Schule auswählen'));
       await tester.pumpAndSettle();
       expect(find.byType(SchoolSearchScreen), findsOneWidget);
     });

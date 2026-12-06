@@ -179,14 +179,6 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     await _controller.initialize();
     if (!mounted) return;
 
-    // Web: `?demo` opens the demo profile directly (shareable demo link).
-    if (kIsWeb &&
-        Uri.base.queryParameters.containsKey('demo') &&
-        _controller.phase == AppPhase.onboarding) {
-      await _controller.startDemo();
-      if (!mounted) return;
-    }
-
     final initialUri = await WidgetSyncService.initiallyLaunchedFromHomeWidget();
     if (mounted && initialUri != null) _handleWidgetUri(initialUri);
     final notificationUri = await NotificationService.launchLink();

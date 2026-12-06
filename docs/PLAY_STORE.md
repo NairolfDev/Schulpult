@@ -75,7 +75,7 @@ UND MEHR
 • Startseite nach deinem Geschmack, Material You, AMOLED-Schwarz, App-Sperre mit Fingerabdruck
 • Widgets (Tagesplan, Wochenplan, Jetzt & Nächste, Prüfungen & HÜ, Fehlstunden), Schnelleinstellungs-Kachel und Shortcuts
 • Wear-OS-App mit Tile und Komplikation: aktuelle und nächste Stunde am Handgelenk
-• Mehrere Schulen/Profile, Deutsch und Englisch, Demo-Modus ohne Login
+• Mehrere Schulen/Profile, Deutsch und Englisch
 
 Units ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule.
 
@@ -87,7 +87,7 @@ Units ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der U
 **Grafiken**
 - App-Symbol 512 × 512: [`distribution/play/icon-512.png`](../distribution/play/icon-512.png)
 - Vorstellungsgrafik 1024 × 500: [`distribution/play/feature-graphic.png`](../distribution/play/feature-graphic.png)
-- Screenshots Handy: `docs/screenshots/` als Vorlage. Die Handy-Bilder dort sind Collagen; für Play braucht es einzelne Bildschirme im Format 9:16, z. B. aus dem Demo-Modus („Demo ansehen“).
+- Screenshots Handy: einzelne Bildschirme im Format 9:16 liegen in `docs/screenshots/store/`. Neu erzeugen lassen sie sich mit dem Screenshot-Build `flutter build web -t tool/screenshots/main.dart` (Beispieldaten, wird nicht ausgeliefert).
 - Screenshots Wear OS: einzelne runde Screens wie in `docs/screenshots/wearos.png`.
 
 **Kategorie:** Bildung · **Kontakt:** Website bzw. Issues-Seite des Repositorys
@@ -111,5 +111,6 @@ Units ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der U
 - **Inhaltsbewertung (IARC):** Bildungs-/Nachschlage-App ohne problematische Inhalte. Das ergibt in der Regel USK 0 / PEGI 3.
 - **App-Zugriff:**
   - Für die Prüfung braucht Google eine Anmeldung.
-  - Am einfachsten: „Der Zugriff ist ohne Anmeldung über den Demo-Modus möglich (Startbildschirm → ‚Demo ansehen‘)“.
+  - Units hat keinen Demo-Modus. Gib in der Play Console unter *App-Zugriff* einen WebUntis-Testzugang an: Schule (Server und Schulname), Benutzername und Passwort, z. B. einen eigenen Schüler-Account oder einen Testzugang, den die Schule bereitstellt.
+  - Ein Account mit QR-Login (SSO) eignet sich dafür nicht, Google braucht Benutzername und Passwort.
 - **Nachrichten/Behörden/Finanzen:** nicht zutreffend.
