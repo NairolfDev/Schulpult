@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/notification_service.dart';
@@ -43,6 +44,7 @@ class ReminderCoordinator {
       todos: controller.planner.todos,
       absences: controller.absences,
       subjectNames: controller.subjectLongNames,
+      eduvidual: controller.eduvidual.open,
       includeLive: NotificationService.isAndroid,
     );
   }
@@ -81,6 +83,7 @@ ReminderInput reminderInputFromCache({
   required List<UntisAbsence> absences,
   required MasterData master,
   Map<String, dynamic>? plannerJson,
+  List<EduvidualAssignment> eduvidual = const [],
 }) {
   final planner = plannerJson == null ? null : PlannerData.fromJson(plannerJson);
   return ReminderInput(
@@ -96,6 +99,7 @@ ReminderInput reminderInputFromCache({
       for (final s in master.subjects)
         if (s.longName.isNotEmpty) s.name.toUpperCase(): s.longName,
     },
+    eduvidual: eduvidual,
     includeLive: NotificationService.isAndroid,
   );
 }

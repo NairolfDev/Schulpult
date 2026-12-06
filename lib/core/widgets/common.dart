@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/theme/app_theme.dart';
@@ -452,6 +453,11 @@ String friendlyError(AppLocalizations l10n, Object error) => switch (error) {
       UntisAuthException() => l10n.errorAuth,
       UntisPermissionException() => l10n.issueForbidden,
       UntisNotAvailableException() => l10n.issueUnavailable,
+      EduvidualException(kind: EduvidualErrorKind.network) => l10n.errorNetwork,
+      EduvidualException(kind: EduvidualErrorKind.auth) => l10n.eduvidualErrorAuth,
+      EduvidualException(kind: EduvidualErrorKind.unavailable) => l10n.eduvidualErrorUnavailable,
+      EduvidualException(kind: EduvidualErrorKind.maintenance) => l10n.eduvidualErrorMaintenance,
+      EduvidualException(kind: EduvidualErrorKind.denied) => l10n.issueForbidden,
       _ => l10n.issueFailed,
     };
 

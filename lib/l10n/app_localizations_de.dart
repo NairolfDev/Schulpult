@@ -2839,4 +2839,152 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get errorKeychain =>
       'Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Schulpult neu, damit deine Anmeldung sicher gespeichert werden kann.';
+
+  @override
+  String reminderBriefingEduvidual(String names) {
+    return 'Eduvidual: $names';
+  }
+
+  @override
+  String reminderEduvidualTitle(String name) {
+    return 'Morgen fällig: $name';
+  }
+
+  @override
+  String reminderEduvidualSoonTitle(String name) {
+    return 'In 2 Stunden fällig: $name';
+  }
+
+  @override
+  String eduvidualDueAt(String date) {
+    return 'fällig $date';
+  }
+
+  @override
+  String get eduvidualTitle => 'Eduvidual';
+
+  @override
+  String get eduvidualConnect => 'Mit Eduvidual verbinden';
+
+  @override
+  String get eduvidualConnectHint =>
+      'Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Schulpult liest nur und speichert statt deines Passworts nur einen Zugangsschlüssel.';
+
+  @override
+  String get eduvidualUsername => 'Benutzername oder E-Mail';
+
+  @override
+  String get eduvidualPassword => 'Eduvidual-Passwort';
+
+  @override
+  String get eduvidualSsoHint =>
+      'Das klappt nur mit einem eigenen Eduvidual-Passwort. Meldest du dich ausschließlich über das Bildungsportal an, folgt die Anmeldung im Browser in einem späteren Update.';
+
+  @override
+  String get eduvidualWebHint =>
+      'Im Browser lässt Eduvidual keinen App-Zugriff zu. Nutze Schulpult für Android, iOS, Windows, macOS oder Linux.';
+
+  @override
+  String eduvidualConnected(String name) {
+    return 'Verbunden als $name';
+  }
+
+  @override
+  String get eduvidualNotConnected => 'Nicht verbunden';
+
+  @override
+  String get eduvidualDisconnect => 'Trennen';
+
+  @override
+  String get eduvidualDisconnectConfirm =>
+      'Eduvidual trennen? Die gespeicherten Eduvidual-Daten werden gelöscht, deine Häkchen bleiben.';
+
+  @override
+  String get eduvidualReconnect => 'Neu verbinden';
+
+  @override
+  String get eduvidualSyncNow => 'Jetzt abgleichen';
+
+  @override
+  String eduvidualLastSync(String time) {
+    return 'Zuletzt abgeglichen $time';
+  }
+
+  @override
+  String get eduvidualNeverSynced => 'Noch nicht abgeglichen';
+
+  @override
+  String get eduvidualErrorAuth =>
+      'Eduvidual hat die Anmeldung abgelehnt. Bitte neu verbinden.';
+
+  @override
+  String get eduvidualErrorUnavailable =>
+      'Eduvidual erlaubt für dieses Konto keinen App-Zugriff.';
+
+  @override
+  String get eduvidualErrorMaintenance =>
+      'Eduvidual wird gerade gewartet. Versuch es später noch einmal.';
+
+  @override
+  String get eduvidualEmpty => 'Keine offenen Abgaben';
+
+  @override
+  String get eduvidualEmptyHint =>
+      'Neue Aufgaben aus deinen Eduvidual-Kursen erscheinen hier.';
+
+  @override
+  String get eduvidualStateOpen => 'Offen';
+
+  @override
+  String get eduvidualStateDraft => 'Entwurf';
+
+  @override
+  String get eduvidualStateSubmitted => 'Abgegeben';
+
+  @override
+  String get eduvidualStateReopened => 'Überarbeiten';
+
+  @override
+  String eduvidualGrade(String grade) {
+    return 'Bewertung: $grade';
+  }
+
+  @override
+  String get eduvidualFeedback => 'Feedback';
+
+  @override
+  String get eduvidualNoDeadline => 'Ohne Frist';
+
+  @override
+  String eduvidualCutoff(String date) {
+    return 'Letzte Abgabe $date';
+  }
+
+  @override
+  String get eduvidualOpen => 'In Eduvidual öffnen';
+
+  @override
+  String get eduvidualOtherDeadlines => 'Weitere Fristen';
+
+  @override
+  String get eduvidualCourses => 'Kurse';
+
+  @override
+  String get eduvidualCoursesEmpty => 'Keine laufenden Kurse';
+
+  @override
+  String eduvidualCourseProgress(int percent) {
+    return '$percent % erledigt';
+  }
+
+  @override
+  String get eduvidualCourseEmpty =>
+      'Dieser Kurs hat keine sichtbaren Inhalte.';
+
+  @override
+  String get eduvidualDoneHint =>
+      'Abgehakt wird nur in Schulpult, in Eduvidual ändert sich nichts.';
+
+  @override
+  String get homeCardEduvidual => 'Eduvidual-Abgaben';
 }

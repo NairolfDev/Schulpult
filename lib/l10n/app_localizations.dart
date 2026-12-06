@@ -4609,6 +4609,246 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Schulpult neu, damit deine Anmeldung sicher gespeichert werden kann.'**
   String get errorKeychain;
+
+  /// No description provided for @reminderBriefingEduvidual.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual: {names}'**
+  String reminderBriefingEduvidual(String names);
+
+  /// No description provided for @reminderEduvidualTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Morgen fällig: {name}'**
+  String reminderEduvidualTitle(String name);
+
+  /// No description provided for @reminderEduvidualSoonTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'In 2 Stunden fällig: {name}'**
+  String reminderEduvidualSoonTitle(String name);
+
+  /// No description provided for @eduvidualDueAt.
+  ///
+  /// In de, this message translates to:
+  /// **'fällig {date}'**
+  String eduvidualDueAt(String date);
+
+  /// No description provided for @eduvidualTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual'**
+  String get eduvidualTitle;
+
+  /// No description provided for @eduvidualConnect.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit Eduvidual verbinden'**
+  String get eduvidualConnect;
+
+  /// No description provided for @eduvidualConnectHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Schulpult liest nur und speichert statt deines Passworts nur einen Zugangsschlüssel.'**
+  String get eduvidualConnectHint;
+
+  /// No description provided for @eduvidualUsername.
+  ///
+  /// In de, this message translates to:
+  /// **'Benutzername oder E-Mail'**
+  String get eduvidualUsername;
+
+  /// No description provided for @eduvidualPassword.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual-Passwort'**
+  String get eduvidualPassword;
+
+  /// No description provided for @eduvidualSsoHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Das klappt nur mit einem eigenen Eduvidual-Passwort. Meldest du dich ausschließlich über das Bildungsportal an, folgt die Anmeldung im Browser in einem späteren Update.'**
+  String get eduvidualSsoHint;
+
+  /// No description provided for @eduvidualWebHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Im Browser lässt Eduvidual keinen App-Zugriff zu. Nutze Schulpult für Android, iOS, Windows, macOS oder Linux.'**
+  String get eduvidualWebHint;
+
+  /// No description provided for @eduvidualConnected.
+  ///
+  /// In de, this message translates to:
+  /// **'Verbunden als {name}'**
+  String eduvidualConnected(String name);
+
+  /// No description provided for @eduvidualNotConnected.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht verbunden'**
+  String get eduvidualNotConnected;
+
+  /// No description provided for @eduvidualDisconnect.
+  ///
+  /// In de, this message translates to:
+  /// **'Trennen'**
+  String get eduvidualDisconnect;
+
+  /// No description provided for @eduvidualDisconnectConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual trennen? Die gespeicherten Eduvidual-Daten werden gelöscht, deine Häkchen bleiben.'**
+  String get eduvidualDisconnectConfirm;
+
+  /// No description provided for @eduvidualReconnect.
+  ///
+  /// In de, this message translates to:
+  /// **'Neu verbinden'**
+  String get eduvidualReconnect;
+
+  /// No description provided for @eduvidualSyncNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt abgleichen'**
+  String get eduvidualSyncNow;
+
+  /// No description provided for @eduvidualLastSync.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuletzt abgeglichen {time}'**
+  String eduvidualLastSync(String time);
+
+  /// No description provided for @eduvidualNeverSynced.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch nicht abgeglichen'**
+  String get eduvidualNeverSynced;
+
+  /// No description provided for @eduvidualErrorAuth.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual hat die Anmeldung abgelehnt. Bitte neu verbinden.'**
+  String get eduvidualErrorAuth;
+
+  /// No description provided for @eduvidualErrorUnavailable.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual erlaubt für dieses Konto keinen App-Zugriff.'**
+  String get eduvidualErrorUnavailable;
+
+  /// No description provided for @eduvidualErrorMaintenance.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual wird gerade gewartet. Versuch es später noch einmal.'**
+  String get eduvidualErrorMaintenance;
+
+  /// No description provided for @eduvidualEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine offenen Abgaben'**
+  String get eduvidualEmpty;
+
+  /// No description provided for @eduvidualEmptyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Neue Aufgaben aus deinen Eduvidual-Kursen erscheinen hier.'**
+  String get eduvidualEmptyHint;
+
+  /// No description provided for @eduvidualStateOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Offen'**
+  String get eduvidualStateOpen;
+
+  /// No description provided for @eduvidualStateDraft.
+  ///
+  /// In de, this message translates to:
+  /// **'Entwurf'**
+  String get eduvidualStateDraft;
+
+  /// No description provided for @eduvidualStateSubmitted.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgegeben'**
+  String get eduvidualStateSubmitted;
+
+  /// No description provided for @eduvidualStateReopened.
+  ///
+  /// In de, this message translates to:
+  /// **'Überarbeiten'**
+  String get eduvidualStateReopened;
+
+  /// No description provided for @eduvidualGrade.
+  ///
+  /// In de, this message translates to:
+  /// **'Bewertung: {grade}'**
+  String eduvidualGrade(String grade);
+
+  /// No description provided for @eduvidualFeedback.
+  ///
+  /// In de, this message translates to:
+  /// **'Feedback'**
+  String get eduvidualFeedback;
+
+  /// No description provided for @eduvidualNoDeadline.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Frist'**
+  String get eduvidualNoDeadline;
+
+  /// No description provided for @eduvidualCutoff.
+  ///
+  /// In de, this message translates to:
+  /// **'Letzte Abgabe {date}'**
+  String eduvidualCutoff(String date);
+
+  /// No description provided for @eduvidualOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'In Eduvidual öffnen'**
+  String get eduvidualOpen;
+
+  /// No description provided for @eduvidualOtherDeadlines.
+  ///
+  /// In de, this message translates to:
+  /// **'Weitere Fristen'**
+  String get eduvidualOtherDeadlines;
+
+  /// No description provided for @eduvidualCourses.
+  ///
+  /// In de, this message translates to:
+  /// **'Kurse'**
+  String get eduvidualCourses;
+
+  /// No description provided for @eduvidualCoursesEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine laufenden Kurse'**
+  String get eduvidualCoursesEmpty;
+
+  /// No description provided for @eduvidualCourseProgress.
+  ///
+  /// In de, this message translates to:
+  /// **'{percent} % erledigt'**
+  String eduvidualCourseProgress(int percent);
+
+  /// No description provided for @eduvidualCourseEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieser Kurs hat keine sichtbaren Inhalte.'**
+  String get eduvidualCourseEmpty;
+
+  /// No description provided for @eduvidualDoneHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgehakt wird nur in Schulpult, in Eduvidual ändert sich nichts.'**
+  String get eduvidualDoneHint;
+
+  /// No description provided for @homeCardEduvidual.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual-Abgaben'**
+  String get homeCardEduvidual;
 }
 
 class _AppLocalizationsDelegate

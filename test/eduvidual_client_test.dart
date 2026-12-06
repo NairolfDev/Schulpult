@@ -1,0 +1,353 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:units/core/api/eduvidual_client.dart';
+import 'package:units/core/models/eduvidual_models.dart';
+import 'package:units/core/storage/local_cache.dart';
+import 'package:units/state/eduvidual_store.dart';
+
+// Synthetic fixtures from SchulSync (tests/fixtures/eduvidual), shaped like
+// the documented Moodle answers. No real Eduvidual response was recorded.
+String _fixture(String name) => File('test/fixtures/eduvidual/$name.json').readAsStringSync();
+
+http.Response _ok(String body) => http.Response.bytes(utf8.encode(body), 200, headers: {'content-type': 'application/json'});
+
+/// Fake Eduvidual: answers token.php and the REST functions; records requests.
+MockClient _server(List<http.Request> requests, {String token = 'token_ok', Map<String, String> functions = const {}}) {
+  return MockClient((request) async {
+    requests.add(request);
+    if (request.url.path.endsWith('/login/token.php')) return _ok(_fixture(token));
+    final fn = request.bodyFields['wsfunction'];
+    if (functions.containsKey(fn)) return _ok(functions[fn]!);
+    return switch (fn) {
+      EduvidualClient.fnSiteInfo => _ok(_fixture('site_info')),
+      EduvidualClient.fnCourses => switch (request.bodyFields['offset']) {
+          '0' => _ok(_fixture('courses_page1')),
+          '2' => _ok(_fixture('courses_page2')),
+          _ => _ok(_fixture('courses_last_empty')),
+        },
+      EduvidualClient.fnAssignments => _ok(_fixture('assignments')),
+      _ => http.Response('{"exception":"x","errorcode":"invalidparameter"}', 200),
+    };
+  });
+}
+
+void main() {
+  group('EduvidualClient login', () {
+    test('token login sends credentials only in the POST body and reads the account', () async {
+      final requests = <http.Request>[];
+      final client = EduvidualClient(httpClient: _server(requests));
+      final account = await client.login(username: 'max.mustermann', password: 'geheim');
+
+      expect(client.token, 'dummy-wstoken-0001');
+      expect(account.fullName, 'Max Mustermann');
+      expect(account.userId, 90210);
+      final tokenRequest = requests.first;
+      expect(tokenRequest.method, 'POST');
+      expect(tokenRequest.url.query, isEmpty);
+      expect(tokenRequest.bodyFields, {'username': 'max.mustermann', 'password': 'geheim', 'service': 'moodle_mobile_app'});
+      for (final r in requests) {
+        expect(r.url.toString(), isNot(contains('geheim')));
+      }
+    });
+
+    test('rejected credentials are an auth error with the Moodle code', () async {
+      final client = EduvidualClient(httpClient: _server([], token: 'token_invalid_login'));
+      await expectLater(
+        client.login(username: 'max', password: 'falsch'),
+        throwsA(isA<EduvidualException>()
+            .having((e) => e.kind, 'kind', EduvidualErrorKind.auth)
+            .having((e) => e.code, 'code', 'invalidlogin')),
+      );
+    });
+
+    test('disabled web services are reported as unavailable', () async {
+      final client = EduvidualClient(httpClient: _server([], token: 'token_service_disabled'));
+      await expectLater(
+        client.login(username: 'max', password: 'x'),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.unavailable)),
+      );
+    });
+
+    test('a token without the needed functions is unavailable', () async {
+      final client = EduvidualClient(
+        httpClient: _server([], functions: {EduvidualClient.fnSiteInfo: _fixture('site_info_missing_functions')}),
+      );
+      await expectLater(
+        client.login(username: 'max', password: 'x'),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.unavailable)),
+      );
+    });
+
+    test('an expired token is an auth error', () async {
+      final client = EduvidualClient(httpClient: _server([], functions: {EduvidualClient.fnSiteInfo: _fixture('invalidtoken')}))
+        ..restore('old');
+      await expectLater(
+        client.siteInfo(),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.auth)),
+      );
+    });
+
+    test('a login page instead of JSON is never treated as empty data', () async {
+      final client = EduvidualClient(
+        httpClient: MockClient((_) async => http.Response('<form id="login"><input name="logintoken" value="a"></form>', 200)),
+      )..restore('t');
+      await expectLater(
+        client.courses(),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.auth)),
+      );
+    });
+
+    test('offline is a network error', () async {
+      final client = EduvidualClient(httpClient: MockClient((_) async => throw http.ClientException('no route')))..restore('t');
+      await expectLater(
+        client.courses(),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.network)),
+      );
+    });
+  });
+
+  group('browser (SSO) login', () {
+    test('accepts a correctly signed redirect and extracts the token', () {
+      const passport = 'abc123';
+      final sig = md5.convert(utf8.encode('https://www.eduvidual.at$passport')).toString();
+      final link = 'moodlemobile://token=${base64.encode(utf8.encode('$sig:::secret-token:::private'))}';
+      expect(EduvidualClient.tokenFromSsoLink(link, passport: passport), 'secret-token');
+    });
+
+    test('rejects a redirect signed for another passport', () {
+      final sig = md5.convert(utf8.encode('https://www.eduvidual.atOTHER')).toString();
+      final link = 'moodlemobile://token=${base64.encode(utf8.encode('$sig:::t'))}';
+      expect(
+        () => EduvidualClient.tokenFromSsoLink(link, passport: 'mine'),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.auth)),
+      );
+    });
+
+    test('launch URL asks for the Moodle app service and our passport', () {
+      final uri = EduvidualClient().ssoLaunchUri('p1');
+      expect(uri.path, '/admin/tool/mobile/launch.php');
+      expect(uri.queryParameters, {'service': 'moodle_mobile_app', 'passport': 'p1', 'urlscheme': 'moodlemobile'});
+    });
+  });
+
+  group('data', () {
+    test('reads all course pages, even when a page is shorter than the limit', () async {
+      final requests = <http.Request>[];
+      final client = EduvidualClient(httpClient: _server(requests))..restore('t');
+      final courses = await client.courses();
+      expect(courses.map((c) => c.id), [7001, 7002, 7003, 7004]);
+      expect(requests.map((r) => r.bodyFields['offset']), ['0', '2', '4']);
+      expect(requests.first.bodyFields['classification'], 'inprogress');
+    });
+
+    test('assignments: course ids as PHP array, due dates, no deadline as null', () async {
+      final requests = <http.Request>[];
+      final client = EduvidualClient(httpClient: _server(requests))..restore('t');
+      final courses = await client.courses();
+      requests.clear();
+      final assignments = await client.assignments(courses);
+      final body = requests.single.bodyFields;
+      expect(body['courseids[0]'], '7001');
+      expect(body['courseids[3]'], '7004');
+      expect(assignments.length, 9);
+      final first = assignments.firstWhere((a) => a.cmid == 4101);
+      expect(first.courseId, 7001);
+      expect(first.due, DateTime.fromMillisecondsSinceEpoch(1792187940 * 1000));
+      expect(first.assignId, 301);
+    });
+
+    test('never asks for all courses with an empty id list', () async {
+      final requests = <http.Request>[];
+      final client = EduvidualClient(httpClient: _server(requests))..restore('t');
+      expect(await client.assignments(const []), isEmpty);
+      expect(requests, isEmpty);
+    });
+
+    test('only read-only functions are ever sent', () async {
+      final requests = <http.Request>[];
+      final client = EduvidualClient(httpClient: _server(requests));
+      await client.login(username: 'a', password: 'b');
+      await client.assignments(await client.courses());
+      await client.submissionStatus(301);
+      await client.courseGrades();
+      for (final r in requests.where((r) => r.url.path.endsWith('server.php'))) {
+        expect(EduvidualClient.readOnlyFunctions, contains(r.bodyFields['wsfunction']));
+      }
+    });
+
+    test('submission status: submitted, graded with feedback, reopened', () async {
+      final graded = EduvidualSubmission.fromJson({
+        'lastattempt': {
+          'submission': {'status': 'submitted', 'attemptnumber': 0, 'timemodified': 1792000000},
+          'gradingstatus': 'graded',
+        },
+        'feedback': {
+          'gradefordisplay': '<span>8,00&nbsp;/ 10,00</span>',
+          'plugins': [
+            {
+              'type': 'comments',
+              'editorfields': [
+                {'text': '<p>Gut gemacht</p>'},
+              ],
+            },
+          ],
+        },
+      });
+      expect(graded.isSubmitted, isTrue);
+      expect(graded.graded, isTrue);
+      expect(graded.grade, contains('8,00'));
+      expect(graded.feedback, contains('Gut gemacht'));
+
+      final reopened = EduvidualSubmission.fromJson({
+        'lastattempt': {
+          'submission': {'status': 'reopened', 'attemptnumber': 1},
+        },
+      });
+      expect(reopened.state, EduvidualSubmissionState.reopened);
+      final a = const EduvidualAssignment(cmid: 5, courseId: 1, courseName: 'C', name: 'N');
+      expect(a.withSubmission(reopened).key, isNot(a.withSubmission(graded).key),
+          reason: 'a returned assignment must show up as a new open task');
+    });
+
+    test('submission status is null (not a crash) when Moodle refuses it', () async {
+      final client = EduvidualClient(
+        httpClient: _server([], functions: {EduvidualClient.fnSubmission: '{"exception":"x","errorcode":"nopermissions"}'}),
+      )..restore('t');
+      expect(await client.submissionStatus(1), isNull);
+    });
+
+    test('models survive a JSON round trip (offline cache)', () {
+      final a = EduvidualAssignment(
+        cmid: 9,
+        courseId: 2,
+        courseName: 'Mathe',
+        name: 'Übung',
+        assignId: 3,
+        due: DateTime.fromMillisecondsSinceEpoch(1792000000 * 1000),
+        intro: '<p>x</p>',
+        submission: const EduvidualSubmission(state: EduvidualSubmissionState.submitted, attempt: 0, graded: true, grade: '1'),
+      );
+      final back = EduvidualAssignment.fromJson(jsonDecode(jsonEncode(a.toJson())) as Map<String, dynamic>);
+      expect(back.toJson(), a.toJson());
+      final e = EduvidualEvent.fromJson({
+        'id': 1,
+        'name': 'Quiz fällig',
+        'activityname': 'Quiz 3',
+        'modulename': 'quiz',
+        'timesort': 1792000000,
+        'course': {'id': 7, 'fullname': 'Physik'},
+        'action': {'url': 'https://www.eduvidual.at/mod/quiz/view.php?id=1', 'actionable': true},
+      });
+      expect(EduvidualEvent.fromJson(jsonDecode(jsonEncode(e.toJson())) as Map<String, dynamic>).toJson(), e.toJson());
+      expect(e.name, 'Quiz 3');
+      expect(e.courseName, 'Physik');
+    });
+
+    test('file links get the token and the web service path', () {
+      final client = EduvidualClient()..restore('tok');
+      final uri = client.fileUri('https://www.eduvidual.at/pluginfile.php/12/mod_resource/content/1/a.pdf');
+      expect(uri.path, '/webservice/pluginfile.php/12/mod_resource/content/1/a.pdf');
+      expect(uri.queryParameters['token'], 'tok');
+    });
+
+    test('flatten encodes nested params like PHP', () {
+      expect(EduvidualClient.flatten({'a': [1, 2], 'b': {'c': true}}), {'a[0]': '1', 'a[1]': '2', 'b[c]': '1'});
+    });
+  });
+
+  group('EduvidualStore', () {
+    // 14 Oct 2026, 10:00: 4107 is one day overdue, 4108 due at midnight today.
+    final now = DateTime(2026, 10, 14, 10);
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+    });
+
+    test('stores only the token, caches everything and works offline', () async {
+      final cache = LocalCache();
+      final store = EduvidualStore(cache: cache, clock: () => now, clientFactory: () => EduvidualClient(httpClient: _server([])));
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+
+      expect(await cache.loadEduvidualToken('p1'), 'dummy-wstoken-0001');
+      final prefs = await SharedPreferences.getInstance();
+      for (final k in prefs.getKeys()) {
+        expect('${prefs.get(k)}', isNot(contains('geheim')));
+      }
+      expect(store.courses.length, 4);
+      expect(store.open.map((a) => a.cmid).take(2), [4107, 4108]);
+      expect(store.open.any((a) => a.cmid == 4104), isFalse, reason: 'no deadline');
+
+      // New start without network: the cached data shows right away.
+      final offline = EduvidualStore(
+        cache: cache,
+        clock: () => now,
+        clientFactory: () => EduvidualClient(httpClient: MockClient((_) async => throw http.ClientException('offline'))),
+      );
+      await offline.load('p1');
+      expect(offline.isConnected, isTrue);
+      expect(offline.open.length, store.open.length);
+      await offline.refresh();
+      expect(offline.error?.kind, EduvidualErrorKind.network);
+      expect(offline.open.length, store.open.length, reason: 'a failed sync keeps the cache');
+    });
+
+    test('ticks survive "clear cache"; old overdue work drops out', () async {
+      final cache = LocalCache();
+      final store = EduvidualStore(cache: cache, clock: () => now, clientFactory: () => EduvidualClient(httpClient: _server([])));
+      await store.load('p1');
+      await store.connect(username: 'a', password: 'b');
+      final first = store.open.first;
+      await store.setDone(first, true);
+      expect(store.open, isNot(contains(first)));
+      expect(store.dueWithin(3).map((a) => a.cmid), [4108, 4101]);
+
+      await cache.clearDataSnapshots('p1');
+      final again = EduvidualStore(cache: cache, clock: () => now.add(const Duration(days: 30)));
+      await again.load('p1');
+      expect(again.assignments, isEmpty, reason: 'data snapshot cleared');
+      final cached = await EduvidualStore.cached(cache, 'p1', now);
+      expect(cached.done, contains(first.key));
+
+      final late = EduvidualStore(
+        cache: cache,
+        clock: () => DateTime(2026, 11, 1),
+        clientFactory: () => EduvidualClient(httpClient: _server([])),
+      );
+      await late.load('p1');
+      await late.connect(username: 'a', password: 'b');
+      expect(late.open.any((a) => a.cmid == 4107), isFalse, reason: 'more than 14 days overdue');
+    });
+
+    test('a rejected token asks to reconnect and keeps the data; disconnect forgets it', () async {
+      final cache = LocalCache();
+      final functions = <String, String>{};
+      final store = EduvidualStore(
+        cache: cache,
+        clock: () => now,
+        clientFactory: () => EduvidualClient(httpClient: _server([], functions: functions)),
+      );
+      await store.load('p1');
+      await store.connect(username: 'a', password: 'b');
+      functions[EduvidualClient.fnCourses] = _fixture('invalidtoken');
+      await store.refresh();
+      expect(store.needsReconnect, isTrue);
+      expect(store.assignments, isNotEmpty);
+
+      await store.disconnect();
+      expect(store.isConnected, isFalse);
+      expect(await cache.loadEduvidualToken('p1'), isNull);
+      final again = EduvidualStore(cache: cache, clock: () => now);
+      await again.load('p1');
+      expect(again.assignments, isEmpty);
+    });
+  });
+}

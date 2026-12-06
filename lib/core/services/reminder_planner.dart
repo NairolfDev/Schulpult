@@ -1,3 +1,4 @@
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
@@ -47,6 +48,7 @@ class ReminderInput {
     this.todos = const [],
     this.absences = const [],
     this.subjectNames = const {},
+    this.eduvidual = const [],
     this.includeLive = false,
   });
 
@@ -61,6 +63,9 @@ class ReminderInput {
   final List<TodoItem> todos;
   final List<UntisAbsence> absences;
   final Map<String, String> subjectNames;
+
+  /// Open Eduvidual assignments with a deadline (done ones filtered out).
+  final List<EduvidualAssignment> eduvidual;
 
   /// Live lesson notifications (Android only).
   final bool includeLive;
@@ -171,6 +176,8 @@ abstract final class ReminderPlanner {
         if (due.isNotEmpty) parts.add(l10n.reminderBriefingHomework(due.join(', ')));
         final exams = input.exams.where((e) => e.date == d).map((e) => e.subject.isNotEmpty ? e.subject : e.name);
         if (exams.isNotEmpty) parts.add(l10n.reminderBriefingExam(exams.join(', ')));
+        final moodle = input.eduvidual.where((a) => a.due != null && _dayOnly(a.due!) == day).map((a) => a.name);
+        if (moodle.isNotEmpty) parts.add(l10n.reminderBriefingEduvidual(moodle.join(', ')));
         final todos = input.todos.where((t) => !t.done && t.due != null && _dayOnly(t.due!) == day).length;
         if (todos > 0) parts.add(l10n.reminderBriefingTodos(todos));
         add(
@@ -277,6 +284,25 @@ abstract final class ReminderPlanner {
           list.map((h) => h.text.isNotEmpty ? '${h.subject}: ${h.text}' : h.subject).join('\n'),
           'units://planner/homework',
         );
+      }
+    }
+
+    // --- Eduvidual deadlines: the evening before and 2 hours before -------------
+    if (s.remindHomework) {
+      final limit = today.add(const Duration(days: 30));
+      for (final a in input.eduvidual) {
+        final due = a.due;
+        if (due == null || !due.isAfter(now) || due.isAfter(limit)) continue;
+        final body = [a.courseName, l10n.eduvidualDueAt('${dates.medium(due)} ${dates.time(due)}')]
+            .where((p) => p.isNotEmpty)
+            .join(' · ');
+        final evening = _at(DateTime(due.year, due.month, due.day - 1), s.remindEveningMinutes); // calendar day: DST-safe
+        final key = '${a.key}:${due.millisecondsSinceEpoch ~/ 60000}';
+        add(ReminderKind.homework, 'm:$key', evening, l10n.reminderEduvidualTitle(a.name), body, 'units://planner/eduvidual');
+        final soon = due.subtract(const Duration(hours: 2));
+        if (soon.isAfter(evening)) {
+          add(ReminderKind.homework, 'n:$key', soon, l10n.reminderEduvidualSoonTitle(a.name), body, 'units://planner/eduvidual');
+        }
       }
     }
 

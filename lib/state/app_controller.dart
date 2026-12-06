@@ -16,6 +16,8 @@ import 'package:units/core/storage/local_cache.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/services/planner_logic.dart';
 import 'package:units/state/planner_store.dart';
+import 'package:units/state/eduvidual_store.dart';
+import 'package:units/core/api/eduvidual_client.dart';
 
 /// Which screen family the router should show.
 enum AppPhase {
@@ -87,6 +89,7 @@ class AppController extends ChangeNotifier {
     LocalCache? cache,
     DateTime Function()? clock,
     WebUntisClient Function()? clientFactory,
+    EduvidualClient Function()? eduvidualClientFactory,
   })  : _cache = cache ?? LocalCache(),
         _clock = clock ?? DateTime.now,
         _clientFactory = clientFactory ??
@@ -94,7 +97,13 @@ class AppController extends ChangeNotifier {
     _client = client ?? _clientFactory();
     _selectedWeekStart = currentSchoolWeek(_clock());
     planner = PlannerStore(cache: _cache, clock: _clock)..addListener(notifyListeners);
+    eduvidual = EduvidualStore(cache: _cache, clientFactory: eduvidualClientFactory, clock: _clock)
+      ..addListener(notifyListeners);
   }
+
+  /// Eduvidual (Moodle) linked to the active profile.
+  late final EduvidualStore eduvidual;
+  Future<void>? _eduvidualSync;
 
   /// Personal to-dos, homework ticks and notes of the active profile.
   late final PlannerStore planner;
@@ -490,11 +499,13 @@ class AppController extends ChangeNotifier {
       await _loadCachedSnapshots();
       _gradeBook = await _cache.loadGradeBook(_scope);
       await planner.load(_scope, persist: true);
+      await eduvidual.load(_scope);
     }
 
     if (profile.isDemo) {
       _gradeBook = DemoGradeBook.sample(now);
       await planner.load(_scope, persist: false, seed: PlannerStore.demoSample(now));
+      await eduvidual.load(_scope, persist: false);
       _phase = AppPhase.ready;
       notifyListeners();
       await _connect(const SavedCredentials(
@@ -671,6 +682,7 @@ class AppController extends ChangeNotifier {
         await _loadCachedSnapshots();
         _gradeBook = await _cache.loadGradeBook(_scope);
         await planner.load(_scope, persist: true);
+        await eduvidual.load(_scope);
       }
       _phase = AppPhase.ready;
       notifyListeners();
@@ -824,6 +836,8 @@ class AppController extends ChangeNotifier {
   Future<void> refreshAll() {
     final running = _syncFuture;
     if (running != null) return running;
+    // Eduvidual syncs alongside and does not depend on WebUntis being up.
+    _eduvidualSync = eduvidual.refresh();
     final future = _refreshAll();
     _syncFuture = future;
     notifyListeners();
@@ -950,6 +964,7 @@ class AppController extends ChangeNotifier {
       final callback = onDataSynced;
       if (callback != null) {
         try {
+          await _eduvidualSync;
           await callback();
         } catch (_) {
           // Widgets/notifications must never break the sync.
@@ -1548,6 +1563,7 @@ class AppController extends ChangeNotifier {
     _newsDate = 0;
     _lessonInfo.clear();
     planner.reset();
+    eduvidual.reset();
     _profileEnrichedThisSession = false;
     _holidaysLoadedThisSession = false;
     _gradePromptsShown = false;
@@ -1668,6 +1684,8 @@ class AppController extends ChangeNotifier {
   void dispose() {
     planner.removeListener(notifyListeners);
     planner.dispose();
+    eduvidual.removeListener(notifyListeners);
+    eduvidual.dispose();
     _client.close();
     super.dispose();
   }

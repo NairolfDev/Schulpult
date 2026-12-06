@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/reminder_planner.dart';
@@ -60,6 +61,7 @@ List<PlannedReminder> _plan({
   Set<int> done = const {},
   List<TodoItem> todos = const [],
   List<UntisAbsence> absences = const [],
+  List<EduvidualAssignment> eduvidual = const [],
   bool live = true,
 }) =>
     ReminderPlanner.plan(
@@ -73,6 +75,7 @@ List<PlannedReminder> _plan({
         todos: todos,
         absences: absences,
         subjectNames: const {'AM': 'Angewandte Mathematik'},
+        eduvidual: eduvidual,
         includeLive: live,
       ),
       _l10n,
@@ -84,6 +87,18 @@ void main() {
   setUpAll(() => initializeDateFormatting('de'));
 
   group('reminder planner', () {
+    test('Eduvidual deadline: evening before, 2 hours before and in the briefing', () {
+      final a = EduvidualAssignment(cmid: 1, courseId: 7, courseName: 'Informatik', name: 'Übung 5', due: DateTime(2026, 12, 1, 23, 59));
+      final reminders = _plan(eduvidual: [a]);
+      final moodle = _of(reminders, ReminderKind.homework).where((r) => r.payload == 'units://planner/eduvidual').toList();
+      expect(moodle.map((r) => r.title), ['Morgen fällig: Übung 5', 'In 2 Stunden fällig: Übung 5']);
+      expect(moodle.first.at.day, 30);
+      expect(moodle.last.at, DateTime(2026, 12, 1, 21, 59));
+      expect(moodle.first.body, startsWith('Informatik · fällig'));
+      final tuesday = _of(reminders, ReminderKind.briefing).firstWhere((r) => r.at.day == 1);
+      expect(tuesday.body, contains('Eduvidual: Übung 5'));
+    });
+
     test('morning briefing per school day with first lesson, cancellations, homework and exams', () {
       final reminders = _plan(
         homeworks: const [UntisHomework(id: 9, date: 20261125, dueDate: 20261130, subject: 'D', text: 'Aufsatz')],

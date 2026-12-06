@@ -2819,4 +2819,151 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorKeychain =>
       'No keyring found. Install gnome-keyring or KWallet, for example, and restart Schulpult so your login can be stored securely.';
+
+  @override
+  String reminderBriefingEduvidual(String names) {
+    return 'Eduvidual: $names';
+  }
+
+  @override
+  String reminderEduvidualTitle(String name) {
+    return 'Due tomorrow: $name';
+  }
+
+  @override
+  String reminderEduvidualSoonTitle(String name) {
+    return 'Due in 2 hours: $name';
+  }
+
+  @override
+  String eduvidualDueAt(String date) {
+    return 'due $date';
+  }
+
+  @override
+  String get eduvidualTitle => 'Eduvidual';
+
+  @override
+  String get eduvidualConnect => 'Connect Eduvidual';
+
+  @override
+  String get eduvidualConnectHint =>
+      'Assignments, deadlines, courses and grades from Eduvidual right in Schulpult, with reminders and offline access. Schulpult only reads and stores an access key instead of your password.';
+
+  @override
+  String get eduvidualUsername => 'Username or email';
+
+  @override
+  String get eduvidualPassword => 'Eduvidual password';
+
+  @override
+  String get eduvidualSsoHint =>
+      'This needs your own Eduvidual password. If you only sign in through the Bildungsportal, browser sign-in follows in a later update.';
+
+  @override
+  String get eduvidualWebHint =>
+      'Eduvidual does not allow app access from a browser. Use Schulpult for Android, iOS, Windows, macOS or Linux.';
+
+  @override
+  String eduvidualConnected(String name) {
+    return 'Connected as $name';
+  }
+
+  @override
+  String get eduvidualNotConnected => 'Not connected';
+
+  @override
+  String get eduvidualDisconnect => 'Disconnect';
+
+  @override
+  String get eduvidualDisconnectConfirm =>
+      'Disconnect Eduvidual? The stored Eduvidual data is deleted, your ticks are kept.';
+
+  @override
+  String get eduvidualReconnect => 'Reconnect';
+
+  @override
+  String get eduvidualSyncNow => 'Sync now';
+
+  @override
+  String eduvidualLastSync(String time) {
+    return 'Last synced $time';
+  }
+
+  @override
+  String get eduvidualNeverSynced => 'Not synced yet';
+
+  @override
+  String get eduvidualErrorAuth =>
+      'Eduvidual rejected the sign-in. Please reconnect.';
+
+  @override
+  String get eduvidualErrorUnavailable =>
+      'Eduvidual does not allow app access for this account.';
+
+  @override
+  String get eduvidualErrorMaintenance =>
+      'Eduvidual is under maintenance. Try again later.';
+
+  @override
+  String get eduvidualEmpty => 'No open assignments';
+
+  @override
+  String get eduvidualEmptyHint =>
+      'New assignments from your Eduvidual courses show up here.';
+
+  @override
+  String get eduvidualStateOpen => 'Open';
+
+  @override
+  String get eduvidualStateDraft => 'Draft';
+
+  @override
+  String get eduvidualStateSubmitted => 'Submitted';
+
+  @override
+  String get eduvidualStateReopened => 'Revise';
+
+  @override
+  String eduvidualGrade(String grade) {
+    return 'Grade: $grade';
+  }
+
+  @override
+  String get eduvidualFeedback => 'Feedback';
+
+  @override
+  String get eduvidualNoDeadline => 'No deadline';
+
+  @override
+  String eduvidualCutoff(String date) {
+    return 'Final cut-off $date';
+  }
+
+  @override
+  String get eduvidualOpen => 'Open in Eduvidual';
+
+  @override
+  String get eduvidualOtherDeadlines => 'Other deadlines';
+
+  @override
+  String get eduvidualCourses => 'Courses';
+
+  @override
+  String get eduvidualCoursesEmpty => 'No current courses';
+
+  @override
+  String eduvidualCourseProgress(int percent) {
+    return '$percent% complete';
+  }
+
+  @override
+  String get eduvidualCourseEmpty => 'This course has no visible content.';
+
+  @override
+  String get eduvidualDoneHint =>
+      'Ticks stay in Schulpult; nothing changes on Eduvidual.';
+
+  @override
+  String get homeCardEduvidual => 'Eduvidual assignments';
 }

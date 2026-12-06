@@ -3,6 +3,7 @@ import 'dart:ui' show Locale, PlatformDispatcher;
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
@@ -119,7 +120,10 @@ class WidgetSyncService {
           TimetableDisplayOptions.keyOf(e.date, e.subject.toUpperCase()),
       },
       exams: agendaExams(controller.upcomingExams, controller.subjectLongNames),
-      homework: agendaHomework(controller.openHomeworks, controller.subjectLongNames),
+      homework: withEduvidual(
+        agendaHomework(controller.openHomeworks, controller.subjectLongNames),
+        controller.eduvidual.dueWithin(14),
+      ),
     ));
   }
 
@@ -146,6 +150,16 @@ class WidgetSyncService {
                 .replaceAll('\n', ' '),
           ),
       ];
+
+  /// Homework rows plus open Eduvidual deadlines, soonest first.
+  static List<(DateTime, String)> withEduvidual(List<(DateTime, String)> homework, Iterable<EduvidualAssignment> open) {
+    final rows = [
+      ...homework,
+      for (final a in open)
+        if (a.due != null) (DateTime(a.due!.year, a.due!.month, a.due!.day), 'Eduvidual: ${a.name}'),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    return rows.take(agendaRows).toList();
+  }
 
   /// Exams from today on and open homework, for the background job (which
   /// has no controller): same order as the app shows them.

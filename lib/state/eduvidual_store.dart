@@ -1,0 +1,338 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:units/core/api/eduvidual_client.dart';
+import 'package:units/core/models/eduvidual_models.dart';
+import 'package:units/core/storage/local_cache.dart';
+
+/// Eduvidual (Moodle) linked to the active school profile: account, courses,
+/// assignments with submission/grade, timeline deadlines and the local
+/// "done" ticks. Offline first: everything is cached per profile and shown
+/// before the next sync. Only reads from Eduvidual.
+class EduvidualStore extends ChangeNotifier {
+  EduvidualStore({
+    required this._cache,
+    EduvidualClient Function()? clientFactory,
+    DateTime Function()? clock,
+  })  : _clientFactory = clientFactory ?? EduvidualClient.new,
+        _clock = clock ?? DateTime.now;
+
+  /// Data snapshot (dropped by "clear cache").
+  static const snapshotKey = 'eduvidual';
+
+  /// Manual done ticks; ends in `_planner`, so "clear cache" keeps it.
+  static const doneKey = 'eduvidual_planner';
+
+  final LocalCache _cache;
+  final EduvidualClient Function() _clientFactory;
+  final DateTime Function() _clock;
+
+  String? _scope;
+  bool _persist = true;
+  bool _hasToken = false;
+  EduvidualClient? _client;
+  Future<void>? _syncFuture;
+
+  EduvidualAccount? _account;
+  List<EduvidualCourse> _courses = const [];
+  List<EduvidualAssignment> _assignments = const [];
+  List<EduvidualEvent> _events = const [];
+  Set<String> _manualDone = {};
+  DateTime? _lastSyncedAt;
+  EduvidualException? _error;
+
+  /// A token is stored for this profile.
+  bool get isConnected => _hasToken;
+
+  /// Connected before, but the token was rejected: sign in again.
+  bool get needsReconnect => _error?.kind == EduvidualErrorKind.auth;
+  bool get isSyncing => _syncFuture != null;
+  EduvidualAccount? get account => _account;
+  List<EduvidualCourse> get courses => _courses;
+  List<EduvidualAssignment> get assignments => _assignments;
+  List<EduvidualEvent> get events => _events;
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+  EduvidualException? get error => _error;
+  String get siteUrl => _account?.siteUrl.isNotEmpty == true ? _account!.siteUrl : EduvidualClient.defaultBaseUrl;
+
+  /// Handed in on Eduvidual, or ticked off here.
+  bool isDone(EduvidualAssignment a) => a.submission?.isSubmitted == true || _manualDone.contains(a.key);
+
+  /// Open assignments with a deadline, soonest first; overdue ones are kept
+  /// while they can still be handed in (cut-off not passed, max. 14 days).
+  List<EduvidualAssignment> get open {
+    final now = _clock();
+    final list = _assignments.where((a) {
+      if (isDone(a) || a.due == null) return false;
+      if (a.due!.isAfter(now)) return true;
+      final cutoff = a.cutoff;
+      if (cutoff != null && cutoff.isBefore(now)) return false;
+      return now.difference(a.due!).inDays <= 14;
+    }).toList()
+      ..sort((a, b) => a.due!.compareTo(b.due!));
+    return list;
+  }
+
+  /// Open assignments due within [days] from now (incl. overdue).
+  List<EduvidualAssignment> dueWithin(int days) {
+    final limit = _clock().add(Duration(days: days));
+    return open.where((a) => a.due!.isBefore(limit)).toList();
+  }
+
+  /// Timeline deadlines that are not assignments (quizzes, forums, …),
+  /// assignments are listed with their submission state instead.
+  List<EduvidualEvent> get otherDeadlines {
+    final now = _clock();
+    return _events.where((e) => e.module != 'assign' && e.actionable && e.at.isAfter(now)).toList()
+      ..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  EduvidualCourse? courseById(int id) {
+    for (final c in _courses) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------------ profile
+
+  Future<void> load(String scope, {bool persist = true}) async {
+    reset(notify: false);
+    _scope = scope;
+    _persist = persist;
+    if (persist) {
+      _hasToken = await _cache.loadEduvidualToken(scope) != null;
+      _readSnapshot(await _cache.loadSnapshot(scope, snapshotKey));
+      final done = await _cache.loadSnapshot(scope, doneKey);
+      _manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
+    }
+    notifyListeners();
+  }
+
+  void reset({bool notify = true}) {
+    _scope = null;
+    _hasToken = false;
+    _client?.close();
+    _client = null;
+    _account = null;
+    _courses = const [];
+    _assignments = const [];
+    _events = const [];
+    _manualDone = {};
+    _lastSyncedAt = null;
+    _error = null;
+    if (notify) notifyListeners();
+  }
+
+  // ------------------------------------------------------------------ connect
+
+  /// Signs in with username/password. Only the resulting token is stored.
+  Future<void> connect({required String username, required String password}) async {
+    final client = _clientFactory();
+    final account = await client.login(username: username, password: password);
+    await _connected(client, account);
+  }
+
+  /// Signs in with the token from the browser login.
+  Future<void> connectWithToken(String token) async {
+    final client = _clientFactory();
+    final account = await client.loginWithToken(token);
+    await _connected(client, account);
+  }
+
+  Future<void> _connected(EduvidualClient client, EduvidualAccount account) async {
+    final scope = _scope;
+    if (scope == null) throw StateError('No active profile');
+    if (_persist) await _cache.saveEduvidualToken(scope, client.token!);
+    _client?.close();
+    _client = client;
+    _hasToken = true;
+    _account = account;
+    _error = null;
+    notifyListeners();
+    await refresh();
+  }
+
+  /// Forgets the token and the cached Eduvidual data (ticks are kept).
+  Future<void> disconnect() async {
+    final scope = _scope;
+    if (scope != null && _persist) {
+      await _cache.clearEduvidualToken(scope);
+      await _cache.saveSnapshot(scope, snapshotKey, const {});
+    }
+    _client?.close();
+    _client = null;
+    _hasToken = false;
+    _account = null;
+    _courses = const [];
+    _assignments = const [];
+    _events = const [];
+    _lastSyncedAt = null;
+    _error = null;
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------------ sync
+
+  /// Fetches everything; errors land in [error], cached data stays.
+  Future<void> refresh() {
+    if (!_hasToken) return Future.value();
+    return _syncFuture ??= _refresh().whenComplete(() {
+      _syncFuture = null;
+      notifyListeners();
+    });
+  }
+
+  Future<void> _refresh() async {
+    final scope = _scope;
+    notifyListeners();
+    try {
+      final client = await _ensureClient();
+      if (client == null) return;
+      final account = _account == null || _account!.functions.isEmpty ? await client.siteInfo() : _account!;
+      final courses = await client.courses();
+      final known = {for (final a in _assignments) a.cmid: a};
+      var assignments = await client.assignments(courses);
+      assignments = await _withSubmissions(client, account, assignments, known);
+      final events = account.allows(EduvidualClient.fnActionEvents)
+          ? await _optional(() => client.upcomingEvents(from: _clock().subtract(const Duration(days: 1))), const <EduvidualEvent>[])
+          : const <EduvidualEvent>[];
+      final grades = account.allows(EduvidualClient.fnCourseGrades)
+          ? await _optional(client.courseGrades, const <int, String>{})
+          : const <int, String>{};
+      if (scope != _scope) return; // profile switched meanwhile
+      _account = account;
+      _courses = [for (final c in courses) c.withGrade(grades[c.id])];
+      _assignments = assignments;
+      _events = events;
+      _lastSyncedAt = _clock();
+      _error = null;
+      if (_persist && scope != null) await _cache.saveSnapshot(scope, snapshotKey, _snapshot());
+    } on EduvidualException catch (e) {
+      if (scope == _scope) _error = e;
+    }
+  }
+
+  Future<EduvidualClient?> _ensureClient() async {
+    if (_client != null) return _client;
+    final scope = _scope;
+    final token = scope == null || !_persist ? null : await _cache.loadEduvidualToken(scope);
+    if (token == null) {
+      _hasToken = false;
+      return null;
+    }
+    return _client = _clientFactory()..restore(token);
+  }
+
+  /// Submission state for assignments that matter (deadline in the last 60 or
+  /// next 180 days, or none). Others keep their cached state. 4 at a time.
+  Future<List<EduvidualAssignment>> _withSubmissions(
+    EduvidualClient client,
+    EduvidualAccount account,
+    List<EduvidualAssignment> fresh,
+    Map<int, EduvidualAssignment> known,
+  ) async {
+    final now = _clock();
+    final out = [for (final a in fresh) a.withSubmission(known[a.cmid]?.submission)];
+    if (!account.allows(EduvidualClient.fnSubmission)) return out;
+    final todo = <int>[
+      for (var i = 0; i < out.length; i++)
+        if (out[i].assignId != null &&
+            (out[i].due == null ||
+                (out[i].due!.isAfter(now.subtract(const Duration(days: 60))) &&
+                    out[i].due!.isBefore(now.add(const Duration(days: 180))))))
+          i,
+    ];
+    for (var start = 0; start < todo.length; start += 4) {
+      final batch = todo.skip(start).take(4).toList();
+      final results = await Future.wait([for (final i in batch) client.submissionStatus(out[i].assignId!)]);
+      for (var j = 0; j < batch.length; j++) {
+        if (results[j] != null) out[batch[j]] = out[batch[j]].withSubmission(results[j]);
+      }
+    }
+    return out;
+  }
+
+  Future<T> _optional<T>(Future<T> Function() load, T fallback) async {
+    try {
+      return await load();
+    } on EduvidualException catch (e) {
+      if (e.kind == EduvidualErrorKind.network || e.kind == EduvidualErrorKind.auth) rethrow;
+      return fallback;
+    }
+  }
+
+  /// Course sections with activities and files (not cached: opened on demand).
+  Future<List<EduvidualSection>> courseContents(int courseId) async {
+    final client = await _ensureClient();
+    if (client == null) throw const EduvidualException(EduvidualErrorKind.auth, 'Nicht mit Eduvidual verbunden.');
+    return client.courseContents(courseId);
+  }
+
+  /// Download link of a course file (with token) for the browser.
+  Future<Uri?> fileUri(String url) async => (await _ensureClient())?.fileUri(url);
+
+  // ------------------------------------------------------------------ ticks
+
+  Future<void> setDone(EduvidualAssignment a, bool done) async {
+    final next = {..._manualDone};
+    done ? next.add(a.key) : next.remove(a.key);
+    _manualDone = next;
+    notifyListeners();
+    final scope = _scope;
+    if (_persist && scope != null) {
+      await _cache.saveSnapshot(scope, doneKey, {'done': next.toList()..sort()});
+    }
+  }
+
+  // ------------------------------------------------------------------ cache
+
+  Map<String, dynamic> _snapshot() => {
+        'account': _account?.toJson(),
+        'courses': [for (final c in _courses) c.toJson()],
+        'assignments': [for (final a in _assignments) a.toJson()],
+        'events': [for (final e in _events) e.toJson()],
+        'lastSyncedAt': _lastSyncedAt?.toIso8601String(),
+      };
+
+  void _readSnapshot(Map<String, dynamic>? j) {
+    if (j == null) return;
+    try {
+      final account = j['account'];
+      _account = account is Map ? EduvidualAccount.fromJson(account.cast<String, dynamic>()) : null;
+      _courses = [
+        for (final c in (j['courses'] as List? ?? const []))
+          if (c is Map) EduvidualCourse.fromJson(c.cast<String, dynamic>()),
+      ];
+      _assignments = [
+        for (final a in (j['assignments'] as List? ?? const []))
+          if (a is Map) EduvidualAssignment.fromJson(a.cast<String, dynamic>()),
+      ];
+      _events = [
+        for (final e in (j['events'] as List? ?? const []))
+          if (e is Map) EduvidualEvent.fromJson(e.cast<String, dynamic>()),
+      ];
+      _lastSyncedAt = DateTime.tryParse('${j['lastSyncedAt']}');
+    } catch (_) {
+      // A broken cache is not fatal: the next sync rebuilds it.
+      _courses = const [];
+      _assignments = const [];
+      _events = const [];
+    }
+  }
+
+  /// Reads the cached data of [scope] without a store (background job).
+  static Future<({List<EduvidualAssignment> open, Set<String> done})> cached(LocalCache cache, String scope, DateTime now) async {
+    final store = EduvidualStore(cache: cache, clock: () => now);
+    store._readSnapshot(await cache.loadSnapshot(scope, snapshotKey));
+    final done = await cache.loadSnapshot(scope, doneKey);
+    store._manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
+    return (open: store.open, done: store._manualDone);
+  }
+
+  @override
+  void dispose() {
+    _client?.close();
+    super.dispose();
+  }
+}

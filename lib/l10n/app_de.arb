@@ -1727,5 +1727,108 @@
   "menuSearch": "Suchen …",
   "menuSettings": "Einstellungen …",
   "menuRefresh": "Aktualisieren",
-  "errorKeychain": "Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Schulpult neu, damit deine Anmeldung sicher gespeichert werden kann."
+  "errorKeychain": "Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Schulpult neu, damit deine Anmeldung sicher gespeichert werden kann.",
+  "reminderBriefingEduvidual": "Eduvidual: {names}",
+  "@reminderBriefingEduvidual": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderEduvidualTitle": "Morgen fällig: {name}",
+  "@reminderEduvidualTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderEduvidualSoonTitle": "In 2 Stunden fällig: {name}",
+  "@reminderEduvidualSoonTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "eduvidualDueAt": "fällig {date}",
+  "@eduvidualDueAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "eduvidualTitle": "Eduvidual",
+  "eduvidualConnect": "Mit Eduvidual verbinden",
+  "eduvidualConnectHint": "Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Schulpult liest nur und speichert statt deines Passworts nur einen Zugangsschlüssel.",
+  "eduvidualUsername": "Benutzername oder E-Mail",
+  "eduvidualPassword": "Eduvidual-Passwort",
+  "eduvidualSsoHint": "Das klappt nur mit einem eigenen Eduvidual-Passwort. Meldest du dich ausschließlich über das Bildungsportal an, folgt die Anmeldung im Browser in einem späteren Update.",
+  "eduvidualWebHint": "Im Browser lässt Eduvidual keinen App-Zugriff zu. Nutze Schulpult für Android, iOS, Windows, macOS oder Linux.",
+  "eduvidualConnected": "Verbunden als {name}",
+  "@eduvidualConnected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "eduvidualNotConnected": "Nicht verbunden",
+  "eduvidualDisconnect": "Trennen",
+  "eduvidualDisconnectConfirm": "Eduvidual trennen? Die gespeicherten Eduvidual-Daten werden gelöscht, deine Häkchen bleiben.",
+  "eduvidualReconnect": "Neu verbinden",
+  "eduvidualSyncNow": "Jetzt abgleichen",
+  "eduvidualLastSync": "Zuletzt abgeglichen {time}",
+  "@eduvidualLastSync": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "eduvidualNeverSynced": "Noch nicht abgeglichen",
+  "eduvidualErrorAuth": "Eduvidual hat die Anmeldung abgelehnt. Bitte neu verbinden.",
+  "eduvidualErrorUnavailable": "Eduvidual erlaubt für dieses Konto keinen App-Zugriff.",
+  "eduvidualErrorMaintenance": "Eduvidual wird gerade gewartet. Versuch es später noch einmal.",
+  "eduvidualEmpty": "Keine offenen Abgaben",
+  "eduvidualEmptyHint": "Neue Aufgaben aus deinen Eduvidual-Kursen erscheinen hier.",
+  "eduvidualStateOpen": "Offen",
+  "eduvidualStateDraft": "Entwurf",
+  "eduvidualStateSubmitted": "Abgegeben",
+  "eduvidualStateReopened": "Überarbeiten",
+  "eduvidualGrade": "Bewertung: {grade}",
+  "@eduvidualGrade": {
+    "placeholders": {
+      "grade": {
+        "type": "String"
+      }
+    }
+  },
+  "eduvidualFeedback": "Feedback",
+  "eduvidualNoDeadline": "Ohne Frist",
+  "eduvidualCutoff": "Letzte Abgabe {date}",
+  "@eduvidualCutoff": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "eduvidualOpen": "In Eduvidual öffnen",
+  "eduvidualOtherDeadlines": "Weitere Fristen",
+  "eduvidualCourses": "Kurse",
+  "eduvidualCoursesEmpty": "Keine laufenden Kurse",
+  "eduvidualCourseProgress": "{percent} % erledigt",
+  "@eduvidualCourseProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "eduvidualCourseEmpty": "Dieser Kurs hat keine sichtbaren Inhalte.",
+  "eduvidualDoneHint": "Abgehakt wird nur in Schulpult, in Eduvidual ändert sich nichts.",
+  "homeCardEduvidual": "Eduvidual-Abgaben"
 }

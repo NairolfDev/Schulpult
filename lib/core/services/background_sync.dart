@@ -18,6 +18,7 @@ import 'package:units/core/storage/local_cache.dart';
 import 'package:units/features/timetable/week_grid.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:units/state/eduvidual_store.dart';
 import 'package:units/state/planner_store.dart';
 import 'package:units/state/reminder_coordinator.dart';
 import 'package:workmanager/workmanager.dart';
@@ -229,6 +230,13 @@ class BackgroundSync {
         for (final s in master.subjects)
           if (s.name.isNotEmpty) s.name.toUpperCase(): s.longName,
       };
+      // Eduvidual (Moodle) with its own token; failures keep the cache.
+      final eduvidual = EduvidualStore(cache: store, clock: () => now);
+      await eduvidual.load(scope);
+      await eduvidual.refresh();
+      final eduvidualOpen = eduvidual.open;
+      eduvidual.dispose();
+
       final (agendaExams, agendaHomework) = WidgetSyncService.upcoming(
         now: now,
         exams: exams,
@@ -252,7 +260,10 @@ class BackgroundSync {
           for (final e in exams) TimetableDisplayOptions.keyOf(e.date, e.subject.toUpperCase()),
         },
         exams: WidgetSyncService.agendaExams(agendaExams, subjectNames),
-        homework: WidgetSyncService.agendaHomework(agendaHomework, subjectNames),
+        homework: WidgetSyncService.withEduvidual(
+          WidgetSyncService.agendaHomework(agendaHomework, subjectNames),
+          eduvidualOpen.where((a) => a.due!.isBefore(now.add(const Duration(days: 14)))),
+        ),
       ));
 
       // --- Reminders from the fresh data ------------------------------------
@@ -268,6 +279,7 @@ class BackgroundSync {
               absences: absences,
               master: master,
               plannerJson: plannerJson,
+              eduvidual: eduvidualOpen,
             ),
             l10n,
           );

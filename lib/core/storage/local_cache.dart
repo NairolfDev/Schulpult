@@ -39,6 +39,7 @@ class LocalCache {
   static const profilesKey = 'units_profiles';
   static const lastProfileKey = 'units_last_profile';
   static const _credentialPrefix = 'units_cred_';
+  static const _eduvidualTokenPrefix = 'units_edu_';
 
   final FlutterSecureStorage _secureStorage;
   final Future<SharedPreferences> _prefsFuture;
@@ -165,10 +166,38 @@ class LocalCache {
     }
   }
 
+  /// Removes the WebUntis credentials and the Eduvidual token of a profile.
   Future<void> clearCredentials(String profileId) async {
     if (!await secretStoreAvailable()) return;
     try {
       await _secureStorage.delete(key: '$_credentialPrefix$profileId');
+      await _secureStorage.delete(key: '$_eduvidualTokenPrefix$profileId');
+    } catch (_) {
+      // Ignore platform storage errors on removal.
+    }
+  }
+
+  /// Eduvidual (Moodle) web service token of a profile, in secure storage.
+  /// The password itself is never stored.
+  Future<void> saveEduvidualToken(String profileId, String token) async {
+    if (!await secretStoreAvailable()) throw const SecretStoreUnavailableException();
+    await _secureStorage.write(key: '$_eduvidualTokenPrefix$profileId', value: token);
+  }
+
+  Future<String?> loadEduvidualToken(String profileId) async {
+    if (!await secretStoreAvailable()) return null;
+    try {
+      final token = await _secureStorage.read(key: '$_eduvidualTokenPrefix$profileId');
+      return token == null || token.isEmpty ? null : token;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearEduvidualToken(String profileId) async {
+    if (!await secretStoreAvailable()) return;
+    try {
+      await _secureStorage.delete(key: '$_eduvidualTokenPrefix$profileId');
     } catch (_) {
       // Ignore platform storage errors on removal.
     }
