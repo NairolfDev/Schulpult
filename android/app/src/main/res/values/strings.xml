@@ -15,4 +15,15 @@
     <string name="widget_no_lessons_loaded">No lessons loaded yet</string>
     <string name="widget_absence_unit">unexcused hours</string>
     <string name="widget_quick_print">Print excuse note</string>
+    <string name="widget_now_next_label">Units · Now &amp; next</string>
+    <string name="widget_agenda_label">Units · Exams &amp; homework</string>
+    <string name="widget_now_next_description">The current lesson with time left and what comes next</string>
+    <string name="widget_agenda_description">Upcoming exams and open homework</string>
+    <string name="widget_now">Now</string>
+    <string name="widget_then">Next</string>
+    <string name="widget_agenda_title">Exams &amp; homework</string>
+    <string name="widget_agenda_exams">Exams</string>
+    <string name="widget_agenda_homework">Homework</string>
+    <string name="qs_tile_label">Next lesson</string>
+    <string name="qs_tile_open">Open Units</string>
 </resources>

@@ -34,8 +34,17 @@ class TimetableWidgetProvider : HomeWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.widget_timetable)
 
+            val now = WidgetSupport.nowSeconds()
+            val live = WidgetSupport.dayRows(widgetData, ROWS)
+            val stale = WidgetSupport.stale(live, now)
+            val dimPast = WidgetSupport.dimPast(widgetData)
+
             val date = WidgetSupport.string(widgetData, "tt_date")
-            val subtitle = WidgetSupport.string(widgetData, "tt_subtitle")
+            val subtitle = when {
+                stale -> context.getString(R.string.widget_tap_to_sync)
+                else -> WidgetSupport.liveSubtitle(widgetData, live, now)
+                    ?: WidgetSupport.string(widgetData, "tt_subtitle")
+            }
             views.setTextViewText(
                 R.id.tt_date,
                 date.ifEmpty { context.getString(R.string.widget_timetable_title) },
@@ -45,10 +54,9 @@ class TimetableWidgetProvider : HomeWidgetProvider() {
                 subtitle.ifEmpty { context.getString(R.string.widget_tap_to_sync) },
             )
 
-            val rows = (1..ROWS).map { i ->
-                WidgetSupport.string(widgetData, "tt_row_$i") to
-                    (WidgetSupport.string(widgetData, "tt_row_${i}_state").ifEmpty { WidgetSupport.STATE_NORMAL })
-            }.filter { it.first.isNotEmpty() }
+            val rows = live.map { row ->
+                row.text to WidgetSupport.liveState(row.start, row.end, row.kind, row.syncedState, now, dimPast)
+            }
 
             // Show as many rows as fit; skip finished lessons first when space is short.
             val height = WidgetSupport.heightDp(appWidgetManager, appWidgetId, 180)
@@ -94,6 +102,7 @@ class TimetableWidgetProvider : HomeWidgetProvider() {
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
+        WidgetSupport.scheduleRefresh(context, WidgetSupport.dayRows(widgetData, ROWS))
     }
 
     override fun onAppWidgetOptionsChanged(

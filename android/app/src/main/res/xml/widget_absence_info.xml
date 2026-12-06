@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_absence_description"
     android:initialLayout="@layout/widget_absence"
+    android:previewLayout="@layout/widget_absence"
     android:minWidth="250dp"
     android:minHeight="140dp"
     android:minResizeWidth="180dp"

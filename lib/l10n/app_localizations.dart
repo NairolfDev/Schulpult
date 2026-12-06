@@ -4525,6 +4525,78 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Offline. Tippen, um es erneut zu versuchen.'**
   String get commonOfflineRetry;
+
+  /// No description provided for @widgetMinutesLeft.
+  ///
+  /// In de, this message translates to:
+  /// **'noch {minutes} min'**
+  String widgetMinutesLeft(int minutes);
+
+  /// No description provided for @widgetNowLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt'**
+  String get widgetNowLabel;
+
+  /// No description provided for @widgetThenLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Danach'**
+  String get widgetThenLabel;
+
+  /// No description provided for @widgetFreeNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Gerade frei'**
+  String get widgetFreeNow;
+
+  /// No description provided for @widgetAgendaTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfungen & HÜ'**
+  String get widgetAgendaTitle;
+
+  /// No description provided for @widgetAgendaExams.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfungen'**
+  String get widgetAgendaExams;
+
+  /// No description provided for @widgetAgendaHomework.
+  ///
+  /// In de, this message translates to:
+  /// **'Hausübungen'**
+  String get widgetAgendaHomework;
+
+  /// No description provided for @widgetAgendaNoExams.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Prüfungen in Sicht'**
+  String get widgetAgendaNoExams;
+
+  /// No description provided for @widgetAgendaNoHomework.
+  ///
+  /// In de, this message translates to:
+  /// **'Alles erledigt'**
+  String get widgetAgendaNoHomework;
+
+  /// No description provided for @shortcutTimetable.
+  ///
+  /// In de, this message translates to:
+  /// **'Stundenplan'**
+  String get shortcutTimetable;
+
+  /// No description provided for @shortcutNewTask.
+  ///
+  /// In de, this message translates to:
+  /// **'Neue Aufgabe'**
+  String get shortcutNewTask;
+
+  /// No description provided for @shortcutPrintExcuse.
+  ///
+  /// In de, this message translates to:
+  /// **'Entschuldigung drucken'**
+  String get shortcutPrintExcuse;
 }
 
 class _AppLocalizationsDelegate

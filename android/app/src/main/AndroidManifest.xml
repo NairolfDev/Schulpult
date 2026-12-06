@@ -93,6 +93,47 @@
                 android:resource="@xml/widget_absence_info" />
         </receiver>
 
+        <receiver
+            android:name=".NowNextWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_now_next_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_now_next_info" />
+        </receiver>
+
+        <receiver
+            android:name=".AgendaWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_agenda_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_agenda_info" />
+        </receiver>
+
+        <!-- Redraws the live widgets at lesson boundaries (inexact, no wakeups). -->
+        <receiver
+            android:name=".WidgetRefreshReceiver"
+            android:exported="false" />
+
+        <!-- Quick settings tile: next lesson with room. -->
+        <service
+            android:name=".NextLessonTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_units"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- flutter_local_notifications: scheduled reminders and their restore after reboot. -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"

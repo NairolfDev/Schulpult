@@ -13,4 +13,15 @@
     <string name="widget_no_lessons_loaded">Noch keine Stunden geladen</string>
     <string name="widget_absence_unit">unentschuldigte Stunden</string>
     <string name="widget_quick_print">Entschuldigung drucken</string>
+    <string name="widget_now_next_label">Units · Jetzt &amp; danach</string>
+    <string name="widget_agenda_label">Units · Prüfungen &amp; HÜ</string>
+    <string name="widget_now_next_description">Die laufende Stunde mit Restzeit und was danach kommt</string>
+    <string name="widget_agenda_description">Anstehende Prüfungen und offene Hausübungen</string>
+    <string name="widget_now">Jetzt</string>
+    <string name="widget_then">Danach</string>
+    <string name="widget_agenda_title">Prüfungen &amp; HÜ</string>
+    <string name="widget_agenda_exams">Prüfungen</string>
+    <string name="widget_agenda_homework">Hausübungen</string>
+    <string name="qs_tile_label">Nächste Stunde</string>
+    <string name="qs_tile_open">Units öffnen</string>
 </resources>

@@ -737,5 +737,17 @@
   "settingsAppLockImmediately": "Immediately",
   "settingsAppLockMinutes": "{minutes} min",
   "settingsAppLockConfirm": "Confirm to turn on the app lock",
-  "commonOfflineRetry": "Offline. Tap to try again."
+  "commonOfflineRetry": "Offline. Tap to try again.",
+  "widgetMinutesLeft": "{minutes} min left",
+  "widgetNowLabel": "Now",
+  "widgetThenLabel": "Next",
+  "widgetFreeNow": "Free right now",
+  "widgetAgendaTitle": "Exams & homework",
+  "widgetAgendaExams": "Exams",
+  "widgetAgendaHomework": "Homework",
+  "widgetAgendaNoExams": "No exams coming up",
+  "widgetAgendaNoHomework": "All done",
+  "shortcutTimetable": "Timetable",
+  "shortcutNewTask": "New task",
+  "shortcutPrintExcuse": "Print excuse note"
 }

@@ -2773,4 +2773,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonOfflineRetry => 'Offline. Tap to try again.';
+
+  @override
+  String widgetMinutesLeft(int minutes) {
+    return '$minutes min left';
+  }
+
+  @override
+  String get widgetNowLabel => 'Now';
+
+  @override
+  String get widgetThenLabel => 'Next';
+
+  @override
+  String get widgetFreeNow => 'Free right now';
+
+  @override
+  String get widgetAgendaTitle => 'Exams & homework';
+
+  @override
+  String get widgetAgendaExams => 'Exams';
+
+  @override
+  String get widgetAgendaHomework => 'Homework';
+
+  @override
+  String get widgetAgendaNoExams => 'No exams coming up';
+
+  @override
+  String get widgetAgendaNoHomework => 'All done';
+
+  @override
+  String get shortcutTimetable => 'Timetable';
+
+  @override
+  String get shortcutNewTask => 'New task';
+
+  @override
+  String get shortcutPrintExcuse => 'Print excuse note';
 }

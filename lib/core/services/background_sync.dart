@@ -8,6 +8,7 @@ import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/notification_service.dart';
+import 'package:units/core/models/planner.dart';
 import 'package:units/core/services/reminder_planner.dart';
 import 'package:units/core/services/reminder_scheduler.dart';
 import 'package:units/core/services/schedule_utils.dart';
@@ -222,6 +223,18 @@ class BackgroundSync {
       }
 
       final next = ScheduleUtils.nextSchoolDay(weekLessons, now);
+      final homeworks = _decode(await store.loadSnapshot(scope, 'homeworks'), UntisHomework.fromJson);
+      final plannerJson = await store.loadSnapshot(scope, PlannerStore.snapshotKey);
+      final subjectNames = {
+        for (final s in master.subjects)
+          if (s.name.isNotEmpty) s.name.toUpperCase(): s.longName,
+      };
+      final (agendaExams, agendaHomework) = WidgetSyncService.upcoming(
+        now: now,
+        exams: exams,
+        homeworks: homeworks,
+        homeworkDone: plannerJson == null ? const {} : PlannerData.fromJson(plannerJson).homeworkDone,
+      );
       await WidgetSyncService.push(WidgetInput(
         now: now,
         todayLessons: todayLessons,
@@ -238,6 +251,8 @@ class BackgroundSync {
         examKeys: {
           for (final e in exams) TimetableDisplayOptions.keyOf(e.date, e.subject.toUpperCase()),
         },
+        exams: WidgetSyncService.agendaExams(agendaExams, subjectNames),
+        homework: WidgetSyncService.agendaHomework(agendaHomework, subjectNames),
       ));
 
       // --- Reminders from the fresh data ------------------------------------
@@ -249,10 +264,10 @@ class BackgroundSync {
               settings: settings,
               lessons: lessons,
               exams: exams,
-              homeworks: _decode(await store.loadSnapshot(scope, 'homeworks'), UntisHomework.fromJson),
+              homeworks: homeworks,
               absences: absences,
               master: master,
-              plannerJson: await store.loadSnapshot(scope, PlannerStore.snapshotKey),
+              plannerJson: plannerJson,
             ),
             l10n,
           );

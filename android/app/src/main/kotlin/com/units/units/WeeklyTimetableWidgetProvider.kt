@@ -78,6 +78,8 @@ class WeeklyTimetableWidgetProvider : HomeWidgetProvider() {
             )
 
             val todayIndex = WidgetSupport.int(widgetData, "wk_today_index", -1)
+            val now = WidgetSupport.nowSeconds()
+            val dimPast = WidgetSupport.dimPast(widgetData)
 
             for (day in 0 until DAYS) {
                 val hdrId = DAY_HEADER_IDS[day]
@@ -109,8 +111,16 @@ class WeeklyTimetableWidgetProvider : HomeWidgetProvider() {
                         views.setViewVisibility(slotId, View.GONE)
                         continue
                     }
-                    val state = WidgetSupport.string(widgetData, "wk_d${day}_s${slot}_state")
+                    val synced = WidgetSupport.string(widgetData, "wk_d${day}_s${slot}_state")
                         .ifEmpty { WidgetSupport.STATE_NORMAL }
+                    val state = WidgetSupport.liveState(
+                        WidgetSupport.long(widgetData, "wk_d${day}_s${slot}_start"),
+                        WidgetSupport.long(widgetData, "wk_d${day}_s${slot}_end"),
+                        WidgetSupport.string(widgetData, "wk_d${day}_s${slot}_kind").ifEmpty { synced },
+                        synced,
+                        now,
+                        dimPast,
+                    )
                     val text = if (compact) raw.substringBefore('\n') else raw
                     views.setTextViewText(slotId, WidgetSupport.styled(text, state))
                     views.setTextColor(slotId, WidgetSupport.textColor(state, palette))

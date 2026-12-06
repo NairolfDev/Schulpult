@@ -490,6 +490,84 @@ void main() {
       expect(payload['abs_level'], AbsenceSeverityLevel.critical.index);
       expect(payload['abs_color'], const Color(0xFFB91C1C).toARGB32());
     });
+
+    test('payload carries epochs, kinds and templates so widgets update themselves', () {
+      final l10n = lookupAppLocalizations(const Locale('de'));
+      final now = DateTime(2026, 11, 30, 10, 0);
+      final today = [
+        _lesson(1, 20261130, 800, 850),
+        _lesson(3, 20261130, 955, 1045, subject: _d),
+        _lesson(4, 20261130, 1045, 1135, subject: _d, room: _r204, code: 'cancelled'),
+      ];
+      int epoch(int h, int m) => DateTime(2026, 11, 30, h, m).millisecondsSinceEpoch ~/ 1000;
+      final payload = WidgetSyncService.buildPayload(
+        WidgetInput(
+          now: now,
+          todayLessons: today,
+          weekMonday: DateTime(2026, 11, 30),
+          weekLessons: today,
+          absences: const AbsenceSummary(
+            unexcusedHours: 0,
+            excusedHours: 0,
+            openEntries: 0,
+            unexcusedMinutes: 0,
+            threshold: 32,
+          ),
+          settings: const UserSettings(),
+          exams: [(DateTime(2026, 12, 1), 'Mathematik · Schularbeit')],
+          homework: [(DateTime(2026, 11, 30), 'Deutsch: Aufsatz'), (DateTime(2026, 12, 3), 'Englisch: Vokabeln')],
+        ),
+        l10n,
+      );
+
+      expect(payload['tt_row_2_start'], '${epoch(9, 55)}');
+      expect(payload['tt_row_2_end'], '${epoch(10, 45)}');
+      // The kind stays time-independent; past/current is worked out natively.
+      expect(payload['tt_row_1_kind'], HomeWidgetState.normal);
+      expect(payload['tt_row_3_kind'], HomeWidgetState.cancelled);
+      expect(payload['tt_row_3_room'], l10n.widgetCancelled);
+      expect(payload['tt_row_2_time'], '09:55–10:45');
+      expect(payload['tt_row_4_start'], '');
+      expect(payload['tt_is_today'], '1');
+      expect(payload['tt_dim_past'], '1');
+      expect(payload['tt_tpl_now'], contains(WidgetSyncService.subjectMarker));
+      expect(payload['tt_tpl_now'], contains('${WidgetSyncService.minutesMarker}'));
+      expect(payload['tt_tpl_left'], 'noch ${WidgetSyncService.minutesMarker} min');
+      expect(payload['wk_d0_s1_start'], '${epoch(9, 55)}');
+      expect(payload['wk_d0_s2_kind'], HomeWidgetState.cancelled);
+
+      expect(payload['ag_title'], 'Prüfungen & HÜ');
+      expect(payload['ag_exam_1'], 'Morgen · Mathematik · Schularbeit');
+      expect(payload['ag_exam_2'], '');
+      expect(payload['ag_hw_1'], 'Heute · Deutsch: Aufsatz');
+      expect(payload['ag_hw_2'], startsWith('Do'));
+      expect(payload['ag_hw_2'], endsWith('3.12. · Englisch: Vokabeln'));
+    });
+
+    test('after school the day widget shows the next school day, not live today', () {
+      final l10n = lookupAppLocalizations(const Locale('de'));
+      final now = DateTime(2026, 11, 30, 18, 0);
+      final payload = WidgetSyncService.buildPayload(
+        WidgetInput(
+          now: now,
+          todayLessons: [_lesson(1, 20261130, 800, 850)],
+          weekMonday: DateTime(2026, 11, 30),
+          weekLessons: const [],
+          absences: const AbsenceSummary(
+            unexcusedHours: 0,
+            excusedHours: 0,
+            openEntries: 0,
+            unexcusedMinutes: 0,
+            threshold: 32,
+          ),
+          settings: const UserSettings(),
+          nextSchoolDay: (DateTime(2026, 12, 1), [_lesson(9, 20261201, 800, 850, subject: _d)]),
+        ),
+        l10n,
+      );
+      expect(payload['tt_is_today'], '0');
+      expect(payload['tt_row_1_start'], '${DateTime(2026, 12, 1, 8).millisecondsSinceEpoch ~/ 1000}');
+    });
   });
 
   group('Change notifications', () {

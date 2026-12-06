@@ -1706,5 +1706,24 @@
     }
   },
   "settingsAppLockConfirm": "Bestätige, um die App-Sperre einzuschalten",
-  "commonOfflineRetry": "Offline. Tippen, um es erneut zu versuchen."
+  "commonOfflineRetry": "Offline. Tippen, um es erneut zu versuchen.",
+  "widgetMinutesLeft": "noch {minutes} min",
+  "@widgetMinutesLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "widgetNowLabel": "Jetzt",
+  "widgetThenLabel": "Danach",
+  "widgetFreeNow": "Gerade frei",
+  "widgetAgendaTitle": "Prüfungen & HÜ",
+  "widgetAgendaExams": "Prüfungen",
+  "widgetAgendaHomework": "Hausübungen",
+  "widgetAgendaNoExams": "Keine Prüfungen in Sicht",
+  "widgetAgendaNoHomework": "Alles erledigt",
+  "shortcutTimetable": "Stundenplan",
+  "shortcutNewTask": "Neue Aufgabe",
+  "shortcutPrintExcuse": "Entschuldigung drucken"
 }

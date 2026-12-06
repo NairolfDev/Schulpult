@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/services/app_shortcuts.dart';
 import 'package:units/core/services/background_sync.dart';
 import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
@@ -90,6 +91,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
 
     _widgetClickSub = WidgetSyncService.widgetClickStream.listen(_handleWidgetUri);
     _notificationTapSub = NotificationService.taps.listen(_handleWidgetUri);
+    AppShortcuts.initialize(_handleWidgetUri);
     WidgetsBinding.instance.addObserver(this);
 
     if (widget.autoInitialize) unawaited(_bootstrap());
@@ -158,6 +160,9 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
         previous.languageCode != next.languageCode) {
       await WidgetSyncService.syncFromController(_controller);
     }
+    if (previous.languageCode != next.languageCode) {
+      unawaited(AppShortcuts.update(WidgetSyncService.localizationsFor(next)));
+    }
     if (previous.mergeDoubleLessons != next.mergeDoubleLessons ||
         previous.languageCode != next.languageCode ||
         (next.syncToWatch && !previous.syncToWatch)) {
@@ -183,6 +188,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     final notificationUri = await NotificationService.launchLink();
     if (mounted && notificationUri != null) _handleWidgetUri(notificationUri);
     _reminders.scheduleSoon();
+    unawaited(AppShortcuts.update(WidgetSyncService.localizationsFor(_controller.settings)));
 
     if (!kIsWeb && _controller.settings.checkForUpdates) {
       // A moment after start, so the first frame and sync come first.

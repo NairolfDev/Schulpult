@@ -2792,4 +2792,42 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get commonOfflineRetry =>
       'Offline. Tippen, um es erneut zu versuchen.';
+
+  @override
+  String widgetMinutesLeft(int minutes) {
+    return 'noch $minutes min';
+  }
+
+  @override
+  String get widgetNowLabel => 'Jetzt';
+
+  @override
+  String get widgetThenLabel => 'Danach';
+
+  @override
+  String get widgetFreeNow => 'Gerade frei';
+
+  @override
+  String get widgetAgendaTitle => 'Prüfungen & HÜ';
+
+  @override
+  String get widgetAgendaExams => 'Prüfungen';
+
+  @override
+  String get widgetAgendaHomework => 'Hausübungen';
+
+  @override
+  String get widgetAgendaNoExams => 'Keine Prüfungen in Sicht';
+
+  @override
+  String get widgetAgendaNoHomework => 'Alles erledigt';
+
+  @override
+  String get shortcutTimetable => 'Stundenplan';
+
+  @override
+  String get shortcutNewTask => 'Neue Aufgabe';
+
+  @override
+  String get shortcutPrintExcuse => 'Entschuldigung drucken';
 }

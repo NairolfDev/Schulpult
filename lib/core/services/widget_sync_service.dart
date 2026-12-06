@@ -24,6 +24,8 @@ class WidgetInput {
     required this.settings,
     this.nextSchoolDay,
     this.examKeys = const {},
+    this.exams = const [],
+    this.homework = const [],
   });
 
   final DateTime now;
@@ -38,6 +40,10 @@ class WidgetInput {
 
   /// `yyyymmdd|SUBJECT` keys with an exam (see [TimetableDisplayOptions.keyOf]).
   final Set<String> examKeys;
+
+  /// Upcoming exams and open homework for the agenda widget: date + title.
+  final List<(DateTime, String)> exams;
+  final List<(DateTime, String)> homework;
 }
 
 /// States the Kotlin providers map to colors.
@@ -56,10 +62,17 @@ class WidgetSyncService {
 
   static const dayRows = 8;
   static const weekSlots = 8;
+  static const agendaRows = 3;
+
+  /// Markers in the text templates the Kotlin side fills in at draw time.
+  static const subjectMarker = '\u0001';
+  static const minutesMarker = 4242;
 
   static const _timetableProvider = 'TimetableWidgetProvider';
   static const _weeklyTimetableProvider = 'WeeklyTimetableWidgetProvider';
   static const _absenceProvider = 'AbsenceWidgetProvider';
+  static const _nowNextProvider = 'NowNextWidgetProvider';
+  static const _agendaProvider = 'AgendaWidgetProvider';
 
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -105,7 +118,54 @@ class WidgetSyncService {
         for (final e in controller.exams)
           TimetableDisplayOptions.keyOf(e.date, e.subject.toUpperCase()),
       },
+      exams: agendaExams(controller.upcomingExams, controller.subjectLongNames),
+      homework: agendaHomework(controller.openHomeworks, controller.subjectLongNames),
     ));
+  }
+
+  /// Agenda lines for exams that are still ahead (already filtered and
+  /// sorted by the caller or by [upcoming]).
+  static List<(DateTime, String)> agendaExams(Iterable<UntisExam> exams, Map<String, String> subjectNames) => [
+        for (final e in exams.take(agendaRows))
+          (
+            parseUntisDate(e.date),
+            [
+              (subjectNames[e.subject.toUpperCase()] ?? '').ifEmpty(e.subject),
+              e.name.isNotEmpty ? e.name : e.examType,
+            ].where((s) => s.isNotEmpty).join(' · '),
+          ),
+      ];
+
+  static List<(DateTime, String)> agendaHomework(Iterable<UntisHomework> homework, Map<String, String> subjectNames) => [
+        for (final h in homework.take(agendaRows))
+          (
+            parseUntisDate(h.dueDate),
+            [(subjectNames[h.subject.toUpperCase()] ?? '').ifEmpty(h.subject), h.text]
+                .where((s) => s.isNotEmpty)
+                .join(': ')
+                .replaceAll('\n', ' '),
+          ),
+      ];
+
+  /// Exams from today on and open homework, for the background job (which
+  /// has no controller): same order as the app shows them.
+  static (List<UntisExam>, List<UntisHomework>) upcoming({
+    required DateTime now,
+    required List<UntisExam> exams,
+    required List<UntisHomework> homeworks,
+    Set<int> homeworkDone = const {},
+  }) {
+    final today = formatUntisDate(now);
+    final upcomingExams = exams.where((e) => e.date >= today).toList()
+      ..sort((a, b) {
+        final d = a.date.compareTo(b.date);
+        return d != 0 ? d : a.startTime.compareTo(b.startTime);
+      });
+    final open = homeworks
+        .where((h) => !h.completed && !homeworkDone.contains(h.id) && h.dueDate >= today)
+        .toList()
+      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    return (upcomingExams, open);
   }
 
   static Future<void> push(WidgetInput input) async {
@@ -124,6 +184,8 @@ class WidgetSyncService {
       await HomeWidget.updateWidget(androidName: _timetableProvider);
       await HomeWidget.updateWidget(androidName: _weeklyTimetableProvider);
       await HomeWidget.updateWidget(androidName: _absenceProvider);
+      await HomeWidget.updateWidget(androidName: _nowNextProvider);
+      await HomeWidget.updateWidget(androidName: _agendaProvider);
     } catch (_) {
       // No widget channel (tests, unsupported launchers).
     }
@@ -165,6 +227,19 @@ class WidgetSyncService {
     }
     data['tt_date'] = dayTitle;
     data['tt_subtitle'] = subtitle;
+    // Live data: the Kotlin side recomputes states and the subtitle from the
+    // start/end epochs whenever it draws, so the widget never goes stale.
+    data['tt_is_today'] = identical(dayLessons, today) ? '1' : '0';
+    data['tt_dim_past'] = settings.dimPastLessons ? '1' : '0';
+    data['tt_tpl_now'] = l10n.widgetNow(subjectMarker, minutesMarker);
+    data['tt_tpl_next'] = l10n.widgetNext(subjectMarker, minutesMarker);
+    data['tt_tpl_left'] = l10n.widgetMinutesLeft(minutesMarker);
+    data['tt_txt_over'] = l10n.widgetSchoolOver;
+    data['tt_txt_none'] = l10n.widgetNoLessons;
+    data['tt_txt_next_day'] = subtitle;
+    data['nn_now'] = l10n.widgetNowLabel;
+    data['nn_then'] = l10n.widgetThenLabel;
+    data['nn_free'] = l10n.widgetFreeNow;
     // Keep the current lesson visible: drop past rows only when they don't fit.
     var rows = dayLessons;
     if (rows.length > dayRows) {
@@ -177,11 +252,20 @@ class WidgetSyncService {
       if (i >= rows.length) {
         data[key] = '';
         data['${key}_state'] = HomeWidgetState.normal;
+        for (final suffix in const ['start', 'end', 'kind', 'subject', 'room', 'time']) {
+          data['${key}_$suffix'] = '';
+        }
         continue;
       }
       final lesson = rows[i];
       data[key] = _dayRow(lesson, l10n, input.examKeys);
       data['${key}_state'] = _state(lesson, now, settings.dimPastLessons, input.examKeys);
+      data['${key}_start'] = '${lesson.startDateTime.millisecondsSinceEpoch ~/ 1000}';
+      data['${key}_end'] = '${lesson.endDateTime.millisecondsSinceEpoch ~/ 1000}';
+      data['${key}_kind'] = _kind(lesson, input.examKeys);
+      data['${key}_subject'] = _subject(lesson);
+      data['${key}_room'] = lesson.isCancelled ? l10n.widgetCancelled : _rooms(lesson);
+      data['${key}_time'] = '${formatUntisTime(lesson.startTime)}–${formatUntisTime(lesson.endTime)}';
     }
 
     // --- Week widget ------------------------------------------------------
@@ -217,6 +301,9 @@ class WidgetSyncService {
         final lesson = unique[slot];
         data[key] = _weekSlot(lesson);
         data['${key}_state'] = _state(lesson, now, settings.dimPastLessons, input.examKeys);
+        data['${key}_start'] = '${lesson.startDateTime.millisecondsSinceEpoch ~/ 1000}';
+        data['${key}_end'] = '${lesson.endDateTime.millisecondsSinceEpoch ~/ 1000}';
+        data['${key}_kind'] = _kind(lesson, input.examKeys);
       }
     }
 
@@ -230,6 +317,29 @@ class WidgetSyncService {
     data['abs_level'] = summary.severity.level.index;
     data['abs_threshold'] = summary.threshold;
     data['abs_button'] = l10n.widgetQuickPrint;
+    // --- Agenda widget (exams & homework) ----------------------------------
+    data['ag_title'] = l10n.widgetAgendaTitle;
+    data['ag_exams_title'] = l10n.widgetAgendaExams;
+    data['ag_hw_title'] = l10n.widgetAgendaHomework;
+    data['ag_exams_empty'] = l10n.widgetAgendaNoExams;
+    data['ag_hw_empty'] = l10n.widgetAgendaNoHomework;
+    String agendaLine((DateTime, String) item) {
+      final (date, title) = item;
+      final days = DateTime(date.year, date.month, date.day)
+          .difference(DateTime(now.year, now.month, now.day))
+          .inDays;
+      final when = switch (days) {
+        0 => l10n.commonToday,
+        1 => l10n.commonTomorrow,
+        _ => '${dates.weekdayShort(date)} ${date.day}.${date.month}.',
+      };
+      return '$when · $title';
+    }
+    for (var i = 0; i < agendaRows; i++) {
+      data['ag_exam_${i + 1}'] = i < input.exams.length ? agendaLine(input.exams[i]) : '';
+      data['ag_hw_${i + 1}'] = i < input.homework.length ? agendaLine(input.homework[i]) : '';
+    }
+
     // Legacy keys (older widget layouts still installed until re-added).
     data['abs_open_count'] = '${summary.unexcusedHours}';
     data['abs_open_subtitle'] = absenceLevelText(l10n, summary);
@@ -249,6 +359,21 @@ class WidgetSyncService {
     final timing = lessonTimingOf(lesson, now);
     if (timing == LessonTiming.current) return HomeWidgetState.current;
     if (timing == LessonTiming.past && dimPast) return HomeWidgetState.past;
+    if (kind == LessonKind.exam ||
+        examKeys.contains(TimetableDisplayOptions.keyOf(lesson.date, lesson.subjectKey))) {
+      return HomeWidgetState.exam;
+    }
+    if (kind == LessonKind.substitution || kind == LessonKind.roomChange) {
+      return HomeWidgetState.changed;
+    }
+    return HomeWidgetState.normal;
+  }
+
+  /// The lesson's own kind, independent of the time (the Kotlin side adds
+  /// past/current at draw time).
+  static String _kind(UntisLesson lesson, Set<String> examKeys) {
+    final kind = lessonKindOf(lesson);
+    if (kind == LessonKind.cancelled) return HomeWidgetState.cancelled;
     if (kind == LessonKind.exam ||
         examKeys.contains(TimetableDisplayOptions.keyOf(lesson.date, lesson.subjectKey))) {
       return HomeWidgetState.exam;
@@ -297,4 +422,8 @@ class WidgetSyncService {
     final text = lesson.lessonText ?? '';
     return text.isNotEmpty ? text : '–';
   }
+}
+
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
 }
