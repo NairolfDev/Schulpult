@@ -9,7 +9,16 @@ cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 # Not notarized (no paid Apple account): ad-hoc signature so the app runs on
 # Apple Silicon; users confirm the first start (docs/INSTALL.md#macos).
+# --deep signs the nested frameworks but drops the app's own entitlements,
+# so the app itself is signed again with them (sandbox, network, camera,
+# user-selected files, printing).
 codesign --force --deep --sign - "$STAGE/Units.app"
+codesign --force --sign - --entitlements macos/Runner/Release.entitlements "$STAGE/Units.app"
+codesign --verify --deep --strict "$STAGE/Units.app"
+for key in app-sandbox network.client device.camera files.user-selected.read-write; do
+  codesign -d --entitlements - "$STAGE/Units.app" 2>/dev/null | grep -q "com.apple.security.$key" \
+    || { echo "Entitlement com.apple.security.$key missing in the signed app" >&2; exit 1; }
+done
 mkdir -p "$OUT"
 hdiutil create -volname "Units $VERSION" -srcfolder "$STAGE" -ov -format UDZO \
   "$OUT/Units-$VERSION-macos.dmg"
