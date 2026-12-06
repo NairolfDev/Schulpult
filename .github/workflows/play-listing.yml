@@ -1,0 +1,24 @@
+# Push the Google Play store listing (texts and graphics) via the Play API.
+# Texts: distribution/play/listings/, graphics: distribution/play/ and
+# docs/screenshots/store/. See docs/PLAY_STORE.md.
+name: Play listing
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install google-api-python-client google-auth
+      - name: Upload listing
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python tool/play_listing.py

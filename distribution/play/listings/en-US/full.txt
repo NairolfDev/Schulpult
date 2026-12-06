@@ -1,0 +1,39 @@
+Schulpult is a modern, unofficial client for WebUntis – timetable, planner, grades and absences in one app.
+
+TIMETABLE
+• Opens on the current week (the next one at the weekend)
+• Double lessons as one block, past lessons dimmed, current lesson highlighted
+• Cancellations, substitutions, room changes, exams and homework at a glance – with a legend
+• Lesson topics, attachments and your own notes for every lesson
+• Holidays in the timetable, share the week as an image, available offline
+
+PLANNER
+• Your own tasks with reminders and checklists
+• "Create study plan" spreads your revision until the exam
+• Tick off homework, exams with a countdown
+
+REMINDERS
+• Morning briefing: your day at a glance
+• Before the next lesson, before exams, for homework that is due
+• Live lesson with a countdown in the notification
+• Notifications for cancellations, substitutions, room changes and new exams
+
+ABSENCES
+• Unexcused lessons this school year with a warning from 32 lessons (adjustable)
+• Excuse note as a PDF – the class teacher is detected automatically
+
+GRADES AND GRADE CALCULATOR
+• After an exam the app asks how it went – and later for the result
+• Weighted categories, "What do I need?", self-assessment statistics, CSV export
+
+AND MORE
+• Search across everything: subjects, teachers, rooms, exams, messages, tasks
+• Log in with a QR code – also at schools with Microsoft login
+• Customisable home screen, Material You, AMOLED black, app lock with fingerprint
+• Widgets (day, week, now & next, exams & homework, absences), Quick Settings tile and shortcuts
+• Wear OS app with tile and complication: current and next lesson on your wrist
+• Several schools/profiles, German and English
+
+Schulpult is open source, with no ads and no tracking. Your login details stay encrypted on your device and only go to your school's WebUntis server.
+
+Schulpult is not an official product of Untis GmbH. WebUntis is a trademark of Untis GmbH.

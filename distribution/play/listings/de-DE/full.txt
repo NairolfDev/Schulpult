@@ -1,0 +1,39 @@
+Schulpult ist ein moderner, inoffizieller Client für WebUntis – Stundenplan, Planer, Noten und Fehlzeiten in einer App.
+
+STUNDENPLAN
+• Startet in der aktuellen Woche (am Wochenende in der nächsten)
+• Doppelstunden als ein Block, vergangene Stunden abgedunkelt, aktuelle Stunde markiert
+• Entfall, Vertretung, Raumänderung, Prüfungen und Hausübungen auf einen Blick – mit Legende
+• Lehrstoff, Anhänge und eigene Notizen zu jeder Stunde
+• Ferien im Plan, Woche als Bild teilen, offline verfügbar
+
+PLANER
+• Eigene Aufgaben mit Erinnerung und Checkliste
+• „Lernplan erstellen“ verteilt das Lernen bis zur Prüfung
+• Hausübungen abhaken, Prüfungen mit Countdown
+
+ERINNERUNGEN
+• Morgen-Briefing: dein Tag auf einen Blick
+• Vor der nächsten Stunde, vor Prüfungen, für fällige Hausübungen
+• Live-Stunde mit Countdown in der Benachrichtigung
+• Benachrichtigungen bei Entfall, Vertretung, Raumänderung und neuen Prüfungen
+
+FEHLZEITEN
+• Unentschuldigte Stunden im Schuljahr mit Warnung ab 32 Stunden (einstellbar)
+• Entschuldigung als PDF – Klassenlehrkraft wird automatisch erkannt
+
+NOTEN UND NOTENRECHNER
+• Nach Prüfungen fragt die App, wie es gelaufen ist – und später nach dem Ergebnis
+• Gewichtete Kategorien, „Was brauche ich?“, Statistik zur Selbsteinschätzung, CSV-Export
+
+UND MEHR
+• Suche über alles: Fächer, Lehrkräfte, Räume, Prüfungen, Nachrichten, Aufgaben
+• Login per QR-Code – auch an Schulen mit Microsoft-Login
+• Startseite nach deinem Geschmack, Material You, AMOLED-Schwarz, App-Sperre mit Fingerabdruck
+• Widgets (Tagesplan, Wochenplan, Jetzt & Nächste, Prüfungen & HÜ, Fehlstunden), Schnelleinstellungs-Kachel und Shortcuts
+• Wear-OS-App mit Tile und Komplikation: aktuelle und nächste Stunde am Handgelenk
+• Mehrere Schulen/Profile, Deutsch und Englisch
+
+Schulpult ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule.
+
+Schulpult ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der Untis GmbH.

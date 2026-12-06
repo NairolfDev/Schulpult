@@ -16,9 +16,9 @@ Die Play-Builds nutzen für Updates das In-App-Update von Google (Kanal `play`) 
 2. **App-Signatur:** Wähle bei *Einrichten → App-Signatur* die Option **„Eigenen Schlüssel verwenden“** und lade den Release-Schlüssel hoch (`units-release.jks`, mit dem PEPK-Tool aus der Konsole).
    - Dann haben die Play-Version und die APKs von GitHub **dieselbe Signatur**. Nutzer können zwischen beiden wechseln, und eine Uhr-App aus Play funktioniert mit einer Handy-App von GitHub.
    - Lässt du Google einen neuen Schlüssel erzeugen, geht beides nicht.
-3. **Erster Upload von Hand:** Lade unter *Testen → Interner Test → Neuer Release* `Schulpult-X.Y.Z-android-play.aab` hoch. Die API kann erst Uploads annehmen, wenn es den ersten Build gibt.
+3. **Erster Upload:** Starte unter *Actions* den Workflow **Play upload** (Tag und Track wählen). Er lädt die AABs eines bestehenden GitHub-Releases über das Dienstkonto hoch. Das klappt auch beim allerersten Build, ein Upload von Hand ist nicht nötig.
 4. **Wear OS hinzufügen:** Füge unter *Einrichten → Erweiterte Einstellungen → Formfaktoren* „Wear OS“ hinzu. Lade dann im Wear-OS-Track `Schulpult-X.Y.Z-wearos-play.aab` hoch und ergänze die Uhr-Screenshots (rund, mindestens 384 × 384). Die Wear-App ist als nicht eigenständig markiert (`standalone=false`), weil sie die Handy-App braucht.
-5. **Store-Eintrag:** Texte, Grafiken und Fragebögen stehen unten.
+5. **Store-Eintrag:** Texte liegen in `distribution/play/listings/<Sprache>/` (`title.txt`, `short.txt`, `full.txt`). Der Workflow **Play listing** lädt sie zusammen mit Symbol, Vorstellungsgrafik und Handy-Screenshots hoch. Die Fragebögen stehen unten.
 6. **Geschlossener Test:** Lade mindestens 12 Tester ein (z. B. per Google-Gruppe) und lass ihn 14 Tage laufen. Danach kannst du den Produktionszugang beantragen.
 
 ## Automatischer Upload aus dem Release-Workflow (optional)
