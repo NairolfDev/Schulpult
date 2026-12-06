@@ -11,7 +11,7 @@
 | Windows 10/11 | `Schulpult-{{VERSION}}-windows-setup.exe` (oder `.zip` ohne Installation) | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#windows) |
 | macOS 12+ | `Schulpult-{{VERSION}}-macos.dmg` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#macos) |
 | Linux (x64) | `Schulpult-{{VERSION}}-linux-x64.tar.gz` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#linux) |
-| iPhone + Apple Watch | `Schulpult-{{VERSION}}-ios-unsigned.ipa` | [**Selbst signieren**: Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#ios-und-apple-watch) |
+| iPhone + Apple Watch | `Schulpult-{{VERSION}}-ios.zip` (IPA + Anleitung) | [**Selbst signieren**: Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#ios-und-apple-watch) |
 
 Die `.aab`-Dateien sind für Google Play und nicht zum Installieren gedacht.
 Die Prüfsummen stehen in `SHA256SUMS.txt`.

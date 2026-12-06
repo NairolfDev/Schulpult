@@ -9,7 +9,7 @@ Alle Dateien liegen beim neuesten Release: **https://github.com/NairolfDev/Schul
 | [Windows](#windows) | `Schulpult-<Version>-windows-setup.exe` oder `…-windows.zip` |
 | [macOS](#macos) | `Schulpult-<Version>-macos.dmg` |
 | [Linux](#linux) | `Schulpult-<Version>-linux-x64.tar.gz` |
-| [iPhone und Apple Watch](#ios-und-apple-watch) | `Schulpult-<Version>-ios-unsigned.ipa` (selbst signieren) |
+| [iPhone und Apple Watch](#ios-und-apple-watch) | `Schulpult-<Version>-ios.zip` (IPA + Anleitung, selbst signieren) |
 
 **Updates:** Die App schaut höchstens alle 12 Stunden auf GitHub nach einer neuen Version und fragt dann, ob du aktualisieren willst.
 Ein Update installierst du einfach über die alte Version, deine Daten bleiben erhalten.
@@ -121,7 +121,7 @@ Du brauchst iOS 15 oder neuer. Für die Uhr-App brauchst du watchOS 10 oder neue
 
 1. Installiere [Sideloadly](https://sideloadly.io). Unter Windows brauchst du zusätzlich iTunes und iCloud in der Version von apple.com, nicht aus dem Microsoft Store.
 2. Verbinde das iPhone per Kabel und tippe auf dem iPhone auf *Vertrauen*.
-3. Ziehe `Schulpult-<Version>-ios-unsigned.ipa` in Sideloadly, gib deine Apple-ID ein und klicke auf *Start*.
+3. Entpacke `Schulpult-<Version>-ios.zip` (darin: die IPA und `ANLEITUNG.txt`) und ziehe die `.ipa` in Sideloadly, gib deine Apple-ID ein und klicke auf *Start*.
 4. Mach die einmaligen Schritte auf dem iPhone (siehe oben).
 
 ### Variante B: AltStore (erneuert die Signatur automatisch)

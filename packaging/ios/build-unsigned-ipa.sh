@@ -33,5 +33,9 @@ test -d "$APP/Watch/UnitsWatch.app" || { echo "::error::Watch app missing in $AP
 STAGE="$(mktemp -d)"
 mkdir -p "$STAGE/Payload" "$OUT"
 cp -R "$APP" "$STAGE/Payload/"
-(cd "$STAGE" && zip -qry "$OLDPWD/$OUT/Schulpult-$VERSION-ios-unsigned.ipa" Payload)
-echo "IPA: $OUT/Schulpult-$VERSION-ios-unsigned.ipa"
+IPA="Schulpult-$VERSION-ios-unsigned.ipa"
+(cd "$STAGE" && zip -qry "$IPA" Payload)
+# Shipped as a ZIP: the IPA plus a step-by-step guide for self-signing.
+sed "s/VERSION/$VERSION/g" packaging/ios/ANLEITUNG.txt > "$STAGE/ANLEITUNG.txt"
+(cd "$STAGE" && zip -qX "$OLDPWD/$OUT/Schulpult-$VERSION-ios.zip" "$IPA" ANLEITUNG.txt)
+echo "ZIP: $OUT/Schulpult-$VERSION-ios.zip"

@@ -14,7 +14,7 @@ Ein Git-Tag `vX.Y.Z` reicht. Den Rest erledigt [`.github/workflows/release.yml`]
 | `Schulpult-X.Y.Z-linux-x64.tar.gz` | Ubuntu 22.04 | mit `install.sh` und Menüeintrag |
 | `Schulpult-X.Y.Z-windows-setup.exe` / `-windows.zip` | Windows | Inno Setup, VC++-Runtime liegt bei |
 | `Schulpult-X.Y.Z-macos.dmg` | macOS | ad-hoc signiert, nicht notarisiert |
-| `Schulpult-X.Y.Z-ios-unsigned.ipa` | macOS | unsigniert, enthält die Apple-Watch-App |
+| `Schulpult-X.Y.Z-ios.zip` | macOS | unsignierte IPA mit Apple-Watch-App + `ANLEITUNG.txt` |
 | `SHA256SUMS.txt` | | Prüfsummen |
 
 ## Einmalig: Signierschlüssel für Android

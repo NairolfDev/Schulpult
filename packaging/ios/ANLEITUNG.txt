@@ -1,0 +1,70 @@
+SCHULPULT FÜR iPHONE UND APPLE WATCH – INSTALLATION
+====================================================
+
+In diesem ZIP liegt Schulpult-VERSION-ios-unsigned.ipa. Schulpult ist nicht
+im App Store. Deshalb signierst du die App selbst mit deiner kostenlosen
+Apple-ID. Die Uhr-App steckt mit in der IPA.
+
+Voraussetzungen
+---------------
+- iPhone mit iOS 15 oder neuer, Apple Watch mit watchOS 10 oder neuer
+- ein Windows-PC oder Mac und ein USB-Kabel
+- eine Apple-ID (kostenlos)
+
+Variante A: Sideloadly (am einfachsten)
+---------------------------------------
+1. ZIP entpacken.
+2. Sideloadly von https://sideloadly.io installieren.
+   Unter Windows zusätzlich iTunes und iCloud in der Version von apple.com
+   installieren, nicht die aus dem Microsoft Store.
+3. iPhone per Kabel verbinden und auf dem iPhone "Vertrauen" tippen.
+4. Die .ipa-Datei in Sideloadly ziehen, Apple-ID eingeben, "Start" klicken.
+5. Auf dem iPhone, einmalig:
+   - Einstellungen > Datenschutz & Sicherheit > Entwicklermodus einschalten
+     (ab iOS 16). Das iPhone startet danach neu.
+   - Einstellungen > Allgemein > VPN & Geräteverwaltung > deine Apple-ID >
+     Vertrauen.
+
+Variante B: AltStore (erneuert die Signatur automatisch)
+--------------------------------------------------------
+1. AltServer von https://altstore.io auf dem Computer installieren und
+   darüber AltStore auf das iPhone bringen.
+2. Die .ipa auf das iPhone kopieren (z. B. iCloud Drive) und mit AltStore
+   öffnen: Dateien > Teilen > AltStore, oder in AltStore Meine Apps > +.
+3. Solange AltServer im selben WLAN läuft, erneuert AltStore die Signatur
+   alle 7 Tage von selbst.
+
+Apple Watch
+-----------
+Nach der Installation die App "Watch" auf dem iPhone öffnen und unter
+"Verfügbare Apps" bei Schulpult auf "Installieren" tippen. Erscheint die
+Uhr-App nicht, nimmt das Signier-Werkzeug sie nicht mit. Dann hilft nur
+Variante C aus der Online-Anleitung: selbst bauen mit Xcode auf einem Mac.
+
+Wichtig zu wissen
+-----------------
+- Mit kostenloser Apple-ID gilt die Signatur 7 Tage. Danach neu signieren
+  (Variante A) oder AltStore machen lassen (Variante B).
+- Höchstens 3 selbst signierte Apps gleichzeitig, höchstens 10 App-IDs pro
+  Woche. Schulpult mit Uhr-App braucht 2.
+- Updates: neue Version herunterladen und genauso installieren. Deine Daten
+  bleiben erhalten.
+
+Ausführliche Anleitung mit Bildern und Xcode-Variante:
+https://github.com/NairolfDev/Schulpult/blob/main/docs/INSTALL.md#ios-und-apple-watch
+
+
+SCHULPULT FOR iPHONE AND APPLE WATCH (ENGLISH, SHORT)
+=====================================================
+This ZIP contains Schulpult-VERSION-ios-unsigned.ipa. Schulpult is not on the
+App Store, so you sign it yourself with a free Apple ID:
+1. Unzip. Install Sideloadly (https://sideloadly.io); on Windows also iTunes
+   and iCloud from apple.com.
+2. Connect the iPhone by cable, tap "Trust", drag the .ipa into Sideloadly,
+   enter your Apple ID, click "Start".
+3. On the iPhone: Settings > Privacy & Security > Developer Mode on, then
+   Settings > General > VPN & Device Management > your Apple ID > Trust.
+4. Apple Watch: open the Watch app on the iPhone and install Schulpult under
+   "Available Apps".
+A free Apple ID signature lasts 7 days; AltStore (https://altstore.io) renews
+it automatically.

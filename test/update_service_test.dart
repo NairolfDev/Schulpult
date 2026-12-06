@@ -54,7 +54,7 @@ const _allAssets = [
   'Schulpult-2.1.0-windows.zip',
   'Schulpult-2.1.0-macos.dmg',
   'Schulpult-2.1.0-linux-x64.tar.gz',
-  'Schulpult-2.1.0-ios-unsigned.ipa',
+  'Schulpult-2.1.0-ios.zip',
 ];
 
 void main() {
