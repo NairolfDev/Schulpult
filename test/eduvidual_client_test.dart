@@ -11,6 +11,14 @@ import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/eduvidual_store.dart';
+import 'package:units/core/api/demo_untis_client.dart';
+import 'package:units/core/time/now_ticker.dart';
+import 'package:units/features/eduvidual/eduvidual_ui.dart';
+import 'package:units/features/tasks/tasks_screen.dart';
+import 'package:units/state/app_controller.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/harness.dart';
 
 // Synthetic fixtures from SchulSync (tests/fixtures/eduvidual), shaped like
 // the documented Moodle answers. No real Eduvidual response was recorded.
@@ -349,5 +357,48 @@ void main() {
       await again.load('p1');
       expect(again.assignments, isEmpty);
     });
+  });
+
+  testWidgets('planner tab lists Eduvidual work, ticks it off and opens the details', (tester) async {
+    // Demo week; of the fixtures only 4109 (15 Dec) is still open then.
+    final now = mondayMorning;
+    setWindowSize(tester, const Size(420, 900));
+    seedStorage();
+    // Built in the real zone: LocalCache starts its storage futures right away.
+    final controller = (await tester.runAsync(() async {
+      final c = AppController(
+        cache: LocalCache(),
+        clock: () => now,
+        client: DemoUntisClient(clock: () => now),
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([])),
+      );
+      await c.initialize();
+      await c.startDemo();
+      await c.eduvidual.connect(username: 'a', password: 'b');
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+    final ticker = NowTicker(clock: () => now);
+    addTearDown(ticker.dispose);
+    await tester.pumpWidget(screenApp(controller, const TasksScreen(), ticker: ticker));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Eduvidual (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Eduvidual (1)'));
+    await tester.pumpAndSettle();
+    final tile = find.ancestor(of: find.textContaining('Netzwerkplan'), matching: find.byType(EduvidualAssignmentTile));
+    expect(tile, findsOneWidget);
+    await tester.tap(find.descendant(of: tile, matching: find.byIcon(Icons.radio_button_unchecked)));
+    await tester.pumpAndSettle();
+    expect(find.text('Eduvidual (0)'), findsOneWidget);
+    expect(find.text('Keine offenen Abgaben'), findsOneWidget);
+
+    await tester.tap(find.text('Alle'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Übung 5: SQL-Abfragen'));
+    await tester.pumpAndSettle();
+    expect(find.text('In Eduvidual öffnen'), findsOneWidget);
   });
 }

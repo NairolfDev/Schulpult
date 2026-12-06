@@ -17,6 +17,7 @@ import 'package:units/features/timetable/lesson_details.dart';
 import 'package:units/features/timetable/lesson_style.dart';
 import 'package:units/features/timetable/timetable_screen.dart';
 import 'package:units/features/timetable/week_grid.dart';
+import 'package:units/features/eduvidual/eduvidual_ui.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
@@ -42,6 +43,7 @@ class HomeScreen extends StatelessWidget {
           'exams' => _ExamCard(controller: controller, now: now),
           'changes' => _ChangesCard(controller: controller, now: now),
           'homework' => _HomeworkCard(controller: controller, now: now),
+          'eduvidual' => controller.eduvidual.isConnected ? EduvidualHomeCard(controller: controller) : null,
           'holidays' => HolidayCard(controller: controller, now: now),
           'messages' => controller.unreadMessageCount > 0
               ? _MessagesCard(count: controller.unreadMessageCount)

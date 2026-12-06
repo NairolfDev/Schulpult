@@ -15,6 +15,7 @@ String homeCardLabel(AppLocalizations l10n, String id) => switch (id) {
       'exams' => l10n.homeCardExams,
       'changes' => l10n.homeCardChanges,
       'homework' => l10n.homeCardHomework,
+      'eduvidual' => l10n.homeCardEduvidual,
       'holidays' => l10n.homeCardHolidays,
       _ => l10n.homeCardMessages,
     };
@@ -28,6 +29,7 @@ IconData homeCardIcon(String id) => switch (id) {
       'exams' => Icons.star_outline_rounded,
       'changes' => Icons.swap_horiz_rounded,
       'homework' => Icons.edit_note_rounded,
+      'eduvidual' => Icons.school_outlined,
       'holidays' => Icons.beach_access_outlined,
       _ => Icons.mail_outline_rounded,
     };

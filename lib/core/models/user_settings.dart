@@ -79,6 +79,7 @@ class UserSettings {
     'exams',
     'changes',
     'homework',
+    'eduvidual',
     'holidays',
     'messages',
   ];

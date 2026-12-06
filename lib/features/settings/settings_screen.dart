@@ -20,6 +20,7 @@ import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/core/widgets/units_logo.dart';
 import 'package:units/features/auth/login_screen.dart';
+import 'package:units/features/eduvidual/eduvidual_ui.dart';
 import 'package:units/features/grades/grade_entry_editor.dart';
 import 'package:units/features/grades/grade_widgets.dart';
 import 'package:units/features/profiles/profile_picker_screen.dart';
@@ -55,6 +56,7 @@ class SettingsScreen extends StatelessWidget {
 
     final left = <Widget>[
       _ProfileSection(controller: controller),
+      if (controller.activeProfile != null && !controller.isDemo) _EduvidualSection(controller: controller),
       _Section(
         title: l10n.settingsSectionAppearance,
         icon: Icons.palette_outlined,
@@ -898,6 +900,88 @@ class SettingsScreen extends StatelessWidget {
 // -----------------------------------------------------------------------------
 // Profile
 // -----------------------------------------------------------------------------
+
+/// Eduvidual account of the active profile: status, sync, connect/disconnect.
+class _EduvidualSection extends StatelessWidget {
+  const _EduvidualSection({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final store = controller.eduvidual;
+    final dates = Dates.of(context);
+    final synced = store.lastSyncedAt;
+    return _Section(
+      title: l10n.eduvidualTitle,
+      icon: Icons.school_outlined,
+      children: [
+        if (!store.isConnected)
+          ListTile(
+            title: Text(l10n.eduvidualNotConnected),
+            subtitle: Text(kIsWeb ? l10n.eduvidualWebHint : l10n.eduvidualConnectHint),
+            trailing: kIsWeb
+                ? null
+                : FilledButton(
+                    onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),
+                    child: Text(l10n.eduvidualConnect),
+                  ),
+          )
+        else ...[
+          ListTile(
+            title: Text(l10n.eduvidualConnected(store.account?.fullName ?? '')),
+            subtitle: store.error != null
+                ? ErrorNotice(error: store.error!)
+                : Text(synced == null
+                    ? l10n.eduvidualNeverSynced
+                    : l10n.eduvidualLastSync('${dates.medium(synced)} ${dates.time(synced)}')),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (store.needsReconnect)
+                  FilledButton(
+                    onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),
+                    child: Text(l10n.eduvidualReconnect),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: store.isSyncing ? null : () => unawaited(store.refresh()),
+                    icon: const Icon(Icons.sync, size: 18),
+                    label: Text(l10n.eduvidualSyncNow),
+                  ),
+                TextButton(
+                  onPressed: () => unawaited(_disconnect(context)),
+                  child: Text(l10n.eduvidualDisconnect),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _disconnect(BuildContext context) async {
+    final l10n = context.l10n;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.eduvidualDisconnect),
+        content: Text(l10n.eduvidualDisconnectConfirm),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.commonCancel)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.eduvidualDisconnect)),
+        ],
+      ),
+    );
+    if (ok == true) await controller.eduvidual.disconnect();
+  }
+}
 
 class _ProfileSection extends StatelessWidget {
   const _ProfileSection({required this.controller});

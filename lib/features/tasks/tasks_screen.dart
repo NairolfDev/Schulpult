@@ -11,6 +11,7 @@ import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/attachment_chip.dart';
 import 'package:units/core/widgets/common.dart';
+import 'package:units/features/eduvidual/eduvidual_ui.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
 import 'package:units/features/planner/study_plan.dart';
 import 'package:units/features/planner/todo_editor.dart';
@@ -20,12 +21,13 @@ import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
 
 /// The planner: personal tasks, exams (with countdown and study plans),
-/// homework and class register entries. `?tab=mine|exams|homework|classreg`
+/// homework, Eduvidual assignments and class register entries.
+/// `?tab=mine|exams|homework|eduvidual|classreg`
 /// selects the first tab.
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
 
-  static const tabs = ['mine', 'exams', 'homework', 'classreg'];
+  static const tabs = ['mine', 'exams', 'homework', 'eduvidual', 'classreg'];
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
@@ -65,7 +67,7 @@ class _TasksScreenState extends State<TasksScreen> {
 
     return DefaultTabController(
       key: ValueKey('tasks-$requested'),
-      length: 4,
+      length: tabs.length,
       initialIndex: initial,
       child: Scaffold(
         body: Column(
@@ -79,6 +81,11 @@ class _TasksScreenState extends State<TasksScreen> {
                   Tab(text: '${l10n.tasksTabMine} ($openTodos)'),
                   Tab(text: '${l10n.tasksTabExams} (${controller.upcomingExams.length})'),
                   Tab(text: '${l10n.tasksTabHomework} ($openHomework)'),
+                  Tab(
+                    text: controller.eduvidual.isConnected
+                        ? '${l10n.eduvidualTitle} (${controller.eduvidual.open.length})'
+                        : l10n.eduvidualTitle,
+                  ),
                   Tab(text: l10n.tasksTabClassReg),
                 ],
               ),
@@ -90,6 +97,7 @@ class _TasksScreenState extends State<TasksScreen> {
                   TodosTab(controller: controller),
                   _ExamsTab(controller: controller),
                   _HomeworkTab(controller: controller),
+                  EduvidualTab(controller: controller),
                   _ClassRegTab(controller: controller),
                 ],
               ),

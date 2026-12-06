@@ -81,6 +81,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     _controller.onSettingsChanged = _onSettingsChanged;
     _reminders = ReminderCoordinator(_controller);
     _controller.planner.addListener(_reminders.scheduleSoon);
+    _controller.eduvidual.addListener(_reminders.scheduleSoon);
     _router = createAppRouter(
       _controller,
       homeBuilder: (_) => const HomeScreen(),
@@ -255,6 +256,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     unawaited(_widgetClickSub?.cancel());
     unawaited(_notificationTapSub?.cancel());
     _controller.planner.removeListener(_reminders.scheduleSoon);
+    _controller.eduvidual.removeListener(_reminders.scheduleSoon);
     _reminders.dispose();
     _router.dispose();
     if (widget.ticker == null) _ticker.dispose();
