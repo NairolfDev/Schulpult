@@ -14,8 +14,12 @@ on:
         description: Play track (internal, alpha, beta, production)
         default: internal
         required: true
+      phone:
+        description: Upload the phone bundle
+        type: boolean
+        default: true
       wear:
-        description: Also upload the Wear OS bundle (needs the Wear OS form factor in the Play Console)
+        description: Upload the Wear OS bundle (needs the Wear OS form factor in the Play Console)
         type: boolean
         default: false
 
@@ -38,6 +42,7 @@ jobs:
           ls -l dist
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
       - name: Phone app
+        if: inputs.phone
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
