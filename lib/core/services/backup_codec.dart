@@ -31,7 +31,7 @@ abstract final class BackupCodec {
         'planner': planner.toJson(),
       });
 
-  /// Throws [FormatException] for anything that is not a Units backup.
+  /// Throws [FormatException] for anything that is not a Schulpult backup.
   static BackupContents decode(String raw) {
     final Object? decoded = jsonDecode(raw.trim().replaceFirst('\uFEFF', ''));
     if (decoded is! Map) throw const FormatException('not an object');

@@ -12,14 +12,14 @@ object Surfaces {
         try {
             TileService.getUpdater(context).requestUpdate(NowNextTileService::class.java)
         } catch (e: Exception) {
-            Log.w("Units", "Tile update failed", e)
+            Log.w("Schulpult", "Tile update failed", e)
         }
         try {
             ComplicationDataSourceUpdateRequester
                 .create(context, ComponentName(context, NextLessonComplicationService::class.java))
                 .requestUpdateAll()
         } catch (e: Exception) {
-            Log.w("Units", "Complication update failed", e)
+            Log.w("Schulpult", "Complication update failed", e)
         }
     }
 }

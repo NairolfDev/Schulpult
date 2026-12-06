@@ -206,7 +206,7 @@ void main() {
       await controller.initialize();
       await tester.pumpAndSettle();
       expect(controller.phase, AppPhase.onboarding);
-      expect(find.text('Willkommen bei Units'), findsOneWidget);
+      expect(find.text('Willkommen bei Schulpult'), findsOneWidget);
 
       // No demo mode: only real sign-in paths.
       expect(find.text('Demo ansehen'), findsNothing);

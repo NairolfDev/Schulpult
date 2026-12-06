@@ -1,4 +1,4 @@
-/// The timetable snapshot shared between the Units phone app and its watch
+/// The timetable snapshot shared between the Schulpult phone app and its watch
 /// apps. See README.md for the JSON format (also decoded by the watchOS app).
 library;
 

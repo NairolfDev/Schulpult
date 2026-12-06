@@ -44,10 +44,10 @@ abstract final class NotificationService {
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
           iOS: darwin,
           macOS: darwin,
-          linux: LinuxInitializationSettings(defaultActionName: 'Units'),
+          linux: LinuxInitializationSettings(defaultActionName: 'Schulpult'),
           windows: WindowsInitializationSettings(
-            appName: 'Units',
-            appUserModelId: 'NairolfDev.Units',
+            appName: 'Schulpult',
+            appUserModelId: 'NairolfDev.Schulpult',
             guid: '5b8f0f3e-7c1d-4a8e-9a55-2d7c1e6f4b21',
           ),
         ),

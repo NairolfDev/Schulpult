@@ -28,13 +28,13 @@ class WearStrings {
   String get schoolOver => _de ? 'Schluss für heute' : 'Done for today';
   String get absences => _de ? 'Fehlstunden' : 'Absences';
   String get nextExam => _de ? 'Nächste Prüfung' : 'Next exam';
-  String get emptyTitle => 'Units';
+  String get emptyTitle => 'Schulpult';
   String get emptyBody => _de
-      ? 'Öffne Units auf deinem Handy. Der Stundenplan kommt dann automatisch auf die Uhr.'
-      : 'Open Units on your phone. Your timetable then appears here automatically.';
+      ? 'Öffne Schulpult auf deinem Handy. Der Stundenplan kommt dann automatisch auf die Uhr.'
+      : 'Open Schulpult on your phone. Your timetable then appears here automatically.';
   String get staleHint => _de
-      ? 'Öffne Units am Handy, um zu aktualisieren.'
-      : 'Open Units on your phone to refresh.';
+      ? 'Öffne Schulpult am Handy, um zu aktualisieren.'
+      : 'Open Schulpult on your phone to refresh.';
 
   String minutesLeft(int minutes) =>
       _de ? 'noch $minutes min' : '$minutes min left';

@@ -520,7 +520,7 @@ class SettingsScreen extends StatelessWidget {
                     id: ReminderPlanner.idFor(ReminderKind.briefing, 'test'),
                     kind: ReminderKind.briefing,
                     at: controller.now,
-                    title: 'Units',
+                    title: 'Schulpult',
                     body: l10n.settingsRemindTestBody,
                     payload: 'units://home',
                   ),
@@ -576,7 +576,7 @@ class SettingsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Units',
+                        'Schulpult',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       FutureBuilder<String>(
@@ -638,7 +638,7 @@ class SettingsScreen extends StatelessWidget {
               if (!context.mounted) return;
               showLicensePage(
                 context: context,
-                applicationName: 'Units',
+                applicationName: 'Schulpult',
                 applicationVersion: version,
               );
             },

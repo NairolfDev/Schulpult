@@ -21,7 +21,7 @@ class UnitsWearApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Units',
+      title: 'Schulpult',
       debugShowCheckedModeBanner: false,
       theme: wearTheme(),
       home: WearHome(store: store),

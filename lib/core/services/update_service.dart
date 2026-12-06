@@ -174,7 +174,7 @@ class UpdateService {
   UpdateService({http.Client? client, this.repository = defaultRepository})
     : _client = client ?? http.Client();
 
-  static const defaultRepository = 'NairolfDev/Units';
+  static const defaultRepository = 'NairolfDev/Schulpult';
 
   final http.Client _client;
   final String repository;
@@ -190,7 +190,7 @@ class UpdateService {
           headers: const {
             'Accept': 'application/vnd.github+json',
             'X-GitHub-Api-Version': '2022-11-28',
-            'User-Agent': 'Units-App',
+            'User-Agent': 'Schulpult-App',
           },
         )
         .timeout(const Duration(seconds: 15));
@@ -224,7 +224,7 @@ class UpdateService {
   }
 
   /// Picks the download for [platform] by the release workflow's file names
-  /// (`Units-<version>-android.apk`, `…-windows-setup.exe`, …).
+  /// (`Schulpult-<version>-android.apk`, `…-windows-setup.exe`, …).
   static ReleaseAsset? pickAsset(
     List<ReleaseAsset> assets,
     UpdatePlatform platform,

@@ -20,7 +20,7 @@ android {
         // Same application ID as the phone app: the Wearable Data Layer only
         // syncs between apps with the same ID and the same signing key, and
         // Google Play ships both under one listing.
-        applicationId = "dev.nairolf.units"
+        applicationId = "dev.nairolf.schulpult"
         // Wear OS 3 and newer.
         minSdk = 30
         targetSdk = flutter.targetSdkVersion

@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Units" "\0"
-            VALUE "FileDescription", "Units" "\0"
+            VALUE "CompanyName", "Schulpult" "\0"
+            VALUE "FileDescription", "Schulpult" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "units" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Units contributors" "\0"
-            VALUE "OriginalFilename", "units.exe" "\0"
-            VALUE "ProductName", "Units" "\0"
+            VALUE "InternalName", "schulpult" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Schulpult contributors" "\0"
+            VALUE "OriginalFilename", "schulpult.exe" "\0"
+            VALUE "ProductName", "Schulpult" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

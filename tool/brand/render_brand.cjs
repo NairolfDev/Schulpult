@@ -1,10 +1,10 @@
-// Renders the Units brand assets (SVG sources + PNGs) into assets/brand/ and web/.
+// Renders the Schulpult brand assets (SVG sources + PNGs) into assets/brand/ and web/.
 //
 //   node tool/brand/render_brand.cjs
 //   dart run flutter_launcher_icons
 //
 // The geometry mirrors lib/core/widgets/units_logo.dart (UnitsLogo painter):
-// a "U" built from timetable tiles on a 5×5 grid, indigo → violet plate.
+// an "S" built from timetable tiles on a 5×5 grid, indigo → violet plate.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -16,11 +16,11 @@ const webDir = path.join(root, 'web');
 const INDIGO = '#4F46E5';
 const VIOLET = '#7C3AED';
 const PATTERN = [
-  [1, 0, 0, 0, 1],
-  [1, 0, 0, 0, 1],
-  [1, 0, 0, 0, 1],
-  [1, 0, 0, 0, 1],
+  [0, 1, 1, 1, 1],
+  [1, 0, 0, 0, 0],
   [0, 1, 1, 1, 0],
+  [0, 0, 0, 0, 1],
+  [1, 1, 1, 1, 0],
 ];
 
 const f = (n) => Number(n.toFixed(2));
@@ -106,6 +106,8 @@ const renders = [
   ['units_logo.svg', path.join(webDir, 'icons', 'Icon-512.png'), 512],
   ['units_logo_maskable.svg', path.join(webDir, 'icons', 'Icon-maskable-192.png'), 192],
   ['units_logo_maskable.svg', path.join(webDir, 'icons', 'Icon-maskable-512.png'), 512],
+  ['units_logo.svg', path.join(root, 'packaging', 'linux', 'dev.nairolf.schulpult.png'), 256],
+  ['units_logo.svg', path.join(root, 'apps', 'wear', 'assets', 'logo.png'), 192],
 ];
 
 (async () => {

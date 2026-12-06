@@ -54,7 +54,7 @@ struct EmptyStateView: View {
                 Image(systemName: "calendar")
                     .font(.title2)
                     .foregroundStyle(Palette.accent)
-                Text("Units").font(.headline)
+                Text("Schulpult").font(.headline)
                 Text(strings.emptyBody)
                     .font(.footnote)
                     .foregroundStyle(Palette.secondary)

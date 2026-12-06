@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appName.
   ///
   /// In de, this message translates to:
-  /// **'Units'**
+  /// **'Schulpult'**
   String get appName;
 
   /// No description provided for @appTagline.
@@ -899,7 +899,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeTitle.
   ///
   /// In de, this message translates to:
-  /// **'Willkommen bei Units'**
+  /// **'Willkommen bei Schulpult'**
   String get welcomeTitle;
 
   /// No description provided for @welcomeSubtitle.
@@ -1193,7 +1193,7 @@ abstract class AppLocalizations {
   /// No description provided for @splashLoading.
   ///
   /// In de, this message translates to:
-  /// **'Units startet …'**
+  /// **'Schulpult startet …'**
   String get splashLoading;
 
   /// No description provided for @homeGreetingMorning.
@@ -1475,7 +1475,7 @@ abstract class AppLocalizations {
   /// No description provided for @gradesNoGradesHint.
   ///
   /// In de, this message translates to:
-  /// **'Nach jeder Prüfung fragt Units, wie es gelaufen ist. Du kannst auch selbst Noten eintragen.'**
+  /// **'Nach jeder Prüfung fragt Schulpult, wie es gelaufen ist. Du kannst auch selbst Noten eintragen.'**
   String get gradesNoGradesHint;
 
   /// No description provided for @gradesAdd.
@@ -2735,7 +2735,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSectionAbout.
   ///
   /// In de, this message translates to:
-  /// **'Über Units'**
+  /// **'Über Schulpult'**
   String get settingsSectionAbout;
 
   /// No description provided for @settingsOtherProfiles.
@@ -2861,7 +2861,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSubjectColorsUnits.
   ///
   /// In de, this message translates to:
-  /// **'Units'**
+  /// **'Schulpult'**
   String get settingsSubjectColorsUnits;
 
   /// No description provided for @settingsSubjectColorsWebUntis.
@@ -2873,7 +2873,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSubjectColorsHint.
   ///
   /// In de, this message translates to:
-  /// **'Units nutzt ruhige Farben, die sich nicht mit den Statusfarben beißen.'**
+  /// **'Schulpult nutzt ruhige Farben, die sich nicht mit den Statusfarben beißen.'**
   String get settingsSubjectColorsHint;
 
   /// No description provided for @settingsCompact.
@@ -3011,7 +3011,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsImportFailed.
   ///
   /// In de, this message translates to:
-  /// **'Das sieht nicht nach einer Units-Sicherung aus.'**
+  /// **'Das sieht nicht nach einer Schulpult-Sicherung aus.'**
   String get settingsImportFailed;
 
   /// No description provided for @settingsImported.
@@ -3143,7 +3143,7 @@ abstract class AppLocalizations {
   /// No description provided for @updateBody.
   ///
   /// In de, this message translates to:
-  /// **'Units {version} ist da – du nutzt {current}.'**
+  /// **'Schulpult {version} ist da – du nutzt {current}.'**
   String updateBody(String version, String current);
 
   /// No description provided for @updateWhatsNew.
@@ -3185,7 +3185,7 @@ abstract class AppLocalizations {
   /// No description provided for @updateHintMacos.
   ///
   /// In de, this message translates to:
-  /// **'Lade die DMG herunter und ziehe Units in den Ordner „Programme“, um die alte Version zu ersetzen.'**
+  /// **'Lade die DMG herunter und ziehe Schulpult in den Ordner „Programme“, um die alte Version zu ersetzen.'**
   String get updateHintMacos;
 
   /// No description provided for @updateHintLinux.
@@ -3239,7 +3239,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSyncWatchHint.
   ///
   /// In de, this message translates to:
-  /// **'Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch.'**
+  /// **'Stundenplan der nächsten Tage für die Schulpult-App auf Wear OS und Apple Watch.'**
   String get settingsSyncWatchHint;
 
   /// No description provided for @filterNow.
@@ -3491,7 +3491,7 @@ abstract class AppLocalizations {
   /// No description provided for @studyPlanHint.
   ///
   /// In de, this message translates to:
-  /// **'Units verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.'**
+  /// **'Schulpult verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.'**
   String get studyPlanHint;
 
   /// No description provided for @studyPlanStep.
@@ -4139,7 +4139,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsRemindersLinuxHint.
   ///
   /// In de, this message translates to:
-  /// **'Unter Linux erscheinen Erinnerungen nur, solange Units läuft.'**
+  /// **'Unter Linux erscheinen Erinnerungen nur, solange Schulpult läuft.'**
   String get settingsRemindersLinuxHint;
 
   /// No description provided for @settingsRemindBriefing.
@@ -4241,7 +4241,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsRemindTestBody.
   ///
   /// In de, this message translates to:
-  /// **'So sehen Erinnerungen von Units aus.'**
+  /// **'So sehen Erinnerungen von Schulpult aus.'**
   String get settingsRemindTestBody;
 
   /// No description provided for @settingsRemindPlanned.
@@ -4325,13 +4325,13 @@ abstract class AppLocalizations {
   /// No description provided for @lockReason.
   ///
   /// In de, this message translates to:
-  /// **'Entsperre Units, um deinen Stundenplan zu sehen'**
+  /// **'Entsperre Schulpult, um deinen Stundenplan zu sehen'**
   String get lockReason;
 
   /// No description provided for @lockTitle.
   ///
   /// In de, this message translates to:
-  /// **'Units ist gesperrt'**
+  /// **'Schulpult ist gesperrt'**
   String get lockTitle;
 
   /// No description provided for @lockHint.
@@ -4607,7 +4607,7 @@ abstract class AppLocalizations {
   /// No description provided for @errorKeychain.
   ///
   /// In de, this message translates to:
-  /// **'Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Units neu, damit deine Anmeldung sicher gespeichert werden kann.'**
+  /// **'Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Schulpult neu, damit deine Anmeldung sicher gespeichert werden kann.'**
   String get errorKeychain;
 }
 

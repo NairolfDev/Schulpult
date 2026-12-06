@@ -15,7 +15,7 @@ runner = project.targets.find { |t| t.name == 'Runner' } or abort 'Runner target
 # may have to change it).
 # Project-level fallback (RunnerTests has no xcconfig).
 project.build_configurations.each do |config|
-  config.build_settings['UNITS_BUNDLE_ID'] ||= 'dev.nairolf.units'
+  config.build_settings['UNITS_BUNDLE_ID'] ||= 'dev.nairolf.schulpult'
 end
 ids = { 'Runner' => '$(UNITS_BUNDLE_ID)', 'RunnerTests' => '$(UNITS_BUNDLE_ID).RunnerTests' }
 project.targets.each do |target|
@@ -51,7 +51,7 @@ watch.build_configurations.each do |config|
   s['PRODUCT_NAME'] = '$(TARGET_NAME)'
   s['INFOPLIST_FILE'] = 'UnitsWatch/Info.plist'
   s['GENERATE_INFOPLIST_FILE'] = 'YES'
-  s['INFOPLIST_KEY_CFBundleDisplayName'] = 'Units'
+  s['INFOPLIST_KEY_CFBundleDisplayName'] = 'Schulpult'
   s['INFOPLIST_KEY_WKCompanionAppBundleIdentifier'] = '$(UNITS_BUNDLE_ID)'
   s['INFOPLIST_KEY_UISupportedInterfaceOrientations'] =
     'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown'
@@ -81,7 +81,7 @@ end
 frameworks_group = project.frameworks_group
 frameworks_group.groups.select { |g| g.children.empty? }.each(&:remove_from_project)
 
-# Runner builds the watch app first and copies it to Units.app/Watch.
+# Runner builds the watch app first and copies it to Schulpult.app/Watch.
 runner.add_dependency(watch)
 embed = project.new(Xcodeproj::Project::Object::PBXCopyFilesBuildPhase)
 embed.name = 'Embed Watch Content'

@@ -66,7 +66,7 @@ void main() {
       );
       final l10n = lookupAppLocalizations(const Locale('de'));
       final top = menu.menus(l10n);
-      expect([for (final m in top) (m as PlatformMenu).label], ['Units', 'Gehe zu', 'Fenster']);
+      expect([for (final m in top) (m as PlatformMenu).label], ['Schulpult', 'Gehe zu', 'Fenster']);
 
       final items = {
         for (final item in _flatten(top))

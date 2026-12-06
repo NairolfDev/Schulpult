@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_timetable_label">Units · Heute</string>
-    <string name="widget_weekly_label">Units · Woche</string>
-    <string name="widget_absence_label">Units · Fehlstunden</string>
+    <string name="widget_timetable_label">Schulpult · Heute</string>
+    <string name="widget_weekly_label">Schulpult · Woche</string>
+    <string name="widget_absence_label">Schulpult · Fehlstunden</string>
     <string name="widget_timetable_description">Die heutigen Stunden mit Live-Status</string>
     <string name="widget_weekly_description">Die ganze Schulwoche auf einen Blick</string>
     <string name="widget_absence_description">Unentschuldigte Stunden und Schnell-Entschuldigung</string>
     <string name="widget_timetable_title">Stundenplan</string>
     <string name="widget_week_title">Wochenplan</string>
     <string name="widget_absences_title">Fehlstunden</string>
-    <string name="widget_tap_to_sync">Units öffnen zum Synchronisieren</string>
+    <string name="widget_tap_to_sync">Schulpult öffnen zum Synchronisieren</string>
     <string name="widget_no_lessons_loaded">Noch keine Stunden geladen</string>
     <string name="widget_absence_unit">unentschuldigte Stunden</string>
     <string name="widget_quick_print">Entschuldigung drucken</string>
-    <string name="widget_now_next_label">Units · Jetzt &amp; danach</string>
-    <string name="widget_agenda_label">Units · Prüfungen &amp; HÜ</string>
+    <string name="widget_now_next_label">Schulpult · Jetzt &amp; danach</string>
+    <string name="widget_agenda_label">Schulpult · Prüfungen &amp; HÜ</string>
     <string name="widget_now_next_description">Die laufende Stunde mit Restzeit und was danach kommt</string>
     <string name="widget_agenda_description">Anstehende Prüfungen und offene Hausübungen</string>
     <string name="widget_now">Jetzt</string>
@@ -23,5 +23,5 @@
     <string name="widget_agenda_exams">Prüfungen</string>
     <string name="widget_agenda_homework">Hausübungen</string>
     <string name="qs_tile_label">Nächste Stunde</string>
-    <string name="qs_tile_open">Units öffnen</string>
+    <string name="qs_tile_open">Schulpult öffnen</string>
 </resources>

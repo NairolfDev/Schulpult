@@ -10,7 +10,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appName => 'Units';
+  String get appName => 'Schulpult';
 
   @override
   String get appTagline => 'Your timetable. Clear, fast, everywhere.';
@@ -478,7 +478,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportFailed => 'Export failed.';
 
   @override
-  String get welcomeTitle => 'Welcome to Units';
+  String get welcomeTitle => 'Welcome to Schulpult';
 
   @override
   String get welcomeSubtitle => 'The fast, beautiful timetable for WebUntis.';
@@ -634,7 +634,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profilesSignOut => 'Sign out';
 
   @override
-  String get splashLoading => 'Starting Units …';
+  String get splashLoading => 'Starting Schulpult …';
 
   @override
   String homeGreetingMorning(String name) {
@@ -851,7 +851,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gradesNoGradesHint =>
-      'After every exam Units asks how it went. You can also add grades yourself.';
+      'After every exam Schulpult asks how it went. You can also add grades yourself.';
 
   @override
   String get gradesAdd => 'Add grade';
@@ -1675,7 +1675,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionData => 'Data & diagnostics';
 
   @override
-  String get settingsSectionAbout => 'About Units';
+  String get settingsSectionAbout => 'About Schulpult';
 
   @override
   String get settingsOtherProfiles => 'Other profiles';
@@ -1742,14 +1742,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSubjectColors => 'Subject colors';
 
   @override
-  String get settingsSubjectColorsUnits => 'Units';
+  String get settingsSubjectColorsUnits => 'Schulpult';
 
   @override
   String get settingsSubjectColorsWebUntis => 'WebUntis';
 
   @override
   String get settingsSubjectColorsHint =>
-      'Units uses calm colors that don\'t clash with status colors.';
+      'Schulpult uses calm colors that don\'t clash with status colors.';
 
   @override
   String get settingsCompact => 'Compact density';
@@ -1832,7 +1832,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Paste the content of the backup file (JSON) here.';
 
   @override
-  String get settingsImportFailed => 'That doesn\'t look like a Units backup.';
+  String get settingsImportFailed =>
+      'That doesn\'t look like a Schulpult backup.';
 
   @override
   String settingsImported(int count) {
@@ -1916,7 +1917,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String updateBody(String version, String current) {
-    return 'Units $version is out – you are using $current.';
+    return 'Schulpult $version is out – you are using $current.';
   }
 
   @override
@@ -1941,7 +1942,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateHintMacos =>
-      'Download the DMG and drag Units into “Applications” to replace the old version.';
+      'Download the DMG and drag Schulpult into “Applications” to replace the old version.';
 
   @override
   String get updateHintLinux =>
@@ -1974,7 +1975,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSyncWatchHint =>
-      'The next days\' timetable for the Units app on Wear OS and Apple Watch.';
+      'The next days\' timetable for the Schulpult app on Wear OS and Apple Watch.';
 
   @override
   String get filterNow => 'Now';
@@ -2109,7 +2110,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get studyPlanHint =>
-      'Units spreads the sessions until the day before the exam and adds them under “Mine”.';
+      'Schulpult spreads the sessions until the day before the exam and adds them under “Mine”.';
 
   @override
   String studyPlanStep(String subject, int step, int total) {
@@ -2537,7 +2538,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsRemindersLinuxHint =>
-      'On Linux, reminders only appear while Units is running.';
+      'On Linux, reminders only appear while Schulpult is running.';
 
   @override
   String get settingsRemindBriefing => 'Morning summary';
@@ -2602,7 +2603,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRemindTest => 'Send test reminder';
 
   @override
-  String get settingsRemindTestBody => 'This is how Units reminders look.';
+  String get settingsRemindTestBody => 'This is how Schulpult reminders look.';
 
   @override
   String settingsRemindPlanned(int count) {
@@ -2665,10 +2666,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qrLoginSecretBadge => 'Signed in with QR code';
 
   @override
-  String get lockReason => 'Unlock Units to see your timetable';
+  String get lockReason => 'Unlock Schulpult to see your timetable';
 
   @override
-  String get lockTitle => 'Units is locked';
+  String get lockTitle => 'Schulpult is locked';
 
   @override
   String get lockHint => 'Unlock with fingerprint, face or device PIN.';
@@ -2817,5 +2818,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorKeychain =>
-      'No keyring found. Install gnome-keyring or KWallet, for example, and restart Units so your login can be stored securely.';
+      'No keyring found. Install gnome-keyring or KWallet, for example, and restart Schulpult so your login can be stored securely.';
 }

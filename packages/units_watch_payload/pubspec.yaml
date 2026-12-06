@@ -1,5 +1,5 @@
 name: units_watch_payload
-description: Timetable snapshot the Units phone app sends to its Wear OS and watchOS apps.
+description: Timetable snapshot the Schulpult phone app sends to its Wear OS and watchOS apps.
 version: 1.0.0
 publish_to: none
 

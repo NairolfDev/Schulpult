@@ -110,9 +110,9 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
                     return NoDataComplicationData()
                 }
                 shortText = plain(texts.free)
-                shortTitle = "Units"
+                shortTitle = "Schulpult"
                 longText = if (payload == null) texts.openPhone else texts.noLessons
-                longTitle = "Units"
+                longTitle = "Schulpult"
                 description = longText
             }
         }

@@ -10,7 +10,7 @@ class IcsExportService {
     required List<UntisLesson> lessons,
     List<UntisExam> exams = const [],
     bool skipCancelled = true,
-    String calendarName = 'Units',
+    String calendarName = 'Schulpult',
     String timeZone = 'Europe/Vienna',
     Map<String, String> subjectLongNames = const {},
     DateTime? stamp,
@@ -19,7 +19,7 @@ class IcsExportService {
     final buffer = StringBuffer()
       ..writeln('BEGIN:VCALENDAR')
       ..writeln('VERSION:2.0')
-      ..writeln('PRODID:-//Units//Timetable//DE')
+      ..writeln('PRODID:-//Schulpult//Timetable//DE')
       ..writeln('CALSCALE:GREGORIAN')
       ..writeln('METHOD:PUBLISH')
       ..writeln(_fold('X-WR-CALNAME:${_escape(calendarName)}'))

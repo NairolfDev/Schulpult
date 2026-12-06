@@ -135,14 +135,14 @@ void main() {
         },
       ));
       await tester.pump();
-      expect(find.text('Units ist gesperrt'), findsOneWidget);
+      expect(find.text('Schulpult ist gesperrt'), findsOneWidget);
       expect(calls, 1, reason: 'the prompt opens by itself');
       // The content is hidden from screen readers while locked.
       expect(find.bySemanticsLabel('Geheimer Stundenplan'), findsNothing);
 
       completer.complete(true);
       await tester.pumpAndSettle();
-      expect(find.text('Units ist gesperrt'), findsNothing);
+      expect(find.text('Schulpult ist gesperrt'), findsNothing);
       expect(find.text('Geheimer Stundenplan'), findsOneWidget);
     });
 
@@ -154,7 +154,7 @@ void main() {
 
       await tester.tap(find.text('Entsperren'));
       await tester.pumpAndSettle();
-      expect(find.text('Units ist gesperrt'), findsNothing);
+      expect(find.text('Schulpult ist gesperrt'), findsNothing);
     });
 
     testWidgets('locks again only after the timeout in the background', (tester) async {

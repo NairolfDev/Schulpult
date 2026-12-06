@@ -10,7 +10,7 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
-  String get appName => 'Units';
+  String get appName => 'Schulpult';
 
   @override
   String get appTagline => 'Dein Stundenplan. Klar, schnell, überall.';
@@ -480,7 +480,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get exportFailed => 'Export fehlgeschlagen.';
 
   @override
-  String get welcomeTitle => 'Willkommen bei Units';
+  String get welcomeTitle => 'Willkommen bei Schulpult';
 
   @override
   String get welcomeSubtitle =>
@@ -637,7 +637,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get profilesSignOut => 'Abmelden';
 
   @override
-  String get splashLoading => 'Units startet …';
+  String get splashLoading => 'Schulpult startet …';
 
   @override
   String homeGreetingMorning(String name) {
@@ -855,7 +855,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get gradesNoGradesHint =>
-      'Nach jeder Prüfung fragt Units, wie es gelaufen ist. Du kannst auch selbst Noten eintragen.';
+      'Nach jeder Prüfung fragt Schulpult, wie es gelaufen ist. Du kannst auch selbst Noten eintragen.';
 
   @override
   String get gradesAdd => 'Note eintragen';
@@ -1684,7 +1684,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsSectionData => 'Daten & Diagnose';
 
   @override
-  String get settingsSectionAbout => 'Über Units';
+  String get settingsSectionAbout => 'Über Schulpult';
 
   @override
   String get settingsOtherProfiles => 'Weitere Profile';
@@ -1752,14 +1752,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsSubjectColors => 'Fachfarben';
 
   @override
-  String get settingsSubjectColorsUnits => 'Units';
+  String get settingsSubjectColorsUnits => 'Schulpult';
 
   @override
   String get settingsSubjectColorsWebUntis => 'WebUntis';
 
   @override
   String get settingsSubjectColorsHint =>
-      'Units nutzt ruhige Farben, die sich nicht mit den Statusfarben beißen.';
+      'Schulpult nutzt ruhige Farben, die sich nicht mit den Statusfarben beißen.';
 
   @override
   String get settingsCompact => 'Kompakte Darstellung';
@@ -1843,7 +1843,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsImportFailed =>
-      'Das sieht nicht nach einer Units-Sicherung aus.';
+      'Das sieht nicht nach einer Schulpult-Sicherung aus.';
 
   @override
   String settingsImported(int count) {
@@ -1927,7 +1927,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String updateBody(String version, String current) {
-    return 'Units $version ist da – du nutzt $current.';
+    return 'Schulpult $version ist da – du nutzt $current.';
   }
 
   @override
@@ -1952,7 +1952,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get updateHintMacos =>
-      'Lade die DMG herunter und ziehe Units in den Ordner „Programme“, um die alte Version zu ersetzen.';
+      'Lade die DMG herunter und ziehe Schulpult in den Ordner „Programme“, um die alte Version zu ersetzen.';
 
   @override
   String get updateHintLinux =>
@@ -1986,7 +1986,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsSyncWatchHint =>
-      'Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch.';
+      'Stundenplan der nächsten Tage für die Schulpult-App auf Wear OS und Apple Watch.';
 
   @override
   String get filterNow => 'Jetzt';
@@ -2121,7 +2121,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get studyPlanHint =>
-      'Units verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.';
+      'Schulpult verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.';
 
   @override
   String studyPlanStep(String subject, int step, int total) {
@@ -2553,7 +2553,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsRemindersLinuxHint =>
-      'Unter Linux erscheinen Erinnerungen nur, solange Units läuft.';
+      'Unter Linux erscheinen Erinnerungen nur, solange Schulpult läuft.';
 
   @override
   String get settingsRemindBriefing => 'Morgen-Übersicht';
@@ -2618,7 +2618,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsRemindTest => 'Test-Erinnerung senden';
 
   @override
-  String get settingsRemindTestBody => 'So sehen Erinnerungen von Units aus.';
+  String get settingsRemindTestBody =>
+      'So sehen Erinnerungen von Schulpult aus.';
 
   @override
   String settingsRemindPlanned(int count) {
@@ -2681,10 +2682,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get qrLoginSecretBadge => 'Angemeldet per QR-Code';
 
   @override
-  String get lockReason => 'Entsperre Units, um deinen Stundenplan zu sehen';
+  String get lockReason =>
+      'Entsperre Schulpult, um deinen Stundenplan zu sehen';
 
   @override
-  String get lockTitle => 'Units ist gesperrt';
+  String get lockTitle => 'Schulpult ist gesperrt';
 
   @override
   String get lockHint =>
@@ -2836,5 +2838,5 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get errorKeychain =>
-      'Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Units neu, damit deine Anmeldung sicher gespeichert werden kann.';
+      'Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Schulpult neu, damit deine Anmeldung sicher gespeichert werden kann.';
 }

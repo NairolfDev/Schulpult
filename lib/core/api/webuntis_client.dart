@@ -146,7 +146,7 @@ class WebUntisClient {
       'params': {
         'user': _username,
         'password': _password,
-        'client': 'Units',
+        'client': 'Schulpult',
       },
       'jsonrpc': '2.0',
     });

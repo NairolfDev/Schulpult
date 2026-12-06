@@ -9,14 +9,16 @@
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
   </defs>
-  <rect x="296.96" y="296.96" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
+  <rect x="388.14" y="296.96" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
+  <rect x="479.31" y="296.96" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
+  <rect x="570.49" y="296.96" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
   <rect x="661.67" y="296.96" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
   <rect x="296.96" y="388.14" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
-  <rect x="661.67" y="388.14" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
-  <rect x="296.96" y="479.31" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
-  <rect x="661.67" y="479.31" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
-  <rect x="296.96" y="570.49" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
+  <rect x="388.14" y="479.31" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
+  <rect x="479.31" y="479.31" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
+  <rect x="570.49" y="479.31" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
   <rect x="661.67" y="570.49" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
+  <rect x="296.96" y="661.67" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
   <rect x="388.14" y="661.67" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
   <rect x="479.31" y="661.67" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>
   <rect x="570.49" y="661.67" width="65.37" height="65.37" rx="18.3" fill="#FFFFFF"/>

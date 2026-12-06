@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Brand colors of the Units logo (indigo → violet).
+/// Brand colors of the Schulpult logo (indigo → violet).
 abstract final class BrandColors {
   static const indigo = Color(0xFF4F46E5);
   static const violet = Color(0xFF7C3AED);
@@ -264,7 +264,7 @@ SubjectTint _tintFromStripe(Color stripe, Color text, Brightness brightness) {
 }
 
 /// Deterministic subject tint. When [webUntisBackColor] (hex `RRGGBB`) is
-/// given, that color is used instead of the Units palette.
+/// given, that color is used instead of the Schulpult palette.
 SubjectTint subjectTintFor(
   String subjectKey,
   Brightness brightness, {

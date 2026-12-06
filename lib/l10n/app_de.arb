@@ -1,6 +1,6 @@
 {
   "@@locale": "de",
-  "appName": "Units",
+  "appName": "Schulpult",
   "appTagline": "Dein Stundenplan. Klar, schnell, überall.",
   "commonCancel": "Abbrechen",
   "commonSave": "Speichern",
@@ -248,7 +248,7 @@
   "exportSkipCancelled": "Entfallene Stunden weglassen",
   "exportButton": "Exportieren & teilen",
   "exportFailed": "Export fehlgeschlagen.",
-  "welcomeTitle": "Willkommen bei Units",
+  "welcomeTitle": "Willkommen bei Schulpult",
   "welcomeSubtitle": "Der schnelle, schöne Stundenplan für WebUntis.",
   "welcomeFeature1": "Stundenplan mit Änderungen auf einen Blick",
   "welcomeFeature2": "Fehlstunden, Entschuldigungen & Noten im Griff",
@@ -314,7 +314,7 @@
   },
   "profilesActive": "Aktiv",
   "profilesSignOut": "Abmelden",
-  "splashLoading": "Units startet …",
+  "splashLoading": "Schulpult startet …",
   "homeGreetingMorning": "Guten Morgen, {name}",
   "@homeGreetingMorning": {
     "placeholders": {
@@ -490,7 +490,7 @@
   "gradesTabStats": "Statistik",
   "gradesOverall": "Gesamtschnitt",
   "gradesNoGrades": "Noch keine Noten",
-  "gradesNoGradesHint": "Nach jeder Prüfung fragt Units, wie es gelaufen ist. Du kannst auch selbst Noten eintragen.",
+  "gradesNoGradesHint": "Nach jeder Prüfung fragt Schulpult, wie es gelaufen ist. Du kannst auch selbst Noten eintragen.",
   "gradesAdd": "Note eintragen",
   "gradesEdit": "Eintrag bearbeiten",
   "gradesSubject": "Fach",
@@ -1073,7 +1073,7 @@
   "settingsSectionGrades": "Noten",
   "settingsSectionNotifications": "Benachrichtigungen & Sync",
   "settingsSectionData": "Daten & Diagnose",
-  "settingsSectionAbout": "Über Units",
+  "settingsSectionAbout": "Über Schulpult",
   "settingsOtherProfiles": "Weitere Profile",
   "settingsStudentName": "Name auf der Entschuldigung",
   "settingsClassTeacher": "Klassenlehrkraft",
@@ -1101,9 +1101,9 @@
   "settingsThemeDark": "Dunkel",
   "settingsAccent": "Akzentfarbe",
   "settingsSubjectColors": "Fachfarben",
-  "settingsSubjectColorsUnits": "Units",
+  "settingsSubjectColorsUnits": "Schulpult",
   "settingsSubjectColorsWebUntis": "WebUntis",
-  "settingsSubjectColorsHint": "Units nutzt ruhige Farben, die sich nicht mit den Statusfarben beißen.",
+  "settingsSubjectColorsHint": "Schulpult nutzt ruhige Farben, die sich nicht mit den Statusfarben beißen.",
   "settingsCompact": "Kompakte Darstellung",
   "settingsDefaultView": "Standardansicht",
   "settingsMerge": "Doppelstunden verbinden",
@@ -1140,7 +1140,7 @@
   "settingsExportGrades": "Sicherung exportieren",
   "settingsImportGrades": "Sicherung importieren",
   "settingsImportGradesHint": "Füge hier den Inhalt der Sicherungsdatei (JSON) ein.",
-  "settingsImportFailed": "Das sieht nicht nach einer Units-Sicherung aus.",
+  "settingsImportFailed": "Das sieht nicht nach einer Schulpult-Sicherung aus.",
   "settingsImported": "{count, plural, =1{1 Eintrag importiert} other{{count} Einträge importiert}}",
   "@settingsImported": {
     "placeholders": {
@@ -1183,7 +1183,7 @@
   "settingsAboutText": "Ein schneller, schöner WebUntis-Client. Nicht offiziell mit Untis verbunden.",
   "settingsProxy": "CORS-Proxy (Web)",
   "updateTitle": "Update verfügbar",
-  "updateBody": "Units {version} ist da – du nutzt {current}.",
+  "updateBody": "Schulpult {version} ist da – du nutzt {current}.",
   "@updateBody": {
     "placeholders": {
       "version": {
@@ -1200,7 +1200,7 @@
   "updateSkip": "Diese Version überspringen",
   "updateHintAndroid": "Die APK wird im Browser heruntergeladen. Tippe sie danach an und bestätige „Installieren“ – deine Daten bleiben erhalten.",
   "updateHintWindows": "Lade das Setup herunter und starte es – es ersetzt die alte Version.",
-  "updateHintMacos": "Lade die DMG herunter und ziehe Units in den Ordner „Programme“, um die alte Version zu ersetzen.",
+  "updateHintMacos": "Lade die DMG herunter und ziehe Schulpult in den Ordner „Programme“, um die alte Version zu ersetzen.",
   "updateHintLinux": "Lade das Archiv herunter und entpacke es über die alte Version.",
   "updateHintIos": "Installiere die neue Version wie beim ersten Mal (AltStore, Sideloadly oder Xcode) – die Anleitung steht auf der Release-Seite.",
   "updateUpToDate": "Du hast die neueste Version ({version}).",
@@ -1216,7 +1216,7 @@
   "settingsCheckUpdatesHint": "Beim Start, höchstens zweimal am Tag – über GitHub bzw. Google Play.",
   "settingsCheckNow": "Jetzt nach Updates suchen",
   "settingsSyncWatch": "An Smartwatch senden",
-  "settingsSyncWatchHint": "Stundenplan der nächsten Tage für die Units-App auf Wear OS und Apple Watch.",
+  "settingsSyncWatchHint": "Stundenplan der nächsten Tage für die Schulpult-App auf Wear OS und Apple Watch.",
   "filterNow": "Jetzt",
   "filterSlot": "{name}. · {time}",
   "@filterSlot": {
@@ -1282,7 +1282,7 @@
       }
     }
   },
-  "studyPlanHint": "Units verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.",
+  "studyPlanHint": "Schulpult verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Meine“ an.",
   "studyPlanStep": "{subject}: lernen ({step}/{total})",
   "@studyPlanStep": {
     "placeholders": {
@@ -1590,7 +1590,7 @@
   "reminderChannelExcuse": "Entschuldigungsfristen",
   "settingsSectionReminders": "Erinnerungen",
   "settingsRemindersHint": "Werden lokal auf diesem Gerät geplant und nach jedem Abgleich aktualisiert.",
-  "settingsRemindersLinuxHint": "Unter Linux erscheinen Erinnerungen nur, solange Units läuft.",
+  "settingsRemindersLinuxHint": "Unter Linux erscheinen Erinnerungen nur, solange Schulpult läuft.",
   "settingsRemindBriefing": "Morgen-Übersicht",
   "settingsRemindBriefingHint": "Stunden, erster Raum, Entfälle, HÜ und Prüfungen des Tages",
   "settingsRemindAt": "Um {time}",
@@ -1628,7 +1628,7 @@
   "settingsLiveLesson": "Live-Stunde",
   "settingsLiveLessonHint": "Laufende Benachrichtigung mit Restzeit und nächster Stunde",
   "settingsRemindTest": "Test-Erinnerung senden",
-  "settingsRemindTestBody": "So sehen Erinnerungen von Units aus.",
+  "settingsRemindTestBody": "So sehen Erinnerungen von Schulpult aus.",
   "settingsRemindPlanned": "{count, plural, =0{Keine Erinnerung geplant} =1{1 Erinnerung geplant} other{{count} Erinnerungen geplant}}",
   "@settingsRemindPlanned": {
     "placeholders": {
@@ -1666,8 +1666,8 @@
   },
   "qrLoginSubmit": "Anmelden",
   "qrLoginSecretBadge": "Angemeldet per QR-Code",
-  "lockReason": "Entsperre Units, um deinen Stundenplan zu sehen",
-  "lockTitle": "Units ist gesperrt",
+  "lockReason": "Entsperre Schulpult, um deinen Stundenplan zu sehen",
+  "lockTitle": "Schulpult ist gesperrt",
   "lockHint": "Mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren.",
   "lockFailed": "Nicht entsperrt. Versuch es noch einmal.",
   "lockUnlock": "Entsperren",
@@ -1727,5 +1727,5 @@
   "menuSearch": "Suchen …",
   "menuSettings": "Einstellungen …",
   "menuRefresh": "Aktualisieren",
-  "errorKeychain": "Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Units neu, damit deine Anmeldung sicher gespeichert werden kann."
+  "errorKeychain": "Kein Schlüsselbund gefunden. Installiere z. B. gnome-keyring oder KWallet und starte Schulpult neu, damit deine Anmeldung sicher gespeichert werden kann."
 }

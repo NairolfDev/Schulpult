@@ -1,5 +1,5 @@
 // Entry point for the store and README screenshots only: the app filled
-// with generated sample data. It is never shipped; Units itself has no demo
+// with generated sample data. It is never shipped; Schulpult itself has no demo
 // mode.
 //
 //   flutter build web -t tool/screenshots/main.dart -o build/screenshots

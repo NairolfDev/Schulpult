@@ -22,11 +22,11 @@ struct Strings {
     var absences: String { de ? "Fehlstunden" : "Absences" }
     var nextExam: String { de ? "Nächste Prüfung" : "Next exam" }
     var emptyBody: String {
-        de ? "Öffne Units auf deinem iPhone. Der Stundenplan kommt dann automatisch auf die Uhr."
-           : "Open Units on your iPhone. Your timetable then appears here automatically."
+        de ? "Öffne Schulpult auf deinem iPhone. Der Stundenplan kommt dann automatisch auf die Uhr."
+           : "Open Schulpult on your iPhone. Your timetable then appears here automatically."
     }
     var staleHint: String {
-        de ? "Öffne Units am iPhone, um zu aktualisieren." : "Open Units on your iPhone to refresh."
+        de ? "Öffne Schulpult am iPhone, um zu aktualisieren." : "Open Schulpult on your iPhone to refresh."
     }
 
     func minutesLeft(_ minutes: Int) -> String { de ? "noch \(minutes) min" : "\(minutes) min left" }

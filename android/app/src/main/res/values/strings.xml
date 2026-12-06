@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Units</string>
-    <string name="widget_brand" translatable="false">Units</string>
-    <string name="widget_timetable_label">Units · Today</string>
-    <string name="widget_weekly_label">Units · Week</string>
-    <string name="widget_absence_label">Units · Absences</string>
+    <string name="app_name" translatable="false">Schulpult</string>
+    <string name="widget_brand" translatable="false">Schulpult</string>
+    <string name="widget_timetable_label">Schulpult · Today</string>
+    <string name="widget_weekly_label">Schulpult · Week</string>
+    <string name="widget_absence_label">Schulpult · Absences</string>
     <string name="widget_timetable_description">Today\'s lessons with live status</string>
     <string name="widget_weekly_description">The whole school week at a glance</string>
     <string name="widget_absence_description">Unexcused hours and quick excuse note</string>
     <string name="widget_timetable_title">Timetable</string>
     <string name="widget_week_title">Week</string>
     <string name="widget_absences_title">Absences</string>
-    <string name="widget_tap_to_sync">Open Units to sync</string>
+    <string name="widget_tap_to_sync">Open Schulpult to sync</string>
     <string name="widget_no_lessons_loaded">No lessons loaded yet</string>
     <string name="widget_absence_unit">unexcused hours</string>
     <string name="widget_quick_print">Print excuse note</string>
-    <string name="widget_now_next_label">Units · Now &amp; next</string>
-    <string name="widget_agenda_label">Units · Exams &amp; homework</string>
+    <string name="widget_now_next_label">Schulpult · Now &amp; next</string>
+    <string name="widget_agenda_label">Schulpult · Exams &amp; homework</string>
     <string name="widget_now_next_description">The current lesson with time left and what comes next</string>
     <string name="widget_agenda_description">Upcoming exams and open homework</string>
     <string name="widget_now">Now</string>
@@ -25,5 +25,5 @@
     <string name="widget_agenda_exams">Exams</string>
     <string name="widget_agenda_homework">Homework</string>
     <string name="qs_tile_label">Next lesson</string>
-    <string name="qs_tile_open">Open Units</string>
+    <string name="qs_tile_open">Open Schulpult</string>
 </resources>

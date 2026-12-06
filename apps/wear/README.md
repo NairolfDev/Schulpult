@@ -1,11 +1,11 @@
-# Units für Wear OS
+# Schulpult für Wear OS
 
 Die Uhr-App zeigt den Stundenplan vom Handy: die aktuelle Stunde mit Fortschritt, die nächste Stunde, die restlichen Stunden des Tages, die nächsten Schultage, die nächste Prüfung und den Fehlstunden-Stand.
 
-![Units auf Wear OS](../../docs/screenshots/wearos.png)
+![Schulpult auf Wear OS](../../docs/screenshots/wearos.png)
 
-- Die Daten kommen von der Units-App auf dem Handy (Wearable Data Layer, nach jedem Sync). Die Uhr speichert die letzte Kopie und funktioniert auch ohne Handy in der Nähe.
-- Phone- und Uhr-App haben dieselbe Application-ID `dev.nairolf.units` und müssen **mit demselben Schlüssel signiert** sein. Sonst kommen keine Daten an.
+- Die Daten kommen von der Schulpult-App auf dem Handy (Wearable Data Layer, nach jedem Sync). Die Uhr speichert die letzte Kopie und funktioniert auch ohne Handy in der Nähe.
+- Phone- und Uhr-App haben dieselbe Application-ID `dev.nairolf.schulpult` und müssen **mit demselben Schlüssel signiert** sein. Sonst kommen keine Daten an.
 - Krone bzw. Lünette scrollen die Liste (`MainActivity.kt` leitet die Drehung an Flutter weiter).
 - Auf runden Displays werden Einträge am Rand verkleinert, damit nichts abgeschnitten wird.
 - Das Datenformat steht in [`packages/units_watch_payload`](../../packages/units_watch_payload/README.md). Die watchOS-App in `ios/UnitsWatch` liest dasselbe Format.

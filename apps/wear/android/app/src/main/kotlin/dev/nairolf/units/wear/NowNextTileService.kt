@@ -43,7 +43,7 @@ class NowNextTileService : TileService() {
     private fun timeline(payload: WearPayload?, now: Long): TimelineBuilders.Timeline {
         val builder = TimelineBuilders.Timeline.Builder()
         if (payload == null) {
-            builder.addTimelineEntry(entry(empty("Units", WearTexts("").openPhone), null, null))
+            builder.addTimelineEntry(entry(empty("Schulpult", WearTexts("").openPhone), null, null))
             return builder.build()
         }
         val boundaries = payload.boundariesAfter(now, MAX_ENTRIES)
@@ -100,7 +100,7 @@ class NowNextTileService : TileService() {
                 column.addContent(title(next.label))
                 column.addContent(detail(listOf(next.room, texts.from(payload.time(next.start)))))
             }
-            else -> return empty("Units", if (payload.lessons.isEmpty()) texts.noLessons else texts.openPhone)
+            else -> return empty("Schulpult", if (payload.lessons.isEmpty()) texts.noLessons else texts.openPhone)
         }
         return column.build()
     }

@@ -1,9 +1,9 @@
 // Signing for your own (free) Apple ID – see docs/INSTALL.md#ios-und-apple-watch
 //
 // A bundle ID can only be registered once. If Xcode says the ID is not
-// available, change it to something personal, e.g. dev.nairolf.units.yourname
+// available, change it to something personal, e.g. dev.nairolf.schulpult.yourname
 // The watch app (…watchkitapp) and its companion link follow automatically.
-UNITS_BUNDLE_ID = dev.nairolf.units
+UNITS_BUNDLE_ID = dev.nairolf.schulpult
 
 // Your team ID (Xcode → Settings → Accounts), or pick the team in Xcode under
 // Signing & Capabilities for the targets "Runner" and "UnitsWatch".

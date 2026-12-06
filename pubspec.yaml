@@ -1,5 +1,5 @@
 name: units
-description: "Units – a fast, beautiful WebUntis client for students (timetable, absences, grades)."
+description: "Schulpult – a fast, beautiful WebUntis client for students (timetable, absences, grades)."
 publish_to: 'none'
 
 version: 2.0.0+20000

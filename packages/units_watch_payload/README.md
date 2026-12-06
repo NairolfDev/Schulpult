@@ -1,6 +1,6 @@
 # units_watch_payload
 
-The data the Units phone app sends to the watch: today and the next school days, the absence total and the next exam.
+The data the Schulpult phone app sends to the watch: today and the next school days, the absence total and the next exam.
 The format is plain JSON and **is the contract between three apps**:
 
 | Side | Code |
@@ -12,7 +12,7 @@ The format is plain JSON and **is the contract between three apps**:
 ## Transport
 
 The phone calls `watch_connectivity`'s `updateApplicationContext({'units': <json string>, 'v': 1})`:
-- Android: a Wearable `DataItem` at `/watch_connectivity`. The phone and watch app must have the same application ID (`dev.nairolf.units`) **and the same signing key**.
+- Android: a Wearable `DataItem` at `/watch_connectivity`. The phone and watch app must have the same application ID (`dev.nairolf.schulpult`) **and the same signing key**.
 - iOS: `WCSession.updateApplicationContext`; the watch reads `receivedApplicationContext["units"]`.
 
 The phone resends it after every sync; the watch keeps the last copy and works offline.

@@ -81,7 +81,7 @@ class SelfAssessmentStats {
       isEmpty ? 0 : (100 * (1 - meanAbsoluteError / 4)).clamp(0, 100).toDouble();
 }
 
-/// A question Units should ask when the app opens.
+/// A question Schulpult should ask when the app opens.
 class GradePrompt {
   const GradePrompt.estimate(this.entry) : isResult = false;
   const GradePrompt.result(this.entry) : isResult = true;

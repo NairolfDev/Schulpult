@@ -283,7 +283,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
                   reduceMotion: settings.reduceMotion,
                 );
             return MaterialApp.router(
-              title: 'Units',
+              title: 'Schulpult',
               onGenerateTitle: (context) => context.l10n.appName,
               debugShowCheckedModeBanner: false,
               theme: theme(Brightness.light),

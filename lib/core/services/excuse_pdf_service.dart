@@ -63,7 +63,7 @@ class ExcusePdfService {
       theme: theme,
       title: 'Entschuldigung über das Fernbleiben vom Unterricht',
       author: displayName,
-      creator: schoolName.isNotEmpty ? 'Units - $schoolName' : 'Units',
+      creator: schoolName.isNotEmpty ? 'Schulpult - $schoolName' : 'Schulpult',
     );
 
     document.addPage(
@@ -374,7 +374,7 @@ class ExcusePdfService {
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(username, style: const pw.TextStyle(fontSize: 8.5)),
-                pw.Text('Units', style: const pw.TextStyle(fontSize: 8.5)),
+                pw.Text('Schulpult', style: const pw.TextStyle(fontSize: 8.5)),
               ],
             ),
           ),

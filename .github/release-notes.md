@@ -1,4 +1,4 @@
-## Neu in Units {{VERSION}}
+## Neu in Schulpult {{VERSION}}
 
 {{WHATSNEW}}
 
@@ -6,12 +6,12 @@
 
 | Gerät | Datei | Installation |
 |---|---|---|
-| Android (Handy, Tablet, Googlebook/Chromebook) | `Units-{{VERSION}}-android.apk` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#android) |
-| Wear OS (Uhr) | `Units-{{VERSION}}-wearos.apk` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#wear-os) |
-| Windows 10/11 | `Units-{{VERSION}}-windows-setup.exe` (oder `.zip` ohne Installation) | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#windows) |
-| macOS 12+ | `Units-{{VERSION}}-macos.dmg` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#macos) |
-| Linux (x64) | `Units-{{VERSION}}-linux-x64.tar.gz` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#linux) |
-| iPhone + Apple Watch | `Units-{{VERSION}}-ios-unsigned.ipa` | [**Selbst signieren**: Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#ios-und-apple-watch) |
+| Android (Handy, Tablet, Googlebook/Chromebook) | `Schulpult-{{VERSION}}-android.apk` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#android) |
+| Wear OS (Uhr) | `Schulpult-{{VERSION}}-wearos.apk` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#wear-os) |
+| Windows 10/11 | `Schulpult-{{VERSION}}-windows-setup.exe` (oder `.zip` ohne Installation) | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#windows) |
+| macOS 12+ | `Schulpult-{{VERSION}}-macos.dmg` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#macos) |
+| Linux (x64) | `Schulpult-{{VERSION}}-linux-x64.tar.gz` | [Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#linux) |
+| iPhone + Apple Watch | `Schulpult-{{VERSION}}-ios-unsigned.ipa` | [**Selbst signieren**: Anleitung](https://github.com/{{REPO}}/blob/main/docs/INSTALL.md#ios-und-apple-watch) |
 
 Die `.aab`-Dateien sind für Google Play und nicht zum Installieren gedacht.
 Die Prüfsummen stehen in `SHA256SUMS.txt`.

@@ -160,7 +160,7 @@ void main() {
     setWatch(tester, 192);
     final store = await tester.runAsync(() => startedStore(const []));
     await tester.pumpWidget(app(store!, at(9, 0)));
-    expect(find.textContaining('Units'), findsWidgets);
+    expect(find.textContaining('Schulpult'), findsWidgets);
     expect(find.textContaining('phone'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

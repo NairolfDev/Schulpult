@@ -4,12 +4,12 @@
     <uses-feature android:name="android.hardware.type.watch" />
 
     <application
-        android:label="Units"
+        android:label="Schulpult"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher">
 
-        <!-- Needs the Units phone app: the timetable comes from the phone. -->
+        <!-- Needs the Schulpult phone app: the timetable comes from the phone. -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="false" />

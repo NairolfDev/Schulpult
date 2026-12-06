@@ -14,8 +14,8 @@ import 'support/harness.dart';
 
 Map<String, dynamic> _release(String tag, {List<String> assets = const []}) => {
   'tag_name': tag,
-  'name': 'Units $tag',
-  'html_url': 'https://github.com/NairolfDev/Units/releases/tag/$tag',
+  'name': 'Schulpult $tag',
+  'html_url': 'https://github.com/NairolfDev/Schulpult/releases/tag/$tag',
   'body': '## Neu\n- **Wear OS** App\n- Update-Prüfung\n\n| Datei | Plattform |\n|---|---|',
   'published_at': '2026-12-06T10:00:00Z',
   'assets': [
@@ -24,18 +24,18 @@ Map<String, dynamic> _release(String tag, {List<String> assets = const []}) => {
         'name': name,
         'size': 1000,
         'browser_download_url':
-            'https://github.com/NairolfDev/Units/releases/download/$tag/$name',
+            'https://github.com/NairolfDev/Schulpult/releases/download/$tag/$name',
       },
   ],
 };
 
-/// Answers only the "latest release" endpoint of the Units repository; any
+/// Answers only the "latest release" endpoint of the Schulpult repository; any
 /// other URL gets a 400, which the service reports as an error.
 MockClient _github(Object? latest, {int status = 200}) =>
     MockClient((request) async {
       final expected = Uri.https(
         'api.github.com',
-        '/repos/NairolfDev/Units/releases/latest',
+        '/repos/NairolfDev/Schulpult/releases/latest',
       );
       if (request.url != expected) return http.Response('wrong url', 400);
       if (latest == null) return http.Response('{"message":"Not Found"}', 404);
@@ -47,14 +47,14 @@ MockClient _github(Object? latest, {int status = 200}) =>
     });
 
 const _allAssets = [
-  'Units-2.1.0-android.apk',
-  'Units-2.1.0-android-play.aab',
-  'Units-2.1.0-wearos.apk',
-  'Units-2.1.0-windows-setup.exe',
-  'Units-2.1.0-windows.zip',
-  'Units-2.1.0-macos.dmg',
-  'Units-2.1.0-linux-x64.tar.gz',
-  'Units-2.1.0-ios-unsigned.ipa',
+  'Schulpult-2.1.0-android.apk',
+  'Schulpult-2.1.0-android-play.aab',
+  'Schulpult-2.1.0-wearos.apk',
+  'Schulpult-2.1.0-windows-setup.exe',
+  'Schulpult-2.1.0-windows.zip',
+  'Schulpult-2.1.0-macos.dmg',
+  'Schulpult-2.1.0-linux-x64.tar.gz',
+  'Schulpult-2.1.0-ios-unsigned.ipa',
 ];
 
 void main() {
@@ -84,10 +84,10 @@ void main() {
       ];
       String? pick(UpdatePlatform p) =>
           UpdateService.pickAsset(assets, p)?.name;
-      expect(pick(UpdatePlatform.android), 'Units-2.1.0-android.apk');
-      expect(pick(UpdatePlatform.windows), 'Units-2.1.0-windows-setup.exe');
-      expect(pick(UpdatePlatform.macos), 'Units-2.1.0-macos.dmg');
-      expect(pick(UpdatePlatform.linux), 'Units-2.1.0-linux-x64.tar.gz');
+      expect(pick(UpdatePlatform.android), 'Schulpult-2.1.0-android.apk');
+      expect(pick(UpdatePlatform.windows), 'Schulpult-2.1.0-windows-setup.exe');
+      expect(pick(UpdatePlatform.macos), 'Schulpult-2.1.0-macos.dmg');
+      expect(pick(UpdatePlatform.linux), 'Schulpult-2.1.0-linux-x64.tar.gz');
       expect(
         pick(UpdatePlatform.ios),
         isNull,
@@ -105,7 +105,7 @@ void main() {
       );
       expect(update, isNotNull);
       expect(update!.release.version, const AppVersion(2, 1, 0));
-      expect(update.downloadUrl.path, endsWith('/Units-2.1.0-android.apk'));
+      expect(update.downloadUrl.path, endsWith('/Schulpult-2.1.0-android.apk'));
     });
 
     test('no update for the same or an older release', () async {
@@ -147,7 +147,7 @@ void main() {
         );
         expect(
           update!.downloadUrl.toString(),
-          'https://github.com/NairolfDev/Units/releases/tag/v2.1.0',
+          'https://github.com/NairolfDev/Schulpult/releases/tag/v2.1.0',
         );
       },
     );
@@ -181,8 +181,8 @@ void main() {
       setWindowSize(tester, const Size(400, 860));
       SharedPreferences.setMockInitialValues({});
       PackageInfo.setMockInitialValues(
-        appName: 'Units',
-        packageName: 'dev.nairolf.units',
+        appName: 'Schulpult',
+        packageName: 'dev.nairolf.schulpult',
         version: '2.0.0',
         buildNumber: '20000',
         buildSignature: '',
@@ -213,7 +213,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Update verfügbar'), findsOneWidget);
-      expect(find.textContaining('Units 2.1.0 ist da'), findsOneWidget);
+      expect(find.textContaining('Schulpult 2.1.0 ist da'), findsOneWidget);
       expect(find.textContaining('Wear OS'), findsOneWidget);
 
       await tester.tap(find.text('Diese Version überspringen'));

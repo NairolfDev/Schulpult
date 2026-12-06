@@ -1,4 +1,4 @@
-# Builds Units for every platform and publishes a GitHub release.
+# Builds Schulpult for every platform and publishes a GitHub release.
 #
 #   git tag v2.1.0 && git push origin v2.1.0
 #
@@ -77,7 +77,7 @@ jobs:
             echo "publish=$publish"
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
-          echo "### Units $version (build $build, publish=$publish, prerelease=$prerelease)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Schulpult $version (build $build, publish=$publish, prerelease=$prerelease)" >> "$GITHUB_STEP_SUMMARY"
 
   test:
     name: Analyze & test
@@ -173,10 +173,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/Units-$VERSION-android.apk"
-          cp build/app/outputs/bundle/release/app-release.aab "dist/Units-$VERSION-android-play.aab"
-          cp apps/wear/build/app/outputs/flutter-apk/app-release.apk "dist/Units-$VERSION-wearos.apk"
-          cp apps/wear/build/app/outputs/bundle/release/app-release.aab "dist/Units-$VERSION-wearos-play.aab"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/Schulpult-$VERSION-android.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/Schulpult-$VERSION-android-play.aab"
+          cp apps/wear/build/app/outputs/flutter-apk/app-release.apk "dist/Schulpult-$VERSION-wearos.apk"
+          cp apps/wear/build/app/outputs/bundle/release/app-release.aab "dist/Schulpult-$VERSION-wearos-play.aab"
           apksigner="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)"
           for apk in dist/*.apk; do
             echo "== $apk"; "$apksigner" verify --print-certs "$apk" | grep -E "SHA-256|DN" || true
@@ -214,12 +214,12 @@ jobs:
           flutter build linux --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=github
       - name: Package
         run: |
-          stage="$RUNNER_TEMP/stage/Units"
+          stage="$RUNNER_TEMP/stage/Schulpult"
           mkdir -p "$stage" dist
           cp -r build/linux/x64/release/bundle/. "$stage/"
-          cp packaging/linux/install.sh packaging/linux/dev.nairolf.units.desktop \
-            packaging/linux/dev.nairolf.units.png "$stage/"
-          tar -C "$RUNNER_TEMP/stage" -czf "dist/Units-$VERSION-linux-x64.tar.gz" Units
+          cp packaging/linux/install.sh packaging/linux/dev.nairolf.schulpult.desktop \
+            packaging/linux/dev.nairolf.schulpult.png "$stage/"
+          tar -C "$RUNNER_TEMP/stage" -czf "dist/Schulpult-$VERSION-linux-x64.tar.gz" Schulpult
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -254,12 +254,12 @@ jobs:
             Copy-Item "$env:WINDIR\System32\$dll" $release -ErrorAction SilentlyContinue
           }
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path "$release\*" -DestinationPath "dist\Units-$env:VERSION-windows.zip"
+          Compress-Archive -Path "$release\*" -DestinationPath "dist\Schulpult-$env:VERSION-windows.zip"
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\$release" "/DOutputDir=$PWD\dist" packaging\windows\units.iss
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\$release" "/DOutputDir=$PWD\dist" packaging\windows\schulpult.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
@@ -361,7 +361,7 @@ jobs:
           flags=()
           [[ "${{ needs.meta.outputs.prerelease }}" == "true" ]] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "Units $VERSION" --notes-file notes.md --generate-notes --verify-tag "${flags[@]}"
+            --title "Schulpult $VERSION" --notes-file notes.md --generate-notes --verify-tag "${flags[@]}"
 
   play:
     name: Upload to Google Play
@@ -383,8 +383,8 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: dev.nairolf.units
-          releaseFiles: dist/Units-${{ needs.meta.outputs.version }}-android-play.aab
+          packageName: dev.nairolf.schulpult
+          releaseFiles: dist/Schulpult-${{ needs.meta.outputs.version }}-android-play.aab
           track: ${{ vars.PLAY_TRACK || 'internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
           releaseName: ${{ needs.meta.outputs.version }}
@@ -394,8 +394,8 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: dev.nairolf.units
-          releaseFiles: dist/Units-${{ needs.meta.outputs.version }}-wearos-play.aab
+          packageName: dev.nairolf.schulpult
+          releaseFiles: dist/Schulpult-${{ needs.meta.outputs.version }}-wearos-play.aab
           track: wear:${{ vars.PLAY_TRACK || 'internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
           releaseName: ${{ needs.meta.outputs.version }} (Wear OS)

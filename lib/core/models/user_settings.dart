@@ -183,7 +183,7 @@ class UserSettings {
   /// Hue (0–359) of the accent when [accentColor] is `custom`.
   final int accentHue;
 
-  /// Ask for fingerprint, face or device PIN when opening Units.
+  /// Ask for fingerprint, face or device PIN when opening Schulpult.
   final bool appLock;
 
   /// Minutes in the background before the lock applies again (0 = immediately).

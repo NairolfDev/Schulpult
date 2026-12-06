@@ -2,7 +2,7 @@
 
 *Stand: Dezember 2026* · [English below](#english)
 
-Units ist ein inoffizieller, quelloffener Client für WebUntis.
+Schulpult ist ein inoffizieller, quelloffener Client für WebUntis.
 Die App hat keinen eigenen Server. Die Entwickler erhalten **keine** Daten von dir.
 
 ## Welche Daten die App verarbeitet und wohin sie gehen
@@ -27,13 +27,13 @@ Die App hat keinen eigenen Server. Die Entwickler erhalten **keine** Daten von d
 
 **Löschen:** Entferne das Profil in der App unter *Einstellungen → Profile* oder deinstalliere die App. Dann sind alle lokal gespeicherten Daten weg.
 
-Bei Fragen erstelle bitte ein Issue: https://github.com/NairolfDev/Units/issues
+Bei Fragen erstelle bitte ein Issue: https://github.com/NairolfDev/Schulpult/issues
 
 ---
 
 ## English
 
-Units is an unofficial, open-source WebUntis client. It has no server of its own, and the developers receive **no** data from you.
+Schulpult is an unofficial, open-source WebUntis client. It has no server of its own, and the developers receive **no** data from you.
 
 - **Login data** (school, username, password) goes only to your school's WebUntis server. It is stored on your device in the system keychain.
 - **QR login:** the key from the QR code stays on your device. Only a one-time code derived from it (new every 30 seconds) is sent to your school's server.
@@ -49,4 +49,4 @@ Units is an unofficial, open-source WebUntis client. It has no server of its own
 - Data held by WebUntis is the responsibility of your school or Untis GmbH.
 - Removing the profile or uninstalling the app deletes all local data.
 
-Questions: https://github.com/NairolfDev/Units/issues
+Questions: https://github.com/NairolfDev/Schulpult/issues

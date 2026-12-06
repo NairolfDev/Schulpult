@@ -1,17 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/theme/app_theme.dart';
 
-/// Tile pattern of the Units monogram: a "U" made of timetable cells on a
+/// Tile pattern of the Schulpult monogram: an "S" made of timetable cells on a
 /// 5×5 grid. `1` = letter tile, `0` = background cell.
 const List<List<int>> unitsLogoPattern = [
-  [1, 0, 0, 0, 1],
-  [1, 0, 0, 0, 1],
-  [1, 0, 0, 0, 1],
-  [1, 0, 0, 0, 1],
+  [0, 1, 1, 1, 1],
+  [1, 0, 0, 0, 0],
   [0, 1, 1, 1, 0],
+  [0, 0, 0, 0, 1],
+  [1, 1, 1, 1, 0],
 ];
 
-/// The Units app mark (rounded square with indigo → violet gradient).
+/// The Schulpult app mark (rounded square with indigo → violet gradient).
 class UnitsLogo extends StatelessWidget {
   const UnitsLogo({
     super.key,
@@ -31,7 +31,7 @@ class UnitsLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Units',
+      label: 'Schulpult',
       image: true,
       child: SizedBox.square(
         dimension: size,
@@ -111,7 +111,7 @@ class _UnitsLogoPainter extends CustomPainter {
       oldDelegate.tileColor != tileColor;
 }
 
-/// Logo with the "Units" word mark next to it.
+/// Logo with the "Schulpult" word mark next to it.
 class UnitsWordmark extends StatelessWidget {
   const UnitsWordmark({super.key, this.size = 32});
 
@@ -125,7 +125,7 @@ class UnitsWordmark extends StatelessWidget {
         UnitsLogo(size: size),
         SizedBox(width: size * 0.32),
         Text(
-          'Units',
+          'Schulpult',
           style: TextStyle(
             fontSize: size * 0.62,
             fontWeight: FontWeight.w800,

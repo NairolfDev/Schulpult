@@ -20,7 +20,7 @@ android {
     defaultConfig {
         // Permanent: identifies the app on Google Play and for updates.
         // (The Kotlin namespace above stays com.units.units.)
-        applicationId = "dev.nairolf.units"
+        applicationId = "dev.nairolf.schulpult"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24

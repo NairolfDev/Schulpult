@@ -126,7 +126,7 @@ class WearTexts(language: String) {
     val then get() = if (de) "DANACH" else "THEN"
     val free get() = if (de) "Frei" else "Free"
     val noLessons get() = if (de) "Keine Stunden" else "No lessons"
-    val openPhone get() = if (de) "Öffne Units am Handy." else "Open Units on your phone."
+    val openPhone get() = if (de) "Öffne Schulpult am Handy." else "Open Schulpult on your phone."
     val today get() = if (de) "Heute" else "Today"
     val tomorrow get() = if (de) "Morgen" else "Tomorrow"
 

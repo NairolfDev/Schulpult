@@ -1,6 +1,6 @@
 # Google Play
 
-Die Builds dafür entstehen bei jedem Release automatisch: `Units-X.Y.Z-android-play.aab` (Handy, Tablet, Chromebook) und `Units-X.Y.Z-wearos-play.aab` (Uhr, gleiche Application-ID `dev.nairolf.units`).
+Die Builds dafür entstehen bei jedem Release automatisch: `Schulpult-X.Y.Z-android-play.aab` (Handy, Tablet, Chromebook) und `Schulpult-X.Y.Z-wearos-play.aab` (Uhr, gleiche Application-ID `dev.nairolf.schulpult`).
 Die Play-Builds nutzen für Updates das In-App-Update von Google (Kanal `play`) und fragen nicht GitHub.
 
 ## Was es kostet und wie lange es dauert
@@ -12,12 +12,12 @@ Die Play-Builds nutzen für Updates das In-App-Update von Google (Kanal `play`) 
 
 ## Einrichtung (einmalig)
 
-1. Lege in der [Play Console](https://play.google.com/console) eine **App erstellen**: Name „Units“, Standardsprache Deutsch, Typ App, kostenlos.
+1. Lege in der [Play Console](https://play.google.com/console) eine **App erstellen**: Name „Schulpult“, Standardsprache Deutsch, Typ App, kostenlos.
 2. **App-Signatur:** Wähle bei *Einrichten → App-Signatur* die Option **„Eigenen Schlüssel verwenden“** und lade den Release-Schlüssel hoch (`units-release.jks`, mit dem PEPK-Tool aus der Konsole).
    - Dann haben die Play-Version und die APKs von GitHub **dieselbe Signatur**. Nutzer können zwischen beiden wechseln, und eine Uhr-App aus Play funktioniert mit einer Handy-App von GitHub.
    - Lässt du Google einen neuen Schlüssel erzeugen, geht beides nicht.
-3. **Erster Upload von Hand:** Lade unter *Testen → Interner Test → Neuer Release* `Units-X.Y.Z-android-play.aab` hoch. Die API kann erst Uploads annehmen, wenn es den ersten Build gibt.
-4. **Wear OS hinzufügen:** Füge unter *Einrichten → Erweiterte Einstellungen → Formfaktoren* „Wear OS“ hinzu. Lade dann im Wear-OS-Track `Units-X.Y.Z-wearos-play.aab` hoch und ergänze die Uhr-Screenshots (rund, mindestens 384 × 384). Die Wear-App ist als nicht eigenständig markiert (`standalone=false`), weil sie die Handy-App braucht.
+3. **Erster Upload von Hand:** Lade unter *Testen → Interner Test → Neuer Release* `Schulpult-X.Y.Z-android-play.aab` hoch. Die API kann erst Uploads annehmen, wenn es den ersten Build gibt.
+4. **Wear OS hinzufügen:** Füge unter *Einrichten → Erweiterte Einstellungen → Formfaktoren* „Wear OS“ hinzu. Lade dann im Wear-OS-Track `Schulpult-X.Y.Z-wearos-play.aab` hoch und ergänze die Uhr-Screenshots (rund, mindestens 384 × 384). Die Wear-App ist als nicht eigenständig markiert (`standalone=false`), weil sie die Handy-App braucht.
 5. **Store-Eintrag:** Texte, Grafiken und Fragebögen stehen unten.
 6. **Geschlossener Test:** Lade mindestens 12 Tester ein (z. B. per Google-Gruppe) und lass ihn 14 Tage laufen. Danach kannst du den Produktionszugang beantragen.
 
@@ -41,7 +41,7 @@ Die Play-Builds nutzen für Updates das In-App-Update von Google (Kanal `play`) 
 
 **Ausführliche Beschreibung (DE)** (höchstens 4000 Zeichen)
 ```
-Units ist ein moderner, inoffizieller Client für WebUntis – Stundenplan, Planer, Noten und Fehlzeiten in einer App.
+Schulpult ist ein moderner, inoffizieller Client für WebUntis – Stundenplan, Planer, Noten und Fehlzeiten in einer App.
 
 STUNDENPLAN
 • Startet in der aktuellen Woche (am Wochenende in der nächsten)
@@ -77,12 +77,12 @@ UND MEHR
 • Wear-OS-App mit Tile und Komplikation: aktuelle und nächste Stunde am Handgelenk
 • Mehrere Schulen/Profile, Deutsch und Englisch
 
-Units ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule.
+Schulpult ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule.
 
-Units ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der Untis GmbH.
+Schulpult ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der Untis GmbH.
 ```
 
-**Full description (EN)**: translate the German text above. Keep the last paragraph: "Units is not an official product of Untis GmbH. WebUntis is a trademark of Untis GmbH."
+**Full description (EN)**: translate the German text above. Keep the last paragraph: "Schulpult is not an official product of Untis GmbH. WebUntis is a trademark of Untis GmbH."
 
 **Grafiken**
 - App-Symbol 512 × 512: [`distribution/play/icon-512.png`](../distribution/play/icon-512.png)
@@ -94,7 +94,7 @@ Units ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der U
 
 ## Fragebögen in der Play Console
 
-- **Datenschutzerklärung:** `https://github.com/NairolfDev/Units/blob/main/docs/PRIVACY.md`. Das Repository muss dafür öffentlich sein.
+- **Datenschutzerklärung:** `https://github.com/NairolfDev/Schulpult/blob/main/docs/PRIVACY.md`. Das Repository muss dafür öffentlich sein.
 - **Datensicherheit:**
   - Die App übermittelt Daten nur zur Funktion an den WebUntis-Server der Schule.
   - Angeben: *Personenbezogene Daten → Name, Nutzer-IDs* (Benutzername) als „erfasst“, Zweck „App-Funktionalität“, nicht weitergegeben, Übertragung verschlüsselt, kein Tracking.
@@ -111,6 +111,6 @@ Units ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der U
 - **Inhaltsbewertung (IARC):** Bildungs-/Nachschlage-App ohne problematische Inhalte. Das ergibt in der Regel USK 0 / PEGI 3.
 - **App-Zugriff:**
   - Für die Prüfung braucht Google eine Anmeldung.
-  - Units hat keinen Demo-Modus. Gib in der Play Console unter *App-Zugriff* einen WebUntis-Testzugang an: Schule (Server und Schulname), Benutzername und Passwort, z. B. einen eigenen Schüler-Account oder einen Testzugang, den die Schule bereitstellt.
+  - Schulpult hat keinen Demo-Modus. Gib in der Play Console unter *App-Zugriff* einen WebUntis-Testzugang an: Schule (Server und Schulname), Benutzername und Passwort, z. B. einen eigenen Schüler-Account oder einen Testzugang, den die Schule bereitstellt.
   - Ein Account mit QR-Login (SSO) eignet sich dafür nicht, Google braucht Benutzername und Passwort.
 - **Nachrichten/Behörden/Finanzen:** nicht zutreffend.

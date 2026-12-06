@@ -1,6 +1,6 @@
-# Units brand assets
+# Schulpult brand assets
 
-The Units mark is a **raster monogram**: a "U" built from timetable tiles on a
+The Schulpult mark is a **raster monogram**: an "S" built from timetable tiles on a
 5×5 grid, on an indigo (`#4F46E5`) → violet (`#7C3AED`) plate. In the app it is
 drawn by `UnitsLogo` (`lib/core/widgets/units_logo.dart`); these files are the
 sources for launcher and web icons.

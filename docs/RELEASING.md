@@ -8,13 +8,13 @@ Ein Git-Tag `vX.Y.Z` reicht. Den Rest erledigt [`.github/workflows/release.yml`]
 
 | Datei | Gebaut auf | Hinweis |
 |---|---|---|
-| `Units-X.Y.Z-android.apk` | Ubuntu | signiert mit dem Release-Schlüssel, Kanal `github` (Update-Prüfung über GitHub) |
-| `Units-X.Y.Z-android-play.aab` | Ubuntu | für Google Play, Kanal `play` (In-App-Update von Google) |
-| `Units-X.Y.Z-wearos.apk` / `-wearos-play.aab` | Ubuntu | gleiche Application-ID, versionCode `1_000_000_000 + Build` |
-| `Units-X.Y.Z-linux-x64.tar.gz` | Ubuntu 22.04 | mit `install.sh` und Menüeintrag |
-| `Units-X.Y.Z-windows-setup.exe` / `-windows.zip` | Windows | Inno Setup, VC++-Runtime liegt bei |
-| `Units-X.Y.Z-macos.dmg` | macOS | ad-hoc signiert, nicht notarisiert |
-| `Units-X.Y.Z-ios-unsigned.ipa` | macOS | unsigniert, enthält die Apple-Watch-App |
+| `Schulpult-X.Y.Z-android.apk` | Ubuntu | signiert mit dem Release-Schlüssel, Kanal `github` (Update-Prüfung über GitHub) |
+| `Schulpult-X.Y.Z-android-play.aab` | Ubuntu | für Google Play, Kanal `play` (In-App-Update von Google) |
+| `Schulpult-X.Y.Z-wearos.apk` / `-wearos-play.aab` | Ubuntu | gleiche Application-ID, versionCode `1_000_000_000 + Build` |
+| `Schulpult-X.Y.Z-linux-x64.tar.gz` | Ubuntu 22.04 | mit `install.sh` und Menüeintrag |
+| `Schulpult-X.Y.Z-windows-setup.exe` / `-windows.zip` | Windows | Inno Setup, VC++-Runtime liegt bei |
+| `Schulpult-X.Y.Z-macos.dmg` | macOS | ad-hoc signiert, nicht notarisiert |
+| `Schulpult-X.Y.Z-ios-unsigned.ipa` | macOS | unsigniert, enthält die Apple-Watch-App |
 | `SHA256SUMS.txt` | | Prüfsummen |
 
 ## Einmalig: Signierschlüssel für Android
@@ -26,7 +26,7 @@ Das ist Pflicht, damit Updates über alte Versionen installiert werden und Handy
 ```bash
 keytool -genkeypair -v -keystore units-release.jks -alias units \
   -keyalg RSA -keysize 4096 -validity 10000 \
-  -dname "CN=Units, O=Units, C=AT"
+  -dname "CN=Schulpult, O=Schulpult, C=AT"
 
 base64 -w0 units-release.jks | gh secret set UNITS_KEYSTORE_BASE64   # macOS: base64 -i units-release.jks
 gh secret set UNITS_KEYSTORE_PASSWORD     # fragt nach dem Wert
@@ -59,7 +59,7 @@ Die Update-Prüfung der App bietet es nicht an, weil sie nur `releases/latest` a
 **Testlauf ohne Veröffentlichung:** Starte unter *Actions → Release → Run workflow* einen Lauf, optional mit einer Version.
 Alle Dateien landen nur als Artefakte am Lauf. Ohne Schlüssel werden sie mit dem Debug-Schlüssel signiert.
 
-**Die Update-Prüfung braucht ein öffentliches Repository:** Die App fragt `api.github.com/repos/NairolfDev/Units/releases/latest` ohne Token ab.
+**Die Update-Prüfung braucht ein öffentliches Repository:** Die App fragt `api.github.com/repos/NairolfDev/Schulpult/releases/latest` ohne Token ab.
 Bei einem privaten Repository antwortet GitHub mit 404, und die App meldet einfach kein Update.
 
 ## iOS und watchOS

@@ -8,7 +8,7 @@
 # its configuration and xcodebuild archives for a generic iOS device.
 set -euo pipefail
 VERSION="$1"; BUILD="$2"; OUT="$3"
-ARCHIVE="$(mktemp -d)/Units.xcarchive"
+ARCHIVE="$(mktemp -d)/Schulpult.xcarchive"
 LOG="${RUNNER_TEMP:-/tmp}/xcodebuild-ios.log"
 
 flutter build ios --release --config-only --no-codesign \
@@ -33,5 +33,5 @@ test -d "$APP/Watch/UnitsWatch.app" || { echo "::error::Watch app missing in $AP
 STAGE="$(mktemp -d)"
 mkdir -p "$STAGE/Payload" "$OUT"
 cp -R "$APP" "$STAGE/Payload/"
-(cd "$STAGE" && zip -qry "$OLDPWD/$OUT/Units-$VERSION-ios-unsigned.ipa" Payload)
-echo "IPA: $OUT/Units-$VERSION-ios-unsigned.ipa"
+(cd "$STAGE" && zip -qry "$OLDPWD/$OUT/Schulpult-$VERSION-ios-unsigned.ipa" Payload)
+echo "IPA: $OUT/Schulpult-$VERSION-ios-unsigned.ipa"

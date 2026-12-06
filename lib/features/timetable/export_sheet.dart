@@ -84,7 +84,7 @@ Future<void> exportCalendar(BuildContext context, AppController controller) asyn
     lessons: lessons,
     exams: exams,
     skipCancelled: skipCancelled,
-    calendarName: 'Units – ${controller.activeProfile?.schoolLabel ?? ''}'.trim(),
+    calendarName: 'Schulpult – ${controller.activeProfile?.schoolLabel ?? ''}'.trim(),
     subjectLongNames: controller.subjectLongNames,
   );
   if (!context.mounted) return;

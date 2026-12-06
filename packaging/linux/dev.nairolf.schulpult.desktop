@@ -1,13 +1,13 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Units
+Name=Schulpult
 GenericName=Stundenplan
 Comment=WebUntis-Stundenplan, Noten und Fehlzeiten
 Comment[en]=WebUntis timetable, grades and absences
-Exec=units
-Icon=dev.nairolf.units
+Exec=schulpult
+Icon=dev.nairolf.schulpult
 Terminal=false
 Categories=Education;Office;Calendar;
 Keywords=WebUntis;Untis;Stundenplan;Schule;timetable;school;
-StartupWMClass=units
+StartupWMClass=schulpult

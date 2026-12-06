@@ -1,13 +1,13 @@
-# Units – WebUntis, aber schön
+# Schulpult – WebUntis, aber schön
 
-Units ist ein inoffizieller Client für [WebUntis](https://webuntis.com) in Flutter.
+Schulpult ist ein inoffizieller Client für [WebUntis](https://webuntis.com) in Flutter.
 Schwerpunkt ist Android, auch im Laptop-Modus auf dem Googlebook bzw. Chromebook.
 Die App läuft außerdem unter Windows, macOS, Linux, auf dem iPhone und im Browser.
 Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
 
 ## Download
 
-**[→ Neueste Version](https://github.com/NairolfDev/Units/releases/latest)** · [Installationsanleitung](docs/INSTALL.md)
+**[→ Neueste Version](https://github.com/NairolfDev/Schulpult/releases/latest)** · [Installationsanleitung](docs/INSTALL.md)
 
 | Android | Wear OS | Windows | macOS | Linux | iPhone + Apple Watch |
 |---|---|---|---|---|---|
@@ -16,7 +16,7 @@ Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
 Die App prüft selbst, ob es eine neue Version gibt, und fragt dann nach dem Update.
 Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
-![Units auf dem Handy: Willkommen, Start, Stundenplan (dunkel), Planer, Noten, Fehlzeiten](docs/screenshots/phone-de.png)
+![Schulpult auf dem Handy: Willkommen, Start, Stundenplan (dunkel), Planer, Noten, Fehlzeiten](docs/screenshots/phone-de.png)
 
 | Stundenplan im Laptop-Fenster | Details (dunkel, Englisch) | Notenstatistik |
 |---|---|---|
@@ -107,7 +107,7 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
 **Uhr-Apps (Wear OS und Apple Watch)**
 
-![Units auf Wear OS](docs/screenshots/wearos.png)
+![Schulpult auf Wear OS](docs/screenshots/wearos.png)
 
 - Aktuelle Stunde mit Fortschritt, nächste Stunde, restlicher Tag und die nächsten Schultage.
 - Dazu die nächste Prüfung und der Fehlstunden-Stand.
@@ -187,12 +187,12 @@ test/              Logik-, Client- und UI-Tests (UI-Tests laufen mit Beispieldat
 
 Datenschutz: [docs/PRIVACY.md](docs/PRIVACY.md)
 
-Units ist kein offizielles Produkt von Untis GmbH.
+Schulpult ist kein offizielles Produkt von Untis GmbH.
 
 ## Lizenz
 
-Units steht unter der **GNU General Public License, Version 3 oder (nach deiner Wahl) jeder späteren Version** (GPL-3.0-or-later), siehe [`LICENSE`](LICENSE).
+Schulpult steht unter der **GNU General Public License, Version 3 oder (nach deiner Wahl) jeder späteren Version** (GPL-3.0-or-later), siehe [`LICENSE`](LICENSE).
 Die Lizenzen der verwendeten Pakete zeigt die App unter *Einstellungen → Über → Lizenzen*.
 
-Kurz gesagt (rechtlich gilt nur der Lizenztext): Du darfst Units benutzen, untersuchen, verändern und weitergeben. Weitergegebene, auch veränderte Fassungen müssen unter derselben Lizenz und mit Quellcode erscheinen. Es gibt keine Gewährleistung.
-Units ist ein privates Schülerprojekt ohne Verbindung zu Untis GmbH, Eduvidual oder Google.
+Kurz gesagt (rechtlich gilt nur der Lizenztext): Du darfst Schulpult benutzen, untersuchen, verändern und weitergeben. Weitergegebene, auch veränderte Fassungen müssen unter derselben Lizenz und mit Quellcode erscheinen. Es gibt keine Gewährleistung.
+Schulpult ist ein privates Schülerprojekt ohne Verbindung zu Untis GmbH, Eduvidual oder Google.
