@@ -396,7 +396,9 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: dev.nairolf.schulpult
           releaseFiles: dist/Schulpult-${{ needs.meta.outputs.version }}-wearos-play.aab
-          track: wear:${{ vars.PLAY_TRACK || 'internal' }}
+          # Wear OS has no closed-test track by default (only wear:internal,
+          # wear:beta, wear:production); PLAY_WEAR_TRACK overrides it.
+          track: ${{ vars.PLAY_WEAR_TRACK || 'wear:internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
           releaseName: ${{ needs.meta.outputs.version }} (Wear OS)
           whatsNewDirectory: distribution/whatsnew
