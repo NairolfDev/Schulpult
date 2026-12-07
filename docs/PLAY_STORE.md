@@ -88,7 +88,7 @@ Schulpult ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke d
 - App-Symbol 512 × 512: [`distribution/play/icon-512.png`](../distribution/play/icon-512.png)
 - Vorstellungsgrafik 1024 × 500: [`distribution/play/feature-graphic.png`](../distribution/play/feature-graphic.png)
 - Screenshots Handy: einzelne Bildschirme im Format 9:16 liegen in `docs/screenshots/store/`. Neu erzeugen lassen sie sich mit dem Screenshot-Build `flutter build web -t tool/screenshots/main.dart` (Beispieldaten, wird nicht ausgeliefert).
-- Screenshots Wear OS: einzelne runde Screens wie in `docs/screenshots/wearos.png`.
+- Screenshots Wear OS: quadratisch 454 × 454 ohne Transparenz in `docs/screenshots/store/de-wear-*.png`, gerendert aus `WearHome` mit Beispieldaten und den Roboto-Schriften des Flutter-SDK.
 
 **Kategorie:** Bildung · **Kontakt:** Website bzw. Issues-Seite des Repositorys
 
