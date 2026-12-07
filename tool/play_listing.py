@@ -63,7 +63,7 @@ def main():
                                       media_body=MediaFileUpload(path, mimetype='image/png'), **kw).execute()
             print(f'{lang}: {kind} x{len(files)}')
 
-    edits.commit(changesNotSentForReview=False, **kw).execute()
+    edits.commit(**kw).execute()
     print('listing committed')
 
 
