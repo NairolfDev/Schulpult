@@ -2,6 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/calendar_sync.dart';
+import 'package:units/core/services/device_calendar.dart';
+
+import 'support/harness.dart';
 
 UntisLesson lesson(int date, int start, int end, {String subject = 'M', String? code, String teacher = 'Hu', String org = ''}) => UntisLesson(
       id: start,
@@ -153,5 +156,22 @@ void main() {
       expect(back.cancelled, isTrue);
       expect(back.id, 'x');
     });
+  });
+
+  test('entries do not depend on the merge setting or on ticking homework off', () async {
+    final controller = await demoController(mondayMorning);
+    Set<String> keys() => {for (final e in DeviceCalendar.desiredFrom(controller, de: true)) e.key};
+    final before = keys();
+    expect(before, isNotEmpty);
+
+    // Nothing may vanish (a vanished entry becomes "Abgesagt: …"); the demo
+    // may load another week meanwhile, so more is fine.
+    await controller.updateSettings(controller.settings.copyWith(mergeDoubleLessons: !controller.settings.mergeDoubleLessons));
+    expect(keys().containsAll(before), isTrue);
+
+    for (final h in controller.homeworks) {
+      await controller.setHomeworkDone(h, true);
+    }
+    expect(keys().containsAll(before), isTrue);
   });
 }

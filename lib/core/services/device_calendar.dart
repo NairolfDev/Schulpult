@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/services/calendar_sync.dart';
+import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/state/app_controller.dart';
 
 /// Schulpult's own calendar on the device (Android CalendarContract, iOS
@@ -57,26 +58,15 @@ class DeviceCalendar {
             key: TrackedEvent.fromJson(key, (value as Map).cast<String, dynamic>()),
       };
 
-      final known = controller.knownLessons;
       final de = controller.settings.languageCode == 'de' ||
           (controller.settings.languageCode == 'system' && PlatformDispatcher.instance.locale.languageCode == 'de');
       final now = controller.now;
-      final desired = desiredCalendarEvents(
-        now: now,
-        de: de,
-        lessons: controller.displayLessons(known),
-        exams: controller.exams,
-        homework: controller.openHomeworks,
-        assignments: controller.eduvidual.assignments,
-        subjectNames: controller.subjectLongNames,
-        eduvidualSite: controller.eduvidual.siteUrl,
-      );
       final next = await syncCalendar(
-        desired: desired,
+        desired: desiredFrom(controller, de: de),
         tracked: tracked,
         now: now,
         de: de,
-        lessonDays: {for (final l in known) l.date},
+        lessonDays: {for (final l in controller.knownLessons) l.date},
         upsert: (event, id) => _channel.invokeMethod<String>('upsert', {
           ...event.toJson(),
           'calendarId': calendarId,
@@ -88,6 +78,21 @@ class DeviceCalendar {
       debugPrint('Calendar sync failed: $e');
     }
   }
+
+  /// The entries the active profile should have. Independent of display
+  /// settings and of ticking things off in the app: either would otherwise
+  /// make entries vanish and turn into "Abgesagt: …".
+  @visibleForTesting
+  static List<CalendarEvent> desiredFrom(AppController controller, {required bool de}) => desiredCalendarEvents(
+        now: controller.now,
+        de: de,
+        lessons: TimetableAnalyzer.mergeConsecutiveLessons(controller.knownLessons),
+        exams: controller.exams,
+        homework: controller.homeworks,
+        assignments: controller.eduvidual.assignments,
+        subjectNames: controller.subjectLongNames,
+        eduvidualSite: controller.eduvidual.siteUrl,
+      );
 
   /// Turning the sync off removes Schulpult's calendar with all its events.
   static Future<void> remove() async {

@@ -64,8 +64,9 @@ def main():
             print(f'{lang}: {kind} x{len(files)}')
 
     # Play sends listing changes for review automatically (the parameter
-    # changesNotSentForReview is refused), so the service account needs a
-    # permission that may send changes for review; otherwise this is a 403.
+    # changesNotSentForReview is refused). Unresolved: this commit still gets
+    # a 403 although the texts and images upload fine; probably a missing
+    # Play Console permission of the service account.
     edits.commit(**kw).execute()
     print('listing committed')
 
