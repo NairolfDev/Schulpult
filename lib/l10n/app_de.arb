@@ -1217,6 +1217,9 @@
   "settingsCheckNow": "Jetzt nach Updates suchen",
   "settingsSyncWatch": "An Smartwatch senden",
   "settingsSyncWatchHint": "Stundenplan der nächsten Tage für die Schulpult-App auf Wear OS und Apple Watch.",
+  "settingsCalendarSync": "In den Kalender eintragen",
+  "settingsCalendarSyncHint": "Prüfungen, Entfälle, Supplierungen, späterer Schulbeginn und Abgabefristen landen im eigenen Kalender „Schulpult“ auf dem Gerät. Ausschalten entfernt den Kalender wieder.",
+  "settingsCalendarDenied": "Ohne Zugriff auf den Kalender geht das nicht. Du kannst ihn in den Systemeinstellungen erlauben.",
   "filterNow": "Jetzt",
   "filterSlot": "{name}. · {time}",
   "@filterSlot": {

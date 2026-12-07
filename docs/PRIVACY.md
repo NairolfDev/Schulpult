@@ -14,8 +14,9 @@ Die App hat keinen eigenen Server. Die Entwickler erhalten **keine** Daten von d
 | Stundenplan, Prüfungen, Hausübungen, Lehrstoff, Fehlzeiten, Noten, Nachrichten, Ferien, Tagesnachrichten der Schule | vom WebUntis-Server deiner Schule auf dein Gerät | Anzeige in der App |
 | Suchbegriff der Schulsuche | `mobile.webuntis.com` (Untis GmbH) | Schule finden |
 | Versionsabfrage (ohne persönliche Daten, deine IP-Adresse ist für GitHub sichtbar) | `api.github.com` | Update-Prüfung, abschaltbar unter *Einstellungen → Über* |
-| Eduvidual (optional): Benutzername, Passwort | direkt an `www.eduvidual.at` (`login/token.php`). Gespeichert wird nur das zurückgegebene Token. | Anmeldung |
+| Eduvidual (optional): Benutzername, Passwort | direkt an `www.eduvidual.at` (`login/token.php`). Gespeichert werden das zurückgegebene Token (im System-Schlüsselbund) und dein Benutzername, nie das Passwort. | Anmeldung |
 | Eduvidual: Kurse, Abgaben samt Abgabestatus, Termine, Noten, Kursinhalte und Dateien | von `www.eduvidual.at` auf dein Gerät | Anzeige, Fristen-Erinnerungen und Unterlagen-Ordner |
+| Prüfungen, Entfälle, Supplierungen, späterer Schulbeginn, Abgabefristen (nur wenn eingeschaltet) | in den eigenen Kalender „Schulpult“ auf deinem Gerät (Android, iOS). Andere Kalender werden nicht gelesen. Wird der Gerätekalender mit einem Konto synchronisiert (z. B. iCloud), landen die Einträge auch dort. | *Einstellungen → In den Kalender eintragen*. Ausschalten entfernt den Kalender. |
 | Kompakter Stundenplan | von deinem Handy auf deine Uhr (Google Wearable Data Layer bzw. Apple WatchConnectivity) | Uhr-App, abschaltbar unter *Einstellungen* |
 
 - Zugangsdaten werden nur auf deinem Gerät gespeichert, verschlüsselt im System-Schlüsselbund (Android Keystore, Apple Keychain, Windows Credential Manager, libsecret).
@@ -41,8 +42,9 @@ Schulpult is an unofficial, open-source client for WebUntis and (optionally) Edu
 - **Login data** (school, username, password) goes only to your school's WebUntis server. It is stored on your device in the system keychain.
 - **QR login:** the key from the QR code stays on your device. Only a one-time code derived from it (new every 30 seconds) is sent to your school's server.
 - **Timetable, exams, homework, lesson topics, absences, grades, messages, holidays and the school's daily news** are loaded from your school's WebUntis server and shown on your device.
-- **Eduvidual (optional):** username and password go only to `www.eduvidual.at` (`login/token.php`); only the returned token is stored, in the system keychain. Courses, assignments with submission status, events, grades, course contents and files are loaded from `www.eduvidual.at`.
+- **Eduvidual (optional):** username and password go only to `www.eduvidual.at` (`login/token.php`); the app keeps the returned token (in the system keychain) and your username, never the password. Courses, assignments with submission status, events, grades, course contents and files are loaded from `www.eduvidual.at`.
 - **Documents folder (desktop):** course files are written only to the folder you choose. The app never deletes anything there.
+- **Calendar (optional):** exams, cancellations, substitutions, a later school start and deadlines are written into an own "Schulpult" calendar on your device (Android, iOS). Other calendars are not read. If your device calendar syncs with an account (e.g. iCloud), the entries end up there too. Turning it off removes the calendar.
 - **Camera:** only used to scan the login QR code. The image is processed on the device and neither stored nor sent.
 - **Fingerprint / face:** the app lock asks the operating system and only learns "unlocked" or "not unlocked", never any biometric data.
 - **Exports** (CSV, backup, week image) only go where you save or share the file.

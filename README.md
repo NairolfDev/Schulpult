@@ -98,6 +98,7 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Ein Offline-Hinweis zeigt, wie alt die Daten sind. Beim Zurückkehren in die App wird neu geladen.
 - „Bewegung reduzieren“ und Haptik lassen sich schalten. Bis 200 % Schriftgröße bleibt alles lesbar.
 - Deutsch und Englisch. Standard ist die Systemsprache, umstellbar in den Einstellungen.
+- **Kalender-Sync** (Android, iOS, optional): Prüfungen, Entfälle, Supplierungen, späterer Schulbeginn und Abgabefristen landen im eigenen Gerätekalender „Schulpult“. Änderungen werden nachgeführt, Zurückgenommenes wird als „Abgesagt:“ markiert, selbst gelöschte Einträge kommen nicht wieder.
 - Kalender-Export als `.ics`.
 - Update-Prüfung über GitHub Releases mit Dialog „Später“ / „Diese Version überspringen“. Builds aus Google Play nutzen das In-App-Update von Google.
 

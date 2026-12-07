@@ -75,6 +75,10 @@
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Schulpult uses Face ID only for the optional app lock. Nothing leaves your device.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Schulpult writes exams, cancellations and deadlines into its own "Schulpult" calendar, if you turn this on. Your other calendars are not read.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Schulpult writes exams, cancellations and deadlines into its own "Schulpult" calendar, if you turn this on. Your other calendars are not read.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Schulpult uses the camera only to scan the WebUntis login QR code. Nothing is recorded or uploaded.</string>
 	<key>CFBundleURLTypes</key>

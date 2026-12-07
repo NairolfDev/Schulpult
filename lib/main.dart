@@ -8,6 +8,7 @@ import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/app_shortcuts.dart';
 import 'package:units/core/services/background_sync.dart';
 import 'package:units/core/services/desktop_window.dart';
+import 'package:units/core/services/device_calendar.dart';
 import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/system_accent.dart';
@@ -123,6 +124,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     _ticker.tick();
     await WidgetSyncService.syncFromController(_controller);
     await WatchSyncService.syncFromController(_controller);
+    unawaited(DeviceCalendar.syncFromController(_controller));
     _reminders.scheduleSoon();
   }
 
@@ -172,6 +174,11 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
         previous.languageCode != next.languageCode ||
         (next.syncToWatch && !previous.syncToWatch)) {
       await WatchSyncService.syncFromController(_controller);
+    }
+    if (next.calendarSync && !previous.calendarSync) {
+      unawaited(DeviceCalendar.syncFromController(_controller));
+    } else if (!next.calendarSync && previous.calendarSync) {
+      unawaited(DeviceCalendar.remove());
     }
   }
 

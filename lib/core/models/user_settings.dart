@@ -26,6 +26,7 @@ class UserSettings {
     this.corsProxyUrl = '',
     this.checkForUpdates = true,
     this.syncToWatch = true,
+    this.calendarSync = false,
     this.homeCardOrder = homeCardIds,
     this.homeHiddenCards = const [],
     this.remindBriefing = false,
@@ -138,6 +139,10 @@ class UserSettings {
 
   /// Send today's and the next days' plan to a paired Wear OS / Apple Watch.
   final bool syncToWatch;
+
+  /// Write exams, cancellations and deadlines into an own device calendar
+  /// (Android, iOS).
+  final bool calendarSync;
 
   /// Order of the home cards (all known ids).
   final List<String> homeCardOrder;
@@ -262,6 +267,7 @@ class UserSettings {
       corsProxyUrl: json['corsProxyUrl']?.toString() ?? '',
       checkForUpdates: flag('checkForUpdates', true),
       syncToWatch: flag('syncToWatch', true),
+      calendarSync: flag('calendarSync', false),
       homeCardOrder: homeOrder(json['homeCardOrder']),
       homeHiddenCards: stringList(json['homeHiddenCards']).where(homeCardIds.contains).toList(growable: false),
       remindBriefing: flag('remindBriefing', false),
@@ -309,6 +315,7 @@ class UserSettings {
         'corsProxyUrl': corsProxyUrl,
         'checkForUpdates': checkForUpdates,
         'syncToWatch': syncToWatch,
+        'calendarSync': calendarSync,
         'homeCardOrder': homeCardOrder,
         'homeHiddenCards': homeHiddenCards,
         'remindBriefing': remindBriefing,
@@ -355,6 +362,7 @@ class UserSettings {
     String? corsProxyUrl,
     bool? checkForUpdates,
     bool? syncToWatch,
+    bool? calendarSync,
     List<String>? homeCardOrder,
     List<String>? homeHiddenCards,
     bool? remindBriefing,
@@ -403,6 +411,7 @@ class UserSettings {
       corsProxyUrl: corsProxyUrl ?? this.corsProxyUrl,
       checkForUpdates: checkForUpdates ?? this.checkForUpdates,
       syncToWatch: syncToWatch ?? this.syncToWatch,
+      calendarSync: calendarSync ?? this.calendarSync,
       homeCardOrder: homeCardOrder ?? this.homeCardOrder,
       homeHiddenCards: homeHiddenCards ?? this.homeHiddenCards,
       remindBriefing: remindBriefing ?? this.remindBriefing,

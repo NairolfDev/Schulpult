@@ -1989,6 +1989,17 @@ class AppLocalizationsDe extends AppLocalizations {
       'Stundenplan der nächsten Tage für die Schulpult-App auf Wear OS und Apple Watch.';
 
   @override
+  String get settingsCalendarSync => 'In den Kalender eintragen';
+
+  @override
+  String get settingsCalendarSyncHint =>
+      'Prüfungen, Entfälle, Supplierungen, späterer Schulbeginn und Abgabefristen landen im eigenen Kalender „Schulpult“ auf dem Gerät. Ausschalten entfernt den Kalender wieder.';
+
+  @override
+  String get settingsCalendarDenied =>
+      'Ohne Zugriff auf den Kalender geht das nicht. Du kannst ihn in den Systemeinstellungen erlauben.';
+
+  @override
   String get filterNow => 'Jetzt';
 
   @override

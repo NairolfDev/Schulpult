@@ -10,6 +10,7 @@ import 'package:units/core/models/user_settings.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/backup_codec.dart';
 import 'package:units/core/services/csv_export.dart';
+import 'package:units/core/services/device_calendar.dart';
 import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/reminder_planner.dart';
@@ -410,6 +411,21 @@ class SettingsScreen extends StatelessWidget {
               subtitle: l10n.settingsSyncWatchHint,
               value: settings.syncToWatch,
               onChanged: (v) => update(settings.copyWith(syncToWatch: v)),
+            ),
+          if (DeviceCalendar.isSupported)
+            _Switch(
+              title: l10n.settingsCalendarSync,
+              subtitle: l10n.settingsCalendarSyncHint,
+              value: settings.calendarSync,
+              onChanged: (v) async {
+                if (v && !await DeviceCalendar.requestAccess()) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.settingsCalendarDenied)));
+                  }
+                  return;
+                }
+                update(settings.copyWith(calendarSync: v));
+              },
             ),
         ],
       ),

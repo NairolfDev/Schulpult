@@ -135,6 +135,17 @@ void main() {
       expect(calls, isEmpty, reason: 'already marked');
     });
 
+    test('a failed write is retried later and does not stop the others', () async {
+      final state = await syncCalendar(
+        desired: [ev('untis-exam-1-20261208'), ev('untis-exam-2-20261209', title: 'ok')],
+        tracked: const {},
+        now: now,
+        de: true,
+        upsert: (e, id) async => e.title == 'ok' ? 'id' : throw Exception('busy'),
+      );
+      expect(state.keys, ['untis-exam-2-20261209']);
+    });
+
     test('tracking state survives JSON', () {
       final t = TrackedEvent(id: 'x', hash: 'h', event: ev('edu-5'), cancelled: true);
       final back = TrackedEvent.fromJson('edu-5', t.toJson().cast<String, dynamic>());

@@ -3242,6 +3242,24 @@ abstract class AppLocalizations {
   /// **'Stundenplan der nächsten Tage für die Schulpult-App auf Wear OS und Apple Watch.'**
   String get settingsSyncWatchHint;
 
+  /// No description provided for @settingsCalendarSync.
+  ///
+  /// In de, this message translates to:
+  /// **'In den Kalender eintragen'**
+  String get settingsCalendarSync;
+
+  /// No description provided for @settingsCalendarSyncHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfungen, Entfälle, Supplierungen, späterer Schulbeginn und Abgabefristen landen im eigenen Kalender „Schulpult“ auf dem Gerät. Ausschalten entfernt den Kalender wieder.'**
+  String get settingsCalendarSyncHint;
+
+  /// No description provided for @settingsCalendarDenied.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Zugriff auf den Kalender geht das nicht. Du kannst ihn in den Systemeinstellungen erlauben.'**
+  String get settingsCalendarDenied;
+
   /// No description provided for @filterNow.
   ///
   /// In de, this message translates to:

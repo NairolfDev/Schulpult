@@ -205,8 +205,8 @@ List<CalendarEvent> desiredCalendarEvents({
 /// lesson-based entries, only on days covered by [lessonDays].
 ///
 /// [upsert] creates (id `null`) or updates an event and returns its id, or
-/// `null` when the event to update no longer exists. It throws when writing
-/// fails, so a failed create is never mistaken for a user deletion.
+/// `null` when the event to update no longer exists. If it throws, that entry
+/// is left as it was and retried on the next sync; the others still go through.
 Future<Map<String, TrackedEvent>> syncCalendar({
   required List<CalendarEvent> desired,
   required Map<String, TrackedEvent> tracked,
@@ -229,7 +229,13 @@ Future<Map<String, TrackedEvent>> syncCalendar({
       next[event.key] = old;
       return;
     }
-    final id = await upsert(event, old?.id);
+    final String? id;
+    try {
+      id = await upsert(event, old?.id);
+    } catch (_) {
+      if (old != null) next[event.key] = old; // try again next time
+      return;
+    }
     next[event.key] = TrackedEvent(id: id, hash: event.hash, event: event, cancelled: cancelled);
   }
 

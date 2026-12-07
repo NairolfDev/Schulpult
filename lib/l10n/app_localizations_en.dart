@@ -1978,6 +1978,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'The next days\' timetable for the Schulpult app on Wear OS and Apple Watch.';
 
   @override
+  String get settingsCalendarSync => 'Add to calendar';
+
+  @override
+  String get settingsCalendarSyncHint =>
+      'Exams, cancellations, substitutions, a later school start and deadlines go into an own \"Schulpult\" calendar on this device. Turning it off removes that calendar again.';
+
+  @override
+  String get settingsCalendarDenied =>
+      'This needs access to your calendar. You can allow it in the system settings.';
+
+  @override
   String get filterNow => 'Now';
 
   @override
