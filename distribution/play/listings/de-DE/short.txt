@@ -1,1 +1,1 @@
-Stundenplan, Noten und Fehlzeiten für WebUntis – schnell, schön, offline.
+Stundenplan, Abgaben, Noten und Fehlzeiten für WebUntis und Eduvidual.

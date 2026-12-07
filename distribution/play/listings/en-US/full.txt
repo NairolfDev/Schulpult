@@ -1,4 +1,4 @@
-Schulpult is a modern, unofficial client for WebUntis – timetable, planner, grades and absences in one app.
+Schulpult is a modern, unofficial client for WebUntis and Eduvidual – timetable, assignments, planner, grades and absences in one app.
 
 TIMETABLE
 • Opens on the current week (the next one at the weekend)
@@ -11,6 +11,11 @@ PLANNER
 • Your own tasks with reminders and checklists
 • "Create study plan" spreads your revision until the exam
 • Tick off homework, exams with a countdown
+
+EDUVIDUAL (OPTIONAL)
+• Open assignments with deadline and submission status in the planner and on the home screen
+• Submitted work is ticked off automatically, a reminder before every deadline
+• Courses and grades offline
 
 REMINDERS
 • Morning briefing: your day at a glance
@@ -31,9 +36,10 @@ AND MORE
 • Log in with a QR code – also at schools with Microsoft login
 • Customisable home screen, Material You, AMOLED black, app lock with fingerprint
 • Widgets (day, week, now & next, exams & homework, absences), Quick Settings tile and shortcuts
-• Wear OS app with tile and complication: current and next lesson on your wrist
+• Exams, cancellations and deadlines in an own device calendar, if you like
+• Wear OS app with tile and complication: current and next lesson, next exam and deadline on your wrist
 • Several schools/profiles, German and English
 
-Schulpult is open source, with no ads and no tracking. Your login details stay encrypted on your device and only go to your school's WebUntis server.
+Schulpult is open source, with no ads and no tracking. Your login details stay encrypted on your device and only go to your school's WebUntis server or to Eduvidual.
 
-Schulpult is not an official product of Untis GmbH. WebUntis is a trademark of Untis GmbH.
+Schulpult is not an official product of Untis GmbH. WebUntis is a trademark of Untis GmbH. Schulpult is not affiliated with Eduvidual.

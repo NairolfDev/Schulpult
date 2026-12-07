@@ -1,1 +1,1 @@
-Timetable, grades and absences for WebUntis – fast, clean, offline.
+Timetable, assignments, grades and absences for WebUntis and Eduvidual.

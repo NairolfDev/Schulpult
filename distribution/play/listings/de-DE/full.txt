@@ -1,4 +1,4 @@
-Schulpult ist ein moderner, inoffizieller Client für WebUntis – Stundenplan, Planer, Noten und Fehlzeiten in einer App.
+Schulpult ist ein moderner, inoffizieller Client für WebUntis und Eduvidual – Stundenplan, Abgaben, Planer, Noten und Fehlzeiten in einer App.
 
 STUNDENPLAN
 • Startet in der aktuellen Woche (am Wochenende in der nächsten)
@@ -11,6 +11,11 @@ PLANER
 • Eigene Aufgaben mit Erinnerung und Checkliste
 • „Lernplan erstellen“ verteilt das Lernen bis zur Prüfung
 • Hausübungen abhaken, Prüfungen mit Countdown
+
+EDUVIDUAL (OPTIONAL)
+• Offene Abgaben mit Frist und Abgabestatus im Planer und auf der Startseite
+• Abgegebenes wird automatisch erledigt, Erinnerung vor jeder Frist
+• Kurse und Noten offline
 
 ERINNERUNGEN
 • Morgen-Briefing: dein Tag auf einen Blick
@@ -31,9 +36,10 @@ UND MEHR
 • Login per QR-Code – auch an Schulen mit Microsoft-Login
 • Startseite nach deinem Geschmack, Material You, AMOLED-Schwarz, App-Sperre mit Fingerabdruck
 • Widgets (Tagesplan, Wochenplan, Jetzt & Nächste, Prüfungen & HÜ, Fehlstunden), Schnelleinstellungs-Kachel und Shortcuts
-• Wear-OS-App mit Tile und Komplikation: aktuelle und nächste Stunde am Handgelenk
+• Prüfungen, Entfälle und Fristen auf Wunsch im eigenen Gerätekalender
+• Wear-OS-App mit Tile und Komplikation: aktuelle und nächste Stunde, nächste Prüfung und Abgabe am Handgelenk
 • Mehrere Schulen/Profile, Deutsch und Englisch
 
-Schulpult ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule.
+Schulpult ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule bzw. an Eduvidual.
 
-Schulpult ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der Untis GmbH.
+Schulpult ist kein offizielles Produkt der Untis GmbH. WebUntis ist eine Marke der Untis GmbH. Schulpult steht in keiner Verbindung zu Eduvidual.

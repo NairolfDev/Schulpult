@@ -1,6 +1,6 @@
 # Schulpult – WebUntis, aber schön
 
-Schulpult ist ein inoffizieller Client für [WebUntis](https://webuntis.com) in Flutter.
+Schulpult ist ein inoffizieller Client für [WebUntis](https://webuntis.com) und, optional, [Eduvidual](https://www.eduvidual.at), gebaut mit Flutter.
 Schwerpunkt ist Android, auch im Laptop-Modus auf dem Googlebook bzw. Chromebook.
 Die App läuft außerdem unter Windows, macOS, Linux, auf dem iPhone und im Browser.
 Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
