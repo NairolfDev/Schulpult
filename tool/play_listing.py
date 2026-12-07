@@ -63,9 +63,10 @@ def main():
                                       media_body=MediaFileUpload(path, mimetype='image/png'), **kw).execute()
             print(f'{lang}: {kind} x{len(files)}')
 
-    # Commit without sending for review: the service account may manage the
-    # listing but not start a review (403 otherwise).
-    edits.commit(changesNotSentForReview=True, **kw).execute()
+    # Play sends listing changes for review automatically (the parameter
+    # changesNotSentForReview is refused), so the service account needs a
+    # permission that may send changes for review; otherwise this is a 403.
+    edits.commit(**kw).execute()
     print('listing committed')
 
 
