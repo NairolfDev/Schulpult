@@ -63,7 +63,9 @@ def main():
                                       media_body=MediaFileUpload(path, mimetype='image/png'), **kw).execute()
             print(f'{lang}: {kind} x{len(files)}')
 
-    edits.commit(**kw).execute()
+    # Commit without sending for review: the service account may manage the
+    # listing but not start a review (403 otherwise).
+    edits.commit(changesNotSentForReview=True, **kw).execute()
     print('listing committed')
 
 
