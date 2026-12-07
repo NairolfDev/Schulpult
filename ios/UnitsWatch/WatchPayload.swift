@@ -105,6 +105,8 @@ struct WatchPayload: Codable {
     let days: [WatchDay]
     let abs: WatchAbsence?
     let exam: WatchExam?
+    /// Next open Eduvidual deadline (sub = course, title = assignment).
+    let due: WatchExam?
 
     var generatedAt: Date { WatchDate.parse(at) ?? .distantPast }
     var language: String { lang == "de" ? "de" : "en" }

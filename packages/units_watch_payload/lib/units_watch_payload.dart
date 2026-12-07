@@ -206,6 +206,7 @@ class WatchPayload {
     this.days = const [],
     this.absence,
     this.nextExam,
+    this.nextDeadline,
   });
 
   /// Format version (the `v` field).
@@ -227,6 +228,9 @@ class WatchPayload {
   final WatchAbsence? absence;
   final WatchExam? nextExam;
 
+  /// Next open Eduvidual deadline (`subject` = course, `title` = assignment).
+  final WatchExam? nextDeadline;
+
   Map<String, Object?> toJson() => {
     'v': version,
     'at': _dateTime(generatedAt),
@@ -235,6 +239,7 @@ class WatchPayload {
     'days': [for (final d in days) d.toJson()],
     if (absence != null) 'abs': absence!.toJson(),
     if (nextExam != null) 'exam': nextExam!.toJson(),
+    if (nextDeadline != null) 'due': nextDeadline!.toJson(),
   };
 
   String encode() => jsonEncode(toJson());
@@ -257,6 +262,7 @@ class WatchPayload {
       days: days,
       absence: WatchAbsence.fromJson(json['abs']),
       nextExam: WatchExam.fromJson(json['exam']),
+      nextDeadline: WatchExam.fromJson(json['due']),
     );
   }
 

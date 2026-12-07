@@ -28,6 +28,7 @@ class WearStrings {
   String get schoolOver => _de ? 'Schluss für heute' : 'Done for today';
   String get absences => _de ? 'Fehlstunden' : 'Absences';
   String get nextExam => _de ? 'Nächste Prüfung' : 'Next exam';
+  String get nextDeadline => _de ? 'Nächste Abgabe' : 'Next deadline';
   String get emptyTitle => 'Schulpult';
   String get emptyBody => _de
       ? 'Öffne Schulpult auf deinem Handy. Der Stundenplan kommt dann automatisch auf die Uhr.'

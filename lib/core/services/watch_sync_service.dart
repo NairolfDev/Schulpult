@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
@@ -20,6 +21,7 @@ class WatchInput {
     this.profile = '',
     this.exams = const [],
     this.webUntisColors,
+    this.deadline,
   });
 
   final DateTime now;
@@ -32,6 +34,9 @@ class WatchInput {
   final String profile;
   final List<UntisExam> exams;
   final Map<String, String>? webUntisColors;
+
+  /// Next open Eduvidual assignment with a deadline.
+  final EduvidualAssignment? deadline;
 }
 
 /// Sends a compact timetable to a paired Wear OS watch or Apple Watch.
@@ -79,6 +84,7 @@ class WatchSyncService {
         ].where((s) => s.trim().isNotEmpty).join(' · '),
         exams: controller.exams,
         webUntisColors: controller.webUntisSubjectColors,
+        deadline: controller.eduvidual.open.firstOrNull,
       ),
     );
     await send(payload);
@@ -175,6 +181,11 @@ class WatchSyncService {
               subject: exam.subject,
               title: exam.name.isNotEmpty ? exam.name : exam.examType,
             ),
+      nextDeadline: switch (input.deadline) {
+        EduvidualAssignment(:final due?, :final courseName, :final name) =>
+          WatchExam(date: due, subject: courseName, title: name),
+        _ => null,
+      },
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/watch_sync_service.dart';
 import 'package:units/state/app_controller.dart';
@@ -24,6 +25,24 @@ WatchInput _inputFrom(AppController controller, DateTime now) {
 }
 
 void main() {
+  test('next Eduvidual deadline goes to the watch', () async {
+    final now = mondayMorning;
+    final controller = await demoController(now);
+    WatchPayload build(EduvidualAssignment? a) => WatchPayload.fromContext(WatchSyncService.buildPayload(WatchInput(
+          now: now,
+          lessons: const [],
+          absences: controller.absenceSummary,
+          settings: controller.settings,
+          deadline: a,
+        )).toContext())!;
+
+    final due = build(EduvidualAssignment(cmid: 1, courseId: 2, courseName: 'Physik', name: 'Protokoll', due: DateTime(2026, 12, 2, 23, 59)))
+        .nextDeadline!;
+    expect((due.subject, due.title, due.date), ('Physik', 'Protokoll', DateTime(2026, 12, 2)));
+    expect(build(null).nextDeadline, isNull);
+    expect(build(const EduvidualAssignment(cmid: 1, courseId: 2, courseName: 'P', name: 'x')).nextDeadline, isNull);
+  });
+
   test(
     'demo week becomes a compact payload that survives a round trip',
     () async {

@@ -99,6 +99,12 @@ struct TimetableView: View {
                     )
                     .padding(.top, 6)
                 }
+                if let due = payload.due, Calendar.current.startOfDay(for: due.day) >= today {
+                    InfoTile(
+                        icon: "checklist", color: Palette.changed, title: strings.nextDeadline,
+                        value: "\(due.sub) · \(strings.dayLabel(due.day, now: now))"
+                    )
+                }
                 if let absence = payload.abs {
                     InfoTile(
                         icon: absence.level >= 3 ? "exclamationmark.triangle.fill" : "calendar.badge.exclamationmark",

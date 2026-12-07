@@ -180,8 +180,9 @@ class _WearHomeState extends State<WearHome> with WidgetsBindingObserver {
     }
 
     final exam = payload.nextExam;
+    final due = payload.nextDeadline;
     final absence = payload.absence;
-    if (exam != null || absence != null) {
+    if (exam != null || due != null || absence != null) {
       widgets.add(const SizedBox(height: 10));
     }
     if (exam != null && !exam.date.isBefore(today)) {
@@ -191,6 +192,16 @@ class _WearHomeState extends State<WearHome> with WidgetsBindingObserver {
           color: WearColors.exam,
           title: strings.nextExam,
           value: '${exam.subject} · ${strings.dayLabel(exam.date, now)}',
+        ),
+      );
+    }
+    if (due != null && !due.date.isBefore(today)) {
+      widgets.add(
+        _InfoTile(
+          icon: Icons.assignment_turned_in_rounded,
+          color: WearColors.changed,
+          title: strings.nextDeadline,
+          value: '${due.subject} · ${strings.dayLabel(due.date, now)}',
         ),
       );
     }

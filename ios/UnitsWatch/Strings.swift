@@ -21,6 +21,7 @@ struct Strings {
     var noLessons: String { de ? "Keine Stunden" : "No lessons" }
     var absences: String { de ? "Fehlstunden" : "Absences" }
     var nextExam: String { de ? "Nächste Prüfung" : "Next exam" }
+    var nextDeadline: String { de ? "Nächste Abgabe" : "Next deadline" }
     var emptyBody: String {
         de ? "Öffne Schulpult auf deinem iPhone. Der Stundenplan kommt dann automatisch auf die Uhr."
            : "Open Schulpult on your iPhone. Your timetable then appears here automatically."

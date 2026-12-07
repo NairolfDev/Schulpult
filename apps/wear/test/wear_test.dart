@@ -72,6 +72,11 @@ WatchPayload samplePayload({String lang = 'de', DateTime? generatedAt}) {
       subject: 'NVS',
       title: 'Test',
     ),
+    nextDeadline: WatchExam(
+      date: DateTime(2026, 12, 9),
+      subject: 'Physik',
+      title: 'Protokoll',
+    ),
   );
 }
 
@@ -126,6 +131,12 @@ void main() {
         60,
         scrollable: list,
       );
+      await tester.scrollUntilVisible(
+        find.text('Nächste Abgabe'),
+        60,
+        scrollable: list,
+      );
+      expect(find.textContaining('Physik'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Fehlstunden'),
         60,
