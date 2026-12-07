@@ -3,7 +3,7 @@ description: "Schulpult für Wear OS: der Stundenplan vom Handy am Handgelenk."
 publish_to: 'none'
 
 # Kept in step with the phone app (the release workflow passes the tag).
-version: 3.0.0+30000
+version: 3.0.1+30001
 
 environment:
   sdk: ^3.14.0
