@@ -48,6 +48,14 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Hausübungen von WebUntis lassen sich abhaken und nach offen/erledigt filtern. Lehrkraft, Bemerkung und Anhänge werden angezeigt.
 - Prüfungen mit Countdown. Noten aus WebUntis landen im Notenbuch.
 
+**Eduvidual (optional)**
+- Verbinde dein Eduvidual-Konto unter *Einstellungen → Eduvidual*. Ohne Konto läuft die App wie gewohnt.
+- Offene Abgaben mit Kurs, Frist und Abgabestatus erscheinen im Planer und auf der Startseite. Abgegebenes wird automatisch erledigt.
+- Erinnerungen vor jeder Frist, die nächsten Fristen auch im Widget „Prüfungen & HÜ“.
+- Kurse, Noten und Kursinhalte bleiben offline im Cache.
+- **Unterlagen-Ordner** (Windows, macOS, Linux): spiegelt alle Kursdateien in einen Ordner deiner Wahl, `Kurs/Abschnitt/Datei`. Seiten und Links werden zu kleinen Notizen. Gelöscht wird nie etwas.
+- Login mit Benutzername und Passwort. Schulen, die nur über das Bildungsportal (SSO) anmelden, werden noch nicht unterstützt.
+
 **Suche**
 - Eine Suche für alles: Fächer, Lehrkräfte, Räume, Klassen, Prüfungen, Hausübungen, Nachrichten, Aufgaben, Notizen, Noten und Einstellungen.
 - Öffnet über die Lupe, mit `Strg`/`⌘` + `K` oder `/`. Ein Treffer springt direkt an die richtige Stelle.
