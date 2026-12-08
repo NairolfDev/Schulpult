@@ -9,6 +9,7 @@ enum SearchKind {
   todo,
   exam,
   homework,
+  material,
   subject,
   teacher,
   room,
@@ -63,6 +64,10 @@ class SearchShortcut {
   final SearchKind kind;
 }
 
+/// An Eduvidual file or link: found by its title or file name, opens the
+/// subject's (or course's) materials.
+typedef SearchMaterial = ({String title, String fileName, String subject, String route});
+
 /// Everything the search looks through.
 class SearchSources {
   const SearchSources({
@@ -70,6 +75,7 @@ class SearchSources {
     this.exams = const [],
     this.homeworks = const [],
     this.assignments = const [],
+    this.materials = const [],
     this.messages = const [],
     this.todos = const [],
     this.notes = const {},
@@ -84,6 +90,7 @@ class SearchSources {
 
   /// Eduvidual assignments (listed with the homework).
   final List<EduvidualAssignment> assignments;
+  final List<SearchMaterial> materials;
   final List<UntisMessage> messages;
   final List<TodoItem> todos;
   final Map<String, String> notes;
@@ -229,6 +236,12 @@ abstract final class SearchIndex {
         ),
         [a.name, a.courseName, code ?? '', if (code != null) sources.subjectNames[code] ?? ''],
         bonus: a.due != null && formatUntisDate(a.due!) >= today ? 5 : 0,
+      );
+    }
+    for (final m in sources.materials) {
+      add(
+        (score) => SearchHit(kind: SearchKind.material, title: m.title, subtitle: m.subject, score: score, route: m.route),
+        [m.title, m.fileName],
       );
     }
     for (final s in sources.master.subjects) {

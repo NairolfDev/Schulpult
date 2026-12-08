@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/services/search_index.dart';
 import 'package:units/core/theme/app_theme.dart';
+import 'package:units/features/eduvidual/materials_ui.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
@@ -67,6 +68,7 @@ SearchSources searchSourcesFor(AppController controller, AppLocalizations l10n) 
       exams: controller.exams,
       homeworks: controller.homeworks,
       assignments: controller.eduvidual.isConnected ? controller.eduvidual.assignments : const [],
+      materials: controller.eduvidual.isConnected ? searchMaterials(controller) : const [],
       messages: controller.messages,
       todos: controller.planner.data.todos,
       notes: controller.planner.data.notes,
@@ -75,11 +77,28 @@ SearchSources searchSourcesFor(AppController controller, AppLocalizations l10n) 
       subjectNames: controller.subjectLongNames,
     );
 
+/// Course files and links of all subjects and other courses.
+// ponytail: built per keystroke; cache per contents version if it gets slow.
+List<SearchMaterial> searchMaterials(AppController controller) => [
+      for (final s in controller.materialSubjects)
+        for (final m in controller.materialsFor(s))
+          (title: m.name, fileName: m.file?.name ?? '', subject: controller.subjectCodeLabel(s), route: materialsLink(subject: s)),
+      for (final c in controller.otherMaterialCourses)
+        for (final m in controller.materialsOfCourse(c))
+          (
+            title: m.name,
+            fileName: m.file?.name ?? '',
+            subject: controller.eduvidualCourseLabel(c.fullName),
+            route: materialsLink(course: c.id),
+          ),
+    ];
+
 String searchGroupLabel(AppLocalizations l10n, SearchKind kind) => switch (kind) {
       SearchKind.action => l10n.searchGroupAction,
       SearchKind.todo => l10n.searchGroupTodo,
       SearchKind.exam => l10n.searchGroupExam,
       SearchKind.homework => l10n.searchGroupHomework,
+      SearchKind.material => l10n.searchGroupMaterial,
       SearchKind.subject => l10n.searchGroupSubject,
       SearchKind.teacher => l10n.searchGroupTeacher,
       SearchKind.room => l10n.searchGroupRoom,
@@ -95,6 +114,7 @@ IconData _iconFor(SearchKind kind) => switch (kind) {
       SearchKind.todo => Icons.checklist_rounded,
       SearchKind.exam => Icons.star_outline_rounded,
       SearchKind.homework => Icons.edit_note_rounded,
+      SearchKind.material => Icons.description_outlined,
       SearchKind.subject => Icons.menu_book_outlined,
       SearchKind.teacher => Icons.person_outline,
       SearchKind.room => Icons.meeting_room_outlined,

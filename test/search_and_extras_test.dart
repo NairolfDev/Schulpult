@@ -120,6 +120,20 @@ void main() {
       );
     });
 
+    test('a file name finds the materials of its subject', () {
+      const sources = SearchSources(materials: [
+        (title: 'Skriptum', fileName: 'normalformen.pdf', subject: 'Datenbanken (DBI)', route: '/tasks?tab=docs&subject=DBI'),
+        (title: 'Laborblatt', fileName: 'labor.pdf', subject: 'Datenbanken (DBI)', route: '/tasks?tab=docs&subject=DBI'),
+      ]);
+      final hit = SearchIndex.search('normalform', sources).single;
+      expect(hit.kind, SearchKind.material);
+      expect(hit.title, 'Skriptum');
+      expect(hit.subtitle, 'Datenbanken (DBI)');
+      expect(hit.route, '/tasks?tab=docs&subject=DBI');
+      expect(SearchIndex.search('laborblatt', sources).single.title, 'Laborblatt', reason: 'the title as well');
+      expect(SearchIndex.search('datenbanken', sources), isEmpty, reason: 'not every file of a subject');
+    });
+
     test('groups by best hit', () {
       final groups = SearchIndex.grouped(SearchIndex.search('am', sources));
       expect(groups.first.$1, SearchKind.subject);

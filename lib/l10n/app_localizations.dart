@@ -3740,6 +3740,12 @@ abstract class AppLocalizations {
   /// **'Hausübungen'**
   String get searchGroupHomework;
 
+  /// No description provided for @searchGroupMaterial.
+  ///
+  /// In de, this message translates to:
+  /// **'Unterlagen'**
+  String get searchGroupMaterial;
+
   /// No description provided for @searchGroupSubject.
   ///
   /// In de, this message translates to:

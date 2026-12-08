@@ -27,6 +27,9 @@ import 'package:units/features/tasks/tasks_screen.dart';
 import 'package:units/features/timetable/lesson_details.dart';
 import 'package:units/features/eduvidual/materials_ui.dart';
 import 'package:units/features/grades/grades_screen.dart';
+import 'package:units/features/search/global_search.dart';
+import 'package:units/core/services/search_index.dart';
+import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -1178,6 +1181,12 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing, reason: 'the details close');
     expect(find.byType(MaterialTile), findsNWidgets(5));
     expect(find.text('Netzwerktechnik & Verteilte Systeme (NVS)'), findsOneWidget);
+
+    // The search finds a file by its name and leads to the same page.
+    final hit = SearchIndex.search('blatt65', searchSourcesFor(controller, lookupAppLocalizations(const Locale('de')))).single;
+    expect(hit.kind, SearchKind.material);
+    expect(hit.route, '/tasks?tab=docs&subject=NVS');
+    expect(hit.subtitle, 'Netzwerktechnik & Verteilte Systeme (NVS)');
 
     // A course without a subject has its own page.
     router.go(materialsLink(course: 7001));

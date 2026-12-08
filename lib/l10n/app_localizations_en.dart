@@ -2272,6 +2272,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchGroupHomework => 'Homework';
 
   @override
+  String get searchGroupMaterial => 'Materials';
+
+  @override
   String get searchGroupSubject => 'Subjects';
 
   @override
