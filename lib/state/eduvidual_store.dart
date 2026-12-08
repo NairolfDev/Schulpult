@@ -25,6 +25,9 @@ class EduvidualStore extends ChangeNotifier {
   /// Manual done ticks; ends in `_planner`, so "clear cache" keeps it.
   static const doneKey = 'eduvidual_planner';
 
+  /// Lean course contents for offline use (dropped by "clear cache").
+  static const contentsKey = 'eduvidual_contents';
+
   final LocalCache _cache;
   final EduvidualClient Function() _clientFactory;
   final DateTime Function() _clock;
@@ -46,6 +49,14 @@ class EduvidualStore extends ChangeNotifier {
   bool _docsSyncing = false;
   DocumentSyncResult? _docsResult;
   Object? _docsError;
+
+  // Course contents: what this session fetched stays in memory in full; the
+  // cache keeps it lean (HTML summaries and descriptions with base64 images
+  // would put MBs into the preferences).
+  final Map<int, List<EduvidualSection>> _fullContents = {};
+  Map<int, List<EduvidualSection>> _cachedContents = {};
+  DateTime? _contentsSyncedAt;
+  Future<void>? _contentsFuture;
 
   /// Documents sync into a local folder: desktop only.
   static bool get documentsSupported =>
@@ -143,6 +154,7 @@ class EduvidualStore extends ChangeNotifier {
       final done = await _cache.loadSnapshot(scope, doneKey);
       _manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
       _docsFolder = done?['docsFolder'] as String?;
+      _readContents(await _cache.loadSnapshot(scope, contentsKey));
     }
     notifyListeners();
   }
@@ -162,6 +174,9 @@ class EduvidualStore extends ChangeNotifier {
     _docsFolder = null;
     _docsResult = null;
     _docsError = null;
+    _fullContents.clear();
+    _cachedContents = {};
+    _contentsSyncedAt = null;
     if (notify) notifyListeners();
   }
 
@@ -192,6 +207,7 @@ class EduvidualStore extends ChangeNotifier {
     _error = null;
     notifyListeners();
     await refresh();
+    unawaited(foregroundExtras());
   }
 
   /// Forgets the token and the cached Eduvidual data (ticks are kept).
@@ -200,6 +216,7 @@ class EduvidualStore extends ChangeNotifier {
     if (scope != null && _persist) {
       await _cache.clearEduvidualToken(scope);
       await _cache.saveSnapshot(scope, snapshotKey, const {});
+      await _cache.saveSnapshot(scope, contentsKey, const {});
     }
     _client?.close();
     _client = null;
@@ -210,6 +227,9 @@ class EduvidualStore extends ChangeNotifier {
     _events = const [];
     _lastSyncedAt = null;
     _error = null;
+    _fullContents.clear();
+    _cachedContents = {};
+    _contentsSyncedAt = null;
     notifyListeners();
   }
 
@@ -309,11 +329,89 @@ class EduvidualStore extends ChangeNotifier {
     }
   }
 
-  /// Course sections with activities and files (not cached: opened on demand).
+  /// Course sections with activities and files: this session's copy, else
+  /// the network, else (offline) the lean cache without texts.
   Future<List<EduvidualSection>> courseContents(int courseId) async {
+    final full = _fullContents[courseId];
+    if (full != null) return full;
+    try {
+      return await _fetchContents(courseId);
+    } on EduvidualException {
+      final cached = _cachedContents[courseId];
+      if (cached != null) return cached;
+      rethrow;
+    }
+  }
+
+  Future<List<EduvidualSection>> _fetchContents(int courseId) async {
+    final scope = _scope;
     final client = await _ensureClient();
     if (client == null) throw const EduvidualException(EduvidualErrorKind.auth, 'Nicht mit Eduvidual verbunden.');
-    return client.courseContents(courseId);
+    final sections = await client.courseContents(courseId);
+    if (scope == _scope) _fullContents[courseId] = sections;
+    return sections;
+  }
+
+  /// After a sync while the app is open, never in the background job.
+  Future<void> foregroundExtras() => prefetchContents();
+
+  /// Keeps the contents of this year's courses for offline use: 4 at a time,
+  /// at most every 6 h. Offline or signed out: the cache stays as it is.
+  /// Concurrent calls share one run.
+  Future<void> prefetchContents() =>
+      _contentsFuture ??= _prefetchContents().whenComplete(() => _contentsFuture = null);
+
+  Future<void> _prefetchContents() async {
+    final scope = _scope;
+    final last = _contentsSyncedAt;
+    if (!_hasToken || scope == null) return;
+    if (last != null && _clock().difference(last) < const Duration(hours: 6)) return;
+    final ids = [for (final c in currentCourses) c.id];
+    try {
+      for (var i = 0; i < ids.length; i += 4) {
+        await Future.wait([
+          for (final id in ids.skip(i).take(4)) _optional(() => _fetchContents(id), const <EduvidualSection>[]),
+        ]);
+      }
+    } on EduvidualException {
+      return;
+    }
+    if (scope != _scope) return;
+    _contentsSyncedAt = _clock();
+    _cachedContents = {
+      for (final id in ids) id: ?(_fullContents[id] ?? _cachedContents[id]),
+    };
+    if (_persist) {
+      await _cache.saveSnapshot(scope, contentsKey, {
+        'syncedAt': _contentsSyncedAt!.toIso8601String(),
+        'courses': {
+          for (final e in _cachedContents.entries)
+            '${e.key}': [
+              for (final s in e.value)
+                {
+                  'name': s.name,
+                  'modules': [for (final m in s.modules) m.toJson()..remove('description')],
+                },
+            ],
+        },
+      });
+    }
+  }
+
+  void _readContents(Map<String, dynamic>? j) {
+    try {
+      _contentsSyncedAt = DateTime.tryParse('${j?['syncedAt']}');
+      final courses = j?['courses'];
+      _cachedContents = {
+        if (courses is Map)
+          for (final e in courses.entries)
+            if ((int.tryParse('${e.key}'), e.value) case (final int id, final List sections))
+              id: [for (final s in sections) if (s is Map) EduvidualSection.fromJson(s.cast<String, dynamic>())],
+      };
+    } catch (_) {
+      _contentsSyncedAt = null; // broken cache: the next sync rebuilds it
+      _cachedContents = {};
+    }
   }
 
   /// Download link of a course file (with token) for the browser.

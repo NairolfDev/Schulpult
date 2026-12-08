@@ -353,6 +353,91 @@ void main() {
       expect(offline.open.length, store.open.length, reason: 'a failed sync keeps the cache');
     });
 
+    test('course contents: lean cache offline, at most every 6 h, never from a plain refresh', () async {
+      final contents = jsonEncode([
+        {
+          'id': 1,
+          'name': 'Woche 1',
+          'summary': '<p>SUMMARY <img src="data:image/png;base64,AAAA"></p>',
+          'modules': [
+            {
+              'id': 501,
+              'name': 'Skriptum',
+              'modname': 'resource',
+              'url': 'https://www.eduvidual.at/mod/resource/view.php?id=501',
+              'description': '<p>DESCRIPTION</p>',
+              'contents': [
+                {
+                  'type': 'file',
+                  'filename': 'skript.pdf',
+                  'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/1/mod_resource/content/1/skript.pdf',
+                  'filesize': 1234,
+                  'filepath': '/',
+                  'timemodified': 1790000000,
+                  'mimetype': 'application/pdf',
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+      var clock = now;
+      final requests = <http.Request>[];
+      int contentCalls() => requests.where((r) => r.bodyFields['wsfunction'] == EduvidualClient.fnContents).length;
+      EduvidualClient online() =>
+          EduvidualClient(httpClient: _server(requests, functions: {EduvidualClient.fnContents: contents}));
+      EduvidualClient offline() =>
+          EduvidualClient(httpClient: MockClient((_) async => throw http.ClientException('offline')));
+      final cache = LocalCache();
+      final store = EduvidualStore(cache: cache, clock: () => clock, clientFactory: online);
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.prefetchContents(); // joins the run connect started
+      expect(contentCalls(), 4, reason: 'each current course once');
+      clock = now.add(const Duration(hours: 5));
+      await store.prefetchContents();
+      expect(contentCalls(), 4, reason: 'fresh for 6 h');
+
+      // The cache is lean: names and files, no HTML texts.
+      final prefs = await SharedPreferences.getInstance();
+      final raw = [
+        for (final k in prefs.getKeys())
+          if (k.endsWith(EduvidualStore.contentsKey)) '${prefs.get(k)}',
+      ].single;
+      expect(raw, contains('skript.pdf'));
+      expect(raw, isNot(contains('SUMMARY')));
+      expect(raw, isNot(contains('DESCRIPTION')));
+
+      // A plain refresh (the background job) never asks for contents.
+      final plain = EduvidualStore(cache: cache, clock: () => clock, clientFactory: online);
+      addTearDown(plain.dispose);
+      await plain.load('p1');
+      await plain.refresh();
+      expect(plain.courses, isNotEmpty);
+      expect(contentCalls(), 4);
+
+      // Offline the course page comes from the cache.
+      final away = EduvidualStore(cache: cache, clock: () => clock, clientFactory: offline);
+      addTearDown(away.dispose);
+      await away.load('p1');
+      final module = (await away.courseContents(7001)).single.modules.single;
+      expect(module.files.single.name, 'skript.pdf');
+      expect(module.description, isEmpty);
+
+      clock = now.add(const Duration(hours: 7));
+      await store.prefetchContents();
+      expect(contentCalls(), 8, reason: 'refetched after 6 h');
+
+      // Disconnecting forgets them.
+      await away.disconnect();
+      await expectLater(away.courseContents(7001), throwsA(isA<EduvidualException>()));
+      final later = EduvidualStore(cache: cache, clock: () => clock, clientFactory: offline);
+      addTearDown(later.dispose);
+      await later.load('p1');
+      await expectLater(later.courseContents(7001), throwsA(isA<EduvidualException>()));
+    });
+
     test('old school years stay out of assignments and deadlines; one entry per quiz', () async {
       final site = jsonDecode(_fixture('site_info')) as Map<String, dynamic>;
       (site['functions'] as List).add({'name': EduvidualClient.fnActionEvents, 'version': '1'});

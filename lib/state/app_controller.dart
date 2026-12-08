@@ -874,6 +874,8 @@ class AppController extends ChangeNotifier {
     if (running != null) return running;
     // Eduvidual syncs alongside and does not depend on WebUntis being up.
     _eduvidualSync = eduvidual.refresh();
+    // Only while the app is open; the background job calls refresh() alone.
+    unawaited(_eduvidualSync!.then((_) => eduvidual.foregroundExtras(), onError: (_) {}));
     final future = _refreshAll();
     _syncFuture = future;
     notifyListeners();
