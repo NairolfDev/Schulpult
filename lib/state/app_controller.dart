@@ -536,13 +536,7 @@ class AppController extends ChangeNotifier {
       await eduvidual.load(_scope, persist: false);
       _phase = AppPhase.ready;
       notifyListeners();
-      await _connect(const SavedCredentials(
-        server: 'demo',
-        school: 'demo',
-        username: 'demo',
-        password: 'demo',
-      ));
-      await refreshAll();
+      await refreshAll(); // logs the demo in
       return;
     }
 
@@ -555,11 +549,11 @@ class AppController extends ChangeNotifier {
       return;
     }
 
-    // Offline first: show cached data right away.
+    // Offline first: show cached data right away. refreshAll logs in; and
+    // Eduvidual syncs even when WebUntis is unreachable.
     _phase = AppPhase.ready;
     notifyListeners();
-    final connected = await _connect(creds);
-    if (connected) await refreshAll();
+    await refreshAll();
   }
 
   /// Opens the profile picker from inside the app.
@@ -858,6 +852,15 @@ class AppController extends ChangeNotifier {
     } finally {
       _end();
     }
+  }
+
+  /// Periodic catch-up (desktop): syncs when the last sync is older than
+  /// [maxAge]; nothing while a sync runs, in the demo or before login.
+  Future<void> refreshIfOlderThan(Duration maxAge) async {
+    if (_phase != AppPhase.ready || isDemo || isSyncing) return;
+    final last = _lastSyncedAt;
+    if (last != null && now.difference(last) < maxAge) return;
+    await refreshAll();
   }
 
   /// Syncs everything. Concurrent calls share one run.

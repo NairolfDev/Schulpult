@@ -321,6 +321,13 @@ class AppLocalizationsDe extends AppLocalizations {
       'Vielleicht Ferien? Wische zur nächsten Woche.';
 
   @override
+  String get timetableNotStored => 'Offline nicht gespeichert';
+
+  @override
+  String get timetableNotStoredHint =>
+      'Diese Woche wurde noch nie geladen. Mit Internet holt Schulpult sie – und die nächsten vier Wochen gleich mit.';
+
+  @override
   String get timetableEmptyDay => 'Keine Stunden an diesem Tag';
 
   @override

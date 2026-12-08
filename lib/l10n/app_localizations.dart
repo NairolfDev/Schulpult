@@ -602,6 +602,18 @@ abstract class AppLocalizations {
   /// **'Vielleicht Ferien? Wische zur nächsten Woche.'**
   String get timetableEmptyWeekHint;
 
+  /// No description provided for @timetableNotStored.
+  ///
+  /// In de, this message translates to:
+  /// **'Offline nicht gespeichert'**
+  String get timetableNotStored;
+
+  /// No description provided for @timetableNotStoredHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Woche wurde noch nie geladen. Mit Internet holt Schulpult sie – und die nächsten vier Wochen gleich mit.'**
+  String get timetableNotStoredHint;
+
   /// No description provided for @timetableEmptyDay.
   ///
   /// In de, this message translates to:

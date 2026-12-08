@@ -164,6 +164,8 @@
   "timetableToCurrentWeek": "Zur aktuellen Woche",
   "timetableEmptyWeek": "Keine Stunden in dieser Woche",
   "timetableEmptyWeekHint": "Vielleicht Ferien? Wische zur nächsten Woche.",
+  "timetableNotStored": "Offline nicht gespeichert",
+  "timetableNotStoredHint": "Diese Woche wurde noch nie geladen. Mit Internet holt Schulpult sie – und die nächsten vier Wochen gleich mit.",
   "timetableEmptyDay": "Keine Stunden an diesem Tag",
   "timetableFreePeriod": "Freistunde",
   "timetableBreak": "Pause · {minutes} min",

@@ -272,6 +272,12 @@ class _TimetableScreenState extends State<TimetableScreen> {
     unawaited(showLessonContextMenu(context, lesson, rect));
   }
 
+  /// "Back to this week" for the not-saved notice; null on the current week.
+  VoidCallback? _toTodayUnlessCurrent(AppController controller, DateTime monday, DateTime now) =>
+      formatUntisDate(monday) == formatUntisDate(AppController.currentSchoolWeek(now))
+          ? null
+          : () => _goToday(controller);
+
   @override
   Widget build(BuildContext context) {
     final controller = AppScope.of(context);
@@ -324,6 +330,9 @@ class _TimetableScreenState extends State<TimetableScreen> {
         final lessons = controller.displayLessons(controller.lessonsForWeek(monday));
         final loading = controller.isWeekLoading(monday) ||
             (!controller.isWeekCached(monday) && controller.isSyncing);
+        if (_notStoredOffline(controller, monday)) {
+          return _notStoredNotice(l10n, onToday: _toTodayUnlessCurrent(controller, monday, now));
+        }
         if (lessons.isEmpty && !loading && controller.isWeekCached(monday)) {
           final holiday = [
             for (var i = 0; i < 5; i++) controller.holidayOn(monday.add(Duration(days: i))),
@@ -365,6 +374,9 @@ class _TimetableScreenState extends State<TimetableScreen> {
             .where((l) => l.date == dayInt)
             .toList();
         final isToday = dayInt == formatUntisDate(now);
+        if (_notStoredOffline(controller, monday)) {
+          return _notStoredNotice(l10n, onToday: _toTodayUnlessCurrent(controller, monday, now));
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -433,7 +445,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
                   ],
                 ),
               ),
-            if (issue != null && weekLessons.isEmpty)
+            // The page itself says "not saved offline"; no second notice.
+            if (issue != null && weekLessons.isEmpty && !_notStoredOffline(controller, selected))
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ModuleIssueNotice(
@@ -734,3 +747,27 @@ class _LegendBar extends StatelessWidget {
     );
   }
 }
+
+/// A week that was never loaded while there is no connection: say so
+/// instead of a spinner that never ends. Also when the network drops
+/// mid-session (the session stays, but loading the week failed offline).
+bool _notStoredOffline(AppController controller, DateTime monday) =>
+    !controller.isWeekCached(monday) &&
+    !controller.isWeekLoading(monday) &&
+    !controller.isSyncing &&
+    (!controller.isAuthenticated ||
+        controller.isOffline ||
+        controller.issueFor(AppModules.timetable)?.kind == ModuleIssueKind.offline);
+
+Widget _notStoredNotice(AppLocalizations l10n, {VoidCallback? onToday}) => Center(
+      child: SingleChildScrollView(
+        child: EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: l10n.timetableNotStored,
+          message: l10n.timetableNotStoredHint,
+          action: onToday == null
+              ? null
+              : FilledButton.tonal(onPressed: onToday, child: Text(l10n.timetableToCurrentWeek)),
+        ),
+      ),
+    );

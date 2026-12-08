@@ -320,6 +320,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Holidays maybe? Swipe to the next week.';
 
   @override
+  String get timetableNotStored => 'Not saved offline';
+
+  @override
+  String get timetableNotStoredHint =>
+      'This week was never loaded. Once online, Schulpult fetches it – and the next four weeks too.';
+
+  @override
   String get timetableEmptyDay => 'No lessons on this day';
 
   @override

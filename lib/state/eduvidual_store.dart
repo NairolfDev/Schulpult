@@ -421,8 +421,17 @@ class EduvidualStore extends ChangeNotifier {
     return (open: store.open, done: store._manualDone);
   }
 
+  bool _disposed = false;
+
+  // A sync may still finish after dispose (app closed, background job done).
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _client?.close();
     super.dispose();
   }

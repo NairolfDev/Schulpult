@@ -14,7 +14,10 @@ import 'package:units/core/services/eduvidual_documents.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/eduvidual_store.dart';
 import 'package:units/core/api/demo_untis_client.dart';
+import 'package:units/core/api/webuntis_client.dart';
+import 'package:units/features/timetable/timetable_screen.dart';
 import 'package:units/core/time/now_ticker.dart';
+import 'package:units/core/widgets/common.dart';
 import 'package:units/features/eduvidual/eduvidual_ui.dart';
 import 'package:units/features/tasks/tasks_screen.dart';
 import 'package:units/state/app_controller.dart';
@@ -46,6 +49,46 @@ MockClient _server(List<http.Request> requests, {String token = 'token_ok', Map<
       _ => http.Response('{"exception":"x","errorcode":"invalidparameter"}', 200),
     };
   });
+}
+
+/// WebUntis that is never reachable (counts the login attempts).
+class _OfflineUntis extends DemoUntisClient {
+  _OfflineUntis({super.clock});
+
+  int logins = 0;
+
+  @override
+  Future<UntisSession> loginWithCredentials(SavedCredentials creds, {String? corsProxyUrl}) {
+    logins++;
+    throw const UntisNetworkException('no route to host');
+  }
+}
+
+/// WebUntis that answers until [offline] is set.
+class _FlakyUntis extends DemoUntisClient {
+  _FlakyUntis({super.clock});
+
+  bool offline = false;
+
+  @override
+  Future<List<UntisLesson>> getTimetable({
+    required int elementId,
+    required int elementType,
+    required DateTime start,
+    required DateTime end,
+  }) {
+    if (offline) throw const UntisNetworkException('no route to host');
+    return super.getTimetable(elementId: elementId, elementType: elementType, start: start, end: end);
+  }
+}
+
+/// Waits for an Eduvidual sync that is already running. Never starts one
+/// (`refresh()` would), so a test cannot pass by syncing itself.
+Future<void> _eduvidualIdle(AppController controller) async {
+  for (var i = 0; i < 500 && controller.eduvidual.isSyncing; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  expect(controller.eduvidual.isSyncing, isFalse, reason: 'Eduvidual sync did not finish');
 }
 
 void main() {
@@ -527,6 +570,94 @@ void main() {
     await tester.scrollUntilVisible(find.text('Test 2'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Tests auf Eduvidual'), findsOneWidget);
     expect(find.text('Test 1'), findsNothing);
+  });
+
+  testWidgets('cold start without WebUntis: Eduvidual still syncs, unsaved weeks say so', (tester) async {
+    final now = mondayMorning;
+    setWindowSize(tester, const Size(900, 900));
+    seedStorage(profiles: const [
+      SchoolProfile(id: 'a', server: 'x.webuntis.com', schoolLoginName: 'x', username: 'max', schoolDisplayName: 'X'),
+    ]);
+    final requests = <http.Request>[];
+    final untis = _OfflineUntis(clock: () => now);
+    final controller = (await tester.runAsync(() async {
+      final cache = LocalCache();
+      await cache.saveCredentials('a', const SavedCredentials(server: 'x.webuntis.com', school: 'x', username: 'max', password: 'pw'));
+      await cache.saveEduvidualToken('a', 'tok');
+      final c = AppController(
+        cache: cache,
+        clock: () => now,
+        clientFactory: () => untis,
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server(requests)),
+      );
+      await c.initialize();
+      await _eduvidualIdle(c);
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+
+    expect(controller.isOffline, isTrue);
+    expect(untis.logins, 1);
+    expect(requests.any((r) => r.bodyFields['wsfunction'] == EduvidualClient.fnCourses), isTrue,
+        reason: 'Eduvidual does not wait for WebUntis');
+    expect(controller.eduvidual.courses, isNotEmpty);
+
+    // The desktop timer catches up when the last sync is too old (never here).
+    await tester.runAsync(() async {
+      await controller.refreshIfOlderThan(const Duration(minutes: 25));
+      await _eduvidualIdle(controller);
+    });
+    expect(untis.logins, 2);
+
+    final ticker = NowTicker(clock: () => now);
+    addTearDown(ticker.dispose);
+    await tester.pumpWidget(screenApp(controller, const TimetableScreen(), ticker: ticker));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline nicht gespeichert'), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'no endless spinner');
+    expect(find.text('Zur aktuellen Woche'), findsNothing, reason: 'already on the current week');
+
+    // Swiped one week too far: a way back.
+    await tester.drag(find.byType(PageView).first, const Offset(-700, 0));
+    await tester.pumpAndSettle();
+    expect(controller.selectedWeekStart, DateTime(2026, 12, 7));
+    await tester.tap(find.text('Zur aktuellen Woche'));
+    await tester.pumpAndSettle();
+    expect(controller.selectedWeekStart, AppController.currentSchoolWeek(now));
+  });
+
+  testWidgets('network drops mid-session: an unsaved week says so instead of spinning', (tester) async {
+    setWindowSize(tester, const Size(900, 900));
+    seedStorage();
+    final client = _FlakyUntis(clock: () => mondayMorning);
+    final controller = controllerWith(() => client, now: mondayMorning);
+    await controller.initialize();
+    expect(
+      await controller.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    await controller.refreshAll();
+    addTearDown(controller.dispose);
+    expect(controller.isOffline, isFalse);
+
+    final ticker = NowTicker(clock: () => mondayMorning);
+    addTearDown(ticker.dispose);
+    await tester.pumpWidget(screenApp(controller, const TimetableScreen(), ticker: ticker));
+    await tester.pumpAndSettle();
+
+    // Swipe two weeks ahead (next week was prefetched) while the net is gone.
+    client.offline = true;
+    for (var i = 0; i < 2; i++) {
+      await tester.drag(find.byType(PageView).first, const Offset(-700, 0));
+      await tester.pumpAndSettle();
+    }
+    final shown = controller.selectedWeekStart;
+    expect(shown, DateTime(2026, 12, 14));
+    expect(controller.isWeekCached(shown), isFalse);
+    expect(controller.isOffline, isFalse, reason: 'the session stays');
+    expect(find.text('Offline nicht gespeichert'), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'no endless spinner');
+    expect(find.byType(ModuleIssueNotice), findsNothing, reason: 'one notice, not two');
   });
 
   testWidgets('links to the old Eduvidual tab open the homework', (tester) async {

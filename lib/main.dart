@@ -71,6 +71,9 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
   StreamSubscription<Uri>? _notificationTapSub;
   late final ReminderCoordinator _reminders;
 
+  /// Desktop apps stay open (or sit in the tray) for hours: sync now and then.
+  Timer? _periodicSync;
+
   @override
   void initState() {
     super.initState();
@@ -101,13 +104,20 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     if (widget.autoInitialize) unawaited(_bootstrap());
+    if (widget.autoInitialize && DesktopWindow.isSupported) {
+      _periodicSync = Timer.periodic(const Duration(minutes: 30), (_) {
+        // 25 < 30: the last sync ended a bit after the previous tick.
+        unawaited(_controller.refreshIfOlderThan(const Duration(minutes: 25)));
+      });
+    }
   }
 
   DateTime? _pausedAt;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) _pausedAt = DateTime.now();
+    // Desktop windows only ever get `hidden` (minimized, tray), never `paused`.
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) _pausedAt ??= DateTime.now();
     if (state != AppLifecycleState.resumed) return;
     final away = _pausedAt == null ? Duration.zero : DateTime.now().difference(_pausedAt!);
     _pausedAt = null;
@@ -259,6 +269,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _periodicSync?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_widgetClickSub?.cancel());
     unawaited(_notificationTapSub?.cancel());

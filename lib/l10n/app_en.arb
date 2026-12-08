@@ -84,6 +84,8 @@
   "timetableToCurrentWeek": "Go to current week",
   "timetableEmptyWeek": "No lessons this week",
   "timetableEmptyWeekHint": "Holidays maybe? Swipe to the next week.",
+  "timetableNotStored": "Not saved offline",
+  "timetableNotStoredHint": "This week was never loaded. Once online, Schulpult fetches it – and the next four weeks too.",
   "timetableEmptyDay": "No lessons on this day",
   "timetableFreePeriod": "Free period",
   "timetableBreak": "Break · {minutes} min",
