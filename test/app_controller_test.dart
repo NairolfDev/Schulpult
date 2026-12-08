@@ -62,6 +62,13 @@ class _EmptyUntis extends DemoUntisClient {
       const [];
 }
 
+/// WebUntis that is never reachable.
+class _OfflineUntis extends DemoUntisClient {
+  @override
+  Future<UntisSession> loginWithCredentials(SavedCredentials creds, {String? corsProxyUrl}) =>
+      throw const UntisNetworkException('no route to host');
+}
+
 http.Response _json(Object body) => http.Response(
   jsonEncode(body),
   200,
@@ -224,5 +231,28 @@ void main() {
       expect(controller.lessonsForWeek(monday), isEmpty, reason: 'no lessons of A in B ($monday)');
     }
     expect(controller.isSyncing, isFalse);
+  });
+
+  test('saved weeks are the ones closest in days, not in yyyymmdd numbers', () async {
+    final dec21 = DateTime(2026, 12, 21, 8);
+    seedStorage();
+    final online = controllerWith(() => DemoUntisClient(clock: () => dec21), now: dec21);
+    await online.initialize();
+    expect(
+      await online.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    // 16.11. … 25.01.: across the year boundary.
+    for (var monday = DateTime(2026, 11, 16); !monday.isAfter(DateTime(2027, 1, 25)); monday = DateTime(monday.year, monday.month, monday.day + 7)) {
+      await online.loadWeek(monday);
+    }
+    await pumpEventQueue();
+    online.dispose();
+
+    final offline = controllerWith(_OfflineUntis.new, now: dec21);
+    addTearDown(offline.dispose);
+    await offline.initialize();
+    expect(offline.isWeekCached(DateTime(2027, 1, 4)), isTrue, reason: '2 weeks ahead');
+    expect(offline.isWeekCached(DateTime(2026, 11, 16)), isFalse, reason: '5 weeks back');
   });
 }

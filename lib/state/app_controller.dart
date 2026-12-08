@@ -1685,11 +1685,15 @@ class AppController extends ChangeNotifier {
 
   Future<void> _saveWeeks() async {
     if (!_persist) return;
-    final keys = _weekCache.keys.toList()..sort();
-    final current = formatUntisDate(mondayOf(now));
-    // Keep the weeks closest to now.
-    keys.sort((a, b) => (a - current).abs().compareTo((b - current).abs()));
-    final kept = keys.take(_persistedWeeks);
+    final current = mondayOf(now);
+    // Keep the weeks closest to now; on a tie the coming week wins.
+    // (Rounded: DST makes some weeks 167 or 169 hours long.)
+    int rank(int key) {
+      final weeks = (parseUntisDate(key).difference(current).inHours / (24 * 7)).round();
+      return weeks.abs() * 2 + (weeks < 0 ? 1 : 0);
+    }
+
+    final kept = (_weekCache.keys.toList()..sort((a, b) => rank(a).compareTo(rank(b)))).take(_persistedWeeks);
     await _cache.saveSnapshot(_scope, 'weeks', {
       'weeks': {
         for (final k in kept) '$k': _itemsJson(_weekCache[k]!),
