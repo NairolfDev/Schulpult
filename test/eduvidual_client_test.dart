@@ -23,6 +23,7 @@ import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/features/eduvidual/eduvidual_ui.dart';
 import 'package:units/features/tasks/tasks_screen.dart';
+import 'package:units/features/eduvidual/materials_ui.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,8 +36,17 @@ String _fixture(String name) => File('test/fixtures/eduvidual/$name.json').readA
 http.Response _ok(String body) => http.Response.bytes(utf8.encode(body), 200, headers: {'content-type': 'application/json'});
 
 /// Fake Eduvidual: answers token.php and the REST functions; records requests.
-MockClient _server(List<http.Request> requests, {String token = 'token_ok', Map<String, String> functions = const {}}) {
+/// [contents] answers `core_course_get_contents` per course id; while
+/// [offline] says so, nothing gets through.
+MockClient _server(
+  List<http.Request> requests, {
+  String token = 'token_ok',
+  Map<String, String> functions = const {},
+  String Function(String courseId)? contents,
+  bool Function()? offline,
+}) {
   return MockClient((request) async {
+    if (offline?.call() ?? false) throw http.ClientException('no route to host', request.url);
     requests.add(request);
     if (request.method == 'GET') {
       return http.Response.bytes(utf8.encode('pdf'), 200, headers: {'content-type': 'application/pdf'});
@@ -44,6 +54,7 @@ MockClient _server(List<http.Request> requests, {String token = 'token_ok', Map<
     if (request.url.path.endsWith('/login/token.php')) return _ok(_fixture(token));
     final fn = request.bodyFields['wsfunction'];
     if (functions.containsKey(fn)) return _ok(functions[fn]!);
+    if (fn == EduvidualClient.fnContents && contents != null) return _ok(contents(request.bodyFields['courseid']!));
     return switch (fn) {
       EduvidualClient.fnSiteInfo => _ok(_fixture('site_info')),
       EduvidualClient.fnCourses => switch (request.bodyFields['offset']) {
@@ -578,6 +589,55 @@ void main() {
       expect(store.localFile(script(5)), isNull);
     });
 
+    test('"new" marks: nothing is new at first, seen subjects survive a restart', () async {
+      var clock = now;
+      int ts(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+      var files = [('skript.pdf', DateTime(2026, 10, 1))];
+      String contents(String course) => jsonEncode(course != '7003'
+          ? []
+          : [
+              {
+                'name': 'Woche 1',
+                'modules': [
+                  for (final (i, (name, at)) in files.indexed)
+                    {'id': 51 + i, 'name': name, 'modname': 'resource', 'contents': [
+                      {'type': 'file', 'filename': name, 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/$i/$name', 'filesize': 3, 'timemodified': ts(at)},
+                    ]},
+                ],
+              },
+            ]);
+      final cache = LocalCache();
+      EduvidualStore open() => EduvidualStore(
+            cache: cache,
+            clock: () => clock,
+            clientFactory: () => EduvidualClient(httpClient: _server([], contents: contents)),
+          );
+      final first = open();
+      addTearDown(first.dispose);
+      await first.load('p1');
+      await first.connect(username: 'max', password: 'geheim');
+      await first.prefetchContents();
+      List<CourseMaterial> materials(EduvidualStore s) =>
+          materialsOf([s.courseById(7003)!], s.contents, const [], siteUrl: s.siteUrl);
+      expect(materials(first).single.name, 'skript.pdf');
+      expect(materials(first).where((m) => isNewMaterial(m, first.materialsSeen('NVS'))), isEmpty,
+          reason: 'what was there at the first fetch is not new');
+
+      // Two days later a new sheet is online; the subject page is opened.
+      clock = clock.add(const Duration(days: 2));
+      files = [...files, ('blatt.pdf', clock.subtract(const Duration(hours: 3)))];
+      await first.prefetchContents(force: true);
+      expect(materials(first).where((m) => isNewMaterial(m, first.materialsSeen('NVS'))).map((m) => m.name), ['blatt.pdf']);
+      await first.markMaterialsSeen('NVS');
+      expect(materials(first).where((m) => isNewMaterial(m, first.materialsSeen('NVS'))), isEmpty);
+
+      final again = open();
+      addTearDown(again.dispose);
+      await again.load('p1');
+      expect(again.materialsSeen('NVS'), clock, reason: 'kept across a restart');
+      expect(again.materialsSeen('course:9'), now, reason: 'the baseline as well');
+    });
+
     test('old school years stay out of assignments and deadlines; one entry per quiz', () async {
       final site = jsonDecode(_fixture('site_info')) as Map<String, dynamic>;
       (site['functions'] as List).add({'name': EduvidualClient.fnActionEvents, 'version': '1'});
@@ -883,6 +943,131 @@ void main() {
     expect(find.text('Offline nicht gespeichert'), findsWidgets);
     expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'no endless spinner');
     expect(find.byType(ModuleIssueNotice), findsNothing, reason: 'one notice, not two');
+  });
+
+  testWidgets('materials tab: "new" marks until a subject is opened, large files ask, offline greys out', (tester) async {
+    var now = mondayMorning;
+    var offline = false;
+    var withFiles = false;
+    final requests = <http.Request>[];
+    int ts(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+    // Netzwerktechnik (7003) is NVS in the demo; the other courses stay empty.
+    String contents(String course) => jsonEncode(course != '7003' || !withFiles
+        ? []
+        : [
+            {
+              'name': 'Woche 1',
+              'modules': [
+                {'id': 51, 'name': 'Skriptum', 'modname': 'resource', 'contents': [
+                  {'type': 'file', 'filename': 'skript.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/51/skript.pdf', 'filesize': 2048, 'timemodified': ts(mondayMorning.add(const Duration(hours: 3)))},
+                ]},
+                {'id': 52, 'name': 'Videos', 'modname': 'folder', 'contents': [
+                  {'type': 'file', 'filename': 'aufzeichnung.mp4', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/52/aufzeichnung.mp4', 'filesize': 60 * 1024 * 1024, 'timemodified': ts(mondayMorning.add(const Duration(hours: 4)))},
+                ]},
+                {'id': 53, 'name': 'Doku', 'modname': 'url', 'contents': [
+                  {'type': 'url', 'fileurl': 'https://example.org/doku'},
+                ]},
+              ],
+            },
+          ]);
+    setWindowSize(tester, const Size(420, 1000));
+    seedStorage();
+    final controller = (await tester.runAsync(() async {
+      final c = AppController(
+        cache: LocalCache(),
+        clock: () => now,
+        client: DemoUntisClient(clock: () => now),
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server(requests, contents: contents, offline: () => offline)),
+      );
+      await c.initialize();
+      await c.startDemo();
+      await c.eduvidual.connect(username: 'a', password: 'b');
+      await c.eduvidual.prefetchContents(); // empty: sets the "new" baseline
+      // Seven hours later the teacher has uploaded two files and a link.
+      now = now.add(const Duration(hours: 7));
+      withFiles = true;
+      await c.eduvidual.prefetchContents();
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+    final ticker = NowTicker(clock: () => now);
+    addTearDown(ticker.dispose);
+    await tester.pumpWidget(routerApp(controller, appRouter(controller)..go('/tasks?tab=docs'), ticker: ticker));
+    await tester.pumpAndSettle();
+    // The grade prompt sheet may open after the first sync; close it.
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+      await tester.tapAt(const Offset(200, 10));
+      await tester.pumpAndSettle();
+    }
+
+    Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byType(ListTile));
+    const nvs = 'Netzwerktechnik & Verteilte Systeme (NVS)';
+    expect(
+      [for (final t in tester.widgetList<Tab>(find.byType(Tab))) t.text!.split(' (').first],
+      ['Meine', 'Prüfungen', 'Hausübungen', 'Unterlagen', 'Klassenbuch'],
+    );
+    expect(DefaultTabController.of(tester.element(find.byType(MaterialsTab))).index, 3, reason: '?tab=docs');
+    expect(find.descendant(of: row(nvs), matching: find.text('2 neu')), findsOneWidget);
+    expect(find.descendant(of: row(nvs), matching: find.text('3 Unterlagen')), findsOneWidget);
+    expect(find.text('Weitere Kurse'), findsOneWidget, reason: 'Softwareentwicklung has no subject');
+
+    await tester.tap(row(nvs));
+    await tester.pumpAndSettle();
+    expect(find.text('aufzeichnung.mp4'), findsOneWidget);
+    expect(find.text('neu'), findsNWidgets(2), reason: 'the marks stay for this visit');
+    expect(find.textContaining('Woche 1 · Videos'), findsOneWidget);
+
+    // 60 MB: asks first; cancelling downloads nothing.
+    await tester.tap(find.text('aufzeichnung.mp4'));
+    await tester.pumpAndSettle();
+    expect(find.text('Große Datei'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('60,0 MB')), findsOneWidget);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(requests.where((r) => r.method == 'GET'), isEmpty);
+
+    // Offline: files that were never downloaded are greyed out, links stay.
+    offline = true;
+    await tester.runAsync(controller.eduvidual.refresh);
+    await tester.pumpAndSettle();
+    final skript = tester.widget<ListTile>(row('Skriptum'));
+    expect(skript.enabled, isFalse);
+    expect(find.descendant(of: row('Skriptum'), matching: find.textContaining('Offline nicht verfügbar')), findsOneWidget);
+    expect(find.descendant(of: row('Skriptum'), matching: find.byIcon(Icons.cloud_off_outlined)), findsOneWidget);
+    expect(tester.widget<ListTile>(row('Doku')).enabled, isTrue);
+
+    await tester.tap(find.byTooltip('Alle Fächer'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: row(nvs), matching: find.text('2 neu')), findsNothing, reason: 'seen');
+    expect(controller.eduvidual.materialsSeen('NVS'), now);
+  });
+
+  testWidgets('materials tab without Eduvidual offers to connect', (tester) async {
+    const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+    setWindowSize(tester, const Size(420, 900));
+    seedStorage(profiles: const [profile]);
+    final controller = (await tester.runAsync(() async {
+      await LocalCache().saveCredentials(
+        profile.id,
+        SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+      );
+      final c = controllerWith(() => DemoUntisClient(clock: () => mondayMorning), now: mondayMorning);
+      await c.initialize();
+      await c.activateProfile(profile.id);
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+    final ticker = NowTicker(clock: () => mondayMorning);
+    addTearDown(ticker.dispose);
+    await tester.pumpWidget(routerApp(controller, appRouter(controller)..go('/tasks?tab=docs'), ticker: ticker));
+    await tester.pumpAndSettle();
+    expect(find.text('Unterlagen aus Eduvidual'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Mit Eduvidual verbinden'), findsOneWidget);
+  });
+
+  test('planner tabs: materials between homework and class register', () {
+    expect(TasksScreen.tabs, ['mine', 'exams', 'homework', 'docs', 'classreg']);
+    expect(TasksScreen.tabFor('docs'), 'docs');
   });
 
   testWidgets('links to the old Eduvidual tab open the homework', (tester) async {

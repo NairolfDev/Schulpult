@@ -1566,6 +1566,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tasksTabHomework => 'Homework';
 
   @override
+  String get tasksTabDocs => 'Materials';
+
+  @override
   String get tasksTabClassReg => 'Class register';
 
   @override
@@ -3014,6 +3017,66 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filesNoApp => 'No app on this device can open this file.';
+
+  @override
+  String get materialsConnectTitle => 'Materials from Eduvidual';
+
+  @override
+  String get materialsConnectHint =>
+      'Connect Eduvidual to find the files and links of your courses here, sorted by subject.';
+
+  @override
+  String get materialsEmpty => 'No materials yet';
+
+  @override
+  String get materialsEmptyHint =>
+      'Schulpult fetches the course contents with the next sync.';
+
+  @override
+  String materialsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+      zero: 'No materials',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String materialsNewCount(int count) {
+    return '$count new';
+  }
+
+  @override
+  String get materialsNew => 'new';
+
+  @override
+  String get materialsOtherCourses => 'Other courses';
+
+  @override
+  String get materialsAllSubjects => 'All subjects';
+
+  @override
+  String get materialsNone => 'This course has no files or links.';
+
+  @override
+  String get materialsOffline => 'Not available offline';
+
+  @override
+  String get materialsSaved => 'Saved on this device';
+
+  @override
+  String get materialsLargeTitle => 'Large file';
+
+  @override
+  String materialsLargeBody(String size) {
+    return 'This file is $size. Download it anyway?';
+  }
+
+  @override
+  String get materialsDownload => 'Download';
 
   @override
   String eduvidualDocsResult(int files, int notes, int unchanged) {

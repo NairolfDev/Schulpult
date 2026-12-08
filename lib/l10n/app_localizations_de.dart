@@ -1575,6 +1575,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get tasksTabHomework => 'Hausübungen';
 
   @override
+  String get tasksTabDocs => 'Unterlagen';
+
+  @override
   String get tasksTabClassReg => 'Klassenbuch';
 
   @override
@@ -3036,6 +3039,66 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get filesNoApp =>
       'Keine App auf diesem Gerät kann diese Datei öffnen.';
+
+  @override
+  String get materialsConnectTitle => 'Unterlagen aus Eduvidual';
+
+  @override
+  String get materialsConnectHint =>
+      'Verbinde Eduvidual, dann findest du hier die Dateien und Links deiner Kurse – nach Fach sortiert.';
+
+  @override
+  String get materialsEmpty => 'Noch keine Unterlagen';
+
+  @override
+  String get materialsEmptyHint =>
+      'Schulpult holt die Kursinhalte beim nächsten Abgleich.';
+
+  @override
+  String materialsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Unterlagen',
+      one: '1 Unterlage',
+      zero: 'Keine Unterlagen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String materialsNewCount(int count) {
+    return '$count neu';
+  }
+
+  @override
+  String get materialsNew => 'neu';
+
+  @override
+  String get materialsOtherCourses => 'Weitere Kurse';
+
+  @override
+  String get materialsAllSubjects => 'Alle Fächer';
+
+  @override
+  String get materialsNone => 'In diesem Kurs liegen keine Dateien oder Links.';
+
+  @override
+  String get materialsOffline => 'Offline nicht verfügbar';
+
+  @override
+  String get materialsSaved => 'Auf dem Gerät gespeichert';
+
+  @override
+  String get materialsLargeTitle => 'Große Datei';
+
+  @override
+  String materialsLargeBody(String size) {
+    return 'Diese Datei ist $size groß. Trotzdem laden?';
+  }
+
+  @override
+  String get materialsDownload => 'Laden';
 
   @override
   String eduvidualDocsResult(int files, int notes, int unchanged) {

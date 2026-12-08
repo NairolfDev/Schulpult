@@ -1005,6 +1005,7 @@
   "tasksTitle": "Planer",
   "tasksTabExams": "Prüfungen",
   "tasksTabHomework": "Hausübungen",
+  "tasksTabDocs": "Unterlagen",
   "tasksTabClassReg": "Klassenbuch",
   "tasksExamsEmpty": "Keine Prüfungen eingetragen",
   "tasksExamsEmptyHint": "Sobald in WebUntis Prüfungen stehen, siehst du sie hier – mit Countdown.",
@@ -1846,6 +1847,42 @@
   "eduvidualDocsRemove": "Nicht mehr synchronisieren",
   "eduvidualDocsOpen": "Ordner öffnen",
   "filesNoApp": "Keine App auf diesem Gerät kann diese Datei öffnen.",
+  "materialsConnectTitle": "Unterlagen aus Eduvidual",
+  "materialsConnectHint": "Verbinde Eduvidual, dann findest du hier die Dateien und Links deiner Kurse – nach Fach sortiert.",
+  "materialsEmpty": "Noch keine Unterlagen",
+  "materialsEmptyHint": "Schulpult holt die Kursinhalte beim nächsten Abgleich.",
+  "materialsCount": "{count, plural, =0{Keine Unterlagen} =1{1 Unterlage} other{{count} Unterlagen}}",
+  "@materialsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "materialsNewCount": "{count} neu",
+  "@materialsNewCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "materialsNew": "neu",
+  "materialsOtherCourses": "Weitere Kurse",
+  "materialsAllSubjects": "Alle Fächer",
+  "materialsNone": "In diesem Kurs liegen keine Dateien oder Links.",
+  "materialsOffline": "Offline nicht verfügbar",
+  "materialsSaved": "Auf dem Gerät gespeichert",
+  "materialsLargeTitle": "Große Datei",
+  "materialsLargeBody": "Diese Datei ist {size} groß. Trotzdem laden?",
+  "@materialsLargeBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "materialsDownload": "Laden",
   "eduvidualDocsResult": "{files} Dateien und {notes} Notizen neu, {unchanged} aktuell",
   "@eduvidualDocsResult": {
     "placeholders": {

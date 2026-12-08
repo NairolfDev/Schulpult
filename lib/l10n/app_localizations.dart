@@ -2552,6 +2552,12 @@ abstract class AppLocalizations {
   /// **'Hausübungen'**
   String get tasksTabHomework;
 
+  /// No description provided for @tasksTabDocs.
+  ///
+  /// In de, this message translates to:
+  /// **'Unterlagen'**
+  String get tasksTabDocs;
+
   /// No description provided for @tasksTabClassReg.
   ///
   /// In de, this message translates to:
@@ -4939,6 +4945,96 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Keine App auf diesem Gerät kann diese Datei öffnen.'**
   String get filesNoApp;
+
+  /// No description provided for @materialsConnectTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Unterlagen aus Eduvidual'**
+  String get materialsConnectTitle;
+
+  /// No description provided for @materialsConnectHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Verbinde Eduvidual, dann findest du hier die Dateien und Links deiner Kurse – nach Fach sortiert.'**
+  String get materialsConnectHint;
+
+  /// No description provided for @materialsEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Unterlagen'**
+  String get materialsEmpty;
+
+  /// No description provided for @materialsEmptyHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Schulpult holt die Kursinhalte beim nächsten Abgleich.'**
+  String get materialsEmptyHint;
+
+  /// No description provided for @materialsCount.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =0{Keine Unterlagen} =1{1 Unterlage} other{{count} Unterlagen}}'**
+  String materialsCount(int count);
+
+  /// No description provided for @materialsNewCount.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} neu'**
+  String materialsNewCount(int count);
+
+  /// No description provided for @materialsNew.
+  ///
+  /// In de, this message translates to:
+  /// **'neu'**
+  String get materialsNew;
+
+  /// No description provided for @materialsOtherCourses.
+  ///
+  /// In de, this message translates to:
+  /// **'Weitere Kurse'**
+  String get materialsOtherCourses;
+
+  /// No description provided for @materialsAllSubjects.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Fächer'**
+  String get materialsAllSubjects;
+
+  /// No description provided for @materialsNone.
+  ///
+  /// In de, this message translates to:
+  /// **'In diesem Kurs liegen keine Dateien oder Links.'**
+  String get materialsNone;
+
+  /// No description provided for @materialsOffline.
+  ///
+  /// In de, this message translates to:
+  /// **'Offline nicht verfügbar'**
+  String get materialsOffline;
+
+  /// No description provided for @materialsSaved.
+  ///
+  /// In de, this message translates to:
+  /// **'Auf dem Gerät gespeichert'**
+  String get materialsSaved;
+
+  /// No description provided for @materialsLargeTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Große Datei'**
+  String get materialsLargeTitle;
+
+  /// No description provided for @materialsLargeBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Datei ist {size} groß. Trotzdem laden?'**
+  String materialsLargeBody(String size);
+
+  /// No description provided for @materialsDownload.
+  ///
+  /// In de, this message translates to:
+  /// **'Laden'**
+  String get materialsDownload;
 
   /// No description provided for @eduvidualDocsResult.
   ///

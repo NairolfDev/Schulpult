@@ -386,7 +386,7 @@ Future<void> _showCourse(BuildContext context, EduvidualStore store, EduvidualCo
                     ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(_moduleIcon(m.module), color: colors.accent),
+                      leading: Icon(eduvidualModuleIcon(m.module), color: colors.accent),
                       title: Text(m.name),
                       subtitle: m.files.isEmpty ? null : Text(m.files.map((f) => f.name).join(', '), maxLines: 2),
                       onTap: m.url == null ? null : () => _open(m.url),
@@ -401,7 +401,7 @@ Future<void> _showCourse(BuildContext context, EduvidualStore store, EduvidualCo
   );
 }
 
-IconData _moduleIcon(String module) => switch (module) {
+IconData eduvidualModuleIcon(String module) => switch (module) {
       'assign' => Icons.assignment_outlined,
       'quiz' => Icons.quiz_outlined,
       'forum' => Icons.forum_outlined,

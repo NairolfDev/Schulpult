@@ -50,6 +50,10 @@ class EduvidualStore extends ChangeNotifier {
   String? _docsFolder;
   bool _docsSyncing = false;
   DateTime? _docsSyncedAt;
+  // "New" marks: when a subject's materials were last opened; before that,
+  // the first fetch of the contents (so nothing is new at first).
+  Map<String, DateTime> _materialsSeen = {};
+  DateTime? _materialsBaseline;
   DocumentSyncResult? _docsResult;
   Object? _docsError;
 
@@ -160,6 +164,11 @@ class EduvidualStore extends ChangeNotifier {
       _manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
       _docsFolder = done?['docsFolder'] as String?;
       _docsSyncedAt = DateTime.tryParse('${done?['docsSyncedAt']}');
+      _materialsBaseline = DateTime.tryParse('${done?['materialsBaseline']}');
+      _materialsSeen = {
+        for (final e in ((done?['materialsSeen'] as Map?) ?? const {}).entries)
+          '${e.key}': ?DateTime.tryParse('${e.value}'),
+      };
       _readContents(await _cache.loadSnapshot(scope, contentsKey));
     }
     notifyListeners();
@@ -191,6 +200,8 @@ class EduvidualStore extends ChangeNotifier {
     _error = null;
     _docsFolder = null;
     _docsSyncedAt = null;
+    _materialsSeen = {};
+    _materialsBaseline = null;
     _docsResult = null;
     _docsError = null;
     _fullContents.clear();
@@ -363,6 +374,18 @@ class EduvidualStore extends ChangeNotifier {
   /// All known course contents: this session's, else the offline cache.
   Map<int, List<EduvidualSection>> get contents => {..._cachedContents, ..._fullContents};
 
+  /// Materials modified after this are "new" for [key] (a subject code or
+  /// `course:<id>`); null: nothing is new yet.
+  DateTime? materialsSeen(String key) => _materialsSeen[key] ?? _materialsBaseline;
+
+  /// The materials of [key] were opened: what the last contents fetch knew
+  /// is seen (a file uploaded since then is still new after the next one).
+  Future<void> markMaterialsSeen(String key) async {
+    _materialsSeen = {..._materialsSeen, key: _contentsSyncedAt ?? _clock()};
+    notifyListeners();
+    await _savePrefs();
+  }
+
   /// Changes whenever downloads are added or removed (settings re-measure).
   int get downloadsVersion => _downloadsVersion;
   int _downloadsVersion = 0;
@@ -436,16 +459,16 @@ class EduvidualStore extends ChangeNotifier {
   }
 
   /// Keeps the contents of this year's courses for offline use: 4 at a time,
-  /// at most every 6 h. Offline or signed out: the cache stays as it is.
-  /// Concurrent calls share one run.
-  Future<void> prefetchContents() =>
-      _contentsFuture ??= _prefetchContents().whenComplete(() => _contentsFuture = null);
+  /// at most every 6 h ([force]: now, pull to refresh). Offline or signed
+  /// out: the cache stays as it is. Concurrent calls share one run.
+  Future<void> prefetchContents({bool force = false}) =>
+      _contentsFuture ??= _prefetchContents(force).whenComplete(() => _contentsFuture = null);
 
-  Future<void> _prefetchContents() async {
+  Future<void> _prefetchContents(bool force) async {
     final scope = _scope;
     final last = _contentsSyncedAt;
     if (!_hasToken || scope == null) return;
-    if (last != null && _clock().difference(last) < const Duration(hours: 6)) return;
+    if (!force && last != null && _clock().difference(last) < const Duration(hours: 6)) return;
     final ids = [for (final c in currentCourses) c.id];
     try {
       for (var i = 0; i < ids.length; i += 4) {
@@ -458,9 +481,14 @@ class EduvidualStore extends ChangeNotifier {
     }
     if (scope != _scope) return;
     _contentsSyncedAt = _clock();
+    if (_materialsBaseline == null) {
+      _materialsBaseline = _contentsSyncedAt;
+      unawaited(_savePrefs());
+    }
     _cachedContents = {
       for (final id in ids) id: ?(_fullContents[id] ?? _cachedContents[id]),
     };
+    notifyListeners();
     if (_persist) {
       await _cache.saveSnapshot(scope, contentsKey, {
         'syncedAt': _contentsSyncedAt!.toIso8601String(),
@@ -514,6 +542,8 @@ class EduvidualStore extends ChangeNotifier {
         'done': _manualDone.toList()..sort(),
         'docsFolder': ?_docsFolder,
         'docsSyncedAt': ?_docsSyncedAt?.toIso8601String(),
+        'materialsBaseline': ?_materialsBaseline?.toIso8601String(),
+        'materialsSeen': {for (final e in _materialsSeen.entries) e.key: e.value.toIso8601String()},
       });
     }
   }

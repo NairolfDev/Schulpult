@@ -15,6 +15,7 @@ import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/attachment_chip.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/features/eduvidual/eduvidual_ui.dart';
+import 'package:units/features/eduvidual/materials_ui.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
 import 'package:units/features/planner/study_plan.dart';
 import 'package:units/features/planner/todo_editor.dart';
@@ -24,13 +25,13 @@ import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
 
 /// The planner: personal tasks, exams (with countdown and study plans, plus
-/// Eduvidual tests), homework (WebUntis and Eduvidual assignments together)
-/// and class register entries. `?tab=mine|exams|homework|classreg` selects
-/// the first tab.
+/// Eduvidual tests), homework (WebUntis and Eduvidual assignments together),
+/// Eduvidual course materials and class register entries.
+/// `?tab=mine|exams|homework|docs|classreg` selects the first tab.
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
 
-  static const tabs = ['mine', 'exams', 'homework', 'classreg'];
+  static const tabs = ['mine', 'exams', 'homework', 'docs', 'classreg'];
 
   /// The tab for a `?tab=` value. Eduvidual had its own tab up to 3.x;
   /// links and notifications scheduled back then land on the homework.
@@ -90,6 +91,7 @@ class _TasksScreenState extends State<TasksScreen> {
                   Tab(text: '${l10n.tasksTabMine} ($openTodos)'),
                   Tab(text: '${l10n.tasksTabExams} ($exams)'),
                   Tab(text: '${l10n.tasksTabHomework} ($openHomework)'),
+                  Tab(text: l10n.tasksTabDocs),
                   Tab(text: l10n.tasksTabClassReg),
                 ],
               ),
@@ -101,6 +103,7 @@ class _TasksScreenState extends State<TasksScreen> {
                   TodosTab(controller: controller),
                   _ExamsTab(controller: controller),
                   _HomeworkTab(controller: controller),
+                  MaterialsTab(controller: controller),
                   _ClassRegTab(controller: controller),
                 ],
               ),
