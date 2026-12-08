@@ -93,11 +93,34 @@ class EduvidualStore extends ChangeNotifier {
     return open.where((a) => a.due!.isBefore(limit)).toList();
   }
 
-  /// Timeline deadlines that are not assignments (quizzes, forums, …),
-  /// assignments are listed with their submission state instead.
+  /// Courses of this school year plus those without an "SJ yy/yy" name
+  /// (cross-year courses). Moodle keeps old courses "in progress" forever.
+  List<EduvidualCourse> get currentCourses {
+    final now = _clock();
+    return [for (final c in _courses) if (!isPastSchoolYear(c.fullName, now)) c];
+  }
+
+  /// Upcoming quizzes (tests), one entry per quiz: the earliest date, i.e.
+  /// when it opens if Moodle reports that, else when it closes.
+  List<EduvidualEvent> get quizzes {
+    final now = _clock();
+    final byQuiz = <Object, EduvidualEvent>{};
+    for (final e in _events) {
+      if (e.module != 'quiz' || !e.actionable || !e.at.isAfter(now)) continue;
+      final key = e.instance ?? e.url ?? e.id;
+      final seen = byQuiz[key];
+      if (seen == null || e.at.isBefore(seen.at)) byQuiz[key] = e;
+    }
+    return byQuiz.values.toList()..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  /// Timeline deadlines that are neither assignments (listed with their
+  /// submission state) nor quizzes (listed with the exams): forums, …
   List<EduvidualEvent> get otherDeadlines {
     final now = _clock();
-    return _events.where((e) => e.module != 'assign' && e.actionable && e.at.isAfter(now)).toList()
+    return _events
+        .where((e) => e.module != 'assign' && e.module != 'quiz' && e.actionable && e.at.isAfter(now))
+        .toList()
       ..sort((a, b) => a.at.compareTo(b.at));
   }
 
@@ -209,12 +232,17 @@ class EduvidualStore extends ChangeNotifier {
       if (client == null) return;
       final account = _account == null || _account!.functions.isEmpty ? await client.siteInfo() : _account!;
       final courses = await client.courses();
+      final now = _clock();
+      final past = {for (final c in courses) if (isPastSchoolYear(c.fullName, now)) c.id};
       final known = {for (final a in _assignments) a.cmid: a};
-      var assignments = await client.assignments(courses);
+      var assignments = await client.assignments(courses.where((c) => !past.contains(c.id)));
       assignments = await _withSubmissions(client, account, assignments, known);
-      final events = account.allows(EduvidualClient.fnActionEvents)
-          ? await _optional(() => client.upcomingEvents(from: _clock().subtract(const Duration(days: 1))), const <EduvidualEvent>[])
-          : const <EduvidualEvent>[];
+      final events = [
+        for (final e in account.allows(EduvidualClient.fnActionEvents)
+            ? await _optional(() => client.upcomingEvents(from: now.subtract(const Duration(days: 1))), const <EduvidualEvent>[])
+            : const <EduvidualEvent>[])
+          if (!past.contains(e.courseId)) e,
+      ];
       final grades = account.allows(EduvidualClient.fnCourseGrades)
           ? await _optional(client.courseGrades, const <int, String>{})
           : const <int, String>{};

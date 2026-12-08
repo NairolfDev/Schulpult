@@ -309,6 +309,60 @@ void main() {
       expect(offline.open.length, store.open.length, reason: 'a failed sync keeps the cache');
     });
 
+    test('old school years stay out of assignments and deadlines; one entry per quiz', () async {
+      final site = jsonDecode(_fixture('site_info')) as Map<String, dynamic>;
+      (site['functions'] as List).add({'name': EduvidualClient.fnActionEvents, 'version': '1'});
+      final courses = jsonEncode({
+        'courses': [
+          {'id': 1, 'fullname': 'SJ 26/27 5B DBI', 'shortname': 'DBI'},
+          {'id': 2, 'fullname': 'SJ 24/25 4A WMC', 'shortname': 'WMC'},
+          {'id': 3, 'fullname': 'Schuljahresübergreifend 4X Englisch - Meyrhuber', 'shortname': 'E'},
+        ],
+        'nextoffset': 0, // one page
+      });
+      int ts(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+      Map<String, dynamic> event(int id, String module, int course, DateTime at, {int? instance}) => {
+            'id': id,
+            'activityname': 'Aktivität $id',
+            'modulename': module,
+            'instance': ?instance,
+            'timesort': ts(at),
+            'course': {'id': course, 'fullname': 'Kurs $course'},
+            'action': {'url': 'https://www.eduvidual.at/mod/$module/view.php?id=$id', 'actionable': true},
+          };
+      final events = jsonEncode({
+        'events': [
+          event(1, 'quiz', 1, now.add(const Duration(days: 3)), instance: 50), // opens
+          event(2, 'quiz', 1, now.add(const Duration(days: 4)), instance: 50), // closes: same quiz
+          event(3, 'quiz', 2, now.add(const Duration(days: 5)), instance: 51), // old year
+          event(4, 'forum', 3, now.add(const Duration(days: 6))),
+          event(5, 'assign', 1, now.add(const Duration(days: 2))),
+        ],
+      });
+      final requests = <http.Request>[];
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(
+          httpClient: _server(requests, functions: {
+            EduvidualClient.fnSiteInfo: jsonEncode(site),
+            EduvidualClient.fnCourses: courses,
+            EduvidualClient.fnActionEvents: events,
+          }),
+        ),
+      );
+      await store.load('p1');
+      await store.connect(username: 'a', password: 'b');
+
+      final asked = requests.where((r) => r.bodyFields['wsfunction'] == EduvidualClient.fnAssignments).single.bodyFields;
+      expect(asked.values.where((v) => v == '2'), isEmpty, reason: 'no assignments of the old school year');
+      expect(asked.values, containsAll(['1', '3']));
+      expect(store.courses.length, 3, reason: 'all courses are kept for the file sync');
+      expect(store.currentCourses.map((c) => c.id), [1, 3]);
+      expect(store.quizzes.map((e) => e.id), [1], reason: 'one entry per quiz, the earliest date');
+      expect(store.otherDeadlines.map((e) => e.id), [4]);
+    });
+
     test('ticks survive "clear cache"; old overdue work drops out', () async {
       final cache = LocalCache();
       final store = EduvidualStore(cache: cache, clock: () => now, clientFactory: () => EduvidualClient(httpClient: _server([])));
