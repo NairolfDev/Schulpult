@@ -9,6 +9,7 @@ import 'package:units/core/services/app_shortcuts.dart';
 import 'package:units/core/services/background_sync.dart';
 import 'package:units/core/services/desktop_window.dart';
 import 'package:units/core/services/device_calendar.dart';
+import 'package:units/core/services/files_bridge.dart';
 import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/system_accent.dart';
@@ -104,8 +105,10 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     if (widget.autoInitialize) unawaited(_bootstrap());
-    if (widget.autoInitialize && DesktopWindow.isSupported) {
+    if (widget.autoInitialize && (DesktopWindow.isSupported || FilesBridge.isAndroid)) {
       _periodicSync = Timer.periodic(const Duration(minutes: 30), (_) {
+        // Phones only on a desktop (Googlebook, monitor): they stay open.
+        if (!DesktopWindow.isSupported && !FilesBridge.desktop.value) return;
         // 25 < 30: the last sync ended a bit after the previous tick.
         unawaited(_controller.refreshIfOlderThan(const Duration(minutes: 25)));
       });
@@ -122,6 +125,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     final away = _pausedAt == null ? Duration.zero : DateTime.now().difference(_pausedAt!);
     _pausedAt = null;
     unawaited(SystemAccent.refresh());
+    unawaited(FilesBridge.refresh());
     // Back from the background: catch up when offline or after a while away.
     if (_controller.phase == AppPhase.ready &&
         !_controller.isDemo &&
@@ -192,8 +196,19 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     }
   }
 
+  Timer? _metricsDebounce;
+
+  @override
+  void didChangeMetrics() {
+    // A monitor plugged in or out: is this a desktop now?
+    if (!FilesBridge.isAndroid) return;
+    _metricsDebounce?.cancel();
+    _metricsDebounce = Timer(const Duration(milliseconds: 500), () => unawaited(FilesBridge.refresh()));
+  }
+
   Future<void> _bootstrap() async {
     unawaited(SystemAccent.refresh());
+    unawaited(FilesBridge.refresh());
     await _controller.initialize();
     if (!mounted) return;
 
@@ -270,6 +285,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     _periodicSync?.cancel();
+    _metricsDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_widgetClickSub?.cancel());
     unawaited(_notificationTapSub?.cancel());

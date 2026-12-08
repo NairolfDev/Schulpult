@@ -806,6 +806,7 @@
   "eduvidualDocsSyncNow": "Download now",
   "eduvidualDocsRemove": "Stop syncing",
   "eduvidualDocsOpen": "Open folder",
+  "filesNoApp": "No app on this device can open this file.",
   "eduvidualDocsResult": "{files} files and {notes} notes new, {unchanged} up to date",
   "eduvidualDocsFailed": "{count, plural, =1{1 file could not be downloaded} other{{count} files could not be downloaded}}"
 }

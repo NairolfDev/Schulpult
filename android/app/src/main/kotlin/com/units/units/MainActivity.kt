@@ -11,6 +11,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "schulpult/calendar").setMethodCallHandler(calendar)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "schulpult/files").setMethodCallHandler(FilesBridge(this))
     }
 
     @Deprecated("Still the callback ActivityCompat.requestPermissions reports to")

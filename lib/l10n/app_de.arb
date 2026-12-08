@@ -1845,6 +1845,7 @@
   "eduvidualDocsSyncNow": "Unterlagen jetzt laden",
   "eduvidualDocsRemove": "Nicht mehr synchronisieren",
   "eduvidualDocsOpen": "Ordner öffnen",
+  "filesNoApp": "Keine App auf diesem Gerät kann diese Datei öffnen.",
   "eduvidualDocsResult": "{files} Dateien und {notes} Notizen neu, {unchanged} aktuell",
   "@eduvidualDocsResult": {
     "placeholders": {

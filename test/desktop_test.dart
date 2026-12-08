@@ -1,8 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/desktop_window.dart';
+import 'package:units/core/services/files_bridge.dart';
+import 'package:units/core/widgets/common.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/features/shell/desktop_menu.dart';
@@ -21,6 +24,55 @@ List<PlatformMenuItem> _flatten(List<PlatformMenuItem> items) => [
     ];
 
 void main() {
+  group('files bridge', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('schulpult/files');
+    tearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+
+    test('off Android: never a desktop, never asks the channel', () async {
+      var asked = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        asked = true;
+        return true;
+      });
+      await FilesBridge.refresh();
+      expect(FilesBridge.desktop.value, isFalse);
+      expect(asked, isFalse);
+    });
+
+    test('Android: asks the device, keeps the last answer when the channel fails', () async {
+      final wasAndroid = FilesBridge.isAndroid;
+      FilesBridge.isAndroid = true;
+      addTearDown(() {
+        FilesBridge.isAndroid = wasAndroid;
+        FilesBridge.desktop.value = false;
+      });
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'isDesktop');
+        return true;
+      });
+      await FilesBridge.refresh();
+      expect(FilesBridge.desktop.value, isTrue);
+      messenger.setMockMethodCallHandler(channel, (call) async => throw PlatformException(code: 'gone'));
+      await FilesBridge.refresh();
+      expect(FilesBridge.desktop.value, isTrue, reason: 'the last answer stays');
+    });
+
+    test('no app for a file: a clear sentence, not a code', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.arguments, {'path': '/data/eduvidual/a.xyz', 'mime': null});
+        throw PlatformException(code: 'no_app');
+      });
+      final error = await FilesBridge.open('/data/eduvidual/a.xyz').then<Object?>((_) => null, onError: (Object e) => e);
+      expect(error, isA<FileOpenException>().having((e) => e.code, 'code', 'no_app'));
+      expect(
+        friendlyError(lookupAppLocalizations(const Locale('de')), error!),
+        'Keine App auf diesem Gerät kann diese Datei öffnen.',
+      );
+    });
+  });
+
   group('desktop window', () {
     const display = Rect.fromLTWH(0, 0, 1920, 1040);
 

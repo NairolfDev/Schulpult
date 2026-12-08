@@ -3013,6 +3013,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eduvidualDocsOpen => 'Open folder';
 
   @override
+  String get filesNoApp => 'No app on this device can open this file.';
+
+  @override
   String eduvidualDocsResult(int files, int notes, int unchanged) {
     return '$files files and $notes notes new, $unchanged up to date';
   }

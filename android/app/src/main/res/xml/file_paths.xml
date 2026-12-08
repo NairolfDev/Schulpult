@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the downloaded Eduvidual course files can be shared with other apps. -->
+<paths>
+    <files-path name="eduvidual" path="eduvidual/" />
+</paths>

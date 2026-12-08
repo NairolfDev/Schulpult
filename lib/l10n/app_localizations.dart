@@ -4934,6 +4934,12 @@ abstract class AppLocalizations {
   /// **'Ordner öffnen'**
   String get eduvidualDocsOpen;
 
+  /// No description provided for @filesNoApp.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine App auf diesem Gerät kann diese Datei öffnen.'**
+  String get filesNoApp;
+
   /// No description provided for @eduvidualDocsResult.
   ///
   /// In de, this message translates to:

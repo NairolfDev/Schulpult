@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/services/files_bridge.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/search_launcher.dart';
 import 'package:units/l10n/l10n.dart';
@@ -458,6 +459,7 @@ String friendlyError(AppLocalizations l10n, Object error) => switch (error) {
       EduvidualException(kind: EduvidualErrorKind.unavailable) => l10n.eduvidualErrorUnavailable,
       EduvidualException(kind: EduvidualErrorKind.maintenance) => l10n.eduvidualErrorMaintenance,
       EduvidualException(kind: EduvidualErrorKind.denied) => l10n.issueForbidden,
+      FileOpenException(code: 'no_app') => l10n.filesNoApp,
       _ => l10n.issueFailed,
     };
 
