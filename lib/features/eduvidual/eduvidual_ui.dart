@@ -633,6 +633,26 @@ class EduvidualHomeCard extends StatelessWidget {
     final colors = context.colors;
     final theme = Theme.of(context);
     final dates = Dates.of(context);
+    if (!controller.eduvidual.isConnected) {
+      // Without this the Eduvidual features are invisible until found in
+      // the settings. Hideable like every home card.
+      if (kIsWeb || controller.isDemo) return const SizedBox.shrink();
+      return SectionCard(
+        title: l10n.homeCardEduvidual,
+        icon: Icons.school_outlined,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.eduvidualConnectHint, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 12),
+            FilledButton.tonal(
+              onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),
+              child: Text(l10n.eduvidualConnect),
+            ),
+          ],
+        ),
+      );
+    }
     final due = controller.eduvidual.dueWithin(14);
     if (due.isEmpty) return const SizedBox.shrink();
     return SectionCard(

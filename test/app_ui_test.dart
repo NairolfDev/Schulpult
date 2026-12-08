@@ -54,6 +54,35 @@ void main() {
       expect(find.text('noch 40 min'), findsOneWidget);
     });
 
+    testWidgets('offers to connect Eduvidual, but not in the demo', (tester) async {
+      setWindowSize(tester, const Size(400, 2400));
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      final demo = await demoController(mondayMorning);
+      addTearDown(demo.dispose);
+      await tester.pumpWidget(screenApp(demo, const HomeScreen(), ticker: ticker));
+      await tester.pumpAndSettle();
+      expect(find.text('Mit Eduvidual verbinden'), findsNothing);
+
+      seedStorage(profiles: const [
+        SchoolProfile(
+          id: 'a',
+          server: 'htbla-grieskirchen.webuntis.com',
+          schoolLoginName: 'htbla-grieskirchen',
+          username: 'max',
+          schoolDisplayName: 'HTBLA Grieskirchen',
+        ),
+      ]);
+      final real = controllerWith(() => DemoUntisClient(clock: () => mondayMorning), now: mondayMorning);
+      addTearDown(real.dispose);
+      await real.initialize();
+      expect(real.activeProfile, isNotNull);
+      expect(real.isDemo, isFalse);
+      await tester.pumpWidget(screenApp(real, const HomeScreen(), ticker: ticker));
+      await tester.pumpAndSettle();
+      expect(find.text('Mit Eduvidual verbinden'), findsOneWidget);
+    });
+
     testWidgets(
       'shows the strong warning once the limit of unexcused hours is reached',
       (tester) async {

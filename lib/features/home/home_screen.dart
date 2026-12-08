@@ -43,7 +43,7 @@ class HomeScreen extends StatelessWidget {
           'exams' => _ExamCard(controller: controller, now: now),
           'changes' => _ChangesCard(controller: controller, now: now),
           'homework' => _HomeworkCard(controller: controller, now: now),
-          'eduvidual' => controller.eduvidual.isConnected ? EduvidualHomeCard(controller: controller) : null,
+          'eduvidual' => EduvidualHomeCard(controller: controller),
           'holidays' => HolidayCard(controller: controller, now: now),
           'messages' => controller.unreadMessageCount > 0
               ? _MessagesCard(count: controller.unreadMessageCount)
