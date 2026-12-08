@@ -110,7 +110,7 @@ class AppController extends ChangeNotifier {
   late final PlannerStore planner;
 
   static const _maxCachedWeeks = 12;
-  static const _persistedWeeks = 6;
+  static const _persistedWeeks = 8;
   static const _weekFreshness = Duration(minutes: 5);
   static const demoProfileId = 'demo';
 
@@ -993,9 +993,7 @@ class AppController extends ChangeNotifier {
       await _saveSnapshots();
       notifyListeners();
 
-      unawaited(prefetchWeek(
-        DateTime(selected.year, selected.month, selected.day + 7),
-      ));
+      unawaited(_prefetchAround());
 
       final callback = onDataSynced;
       if (callback != null) {
@@ -1153,22 +1151,48 @@ class AppController extends ChangeNotifier {
     ));
   }
 
-  /// Loads [monday]'s week silently in the background.
-  Future<void> prefetchWeek(DateTime monday) async {
+  /// Loads [monday]'s week silently in the background, unless it is younger
+  /// than [maxAge]. [save] false leaves storing to the caller.
+  Future<void> prefetchWeek(
+    DateTime monday, {
+    Duration maxAge = _weekFreshness,
+    bool save = true,
+  }) async {
     final normalized = mondayOf(monday);
     final key = formatUntisDate(normalized);
     final session = _session;
     if (session == null || _loadingWeeks.contains(key)) return;
     final fetchedAt = _weekFetchedAt[key];
-    if (fetchedAt != null && now.difference(fetchedAt) < _weekFreshness) return;
+    if (fetchedAt != null && now.difference(fetchedAt) < maxAge) return;
     try {
       await _fetchWeek(normalized);
-      if (!identical(session, _session)) return;
+      if (!save || !identical(session, _session)) return;
       await _saveWeeks();
       notifyListeners();
     } catch (_) {
       // Prefetch is opportunistic.
     }
+  }
+
+  /// Keeps about a month offline: the weeks −1 … +4 around the current school
+  /// week, plus the one after the selected week.
+  /// ponytail: [_weekFetchedAt] is not stored, so a restart refetches them once.
+  Future<void> _prefetchAround() async {
+    final session = _session;
+    final week = currentSchoolWeek(now);
+    final selected = _selectedWeekStart;
+    final mondays = {
+      for (final offset in const [-1, 1, 2, 3, 4]) DateTime(week.year, week.month, week.day + 7 * offset),
+      DateTime(selected.year, selected.month, selected.day + 7),
+    };
+    await _runWithConcurrency(
+      mondays.toList(),
+      2,
+      (monday) => prefetchWeek(monday, maxAge: const Duration(hours: 6), save: false),
+    );
+    if (!identical(session, _session)) return;
+    await _saveWeeks();
+    notifyListeners();
   }
 
   /// Jumps to the current school week (next week on weekends).
@@ -1725,8 +1749,17 @@ class AppController extends ChangeNotifier {
     ]);
   }
 
+  bool _disposed = false;
+
+  // Background work (prefetch, sync) may still finish after dispose.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     planner.removeListener(notifyListeners);
     planner.dispose();
     eduvidual.removeListener(notifyListeners);

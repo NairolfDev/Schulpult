@@ -45,6 +45,7 @@ class _EmptyUntis extends DemoUntisClient {
   _EmptyUntis({super.clock});
 
   int logins = 0;
+  final fetched = <DateTime>[];
 
   @override
   Future<UntisSession> loginWithCredentials(SavedCredentials creds, {String? corsProxyUrl}) {
@@ -58,8 +59,10 @@ class _EmptyUntis extends DemoUntisClient {
     required int elementType,
     required DateTime start,
     required DateTime end,
-  }) async =>
-      const [];
+  }) async {
+    fetched.add(start);
+    return const [];
+  }
 }
 
 /// WebUntis that is never reachable.
@@ -254,5 +257,47 @@ void main() {
     await offline.initialize();
     expect(offline.isWeekCached(DateTime(2027, 1, 4)), isTrue, reason: '2 weeks ahead');
     expect(offline.isWeekCached(DateTime(2026, 11, 16)), isFalse, reason: '5 weeks back');
+  });
+
+  test('a sync keeps a month of timetable offline and refetches it after 6 h', () async {
+    var clock = mondayMorning;
+    seedStorage();
+    final client = _EmptyUntis(clock: () => clock);
+    final controller = AppController(cache: LocalCache(), clock: () => clock, clientFactory: () => client);
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    expect(
+      await controller.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    await controller.refreshAll();
+    await pumpEventQueue();
+
+    final week = AppController.currentSchoolWeek(clock);
+    DateTime plus(int weeks) => DateTime(week.year, week.month, week.day + 7 * weeks);
+    for (var w = -1; w <= 4; w++) {
+      expect(controller.isWeekCached(plus(w)), isTrue, reason: 'week $w');
+    }
+
+    int fetchesOf(DateTime monday) => client.fetched.where((d) => d == monday).length;
+    expect(fetchesOf(plus(2)), 1);
+    clock = clock.add(const Duration(hours: 1));
+    await controller.refreshAll();
+    await pumpEventQueue();
+    expect(fetchesOf(plus(2)), 1, reason: 'still fresh after 1 h');
+    clock = clock.add(const Duration(hours: 6));
+    await controller.refreshAll();
+    await pumpEventQueue();
+    expect(fetchesOf(plus(2)), 2, reason: 'refetched after 7 h');
+
+    // Browsing ahead adds weeks +6 and +7: eight in all, every one stored.
+    await controller.loadWeek(plus(6));
+    await pumpEventQueue();
+    final offline = AppController(cache: LocalCache(), clock: () => clock, clientFactory: _OfflineUntis.new);
+    addTearDown(offline.dispose);
+    await offline.initialize();
+    for (final w in [-1, 0, 1, 2, 3, 4, 6, 7]) {
+      expect(offline.isWeekCached(plus(w)), isTrue, reason: 'stored week $w');
+    }
   });
 }

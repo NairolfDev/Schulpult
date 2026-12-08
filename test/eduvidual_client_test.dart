@@ -645,14 +645,14 @@ void main() {
     await tester.pumpWidget(screenApp(controller, const TimetableScreen(), ticker: ticker));
     await tester.pumpAndSettle();
 
-    // Swipe two weeks ahead (next week was prefetched) while the net is gone.
+    // Swipe past the prefetched month (weeks +1 … +4) while the net is gone.
     client.offline = true;
-    for (var i = 0; i < 2; i++) {
+    for (var i = 0; i < 5; i++) {
       await tester.drag(find.byType(PageView).first, const Offset(-700, 0));
       await tester.pumpAndSettle();
     }
     final shown = controller.selectedWeekStart;
-    expect(shown, DateTime(2026, 12, 14));
+    expect(shown, DateTime(2027, 1, 4));
     expect(controller.isWeekCached(shown), isFalse);
     expect(controller.isOffline, isFalse, reason: 'the session stays');
     expect(find.text('Offline nicht gespeichert'), findsWidgets);
