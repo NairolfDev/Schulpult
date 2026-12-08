@@ -2,6 +2,8 @@
 /// and grading state, timeline deadlines, course contents.
 library;
 
+import 'package:units/core/models/untis_models.dart';
+
 int? _int(Object? v) => v is int ? v : (v is String ? int.tryParse(v) : null);
 String _str(Object? v) => v is String ? v : '';
 
@@ -379,6 +381,8 @@ class EduvidualModule {
                 url: _str(c['fileurl']),
                 size: _int(c['filesize']) ?? 0,
                 path: _str(c['filepath']).isEmpty ? '/' : _str(c['filepath']),
+                modified: _ts(c['timemodified']),
+                mimeType: _str(c['mimetype']),
               ),
         ],
         link: j['link'] as String? ??
@@ -407,14 +411,30 @@ class EduvidualModule {
         'url': url,
         'description': description,
         'files': [
-          for (final f in files) {'type': 'file', 'filename': f.name, 'fileurl': f.url, 'filesize': f.size, 'filepath': f.path},
+          for (final f in files)
+            {
+              'type': 'file',
+              'filename': f.name,
+              'fileurl': f.url,
+              'filesize': f.size,
+              'filepath': f.path,
+              'timemodified': _toTs(f.modified),
+              'mimetype': f.mimeType,
+            },
         ],
         'link': link,
       };
 }
 
 class EduvidualFile {
-  const EduvidualFile({required this.name, required this.url, this.size = 0, this.path = '/'});
+  const EduvidualFile({
+    required this.name,
+    required this.url,
+    this.size = 0,
+    this.path = '/',
+    this.modified,
+    this.mimeType = '',
+  });
 
   final String name;
   final String url;
@@ -422,4 +442,58 @@ class EduvidualFile {
 
   /// Sub folder inside a `folder` activity, e.g. `/Arbeitsblätter/`.
   final String path;
+
+  /// Last change on the server (`timemodified`), null if unknown.
+  final DateTime? modified;
+
+  /// e.g. `application/pdf`, '' if unknown.
+  final String mimeType;
+}
+
+// ------------------------------------------------------------ course names
+
+/// A course named like "SJ 26/27 5B DBI": school year 2026/27, class 5B,
+/// rest "DBI". Null for every other name ("Digitaler Schulhof", …).
+({int startYear, String klasse, String rest})? parseSjCourse(String name) {
+  final m = RegExp(r'^SJ\s*(\d{2})\s*/\s*(\d{2})\s+(\S+)\s+(.+)$').firstMatch(name.trim());
+  if (m == null) return null;
+  return (startYear: 2000 + int.parse(m.group(1)!), klasse: m.group(3)!, rest: m.group(4)!.trim());
+}
+
+/// "SJ 24/25 …" while the school year at [now] is 2026/27. Courses without
+/// the "SJ yy/yy" prefix are never past (cross-year and other courses).
+bool isPastSchoolYear(String courseName, DateTime now) {
+  final sj = parseSjCourse(courseName);
+  return sj != null && sj.startYear < SchoolYear.fallbackFor(now).start.year;
+}
+
+/// The WebUntis subject code an Eduvidual course belongs to, or null.
+///
+/// [longNames] maps upper-case codes to long names (`subjectLongNames`).
+/// "SJ 26/27 5X SYP-Theorie" → SYP (first word of the rest is a code);
+/// "… Englisch - Meyrhuber" → the code whose long name is "Englisch".
+// ponytail: exact matches only; add a manual override when a school's codes
+// differ from its course names.
+String? subjectCodeFor(String courseName, Map<String, String> longNames) {
+  if (longNames.isEmpty) return null;
+  final rest = parseSjCourse(courseName)?.rest ?? courseName;
+  final words = [for (final w in rest.split(RegExp(r'[\s\-_/,()]+'))) if (w.isNotEmpty) w];
+  final first = words.firstOrNull ?? '';
+  final code = first.toUpperCase();
+  if (longNames.containsKey(code)) return code;
+  // "Unterlagenkurs GGP 1": a later word that is a code (3+ letters, so
+  // class names like "4X" and one-letter codes never match by accident).
+  for (final w in words.skip(1)) {
+    if (w.length >= 3 && longNames.containsKey(w.toUpperCase())) return w.toUpperCase();
+  }
+  final lower = courseName.toLowerCase();
+  final firstLower = first.toLowerCase();
+  for (final e in longNames.entries) {
+    final long = e.value.trim().toLowerCase();
+    if (long.length < 4) continue;
+    if (RegExp('(^|[^a-zäöüß])${RegExp.escape(long)}(\$|[^a-zäöüß])').hasMatch(lower)) return e.key;
+    final longFirst = long.split(RegExp(r'[\s\-_/,.()]+')).first;
+    if (longFirst.length >= 4 && longFirst == firstLower) return e.key;
+  }
+  return null;
 }

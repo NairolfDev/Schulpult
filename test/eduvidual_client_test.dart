@@ -472,4 +472,56 @@ void main() {
       expect(EduvidualDocuments.safeName('CON', fallback: 'x'), '_CON');
     });
   });
+
+  group('course names', () {
+    const codes = {'DBI': 'Datenbanken', 'SYP': 'Systemplanung', 'E': 'Englisch', 'GGP': 'Geografie', 'AM': 'Angewandte Mathematik'};
+
+    test('school year, class and rest of "SJ yy/yy" courses', () {
+      final sj = parseSjCourse('SJ 26/27 5B DBI Praxis')!;
+      expect(sj.startYear, 2026);
+      expect(sj.klasse, '5B');
+      expect(sj.rest, 'DBI Praxis');
+      expect(parseSjCourse('Digitaler Schulhof (408427)'), isNull);
+      expect(parseSjCourse('Softwareentwicklung 4AHITN 2026/27'), isNull);
+    });
+
+    test('old school years are past, the current one and other courses are not', () {
+      final dec = DateTime(2026, 12, 8);
+      expect(isPastSchoolYear('SJ 25/26 4B POS', dec), isTrue);
+      expect(isPastSchoolYear('SJ 22/23 2C Englisch Gr. A', dec), isTrue);
+      expect(isPastSchoolYear('SJ 26/27 5B DBI', dec), isFalse);
+      expect(isPastSchoolYear('Schuljahresübergreifend 4X Englisch - Meyrhuber', dec), isFalse);
+      expect(isPastSchoolYear('Softwareentwicklung 4AHITN 2026/27', dec), isFalse);
+      // The year switches on 1 September.
+      expect(isPastSchoolYear('SJ 25/26 4B POS', DateTime(2026, 8, 31)), isFalse);
+      expect(isPastSchoolYear('SJ 25/26 4B POS', DateTime(2026, 9, 1)), isTrue);
+    });
+
+    test('maps courses to WebUntis subject codes', () {
+      expect(subjectCodeFor('SJ 26/27 5B DBI', codes), 'DBI');
+      expect(subjectCodeFor('SJ 26/27 5X SYP-Theorie', codes), 'SYP');
+      expect(subjectCodeFor('SJ 26/27 5B AM', codes), 'AM');
+      expect(subjectCodeFor('Schuljahresübergreifend 4X Englisch - Meyrhuber', codes), 'E');
+      expect(subjectCodeFor('SJ 25/26 4B Englisch (Medina Šibić)', codes), 'E');
+      expect(subjectCodeFor('Schuljahresübergreifend 1X Unterlagenkurs GGP 1, Mayrhuber', codes), 'GGP');
+      expect(subjectCodeFor('Digitaler Schulhof (408427)', codes), isNull);
+      expect(subjectCodeFor('Helpdesk (HTL Grieskirchen)', codes), isNull);
+      expect(subjectCodeFor('SJ 26/27 5B DBI', const {}), isNull);
+    });
+
+    test('file change time and type survive the cache', () {
+      final m = EduvidualModule.fromJson({
+        'id': 1,
+        'name': 'Skript',
+        'modname': 'resource',
+        'contents': [
+          {'type': 'file', 'filename': 'a.pdf', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/1/a.pdf', 'filesize': 3, 'timemodified': 1792000000, 'mimetype': 'application/pdf'},
+        ],
+      });
+      final back = EduvidualModule.fromJson(jsonDecode(jsonEncode(m.toJson())) as Map<String, dynamic>);
+      expect(back.files.single.modified, DateTime.fromMillisecondsSinceEpoch(1792000000 * 1000));
+      expect(back.files.single.mimeType, 'application/pdf');
+      expect(back.toJson(), m.toJson());
+    });
+  });
 }
