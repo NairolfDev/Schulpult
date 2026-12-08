@@ -1,5 +1,6 @@
 import EventKit
 import Flutter
+import QuickLook
 import UIKit
 import UserNotifications
 
@@ -19,6 +20,51 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SchulpultCalendar") as FlutterPluginRegistrar? {
       CalendarBridge.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SchulpultFiles") as FlutterPluginRegistrar? {
+      FilesBridge.register(with: registrar)
+    }
+  }
+}
+
+/// Channel `schulpult/files`: shows downloaded course files with Quick Look
+/// (share and "open in" included). `no_app` if Quick Look cannot show it.
+final class FilesBridge: NSObject, FlutterPlugin, QLPreviewControllerDataSource {
+  private var file: NSURL?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(name: "schulpult/files", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(FilesBridge(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "open", let path = (call.arguments as? [String: Any])?["path"] as? String else {
+      return result(FlutterMethodNotImplemented)
+    }
+    let item = NSURL(fileURLWithPath: path)
+    guard QLPreviewController.canPreview(item) else {
+      return result(FlutterError(code: "no_app", message: "Quick Look cannot show this file", details: nil))
+    }
+    guard let top = FilesBridge.topController() else {
+      return result(FlutterError(code: "denied", message: "No window to show the file in", details: nil))
+    }
+    file = item
+    let preview = QLPreviewController()
+    preview.dataSource = self
+    top.present(preview, animated: true)
+    result(nil)
+  }
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { file == nil ? 0 : 1 }
+
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { file! }
+
+  private static func topController() -> UIViewController? {
+    let scene = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .first { $0.activationState == .foregroundActive }
+    var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
+    while let presented = top?.presentedViewController { top = presented }
+    return top
   }
 }
 
