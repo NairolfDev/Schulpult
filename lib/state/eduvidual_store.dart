@@ -343,6 +343,9 @@ class EduvidualStore extends ChangeNotifier {
     }
   }
 
+  /// All known course contents: this session's, else the offline cache.
+  Map<int, List<EduvidualSection>> get contents => {..._cachedContents, ..._fullContents};
+
   /// Full contents (with texts): this session's copy or the network.
   Future<List<EduvidualSection>> _full(int courseId) async => _fullContents[courseId] ?? await _fetchContents(courseId);
 

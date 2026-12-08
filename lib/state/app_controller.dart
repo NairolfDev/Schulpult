@@ -19,6 +19,7 @@ import 'package:units/state/planner_store.dart';
 import 'package:units/state/eduvidual_store.dart';
 import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/eduvidual_models.dart';
+import 'package:units/core/models/course_materials.dart';
 
 /// Which screen family the router should show.
 enum AppPhase {
@@ -428,12 +429,42 @@ class AppController extends ChangeNotifier {
   /// it maps to a subject, else the course name without "SJ 26/27 5B".
   String eduvidualCourseLabel(String courseName) {
     final code = eduvidualSubject(courseName);
-    if (code != null) {
-      final long = subjectLongName(code);
-      return long.isNotEmpty ? '$long ($code)' : code;
-    }
-    return parseSjCourse(courseName)?.rest ?? courseName;
+    return code != null ? subjectCodeLabel(code) : parseSjCourse(courseName)?.rest ?? courseName;
   }
+
+  /// "Datenbanken (DBI)", or the bare code without a long name.
+  String subjectCodeLabel(String code) {
+    final long = subjectLongName(code);
+    return long.isNotEmpty ? '$long (${code.toUpperCase()})' : code.toUpperCase();
+  }
+
+  /// This year's Eduvidual courses of a WebUntis subject.
+  List<EduvidualCourse> materialCoursesFor(String subject) => [
+        for (final c in eduvidual.currentCourses)
+          if (eduvidualSubject(c.fullName) == subject.toUpperCase()) c,
+      ];
+
+  /// Subjects with a course this year, by label.
+  List<String> get materialSubjects {
+    final codes = {for (final c in eduvidual.currentCourses) ?eduvidualSubject(c.fullName)};
+    return codes.toList()..sort((a, b) => subjectCodeLabel(a).toLowerCase().compareTo(subjectCodeLabel(b).toLowerCase()));
+  }
+
+  /// This year's courses that belong to no subject ("Other courses").
+  List<EduvidualCourse> get otherMaterialCourses => [
+        for (final c in eduvidual.currentCourses)
+          if (eduvidualSubject(c.fullName) == null) c,
+      ];
+
+  /// Files and links of a subject's courses, newest first.
+  List<CourseMaterial> materialsFor(String subject) => _materialsOf(materialCoursesFor(subject));
+
+  List<CourseMaterial> materialsOfCourse(EduvidualCourse course) => _materialsOf([course]);
+
+  // ponytail: recomputed per build; memoize per contents version if lists get slow.
+  List<CourseMaterial> _materialsOf(List<EduvidualCourse> courses) => courses.isEmpty
+      ? const []
+      : materialsOf(courses, eduvidual.contents, eduvidual.assignments, siteUrl: eduvidual.siteUrl);
 
   /// Upcoming Eduvidual quizzes that WebUntis does not already list as an
   /// exam of the same subject on the same day.

@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/api/eduvidual_client.dart';
+import 'package:units/core/models/course_materials.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/eduvidual_documents.dart';
@@ -956,6 +957,54 @@ void main() {
       expect(EduvidualDocuments.safeName('CON', fallback: 'x'), '_CON');
     });
 
+  });
+
+  group('course materials', () {
+    EduvidualFile file(String name, int day, {String path = '/'}) => EduvidualFile(
+          name: name,
+          url: 'https://www.eduvidual.at/webservice/pluginfile.php/1/$name',
+          size: 10,
+          path: path,
+          modified: DateTime(2026, 10, day),
+        );
+    const theory = EduvidualCourse(id: 1, fullName: 'SJ 26/27 5B DBI');
+    const lab = EduvidualCourse(id: 2, fullName: 'SJ 26/27 5B DBI Praxis');
+    final contents = {
+      1: [
+        EduvidualSection(name: 'Woche 1', summary: '', modules: [
+          EduvidualModule(id: 11, name: 'Skriptum', module: 'resource', url: 'https://www.eduvidual.at/mod/resource/view.php?id=11', files: [file('skript.pdf', 3), file('bild.png', 3)]),
+          EduvidualModule(id: 12, name: 'Blätter', module: 'folder', files: [file('a.pdf', 5, path: '/Übungen/Woche 1/'), file('b.pdf', 1)]),
+          const EduvidualModule(id: 13, name: 'Infoseite', module: 'page', description: 'x'),
+          const EduvidualModule(id: 14, name: 'Quiz 1', module: 'quiz'),
+          const EduvidualModule(id: 15, name: 'Doku', module: 'url', link: 'https://example.org/doku'),
+        ]),
+      ],
+      2: [
+        EduvidualSection(name: 'Labor', summary: '', modules: [
+          EduvidualModule(id: 21, name: 'Laborblatt', module: 'resource', files: [file('labor.pdf', 9)]),
+        ]),
+      ],
+    };
+    final task = EduvidualAssignment(cmid: 31, courseId: 1, courseName: theory.fullName, name: 'Projekt', attachments: [file('angabe.pdf', 7)]);
+
+    test('files, folder sub paths, links and task attachments; newest first', () {
+      final list = materialsOf([theory], contents, [task], siteUrl: 'https://www.eduvidual.at');
+      expect([for (final m in list) m.name], ['angabe.pdf', 'a.pdf', 'Skriptum', 'b.pdf', 'Doku']);
+      expect(list.any((m) => m.module == 'page' || m.module == 'quiz'), isFalse);
+      expect(list[1].subtitle, 'Woche 1 · Blätter › Übungen › Woche 1');
+      expect(list[2].file?.name, 'skript.pdf', reason: 'a resource is its main file');
+      expect(list[0].subtitle, 'Projekt');
+      expect(list[0].moduleUrl, 'https://www.eduvidual.at/mod/assign/view.php?id=31');
+      expect(list.last.link, 'https://example.org/doku');
+      expect(list.last.file, isNull);
+    });
+
+    test('two courses of one subject: the course before the section', () {
+      final list = materialsOf([theory, lab], contents, const [], siteUrl: 'https://www.eduvidual.at');
+      expect(list.first.name, 'Laborblatt');
+      expect(list.first.subtitle, 'DBI Praxis · Labor');
+      expect(list.firstWhere((m) => m.name == 'Skriptum').subtitle, 'DBI · Woche 1');
+    });
   });
 
   group('course names', () {
