@@ -11,6 +11,7 @@ import 'package:units/core/widgets/common.dart';
 import 'package:units/features/grades/grade_entry_editor.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
 import 'package:units/features/grades/grade_widgets.dart';
+import 'package:units/features/eduvidual/materials_ui.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
@@ -370,6 +371,7 @@ class _SubjectSheet extends StatelessWidget {
         _RequiredGradeCard(subject: subject),
         const SizedBox(height: 12),
         _WeightsCard(subject: subject),
+        SubjectMaterialsSection(controller: controller, subject: subject),
         const SizedBox(height: 16),
         Text(l10n.gradesEntriesIn(name), style: theme.textTheme.titleSmall),
         const SizedBox(height: 6),

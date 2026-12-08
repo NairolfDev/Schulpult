@@ -11,6 +11,7 @@ import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/features/timetable/lesson_style.dart';
 import 'package:units/features/planner/lesson_planner_section.dart';
+import 'package:units/features/eduvidual/materials_ui.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
@@ -484,6 +485,7 @@ class LessonDetailsContent extends StatelessWidget {
               ].join(' · '),
             ),
         ],
+        SubjectMaterialsSection(controller: controller, subject: lesson.subjectKey),
         LessonPlannerSection(
           key: ValueKey(NoteKeys.lesson(lesson)),
           lesson: lesson,

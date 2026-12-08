@@ -823,6 +823,7 @@
   "materialsLargeTitle": "Large file",
   "materialsLargeBody": "This file is {size}. Download it anyway?",
   "materialsDownload": "Download",
+  "materialsAll": "All materials ({count})",
   "eduvidualDocsResult": "{files} files and {notes} notes new, {unchanged} up to date",
   "eduvidualDocsFailed": "{count, plural, =1{1 file could not be downloaded} other{{count} files could not be downloaded}}"
 }

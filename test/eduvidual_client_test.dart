@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,7 +24,9 @@ import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/features/eduvidual/eduvidual_ui.dart';
 import 'package:units/features/tasks/tasks_screen.dart';
+import 'package:units/features/timetable/lesson_details.dart';
 import 'package:units/features/eduvidual/materials_ui.dart';
+import 'package:units/features/grades/grades_screen.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -1063,6 +1066,92 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Unterlagen aus Eduvidual'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Mit Eduvidual verbinden'), findsOneWidget);
+  });
+
+  testWidgets('lesson details show the 3 newest materials and lead to all of them', (tester) async {
+    int ts(int day) => DateTime(2026, 11, day).millisecondsSinceEpoch ~/ 1000;
+    Map<String, dynamic> resource(int id, int day) => {
+          'id': id,
+          'name': 'Blatt $id',
+          'modname': 'resource',
+          'contents': [
+            {'type': 'file', 'filename': 'blatt$id.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/$id/blatt$id.pdf', 'filesize': 100, 'timemodified': ts(day)},
+          ],
+        };
+    String contents(String course) => jsonEncode(switch (course) {
+          '7003' => [
+              {'name': 'Woche 1', 'modules': [for (var i = 1; i <= 5; i++) resource(60 + i, 10 + i)]},
+            ],
+          // Softwareentwicklung: a course without a subject.
+          '7001' => [
+              {'name': 'Projekt', 'modules': [resource(70, 20)]},
+            ],
+          _ => [],
+        });
+    setWindowSize(tester, const Size(420, 1000));
+    seedStorage();
+    final controller = (await tester.runAsync(() async {
+      final c = AppController(
+        cache: LocalCache(),
+        clock: () => mondayMorning,
+        client: DemoUntisClient(clock: () => mondayMorning),
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([], contents: contents)),
+      );
+      await c.initialize();
+      await c.startDemo();
+      await c.eduvidual.connect(username: 'a', password: 'b');
+      await c.eduvidual.prefetchContents();
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+    final ticker = NowTicker(clock: () => mondayMorning);
+    addTearDown(ticker.dispose);
+    final router = appRouter(controller)..go('/tasks?tab=mine');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
+    await tester.pumpAndSettle();
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+      await tester.tapAt(const Offset(200, 10));
+      await tester.pumpAndSettle();
+    }
+    UntisLesson lessonOf(String subject) => controller.weekLessons.firstWhere((l) => l.subjectKey == subject);
+    Finder inSheet(Finder f) => find.descendant(of: find.byType(BottomSheet), matching: f);
+
+    // A subject without a course: no section.
+    unawaited(showLessonDetails(tester.element(find.byType(TasksScreen)), lessonOf('D')));
+    await tester.pumpAndSettle();
+    expect(inSheet(find.text('Unterlagen')), findsNothing);
+    await tester.tapAt(const Offset(200, 10));
+    await tester.pumpAndSettle();
+
+    // The grades sheet of the subject lists them too.
+    unawaited(showSubjectGradesSheet(tester.element(find.byType(TasksScreen)), 'NVS'));
+    await tester.pumpAndSettle();
+    expect(inSheet(find.byType(MaterialTile)), findsNWidgets(3));
+    expect(inSheet(find.text('Alle Unterlagen (5)')), findsOneWidget);
+    await tester.tapAt(const Offset(200, 10));
+    await tester.pumpAndSettle();
+
+    unawaited(showLessonDetails(tester.element(find.byType(TasksScreen)), lessonOf('NVS')));
+    await tester.pumpAndSettle();
+    expect(inSheet(find.text('Unterlagen')), findsOneWidget);
+    expect(inSheet(find.byType(MaterialTile)), findsNWidgets(3));
+    expect(inSheet(find.text('Blatt 65')), findsOneWidget, reason: 'newest first');
+    expect(inSheet(find.text('Blatt 62')), findsNothing);
+    await tester.ensureVisible(inSheet(find.text('Alle Unterlagen (5)')));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet(find.text('Alle Unterlagen (5)')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing, reason: 'the details close');
+    expect(find.byType(MaterialTile), findsNWidgets(5));
+    expect(find.text('Netzwerktechnik & Verteilte Systeme (NVS)'), findsOneWidget);
+
+    // A course without a subject has its own page.
+    router.go(materialsLink(course: 7001));
+    await tester.pumpAndSettle();
+    expect(find.text('Softwareentwicklung 4AHITN 2026/27'), findsOneWidget);
+    expect(find.text('Blatt 70'), findsOneWidget);
+    expect(find.byType(MaterialTile), findsOneWidget);
   });
 
   test('planner tabs: materials between homework and class register', () {

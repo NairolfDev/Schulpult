@@ -5036,6 +5036,12 @@ abstract class AppLocalizations {
   /// **'Laden'**
   String get materialsDownload;
 
+  /// No description provided for @materialsAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Unterlagen ({count})'**
+  String materialsAll(int count);
+
   /// No description provided for @eduvidualDocsResult.
   ///
   /// In de, this message translates to:

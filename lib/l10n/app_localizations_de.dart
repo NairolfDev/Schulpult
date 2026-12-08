@@ -3101,6 +3101,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get materialsDownload => 'Laden';
 
   @override
+  String materialsAll(int count) {
+    return 'Alle Unterlagen ($count)';
+  }
+
+  @override
   String eduvidualDocsResult(int files, int notes, int unchanged) {
     return '$files Dateien und $notes Notizen neu, $unchanged aktuell';
   }

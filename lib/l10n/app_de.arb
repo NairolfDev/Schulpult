@@ -1883,6 +1883,14 @@
     }
   },
   "materialsDownload": "Laden",
+  "materialsAll": "Alle Unterlagen ({count})",
+  "@materialsAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "eduvidualDocsResult": "{files} Dateien und {notes} Notizen neu, {unchanged} aktuell",
   "@eduvidualDocsResult": {
     "placeholders": {

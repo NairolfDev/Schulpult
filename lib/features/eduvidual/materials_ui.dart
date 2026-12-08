@@ -384,3 +384,43 @@ class _MaterialTileState extends State<MaterialTile> {
     );
   }
 }
+
+/// The 3 newest materials of a subject and "All materials (n)", for the
+/// lesson details and the grades sheet (both overlays: "All" closes them).
+/// Nothing when the subject has no course.
+class SubjectMaterialsSection extends StatelessWidget {
+  const SubjectMaterialsSection({super.key, required this.controller, required this.subject});
+
+  final AppController controller;
+  final String subject;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!controller.eduvidual.isConnected || subject.isEmpty) return const SizedBox.shrink();
+    final items = controller.materialsFor(subject);
+    if (items.isEmpty) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.tasksTabDocs, style: theme.textTheme.titleSmall),
+          for (final m in items.take(3)) MaterialTile(key: ValueKey(m.key), controller: controller, material: m),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () {
+                final router = GoRouter.maybeOf(context);
+                Navigator.of(context).maybePop();
+                router?.go(materialsLink(subject: subject.toUpperCase()));
+              },
+              child: Text(l10n.materialsAll(items.length)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
