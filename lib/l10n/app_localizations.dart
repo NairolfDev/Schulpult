@@ -2567,7 +2567,7 @@ abstract class AppLocalizations {
   /// No description provided for @tasksHomeworkEmptyHint.
   ///
   /// In de, this message translates to:
-  /// **'Aktuell ist nichts in WebUntis eingetragen.'**
+  /// **'Aktuell ist nichts eingetragen.'**
   String get tasksHomeworkEmptyHint;
 
   /// No description provided for @tasksClassRegEmpty.
@@ -4760,18 +4760,6 @@ abstract class AppLocalizations {
   /// **'Eduvidual wird gerade gewartet. Versuch es später noch einmal.'**
   String get eduvidualErrorMaintenance;
 
-  /// No description provided for @eduvidualEmpty.
-  ///
-  /// In de, this message translates to:
-  /// **'Keine offenen Abgaben'**
-  String get eduvidualEmpty;
-
-  /// No description provided for @eduvidualEmptyHint.
-  ///
-  /// In de, this message translates to:
-  /// **'Neue Aufgaben aus deinen Eduvidual-Kursen erscheinen hier.'**
-  String get eduvidualEmptyHint;
-
   /// No description provided for @eduvidualStateOpen.
   ///
   /// In de, this message translates to:
@@ -4831,6 +4819,18 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Weitere Fristen'**
   String get eduvidualOtherDeadlines;
+
+  /// No description provided for @examsEduvidualQuizzes.
+  ///
+  /// In de, this message translates to:
+  /// **'Tests auf Eduvidual'**
+  String get examsEduvidualQuizzes;
+
+  /// No description provided for @homeworkConnectEduvidual.
+  ///
+  /// In de, this message translates to:
+  /// **'Eduvidual-Abgaben auch hier zeigen'**
+  String get homeworkConnectEduvidual;
 
   /// No description provided for @eduvidualCourses.
   ///

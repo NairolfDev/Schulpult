@@ -33,134 +33,31 @@ String _due(AppLocalizations l10n, Dates dates, DateTime due) => l10n.tasksDue('
   };
 }
 
-// ---------------------------------------------------------------- tasks tab
+// ---------------------------------------------------------------- tasks
 
-/// Planner tab: open Eduvidual assignments, other deadlines and the courses.
-class EduvidualTab extends StatefulWidget {
-  const EduvidualTab({super.key, required this.controller});
+/// Eduvidual sync problem above the homework list, with "sign in again"
+/// when the token was rejected. Nothing when all is fine.
+class EduvidualStatusRow extends StatelessWidget {
+  const EduvidualStatusRow({super.key, required this.controller});
 
   final AppController controller;
 
   @override
-  State<EduvidualTab> createState() => _EduvidualTabState();
-}
-
-class _EduvidualTabState extends State<EduvidualTab> {
-  bool _showAll = false;
-
-  @override
   Widget build(BuildContext context) {
-    final controller = widget.controller;
     final store = controller.eduvidual;
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final now = NowScope.of(context);
-
-    final children = <Widget>[];
-    if (!store.isConnected) {
-      children.add(EmptyState(
-        icon: Icons.school_outlined,
-        title: l10n.eduvidualConnect,
-        message: kIsWeb ? l10n.eduvidualWebHint : l10n.eduvidualConnectHint,
-        action: kIsWeb
-            ? null
-            : FilledButton(
+    final error = store.error;
+    if (!store.isConnected || error == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: store.needsReconnect
+          ? Row(children: [
+              Expanded(child: ErrorNotice(error: error)),
+              TextButton(
                 onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),
-                child: Text(l10n.eduvidualConnect),
+                child: Text(context.l10n.eduvidualReconnect),
               ),
-      ));
-    } else {
-      final all = [...store.assignments]..sort((a, b) {
-          if (a.due == null || b.due == null) return a.due == null ? (b.due == null ? 0 : 1) : -1;
-          return a.due!.compareTo(b.due!);
-        });
-      final open = store.open;
-      final visible = _showAll ? all : open;
-      final upcoming = visible.where((a) => a.due == null || !a.due!.isBefore(now)).toList();
-      final past = visible.where((a) => a.due != null && a.due!.isBefore(now)).toList().reversed.toList();
-      final other = store.otherDeadlines;
-
-      if (store.error != null) {
-        children.add(Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: store.needsReconnect
-              ? Row(children: [
-                  Expanded(child: ErrorNotice(error: store.error!)),
-                  TextButton(
-                    onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),
-                    child: Text(l10n.eduvidualReconnect),
-                  ),
-                ])
-              : ErrorNotice(error: store.error!),
-        ));
-      }
-      children.add(Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(value: false, label: Text(l10n.homeworkFilterOpen)),
-                ButtonSegment(value: true, label: Text(l10n.homeworkFilterAll)),
-              ],
-              selected: {_showAll},
-              onSelectionChanged: (v) => setState(() => _showAll = v.first),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => unawaited(showEduvidualCourses(context, controller)),
-              icon: const Icon(Icons.class_outlined, size: 18),
-              label: Text('${l10n.eduvidualCourses} (${store.courses.length})'),
-            ),
-          ],
-        ),
-      ));
-      if (visible.isEmpty) {
-        children.add(EmptyState(
-          icon: Icons.task_alt_rounded,
-          title: l10n.eduvidualEmpty,
-          message: l10n.eduvidualEmptyHint,
-        ));
-      }
-      if (upcoming.isNotEmpty) {
-        children.addAll([
-        Text(l10n.tasksUpcoming, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        for (final a in upcoming) EduvidualAssignmentTile(controller: controller, assignment: a),
-        ]);
-      }
-      if (past.isNotEmpty) {
-        children.addAll([
-        const SizedBox(height: 12),
-        Text(l10n.tasksPast, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        for (final a in past.take(30)) EduvidualAssignmentTile(controller: controller, assignment: a),
-        ]);
-      }
-      if (other.isNotEmpty) {
-        children.addAll([
-        const SizedBox(height: 12),
-        Text(l10n.eduvidualOtherDeadlines, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        for (final e in other.take(20)) _EventTile(event: e),
-        ]);
-      }
-    }
-
-    return RefreshIndicator(
-      onRefresh: controller.refreshAll,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          ContentWidth(
-            maxWidth: 760,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-          ),
-        ],
-      ),
+            ])
+          : ErrorNotice(error: error),
     );
   }
 }
@@ -216,7 +113,10 @@ class EduvidualAssignmentTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(a.name, style: theme.textTheme.titleSmall),
-                      Text(a.courseName, style: theme.textTheme.bodySmall),
+                      Text(
+                        '${controller.eduvidualCourseLabel(a.courseName)} · ${l10n.eduvidualTitle}',
+                        style: theme.textTheme.bodySmall,
+                      ),
                       const SizedBox(height: 4),
                       Wrap(
                         spacing: 8,
@@ -249,9 +149,11 @@ class EduvidualAssignmentTile extends StatelessWidget {
   }
 }
 
-class _EventTile extends StatelessWidget {
-  const _EventTile({required this.event});
+/// A deadline or test from the Eduvidual timeline; opens it in Eduvidual.
+class EduvidualEventTile extends StatelessWidget {
+  const EduvidualEventTile({super.key, required this.controller, required this.event});
 
+  final AppController controller;
   final EduvidualEvent event;
 
   @override
@@ -274,7 +176,11 @@ class _EventTile extends StatelessWidget {
                 children: [
                   Text(event.name, style: theme.textTheme.titleSmall),
                   Text(
-                    [event.courseName, '${dates.medium(event.at)} ${dates.time(event.at)}']
+                    [
+                      if (event.courseName.isNotEmpty) controller.eduvidualCourseLabel(event.courseName),
+                      '${dates.medium(event.at)} ${dates.time(event.at)}',
+                      context.l10n.eduvidualTitle,
+                    ]
                         .where((s) => s.isNotEmpty)
                         .join(' · '),
                     style: theme.textTheme.bodySmall,
@@ -389,7 +295,7 @@ Future<void> showEduvidualCourses(BuildContext context, AppController controller
       final l10n = context.l10n;
       final colors = context.colors;
       final theme = Theme.of(context);
-      final courses = store.courses;
+      final courses = store.currentCourses;
       return DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.7,
@@ -658,7 +564,7 @@ class EduvidualHomeCard extends StatelessWidget {
     return SectionCard(
       title: l10n.homeCardEduvidual,
       icon: Icons.school_outlined,
-      onTap: () => context.go('/tasks?tab=eduvidual'),
+      onTap: () => context.go('/tasks?tab=homework'),
       child: Column(
         children: [
           for (final a in due.take(4))

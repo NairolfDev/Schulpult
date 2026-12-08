@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/grades.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
@@ -94,6 +95,29 @@ void main() {
       );
       expect(SearchIndex.search('muster', many, perKind: 6), hasLength(6));
       expect(SearchIndex.search('   ', sources), isEmpty);
+    });
+
+    test('finds Eduvidual assignments under the homework, with their subject', () {
+      final hits = SearchIndex.search(
+        'netzwerkplan',
+        const SearchSources(
+          subjectNames: {'NSCS': 'Netzwerksysteme'},
+          assignments: [
+            EduvidualAssignment(cmid: 9, courseId: 2, courseName: 'SJ 26/27 5B NSCS', name: 'Netzwerkplan zeichnen'),
+          ],
+        ),
+      );
+      expect(hits.single.kind, SearchKind.homework);
+      expect(hits.single.route, '/tasks?tab=homework');
+      expect(hits.single.subtitle, contains('Netzwerksysteme'));
+      expect(
+        SearchIndex.search('netzwerksysteme', const SearchSources(
+          subjectNames: {'NSCS': 'Netzwerksysteme'},
+          assignments: [EduvidualAssignment(cmid: 9, courseId: 2, courseName: 'SJ 26/27 5B NSCS', name: 'Plan')],
+        )).where((h) => h.kind == SearchKind.homework),
+        hasLength(1),
+        reason: 'the subject name finds the assignment',
+      );
     });
 
     test('groups by best hit', () {

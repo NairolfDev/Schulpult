@@ -18,6 +18,7 @@ import 'package:units/core/services/planner_logic.dart';
 import 'package:units/state/planner_store.dart';
 import 'package:units/state/eduvidual_store.dart';
 import 'package:units/core/api/eduvidual_client.dart';
+import 'package:units/core/models/eduvidual_models.dart';
 
 /// Which screen family the router should show.
 enum AppPhase {
@@ -419,6 +420,33 @@ class AppController extends ChangeNotifier {
         for (final s in _masterData.subjects)
           if (s.name.isNotEmpty) s.name.toUpperCase(): s.longName,
       };
+
+  /// WebUntis subject code of an Eduvidual course ("SJ 26/27 5B DBI" → DBI).
+  String? eduvidualSubject(String courseName) => subjectCodeFor(courseName, subjectLongNames);
+
+  /// Short label of an Eduvidual course for lists: "Datenbanken (DBI)" when
+  /// it maps to a subject, else the course name without "SJ 26/27 5B".
+  String eduvidualCourseLabel(String courseName) {
+    final code = eduvidualSubject(courseName);
+    if (code != null) {
+      final long = subjectLongName(code);
+      return long.isNotEmpty ? '$long ($code)' : code;
+    }
+    return parseSjCourse(courseName)?.rest ?? courseName;
+  }
+
+  /// Upcoming Eduvidual quizzes that WebUntis does not already list as an
+  /// exam of the same subject on the same day.
+  List<EduvidualEvent> get eduvidualQuizzes {
+    if (!eduvidual.isConnected) return const [];
+    return [
+      for (final q in eduvidual.quizzes)
+        if (!_exams.any((e) =>
+            e.date == formatUntisDate(q.at) &&
+            e.subject.toUpperCase() == eduvidualSubject(q.courseName)))
+          q,
+    ];
+  }
 
   /// Normalizes [date] to the Monday of its ISO week at `00:00`.
   static DateTime mondayOf(DateTime date) {

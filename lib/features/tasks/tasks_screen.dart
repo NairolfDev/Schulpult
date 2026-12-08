@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/services/haptics.dart';
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/grade_calculator.dart';
 import 'package:units/core/services/share_service.dart';
@@ -20,14 +23,18 @@ import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
 
-/// The planner: personal tasks, exams (with countdown and study plans),
-/// homework, Eduvidual assignments and class register entries.
-/// `?tab=mine|exams|homework|eduvidual|classreg`
-/// selects the first tab.
+/// The planner: personal tasks, exams (with countdown and study plans, plus
+/// Eduvidual tests), homework (WebUntis and Eduvidual assignments together)
+/// and class register entries. `?tab=mine|exams|homework|classreg` selects
+/// the first tab.
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
 
-  static const tabs = ['mine', 'exams', 'homework', 'eduvidual', 'classreg'];
+  static const tabs = ['mine', 'exams', 'homework', 'classreg'];
+
+  /// The tab for a `?tab=` value. Eduvidual had its own tab up to 3.x;
+  /// links and notifications scheduled back then land on the homework.
+  static String? tabFor(String? requested) => requested == 'eduvidual' ? 'homework' : requested;
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
@@ -60,9 +67,11 @@ class _TasksScreenState extends State<TasksScreen> {
     final tabs = TasksScreen.tabs;
     final controller = AppScope.of(context);
     final l10n = context.l10n;
-    final openHomework = controller.openHomeworks.length;
+    final edu = controller.eduvidual;
+    final openHomework = controller.openHomeworks.length + (edu.isConnected ? edu.open.length : 0);
+    final exams = controller.upcomingExams.length + controller.eduvidualQuizzes.length;
     final openTodos = controller.planner.openTodos.length;
-    final requested = _requestedTab(context);
+    final requested = TasksScreen.tabFor(_requestedTab(context));
     final initial = math.max(0, tabs.indexOf(requested ?? 'mine'));
 
     return DefaultTabController(
@@ -79,13 +88,8 @@ class _TasksScreenState extends State<TasksScreen> {
                 tabAlignment: TabAlignment.start,
                 tabs: [
                   Tab(text: '${l10n.tasksTabMine} ($openTodos)'),
-                  Tab(text: '${l10n.tasksTabExams} (${controller.upcomingExams.length})'),
+                  Tab(text: '${l10n.tasksTabExams} ($exams)'),
                   Tab(text: '${l10n.tasksTabHomework} ($openHomework)'),
-                  Tab(
-                    text: controller.eduvidual.isConnected
-                        ? '${l10n.eduvidualTitle} (${controller.eduvidual.open.length})'
-                        : l10n.eduvidualTitle,
-                  ),
                   Tab(text: l10n.tasksTabClassReg),
                 ],
               ),
@@ -97,7 +101,6 @@ class _TasksScreenState extends State<TasksScreen> {
                   TodosTab(controller: controller),
                   _ExamsTab(controller: controller),
                   _HomeworkTab(controller: controller),
-                  EduvidualTab(controller: controller),
                   _ClassRegTab(controller: controller),
                 ],
               ),
@@ -141,6 +144,7 @@ class _ExamsTab extends StatelessWidget {
     final past = controller.exams.where((e) => !upcomingIds.contains(e.id)).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     final prompts = controller.gradePrompts;
+    final quizzes = controller.eduvidualQuizzes;
 
     return RefreshIndicator(
       onRefresh: controller.refreshAll,
@@ -153,7 +157,7 @@ class _ExamsTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _issue(controller, AppModules.exams),
-                if (upcoming.isEmpty && past.isEmpty)
+                if (upcoming.isEmpty && past.isEmpty && quizzes.isEmpty)
                   EmptyState(
                     icon: Icons.event_available_outlined,
                     title: l10n.tasksExamsEmpty,
@@ -164,6 +168,12 @@ class _ExamsTab extends StatelessWidget {
                   const SizedBox(height: 12),
                   for (final exam in upcoming.skip(1))
                     _ExamTile(exam: exam, now: now, controller: controller),
+                ],
+                if (quizzes.isNotEmpty) ...[
+                  if (upcoming.isNotEmpty) const SizedBox(height: 8),
+                  Text(l10n.examsEduvidualQuizzes, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  for (final q in quizzes) EduvidualEventTile(controller: controller, event: q),
                 ],
                 if (past.isNotEmpty) ...[
                   const SizedBox(height: 16),
@@ -442,11 +452,11 @@ class _HomeworkTabState extends State<_HomeworkTab> {
     final theme = Theme.of(context);
     final colors = context.colors;
     final dates = Dates.of(context);
-    final today = formatUntisDate(NowScope.of(context));
-    final all = List.of(controller.homeworks)..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    final visible = _showAll ? all : all.where((h) => !planner.isHomeworkDone(h)).toList();
-    final upcoming = visible.where((h) => h.dueDate >= today).toList();
-    final past = visible.where((h) => h.dueDate < today).toList().reversed.toList();
+    final now = NowScope.of(context);
+    final today = formatUntisDate(now);
+    final edu = controller.eduvidual;
+    final all = controller.homeworks;
+    final eduAll = edu.isConnected ? edu.assignments : const <EduvidualAssignment>[];
     final web = controller.webAppUri('/homework');
 
     Widget tile(UntisHomework hw) {
@@ -532,6 +542,25 @@ class _HomeworkTabState extends State<_HomeworkTab> {
       );
     }
 
+    // WebUntis homework and Eduvidual assignments in one list, by due date.
+    // WebUntis knows only the day; Eduvidual also the time.
+    final entries = <({DateTime due, bool past, Widget tile})>[
+      for (final hw in all)
+        if (_showAll || !planner.isHomeworkDone(hw))
+          (due: parseUntisDate(hw.dueDate), past: hw.dueDate < today, tile: tile(hw)),
+      for (final a in _showAll ? eduAll : edu.open)
+        (
+          // No deadline: listed after everything that has one.
+          due: a.due ?? DateTime(9999),
+          past: a.due != null && a.due!.isBefore(now),
+          tile: EduvidualAssignmentTile(key: ValueKey('edu-${a.key}'), controller: controller, assignment: a),
+        ),
+    ]..sort((a, b) => a.due.compareTo(b.due));
+    final upcoming = [for (final e in entries) if (!e.past) e.tile];
+    final past = [for (final e in entries.reversed) if (e.past) e.tile];
+    final other = edu.isConnected ? edu.otherDeadlines : const <EduvidualEvent>[];
+    final hasAny = all.isNotEmpty || eduAll.isNotEmpty;
+
     return RefreshIndicator(
       onRefresh: controller.refreshAll,
       child: ListView(
@@ -543,7 +572,8 @@ class _HomeworkTabState extends State<_HomeworkTab> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _issue(controller, AppModules.homeworks),
-                if (all.isNotEmpty)
+                EduvidualStatusRow(controller: controller),
+                if (hasAny)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Align(
@@ -559,13 +589,13 @@ class _HomeworkTabState extends State<_HomeworkTab> {
                       ),
                     ),
                   ),
-                if (all.isEmpty)
+                if (!hasAny)
                   EmptyState(
                     icon: Icons.edit_note_rounded,
                     title: l10n.tasksHomeworkEmpty,
                     message: l10n.tasksHomeworkEmptyHint,
                   )
-                else if (visible.isEmpty)
+                else if (upcoming.isEmpty && past.isEmpty)
                   EmptyState(
                     icon: Icons.task_alt_rounded,
                     title: l10n.homeworkAllDone,
@@ -574,14 +604,32 @@ class _HomeworkTabState extends State<_HomeworkTab> {
                 if (upcoming.isNotEmpty) ...[
                   Text(l10n.tasksUpcoming, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  for (final hw in upcoming) tile(hw),
+                  ...upcoming,
                 ],
                 if (past.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(l10n.tasksPast, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  for (final hw in past.take(30)) tile(hw),
+                  ...past.take(30),
                 ],
+                if (other.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(l10n.eduvidualOtherDeadlines, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  for (final e in other.take(20)) EduvidualEventTile(controller: controller, event: e),
+                ],
+                if (!edu.isConnected && !kIsWeb && !controller.isDemo)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),
+                        icon: const Icon(Icons.school_outlined, size: 18),
+                        label: Text(l10n.homeworkConnectEduvidual),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

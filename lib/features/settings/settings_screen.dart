@@ -972,6 +972,11 @@ class _EduvidualSection extends StatelessWidget {
                     icon: const Icon(Icons.sync, size: 18),
                     label: Text(l10n.eduvidualSyncNow),
                   ),
+                OutlinedButton.icon(
+                  onPressed: () => unawaited(showEduvidualCourses(context, controller)),
+                  icon: const Icon(Icons.class_outlined, size: 18),
+                  label: Text('${l10n.eduvidualCourses} (${store.currentCourses.length})'),
+                ),
                 TextButton(
                   onPressed: () => unawaited(_disconnect(context)),
                   child: Text(l10n.eduvidualDisconnect),

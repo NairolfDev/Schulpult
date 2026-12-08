@@ -66,6 +66,7 @@ SearchSources searchSourcesFor(AppController controller, AppLocalizations l10n) 
       master: controller.masterData,
       exams: controller.exams,
       homeworks: controller.homeworks,
+      assignments: controller.eduvidual.isConnected ? controller.eduvidual.assignments : const [],
       messages: controller.messages,
       todos: controller.planner.data.todos,
       notes: controller.planner.data.notes,

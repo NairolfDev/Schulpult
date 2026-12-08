@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/eduvidual_models.dart';
+import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/eduvidual_documents.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/eduvidual_store.dart';
@@ -414,7 +415,7 @@ void main() {
     });
   });
 
-  testWidgets('planner tab lists Eduvidual work, ticks it off and opens the details', (tester) async {
+  testWidgets('homework tab lists Eduvidual work with the WebUntis homework, ticks it off and opens the details', (tester) async {
     // Demo week; of the fixtures only 4109 (15 Dec) is still open then.
     final now = mondayMorning;
     setWindowSize(tester, const Size(420, 900));
@@ -438,23 +439,101 @@ void main() {
     await tester.pumpWidget(screenApp(controller, const TasksScreen(), ticker: ticker));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Eduvidual (1)'));
+    // One tab for both: the WebUntis homework of the demo plus 4109.
+    final webUntis = controller.openHomeworks.length;
+    expect(find.text('Eduvidual (1)'), findsNothing, reason: 'no separate Eduvidual tab');
+    final before = 'Hausübungen (${webUntis + 1})';
+    await tester.ensureVisible(find.text(before));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Eduvidual (1)'));
+    await tester.tap(find.text(before));
     await tester.pumpAndSettle();
-    final tile = find.ancestor(of: find.textContaining('Netzwerkplan'), matching: find.byType(EduvidualAssignmentTile));
-    expect(tile, findsOneWidget);
-    await tester.tap(find.descendant(of: tile, matching: find.byIcon(Icons.radio_button_unchecked)));
+    Finder eduTile() => find.ancestor(of: find.textContaining('Netzwerkplan'), matching: find.byType(EduvidualAssignmentTile));
+    expect(eduTile(), findsOneWidget);
+    expect(webUntis, greaterThan(0), reason: 'the demo has WebUntis homework');
+    final untisTicks = find.byIcon(Icons.radio_button_unchecked).evaluate().where(
+        (e) => find.descendant(of: find.byType(EduvidualAssignmentTile), matching: find.byWidget(e.widget)).evaluate().isEmpty);
+    expect(untisTicks.length, greaterThanOrEqualTo(webUntis), reason: 'WebUntis homework is listed in the same tab');
+    await tester.tap(find.descendant(of: eduTile(), matching: find.byIcon(Icons.radio_button_unchecked)));
     await tester.pumpAndSettle();
-    expect(find.text('Eduvidual (0)'), findsOneWidget);
-    expect(find.text('Keine offenen Abgaben'), findsOneWidget);
+    expect(find.text('Hausübungen ($webUntis)'), findsOneWidget);
+    expect(eduTile(), findsNothing, reason: 'done work leaves the open list');
 
     await tester.tap(find.text('Alle'));
     await tester.pumpAndSettle();
+    expect(eduTile(), findsOneWidget);
+    expect(find.descendant(of: eduTile(), matching: find.byIcon(Icons.check_circle)), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Übung 5: SQL-Abfragen'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Übung 5: SQL-Abfragen'));
     await tester.pumpAndSettle();
     expect(find.text('In Eduvidual öffnen'), findsOneWidget);
+  });
+
+  testWidgets('Eduvidual tests join the exams, without doubling a WebUntis exam', (tester) async {
+    final now = mondayMorning;
+    setWindowSize(tester, const Size(420, 1400));
+    seedStorage();
+    final site = jsonDecode(_fixture('site_info')) as Map<String, dynamic>;
+    (site['functions'] as List).add({'name': EduvidualClient.fnActionEvents, 'version': '1'});
+    late String eventsJson;
+    final controller = (await tester.runAsync(() async {
+      final c = AppController(
+        cache: LocalCache(),
+        clock: () => now,
+        client: DemoUntisClient(clock: () => now),
+        eduvidualClientFactory: () => EduvidualClient(
+          httpClient: _server([], functions: {
+            EduvidualClient.fnSiteInfo: jsonEncode(site),
+            EduvidualClient.fnActionEvents: eventsJson, // read when connecting
+          }),
+        ),
+      );
+      await c.initialize();
+      await c.startDemo();
+      final exam = c.upcomingExams.first;
+      final year = SchoolYear.fallbackFor(now).start.year % 100;
+      final sj = 'SJ $year/${year + 1} 5B';
+      final day = parseUntisDate(exam.date);
+      int ts(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+      Map<String, dynamic> quiz(int id, String course, DateTime at) => {
+            'id': id,
+            'activityname': 'Test $id',
+            'modulename': 'quiz',
+            'instance': id,
+            'timesort': ts(at),
+            'course': {'id': id, 'fullname': course},
+            'action': {'url': 'https://www.eduvidual.at/mod/quiz/view.php?id=$id', 'actionable': true},
+          };
+      eventsJson = jsonEncode({
+        'events': [
+          quiz(1, '$sj ${exam.subject}', DateTime(day.year, day.month, day.day, 8)), // same as WebUntis
+          quiz(2, '$sj Projektkurs', now.add(const Duration(days: 2))),
+        ],
+      });
+      await c.eduvidual.connect(username: 'a', password: 'b');
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+    expect(controller.eduvidual.quizzes.map((q) => q.id), unorderedEquals([1, 2]));
+    expect(controller.eduvidualQuizzes.map((q) => q.id), [2], reason: 'WebUntis already lists test 1');
+
+    final ticker = NowTicker(clock: () => now);
+    addTearDown(ticker.dispose);
+    await tester.pumpWidget(screenApp(controller, const TasksScreen(), ticker: ticker));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Prüfungen (${controller.upcomingExams.length + 1})'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Test 2'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Tests auf Eduvidual'), findsOneWidget);
+    expect(find.text('Test 1'), findsNothing);
+  });
+
+  testWidgets('links to the old Eduvidual tab open the homework', (tester) async {
+    expect(TasksScreen.tabFor('eduvidual'), 'homework');
+    expect(TasksScreen.tabFor('exams'), 'exams');
+    expect(TasksScreen.tabFor(null), isNull);
+    expect(TasksScreen.tabs, isNot(contains('eduvidual')));
   });
 
   group('documents sync', () {

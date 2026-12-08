@@ -1572,8 +1572,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tasksHomeworkEmpty => 'No homework';
 
   @override
-  String get tasksHomeworkEmptyHint =>
-      'Nothing is entered in WebUntis right now.';
+  String get tasksHomeworkEmptyHint => 'Nothing is due right now.';
 
   @override
   String get tasksClassRegEmpty => 'No entries';
@@ -2917,13 +2916,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Eduvidual is under maintenance. Try again later.';
 
   @override
-  String get eduvidualEmpty => 'No open assignments';
-
-  @override
-  String get eduvidualEmptyHint =>
-      'New assignments from your Eduvidual courses show up here.';
-
-  @override
   String get eduvidualStateOpen => 'Open';
 
   @override
@@ -2956,6 +2948,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eduvidualOtherDeadlines => 'Other deadlines';
+
+  @override
+  String get examsEduvidualQuizzes => 'Tests on Eduvidual';
+
+  @override
+  String get homeworkConnectEduvidual => 'Show Eduvidual assignments here too';
 
   @override
   String get eduvidualCourses => 'Courses';

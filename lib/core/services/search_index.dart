@@ -1,3 +1,4 @@
+import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/grades.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/models/untis_models.dart';
@@ -68,6 +69,7 @@ class SearchSources {
     this.master = const MasterData(),
     this.exams = const [],
     this.homeworks = const [],
+    this.assignments = const [],
     this.messages = const [],
     this.todos = const [],
     this.notes = const {},
@@ -79,6 +81,9 @@ class SearchSources {
   final MasterData master;
   final List<UntisExam> exams;
   final List<UntisHomework> homeworks;
+
+  /// Eduvidual assignments (listed with the homework).
+  final List<EduvidualAssignment> assignments;
   final List<UntisMessage> messages;
   final List<TodoItem> todos;
   final Map<String, String> notes;
@@ -209,6 +214,21 @@ abstract final class SearchIndex {
         ),
         [h.text, h.subject, sources.subjectNames[h.subject.toUpperCase()] ?? '', h.remark],
         bonus: h.dueDate >= today ? 5 : 0,
+      );
+    }
+    for (final a in sources.assignments) {
+      final code = subjectCodeFor(a.courseName, sources.subjectNames);
+      add(
+        (score) => SearchHit(
+          kind: SearchKind.homework,
+          title: a.name,
+          subtitle: code != null ? subjectLabel(code) : (parseSjCourse(a.courseName)?.rest ?? a.courseName),
+          score: score,
+          route: '/tasks?tab=homework',
+          id: 'edu-${a.cmid}',
+        ),
+        [a.name, a.courseName, code ?? '', if (code != null) sources.subjectNames[code] ?? ''],
+        bonus: a.due != null && formatUntisDate(a.due!) >= today ? 5 : 0,
       );
     }
     for (final s in sources.master.subjects) {

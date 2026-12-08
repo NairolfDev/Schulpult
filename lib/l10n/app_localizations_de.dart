@@ -1581,8 +1581,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get tasksHomeworkEmpty => 'Keine Hausübungen';
 
   @override
-  String get tasksHomeworkEmptyHint =>
-      'Aktuell ist nichts in WebUntis eingetragen.';
+  String get tasksHomeworkEmptyHint => 'Aktuell ist nichts eingetragen.';
 
   @override
   String get tasksClassRegEmpty => 'Keine Einträge';
@@ -2937,13 +2936,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Eduvidual wird gerade gewartet. Versuch es später noch einmal.';
 
   @override
-  String get eduvidualEmpty => 'Keine offenen Abgaben';
-
-  @override
-  String get eduvidualEmptyHint =>
-      'Neue Aufgaben aus deinen Eduvidual-Kursen erscheinen hier.';
-
-  @override
   String get eduvidualStateOpen => 'Offen';
 
   @override
@@ -2976,6 +2968,12 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get eduvidualOtherDeadlines => 'Weitere Fristen';
+
+  @override
+  String get examsEduvidualQuizzes => 'Tests auf Eduvidual';
+
+  @override
+  String get homeworkConnectEduvidual => 'Eduvidual-Abgaben auch hier zeigen';
 
   @override
   String get eduvidualCourses => 'Kurse';
