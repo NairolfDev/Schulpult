@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:units/core/models/eduvidual_models.dart';
+import 'package:units/core/services/file_download.dart';
 
 import 'http_client_factory.dart'
     if (dart.library.js_interop) 'http_client_factory_web.dart';
@@ -316,11 +318,47 @@ class EduvidualClient {
 
   /// Downloads a course file (with the token, Eduvidual only).
   Future<List<int>> downloadFile(String fileUrl) async {
+    final resp = await _send(() => _http.get(_fileUriChecked(fileUrl)), timeout: const Duration(minutes: 5));
+    _checkFile(resp);
+    return resp.bodyBytes;
+  }
+
+  /// Streams a course file into [file] (see [pipeToFile]) with the same
+  /// checks as [downloadFile]; no total time limit, only an idle timeout.
+  Future<void> downloadTo(
+    String fileUrl,
+    File file, {
+    void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    final uri = _fileUriChecked(fileUrl);
+    try {
+      final resp = await _http.send(http.Request('GET', uri)).timeout(requestTimeout);
+      final type = resp.headers['content-type'] ?? '';
+      if (resp.statusCode == 200 && !type.contains('json') && !type.contains('text/html')) {
+        return await pipeToFile(resp.stream, file, total: resp.contentLength ?? 0, onProgress: onProgress, cancelled: cancelled);
+      }
+      // An error or a web page: small, read it whole to tell which.
+      final whole = await http.Response.fromStream(resp);
+      _checkFile(whole);
+      await pipeToFile(Stream.value(whole.bodyBytes), file, total: whole.bodyBytes.length, onProgress: onProgress, cancelled: cancelled);
+    } on TimeoutException {
+      throw const EduvidualException(EduvidualErrorKind.network, 'Zeitüberschreitung bei Eduvidual.');
+    } on http.ClientException catch (e) {
+      throw EduvidualException(EduvidualErrorKind.network, 'Eduvidual nicht erreichbar.', code: e.message.length > 60 ? null : e.message);
+    }
+  }
+
+  Uri _fileUriChecked(String fileUrl) {
     final uri = fileUri(fileUrl);
     if (!isSiteUrl(uri)) {
       throw const EduvidualException(EduvidualErrorKind.denied, 'Datei liegt nicht auf Eduvidual.');
     }
-    final resp = await _send(() => _http.get(uri), timeout: const Duration(minutes: 5));
+    return uri;
+  }
+
+  /// Moodle error (JSON), the login page or a bad status instead of a file.
+  static void _checkFile(http.Response resp) {
     final type = resp.headers['content-type'] ?? '';
     if (type.contains('json')) {
       final body = _json(resp, 'Datei');
@@ -332,7 +370,6 @@ class EduvidualClient {
     if (resp.statusCode != 200) {
       throw EduvidualException(EduvidualErrorKind.other, 'Datei: HTTP ${resp.statusCode}.');
     }
-    return resp.bodyBytes;
   }
 
   void close() => _http.close();

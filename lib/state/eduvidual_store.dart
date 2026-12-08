@@ -477,6 +477,7 @@ class EduvidualStore extends ChangeNotifier {
         root: Directory(folder),
         contents: _full, // with texts for the notes, never the lean cache
         download: client.downloadFile,
+        fetch: (url, target) => client.downloadTo(url, target),
       ).sync(_courses);
       if (scope != _scope) return; // profile switched meanwhile
       _docsResult = result;

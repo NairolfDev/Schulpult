@@ -11,6 +11,7 @@ import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/eduvidual_documents.dart';
+import 'package:units/core/services/file_download.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/eduvidual_store.dart';
 import 'package:units/core/api/demo_untis_client.dart';
@@ -871,6 +872,62 @@ void main() {
         throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.denied)),
       );
       expect(await client.downloadFile('https://eduvidual.at/pluginfile.php/1/a.pdf'), utf8.encode('x'));
+    });
+
+    test('streaming download: progress, login page, foreign host and cancel leave no partial file', () async {
+      final dir = Directory.systemTemp.createTempSync('schulpult_dl_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final requests = <http.BaseRequest>[];
+      final client = EduvidualClient(
+        httpClient: MockClient.streaming((request, _) async {
+          requests.add(request);
+          if (request.url.path.endsWith('login.pdf')) {
+            return http.StreamedResponse(
+              Stream.value(utf8.encode('<form><input name="logintoken"></form>')),
+              200,
+              headers: {'content-type': 'text/html; charset=utf-8'},
+            );
+          }
+          return http.StreamedResponse(
+            Stream.fromIterable([List.filled(1000, 1), List.filled(1000, 2), List.filled(500, 3)]),
+            200,
+            contentLength: 2500,
+            headers: {'content-type': 'application/pdf'},
+          );
+        }),
+      )..restore('tok');
+      const url = 'https://www.eduvidual.at/pluginfile.php/1/mod_resource/content/1/skript.pdf';
+      Iterable<File> parts() => dir.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.part'));
+
+      final target = File('${dir.path}/kurs/skript.pdf');
+      final progress = <(int, int)>[];
+      await client.downloadTo(url, target, onProgress: (received, total) => progress.add((received, total)));
+      expect(progress, [(1000, 2500), (2000, 2500), (2500, 2500)]);
+      expect(target.lengthSync(), 2500);
+      expect(requests.single.url.queryParameters['token'], 'tok');
+      target.writeAsStringSync('old');
+      await client.downloadTo(url, target);
+      expect(target.lengthSync(), 2500, reason: 'replaces an older file');
+
+      final login = File('${dir.path}/login.pdf');
+      await expectLater(
+        client.downloadTo(url.replaceFirst('skript', 'login'), login),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.auth)),
+      );
+      expect(login.existsSync(), isFalse);
+
+      final sent = requests.length;
+      await expectLater(
+        client.downloadTo('https://evil.example/pluginfile.php/1/a.pdf', File('${dir.path}/evil.pdf')),
+        throwsA(isA<EduvidualException>().having((e) => e.kind, 'kind', EduvidualErrorKind.denied)),
+      );
+      expect(requests.length, sent, reason: 'no request to a foreign host');
+
+      final stopped = File('${dir.path}/stopped.pdf');
+      var asked = 0;
+      await expectLater(client.downloadTo(url, stopped, cancelled: () => ++asked > 1), throwsA(isA<DownloadCancelled>()));
+      expect(stopped.existsSync(), isFalse);
+      expect(parts(), isEmpty, reason: 'no leftovers');
     });
 
     test('safe names', () {

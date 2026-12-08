@@ -21,11 +21,14 @@ class DocumentSyncResult {
 /// the size already matches), everything else (pages, labels, links,
 /// assignments, …) becomes a small Markdown note. Never deletes anything.
 class EduvidualDocuments {
-  EduvidualDocuments({required this.root, required this.contents, required this.download});
+  EduvidualDocuments({required this.root, required this.contents, required this.download, this.fetch});
 
   final Directory root;
   final Future<List<EduvidualSection>> Function(int courseId) contents;
   final Future<List<int>> Function(String url) download;
+
+  /// Streams a file to its target (large files); else [download] is used.
+  final Future<void> Function(String url, File target)? fetch;
 
   Future<DocumentSyncResult> sync(List<EduvidualCourse> courses) async {
     var downloaded = 0, notes = 0, unchanged = 0;
@@ -56,11 +59,16 @@ class EduvidualDocuments {
               continue;
             }
             try {
-              final bytes = await download(f.url);
-              target.parent.createSync(recursive: true);
-              final tmp = File('${target.path}.part')..writeAsBytesSync(bytes, flush: true);
-              if (target.existsSync()) target.deleteSync();
-              tmp.renameSync(target.path);
+              final stream = fetch;
+              if (stream != null) {
+                await stream(f.url, target);
+              } else {
+                final bytes = await download(f.url);
+                target.parent.createSync(recursive: true);
+                final tmp = File('${target.path}.part')..writeAsBytesSync(bytes, flush: true);
+                if (target.existsSync()) target.deleteSync();
+                tmp.renameSync(target.path);
+              }
               downloaded++;
             } catch (_) {
               failed.add(_relative(target.path));
