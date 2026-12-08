@@ -9,6 +9,7 @@ import 'package:units/core/models/grades.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/grade_calculator.dart';
+import 'package:units/core/services/material_files.dart';
 import 'package:units/core/services/profile_enricher.dart';
 import 'package:units/core/services/schedule_utils.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
@@ -809,6 +810,7 @@ class AppController extends ChangeNotifier {
     if (!removed.first.isDemo) {
       await _cache.clearCredentials(id);
       await _cache.clearScope(id);
+      await MaterialFiles.deleteAll(id);
     }
     _profiles = List<SchoolProfile>.unmodifiable(
       _profiles.where((p) => p.id != id),
@@ -1443,7 +1445,10 @@ class AppController extends ChangeNotifier {
 
   /// Clears cached timetable data of the active profile (keeps grades).
   Future<void> clearCache() async {
-    if (_persist) await _cache.clearDataSnapshots(_scope);
+    if (_persist) {
+      await _cache.clearDataSnapshots(_scope);
+      await eduvidual.deleteDownloads();
+    }
     _weekCache.clear();
     _weekFetchedAt.clear();
     _todayLessons = const [];

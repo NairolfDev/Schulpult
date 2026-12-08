@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: downloaded course files are not backed up (they can
+     be loaded again, and Auto Backup stops for the whole app past 25 MB). -->
+<full-backup-content>
+    <exclude domain="file" path="eduvidual/" />
+</full-backup-content>

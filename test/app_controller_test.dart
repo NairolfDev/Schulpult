@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +9,7 @@ import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/background_sync.dart';
+import 'package:units/core/services/material_files.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/app_controller.dart';
 
@@ -323,5 +325,37 @@ void main() {
     final meta = await cache.loadSnapshot(_profile.id, 'meta');
     expect(meta?['lastSyncedAt'], later.toIso8601String());
     expect(meta?['schoolYear'], year.toJson());
+  });
+
+  test('course downloads go with "clear cache" and with a removed profile', () async {
+    final base = Directory.systemTemp.createTempSync('schulpult_files_');
+    addTearDown(() => base.deleteSync(recursive: true));
+    final platformBase = MaterialFiles.base;
+    MaterialFiles.base = () async => base;
+    addTearDown(() => MaterialFiles.base = platformBase);
+    const a = SchoolProfile(id: 'a', server: 'a.webuntis.com', schoolLoginName: 'a', username: 'max', schoolDisplayName: 'A');
+    const b = SchoolProfile(id: 'b', server: 'b.webuntis.com', schoolLoginName: 'b', username: 'eva', schoolDisplayName: 'B');
+    seedStorage(profiles: const [a, b]);
+    for (final p in const [a, b]) {
+      await LocalCache().saveCredentials(
+        p.id,
+        SavedCredentials(server: p.server, school: p.schoolLoginName, username: p.username, password: 'secret'),
+      );
+    }
+    File kept(String profile) => File('${base.path}/eduvidual/$profile/11/1-3/skript.pdf')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('pdf');
+    final ofA = kept('a');
+    final ofB = kept('b');
+    final controller = controllerWith(() => _EmptyUntis(clock: () => mondayMorning), now: mondayMorning);
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await controller.activateProfile('a');
+
+    await controller.removeProfile('b');
+    expect(ofB.existsSync(), isFalse, reason: 'removed profile');
+    expect(ofA.existsSync(), isTrue);
+    await controller.clearCache();
+    expect(ofA.existsSync(), isFalse, reason: 'clear cache');
   });
 }

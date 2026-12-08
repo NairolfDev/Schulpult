@@ -107,7 +107,11 @@ class EduvidualDocuments {
   static String safeName(String raw, {required String fallback}) {
     var s = raw.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     s = s.replaceAll(RegExp(r'^[. ]+|[. ]+$'), '');
-    if (s.length > 80) s = s.substring(0, 80).trim();
+    if (s.length > 80) {
+      // Shorten the name, keep the extension ("…Kapitel 4.pdf").
+      final ext = RegExp(r'\.[A-Za-z0-9]{1,8}$').firstMatch(s)?.group(0) ?? '';
+      s = s.substring(0, 80 - ext.length).trim() + ext;
+    }
     if (RegExp(r'^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$', caseSensitive: false).hasMatch(s)) s = '_$s';
     return s.isEmpty ? fallback : s;
   }

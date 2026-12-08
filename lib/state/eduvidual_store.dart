@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:units/core/api/eduvidual_client.dart';
+import 'package:units/core/models/course_materials.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/services/eduvidual_documents.dart';
+import 'package:units/core/services/material_files.dart';
 import 'package:units/core/storage/local_cache.dart';
 
 /// Eduvidual (Moodle) linked to the active school profile: account, courses,
@@ -58,6 +60,8 @@ class EduvidualStore extends ChangeNotifier {
   Map<int, List<EduvidualSection>> _cachedContents = {};
   DateTime? _contentsSyncedAt;
   Future<void>? _contentsFuture;
+  Directory? _filesBase;
+  Future<Directory?>? _filesBaseFuture;
 
   /// Documents sync into a local folder: desktop only.
   static bool get documentsSupported =>
@@ -161,6 +165,18 @@ class EduvidualStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The downloads folder, looked up on first use (never blocks [load]);
+  /// listeners hear once it is known.
+  Future<Directory?> _resolveFilesBase() => _filesBaseFuture ??= () async {
+        try {
+          _filesBase = await MaterialFiles.base();
+          notifyListeners();
+        } catch (_) {
+          // No file system (web): nothing is kept.
+        }
+        return _filesBase;
+      }();
+
   void reset({bool notify = true}) {
     _scope = null;
     _hasToken = false;
@@ -220,6 +236,7 @@ class EduvidualStore extends ChangeNotifier {
       await _cache.clearEduvidualToken(scope);
       await _cache.saveSnapshot(scope, snapshotKey, const {});
       await _cache.saveSnapshot(scope, contentsKey, const {});
+      await MaterialFiles.deleteAll(scope);
     }
     _client?.close();
     _client = null;
@@ -345,6 +362,56 @@ class EduvidualStore extends ChangeNotifier {
 
   /// All known course contents: this session's, else the offline cache.
   Map<int, List<EduvidualSection>> get contents => {..._cachedContents, ..._fullContents};
+
+  /// Changes whenever downloads are added or removed (settings re-measure).
+  int get downloadsVersion => _downloadsVersion;
+  int _downloadsVersion = 0;
+
+  /// Deletes this profile's downloaded course files; they load again when
+  /// opened.
+  Future<void> deleteDownloads() async {
+    final scope = _scope;
+    if (scope == null || !_persist) return;
+    await MaterialFiles.deleteAll(scope);
+    _downloadsVersion++;
+    notifyListeners();
+  }
+
+  /// The downloaded copy of [m]'s file, or null.
+  File? localFile(CourseMaterial m) {
+    final scope = _scope;
+    if (scope == null || !_persist || m.file == null) return null;
+    final base = _filesBase;
+    if (base == null) {
+      unawaited(_resolveFilesBase());
+      return null;
+    }
+    final file = MaterialFiles.fileFor(base, scope, m);
+    return file.existsSync() ? file : null;
+  }
+
+  /// Downloads [m]'s file once and keeps it; a newer version replaces it.
+  Future<File> download(
+    CourseMaterial m, {
+    void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    final kept = localFile(m);
+    if (kept != null) return kept;
+    final scope = _scope;
+    final base = _filesBase ?? await _resolveFilesBase();
+    final client = await _ensureClient();
+    if (scope == null || base == null || client == null || !_persist) {
+      throw const EduvidualException(EduvidualErrorKind.auth, 'Nicht mit Eduvidual verbunden.');
+    }
+    final target = MaterialFiles.fileFor(base, scope, m);
+    await client.downloadTo(m.file!.url, target, onProgress: onProgress, cancelled: cancelled);
+    MaterialFiles.markFromInternet(target);
+    MaterialFiles.dropOlder(base, scope, m);
+    _downloadsVersion++;
+    notifyListeners();
+    return target;
+  }
 
   /// Full contents (with texts): this session's copy or the network.
   Future<List<EduvidualSection>> _full(int courseId) async => _fullContents[courseId] ?? await _fetchContents(courseId);

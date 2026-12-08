@@ -13,6 +13,7 @@ import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/eduvidual_documents.dart';
 import 'package:units/core/services/file_download.dart';
+import 'package:units/core/services/material_files.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/eduvidual_store.dart';
 import 'package:units/core/api/demo_untis_client.dart';
@@ -37,6 +38,9 @@ http.Response _ok(String body) => http.Response.bytes(utf8.encode(body), 200, he
 MockClient _server(List<http.Request> requests, {String token = 'token_ok', Map<String, String> functions = const {}}) {
   return MockClient((request) async {
     requests.add(request);
+    if (request.method == 'GET') {
+      return http.Response.bytes(utf8.encode('pdf'), 200, headers: {'content-type': 'application/pdf'});
+    }
     if (request.url.path.endsWith('/login/token.php')) return _ok(_fixture(token));
     final fn = request.bodyFields['wsfunction'];
     if (functions.containsKey(fn)) return _ok(functions[fn]!);
@@ -518,6 +522,62 @@ void main() {
       expect(again.docsResult, isNotNull);
     });
 
+    test('course files: downloaded once, a new version replaces the old, gone after disconnect', () async {
+      final base = Directory.systemTemp.createTempSync('schulpult_files_');
+      addTearDown(() => base.deleteSync(recursive: true));
+      final platformBase = MaterialFiles.base;
+      MaterialFiles.base = () async => base;
+      addTearDown(() => MaterialFiles.base = platformBase);
+      final requests = <http.Request>[];
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(httpClient: _server(requests)),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      CourseMaterial script(int day) => CourseMaterial(
+            courseId: 7001,
+            moduleId: 11,
+            module: 'resource',
+            name: 'Skriptum',
+            subtitle: 'Woche 1',
+            file: EduvidualFile(
+              name: 'skript.pdf',
+              url: 'https://www.eduvidual.at/webservice/pluginfile.php/1/skript.pdf',
+              size: 3,
+              modified: DateTime(2026, 10, day),
+            ),
+          );
+      int downloads() => requests.where((r) => r.method == 'GET').length;
+
+      expect(store.localFile(script(1)), isNull);
+      final first = await store.download(script(1));
+      expect(await store.download(script(1)), isA<File>().having((f) => f.path, 'path', first.path));
+      expect(downloads(), 1, reason: 'opened twice, loaded once');
+      expect(store.localFile(script(1))?.path, first.path);
+
+      if (Platform.isWindows) {
+        expect(File('${first.path}:Zone.Identifier').readAsStringSync(), contains('ZoneId=3'), reason: 'marked as downloaded');
+      }
+      final killed = File('${MaterialFiles.fileFor(base, 'p1', script(3)).path}.part')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('half');
+
+      final second = await store.download(script(5));
+      expect(downloads(), 2);
+      expect(second.readAsStringSync(), 'pdf');
+      expect(first.existsSync(), isFalse, reason: 'the new version replaces the old one');
+      expect(killed.existsSync(), isFalse, reason: 'a killed download of an old version goes too');
+      expect(first.parent.existsSync(), isFalse, reason: 'no empty version folders');
+      expect(killed.parent.existsSync(), isFalse);
+
+      await store.disconnect();
+      expect(Directory('${base.path}/eduvidual/p1').existsSync(), isFalse);
+      expect(store.localFile(script(5)), isNull);
+    });
+
     test('old school years stay out of assignments and deadlines; one entry per quiz', () async {
       final site = jsonDecode(_fixture('site_info')) as Map<String, dynamic>;
       (site['functions'] as List).add({'name': EduvidualClient.fnActionEvents, 'version': '1'});
@@ -955,8 +1015,19 @@ void main() {
       expect(EduvidualDocuments.safeName(r'a/b\c:d', fallback: 'x'), 'a b c d');
       expect(EduvidualDocuments.safeName('..', fallback: 'x'), 'x');
       expect(EduvidualDocuments.safeName('CON', fallback: 'x'), '_CON');
+      final long = EduvidualDocuments.safeName('${'Kapitel ' * 15}Zusammenfassung.pdf', fallback: 'x');
+      expect(long.length, lessThanOrEqualTo(80));
+      expect(long, endsWith('.pdf'), reason: 'a shortened name keeps its type');
     });
 
+    test('downloaded programs open their folder, documents themselves', () {
+      for (final f in ['setup.exe', 'a/b/Start.BAT', 'tool.ps1', 'run.sh', 'x.lnk']) {
+        expect(MaterialFiles.isRunnable(f), isTrue, reason: f);
+      }
+      for (final f in ['skript.pdf', 'bild.PNG', 'notizen.txt', 'tabelle.xlsx', 'ohne']) {
+        expect(MaterialFiles.isRunnable(f), isFalse, reason: f);
+      }
+    });
   });
 
   group('course materials', () {
