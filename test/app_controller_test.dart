@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/storage/local_cache.dart';
@@ -17,6 +19,48 @@ const _profile = SchoolProfile(
   username: 'max',
   schoolDisplayName: 'HTBLA Grieskirchen',
 );
+
+/// WebUntis whose timetable answers only after [release].
+class _GatedUntis extends DemoUntisClient {
+  _GatedUntis({super.clock});
+
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<List<UntisLesson>> getTimetable({
+    required int elementId,
+    required int elementType,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+    return super.getTimetable(elementId: elementId, elementType: elementType, start: start, end: end);
+  }
+}
+
+/// WebUntis without lessons that counts its logins.
+class _EmptyUntis extends DemoUntisClient {
+  _EmptyUntis({super.clock});
+
+  int logins = 0;
+
+  @override
+  Future<UntisSession> loginWithCredentials(SavedCredentials creds, {String? corsProxyUrl}) {
+    logins++;
+    return super.loginWithCredentials(creds, corsProxyUrl: corsProxyUrl);
+  }
+
+  @override
+  Future<List<UntisLesson>> getTimetable({
+    required int elementId,
+    required int elementType,
+    required DateTime start,
+    required DateTime end,
+  }) async =>
+      const [];
+}
 
 http.Response _json(Object body) => http.Response(
   jsonEncode(body),
@@ -134,4 +178,51 @@ void main() {
       );
     },
   );
+
+  test('switching profiles mid-sync: the new one signs in and keeps its own weeks', () async {
+    const a = SchoolProfile(
+      id: 'a',
+      server: 'a.webuntis.com',
+      schoolLoginName: 'a',
+      username: 'max',
+      schoolDisplayName: 'Schule A',
+    );
+    const b = SchoolProfile(
+      id: 'b',
+      server: 'b.webuntis.com',
+      schoolLoginName: 'b',
+      username: 'eva',
+      schoolDisplayName: 'Schule B',
+    );
+    seedStorage(profiles: const [a, b]);
+    for (final p in const [a, b]) {
+      await LocalCache().saveCredentials(
+        p.id,
+        SavedCredentials(server: p.server, school: p.schoolLoginName, username: p.username, password: 'secret'),
+      );
+    }
+    final gated = _GatedUntis(clock: () => mondayMorning);
+    final empty = _EmptyUntis(clock: () => mondayMorning);
+    // The first client is the constructor's.
+    final clients = <WebUntisClient>[DemoUntisClient(), gated, empty];
+    final controller = controllerWith(() => clients.removeAt(0), now: mondayMorning);
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    expect(controller.phase, AppPhase.choosingProfile);
+
+    final first = controller.activateProfile('a');
+    await gated.started.future; // A's sync hangs in the timetable
+    final second = controller.activateProfile('b');
+    await pumpEventQueue(); // let B get as far as it can while A hangs
+    gated.release.complete();
+    await Future.wait([first, second]);
+
+    expect(controller.activeProfile?.id, 'b');
+    expect(empty.logins, 1, reason: 'B must sign in itself');
+    final week = AppController.currentSchoolWeek(mondayMorning);
+    for (final monday in [week, week.add(const Duration(days: 7))]) {
+      expect(controller.lessonsForWeek(monday), isEmpty, reason: 'no lessons of A in B ($monday)');
+    }
+    expect(controller.isSyncing, isFalse);
+  });
 }

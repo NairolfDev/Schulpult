@@ -510,6 +510,11 @@ class AppController extends ChangeNotifier {
   Future<void> activateProfile(String id) async {
     final match = _profiles.where((p) => p.id == id);
     if (match.isEmpty) return;
+    // A running sync would keep the new profile from logging in and save the
+    // old profile's data under the new one.
+    // ponytail: waits until the request timeout at worst.
+    await _syncFuture?.catchError((_) {});
+    await _eduvidualSync?.catchError((_) {});
     final previous = _activeProfile;
     if (previous != null && previous.id != id) {
       unawaited(_client.logout());
@@ -1089,6 +1094,8 @@ class AppController extends ChangeNotifier {
         start: monday,
         end: DateTime(monday.year, monday.month, monday.day + 6),
       );
+      // The profile changed meanwhile: not this profile's week.
+      if (!identical(session, _session)) return;
       _putWeek(key, lessons);
       final today = formatUntisDate(now);
       if (key == formatUntisDate(mondayOf(now))) {
@@ -1126,7 +1133,8 @@ class AppController extends ChangeNotifier {
     final normalized = mondayOf(monday);
     _selectedWeekStart = normalized;
     notifyListeners();
-    if (_session == null) return;
+    final session = _session;
+    if (session == null) return;
 
     final key = formatUntisDate(normalized);
     final fetchedAt = _weekFetchedAt[key];
@@ -1135,7 +1143,7 @@ class AppController extends ChangeNotifier {
       _begin();
       try {
         await _module(AppModules.timetable, () => _fetchWeek(normalized));
-        await _saveWeeks();
+        if (identical(session, _session)) await _saveWeeks();
       } finally {
         _end();
       }
@@ -1149,11 +1157,13 @@ class AppController extends ChangeNotifier {
   Future<void> prefetchWeek(DateTime monday) async {
     final normalized = mondayOf(monday);
     final key = formatUntisDate(normalized);
-    if (_session == null || _loadingWeeks.contains(key)) return;
+    final session = _session;
+    if (session == null || _loadingWeeks.contains(key)) return;
     final fetchedAt = _weekFetchedAt[key];
     if (fetchedAt != null && now.difference(fetchedAt) < _weekFreshness) return;
     try {
       await _fetchWeek(normalized);
+      if (!identical(session, _session)) return;
       await _saveWeeks();
       notifyListeners();
     } catch (_) {
