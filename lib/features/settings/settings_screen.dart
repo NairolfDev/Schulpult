@@ -23,6 +23,7 @@ import 'package:units/core/widgets/common.dart';
 import 'package:units/core/widgets/units_logo.dart';
 import 'package:units/features/auth/login_screen.dart';
 import 'package:units/features/eduvidual/eduvidual_ui.dart';
+import 'package:units/features/eduvidual/materials_ui.dart';
 import 'package:units/features/grades/grade_entry_editor.dart';
 import 'package:units/features/grades/grade_widgets.dart';
 import 'package:units/features/profiles/profile_picker_screen.dart';
@@ -920,6 +921,49 @@ class SettingsScreen extends StatelessWidget {
 // -----------------------------------------------------------------------------
 
 /// Eduvidual account of the active profile: status, sync, connect/disconnect.
+/// Size of the downloaded course files, with "Clear". Measured again when
+/// downloads come or go (not on every sync).
+class _DownloadsTile extends StatefulWidget {
+  const _DownloadsTile({required this.store});
+
+  final EduvidualStore store;
+
+  @override
+  State<_DownloadsTile> createState() => _DownloadsTileState();
+}
+
+class _DownloadsTileState extends State<_DownloadsTile> {
+  int? _version;
+  late Future<int> _size;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final store = widget.store;
+    if (_version != store.downloadsVersion) {
+      _version = store.downloadsVersion;
+      _size = store.downloadsSize();
+    }
+    return FutureBuilder<int>(
+      future: _size,
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        return ListTile(
+          leading: const Icon(Icons.download_done_rounded),
+          title: Text(l10n.materialsStorage),
+          subtitle: bytes == null
+              ? null
+              : Text(bytes == 0 ? l10n.materialsStorageEmpty : formatFileSize(bytes, l10n.localeName)),
+          trailing: TextButton(
+            onPressed: (bytes ?? 0) == 0 ? null : () => unawaited(store.deleteDownloads()),
+            child: Text(l10n.materialsStorageClear),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _EduvidualSection extends StatelessWidget {
   const _EduvidualSection({required this.controller});
 
@@ -984,6 +1028,7 @@ class _EduvidualSection extends StatelessWidget {
               ],
             ),
           ),
+          _DownloadsTile(store: store),
           if (EduvidualStore.documentsSupported) _documents(context, store),
         ],
       ],

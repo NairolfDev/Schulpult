@@ -1169,7 +1169,7 @@
   "settingsNotifyExams": "Neue Prüfungen",
   "settingsNotifyAndroidOnly": "Benachrichtigungen gibt es derzeit nur in der Android-App.",
   "settingsClearCache": "Zwischenspeicher leeren",
-  "settingsClearCacheHint": "Gespeicherte Stundenpläne und Daten dieses Profils",
+  "settingsClearCacheHint": "Gespeicherte Stundenpläne, Unterlagen und Daten dieses Profils",
   "settingsCacheCleared": "Zwischenspeicher geleert",
   "settingsDiagnostics": "Verbindungsdiagnose",
   "settingsDiagnosticsHint": "Zeigt, welche WebUntis-Bereiche deine Schule freigibt",
@@ -1891,6 +1891,9 @@
       }
     }
   },
+  "materialsStorage": "Geladene Unterlagen",
+  "materialsStorageEmpty": "Noch keine Dateien auf diesem Gerät",
+  "materialsStorageClear": "Leeren",
   "eduvidualDocsResult": "{files} Dateien und {notes} Notizen neu, {unchanged} aktuell",
   "@eduvidualDocsResult": {
     "placeholders": {

@@ -3101,7 +3101,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsClearCacheHint.
   ///
   /// In de, this message translates to:
-  /// **'Gespeicherte Stundenpläne und Daten dieses Profils'**
+  /// **'Gespeicherte Stundenpläne, Unterlagen und Daten dieses Profils'**
   String get settingsClearCacheHint;
 
   /// No description provided for @settingsCacheCleared.
@@ -5041,6 +5041,24 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Alle Unterlagen ({count})'**
   String materialsAll(int count);
+
+  /// No description provided for @materialsStorage.
+  ///
+  /// In de, this message translates to:
+  /// **'Geladene Unterlagen'**
+  String get materialsStorage;
+
+  /// No description provided for @materialsStorageEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Dateien auf diesem Gerät'**
+  String get materialsStorageEmpty;
+
+  /// No description provided for @materialsStorageClear.
+  ///
+  /// In de, this message translates to:
+  /// **'Leeren'**
+  String get materialsStorageClear;
 
   /// No description provided for @eduvidualDocsResult.
   ///

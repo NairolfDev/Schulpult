@@ -1891,7 +1891,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsClearCacheHint =>
-      'Saved timetables and data of this profile';
+      'Saved timetables, materials and data of this profile';
 
   @override
   String get settingsCacheCleared => 'Cache cleared';
@@ -3082,6 +3082,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String materialsAll(int count) {
     return 'All materials ($count)';
   }
+
+  @override
+  String get materialsStorage => 'Downloaded materials';
+
+  @override
+  String get materialsStorageEmpty => 'No files on this device yet';
+
+  @override
+  String get materialsStorageClear => 'Clear';
 
   @override
   String eduvidualDocsResult(int files, int notes, int unchanged) {

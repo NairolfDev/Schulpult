@@ -390,6 +390,12 @@ class EduvidualStore extends ChangeNotifier {
   int get downloadsVersion => _downloadsVersion;
   int _downloadsVersion = 0;
 
+  /// Bytes of this profile's downloaded course files.
+  Future<int> downloadsSize() async {
+    final scope = _scope;
+    return scope == null || !_persist ? 0 : MaterialFiles.sizeOf(scope);
+  }
+
   /// Deletes this profile's downloaded course files; they load again when
   /// opened.
   Future<void> deleteDownloads() async {

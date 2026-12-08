@@ -1901,7 +1901,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsClearCacheHint =>
-      'Gespeicherte Stundenpläne und Daten dieses Profils';
+      'Gespeicherte Stundenpläne, Unterlagen und Daten dieses Profils';
 
   @override
   String get settingsCacheCleared => 'Zwischenspeicher geleert';
@@ -3104,6 +3104,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String materialsAll(int count) {
     return 'Alle Unterlagen ($count)';
   }
+
+  @override
+  String get materialsStorage => 'Geladene Unterlagen';
+
+  @override
+  String get materialsStorageEmpty => 'Noch keine Dateien auf diesem Gerät';
+
+  @override
+  String get materialsStorageClear => 'Leeren';
 
   @override
   String eduvidualDocsResult(int files, int notes, int unchanged) {

@@ -500,7 +500,7 @@
   "settingsNotifyExams": "New exams",
   "settingsNotifyAndroidOnly": "Notifications are currently only available in the Android app.",
   "settingsClearCache": "Clear cache",
-  "settingsClearCacheHint": "Saved timetables and data of this profile",
+  "settingsClearCacheHint": "Saved timetables, materials and data of this profile",
   "settingsCacheCleared": "Cache cleared",
   "settingsDiagnostics": "Connection diagnostics",
   "settingsDiagnosticsHint": "Shows which WebUntis areas your school allows",
@@ -824,6 +824,9 @@
   "materialsLargeBody": "This file is {size}. Download it anyway?",
   "materialsDownload": "Download",
   "materialsAll": "All materials ({count})",
+  "materialsStorage": "Downloaded materials",
+  "materialsStorageEmpty": "No files on this device yet",
+  "materialsStorageClear": "Clear",
   "eduvidualDocsResult": "{files} files and {notes} notes new, {unchanged} up to date",
   "eduvidualDocsFailed": "{count, plural, =1{1 file could not be downloaded} other{{count} files could not be downloaded}}"
 }

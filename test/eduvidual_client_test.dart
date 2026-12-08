@@ -592,6 +592,39 @@ void main() {
       expect(store.localFile(script(5)), isNull);
     });
 
+    test('downloaded files: size for the settings, "Clear" keeps the connection', () async {
+      final base = Directory.systemTemp.createTempSync('schulpult_files_');
+      addTearDown(() => base.deleteSync(recursive: true));
+      final platformBase = MaterialFiles.base;
+      MaterialFiles.base = () async => base;
+      addTearDown(() => MaterialFiles.base = platformBase);
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(httpClient: _server([])),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      final script = CourseMaterial(
+        courseId: 7001,
+        moduleId: 11,
+        module: 'resource',
+        name: 'Skriptum',
+        subtitle: 'Woche 1',
+        file: EduvidualFile(name: 'skript.pdf', url: 'https://www.eduvidual.at/webservice/pluginfile.php/1/skript.pdf', size: 3, modified: DateTime(2026, 10, 1)),
+      );
+
+      expect(await store.downloadsSize(), 0);
+      final file = await store.download(script);
+      expect(await store.downloadsSize(), 3);
+      await store.deleteDownloads();
+      expect(file.existsSync(), isFalse);
+      expect(await store.downloadsSize(), 0);
+      expect(store.localFile(script), isNull);
+      expect(store.isConnected, isTrue);
+    });
+
     test('"new" marks: nothing is new at first, seen subjects survive a restart', () async {
       var clock = now;
       int ts(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
@@ -1152,6 +1185,83 @@ void main() {
     expect(find.text('Softwareentwicklung 4AHITN 2026/27'), findsOneWidget);
     expect(find.text('Blatt 70'), findsOneWidget);
     expect(find.byType(MaterialTile), findsOneWidget);
+  });
+
+  testWidgets('a downloaded file stays usable offline; the settings show the size and clear it', (tester) async {
+    final base = Directory.systemTemp.createTempSync('schulpult_files_');
+    addTearDown(() => base.deleteSync(recursive: true));
+    final platformBase = MaterialFiles.base;
+    MaterialFiles.base = () async => base;
+    addTearDown(() => MaterialFiles.base = platformBase);
+    var offline = false;
+    Map<String, dynamic> resource(int id, String name) => {
+          'id': id,
+          'name': name,
+          'modname': 'resource',
+          'contents': [
+            {'type': 'file', 'filename': '$name.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/$id/$name.pdf', 'filesize': 2048, 'timemodified': 1790000000},
+          ],
+        };
+    String contents(String course) => jsonEncode(course != '7003'
+        ? []
+        : [
+            {'name': 'Woche 1', 'modules': [resource(51, 'Skriptum'), resource(52, 'Laborblatt')]},
+          ]);
+    const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+    setWindowSize(tester, const Size(420, 1000));
+    seedStorage(profiles: const [profile]);
+    final controller = (await tester.runAsync(() async {
+      await LocalCache().saveCredentials(
+        profile.id,
+        SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+      );
+      final c = AppController(
+        cache: LocalCache(),
+        clock: () => mondayMorning,
+        clientFactory: () => DemoUntisClient(clock: () => mondayMorning),
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([], contents: contents, offline: () => offline)),
+      );
+      await c.initialize();
+      await c.activateProfile(profile.id);
+      await c.eduvidual.connect(username: 'a', password: 'b');
+      await c.eduvidual.prefetchContents();
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+    final skript = controller.materialsFor('NVS').firstWhere((m) => m.name == 'Skriptum');
+    final saved = MaterialFiles.fileFor(base, profile.id, skript)
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(List.filled(2048, 1));
+    final ticker = NowTicker(clock: () => mondayMorning);
+    addTearDown(ticker.dispose);
+    final router = appRouter(controller)..go(materialsLink(subject: 'NVS'));
+    addTearDown(router.dispose);
+    await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
+    await tester.pumpAndSettle();
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+      await tester.tapAt(const Offset(200, 10));
+      await tester.pumpAndSettle();
+    }
+
+    offline = true;
+    await tester.runAsync(controller.eduvidual.refresh);
+    await tester.pumpAndSettle();
+    Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byType(ListTile));
+    expect(tester.widget<ListTile>(row('Skriptum')).enabled, isTrue, reason: 'downloaded: opens offline');
+    expect(find.descendant(of: row('Skriptum'), matching: find.byIcon(Icons.download_done_rounded)), findsOneWidget);
+    expect(find.descendant(of: row('Skriptum'), matching: find.textContaining('Offline nicht verfügbar')), findsNothing);
+    expect(tester.widget<ListTile>(row('Laborblatt')).enabled, isFalse);
+
+    router.go('/settings');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Geladene Unterlagen'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    final tile = row('Geladene Unterlagen');
+    expect(find.descendant(of: tile, matching: find.text('2 KB')), findsOneWidget);
+    await tester.tap(find.descendant(of: tile, matching: find.text('Leeren')));
+    await tester.pumpAndSettle();
+    expect(saved.existsSync(), isFalse);
+    expect(find.descendant(of: tile, matching: find.text('Noch keine Dateien auf diesem Gerät')), findsOneWidget);
   });
 
   test('planner tabs: materials between homework and class register', () {
