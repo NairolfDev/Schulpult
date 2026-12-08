@@ -595,6 +595,54 @@ void main() {
       expect(store.localFile(script(5)), isNull);
     });
 
+    test('desktop: a complete copy in the documents folder opens without a download', () async {
+      final base = Directory.systemTemp.createTempSync('schulpult_files_');
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => base.deleteSync(recursive: true));
+      addTearDown(() => root.deleteSync(recursive: true));
+      final platformBase = MaterialFiles.base;
+      MaterialFiles.base = () async => base;
+      addTearDown(() => MaterialFiles.base = platformBase);
+      final requests = <http.Request>[];
+      final contents = jsonEncode([
+        {'name': 'Allgemeines', 'modules': []},
+        {
+          'name': 'Woche 1',
+          'modules': [
+            {'id': 11, 'name': 'Skriptum', 'modname': 'resource', 'contents': [
+              {'type': 'file', 'filename': 'skript.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/1/skript.pdf', 'filesize': 3},
+            ]},
+          ],
+        },
+      ]);
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(httpClient: _server(requests, contents: (id) => id == '7001' ? contents : '[]')),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.prefetchContents();
+      await store.setDocsFolder(root.path);
+      final m = materialsOf([store.currentCourses.firstWhere((c) => c.id == 7001)], store.contents, const [], siteUrl: store.siteUrl)
+          .single;
+      int downloads() => requests.where((r) => r.method == 'GET').length;
+
+      final synced = File([root.path, 'Softwareentwicklung 4AHITN 2026 27', '01 Woche 1', 'skript.pdf'].join(Platform.pathSeparator))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('ab');
+      expect(store.localFile(m), isNull, reason: 'half synced: not that one');
+      synced.writeAsStringSync('abc');
+      expect(store.localFile(m)?.path, synced.path);
+      expect((await store.download(m)).path, synced.path);
+      expect(downloads(), 0, reason: 'the synced copy is used');
+
+      synced.deleteSync();
+      expect((await store.download(m)).path, startsWith(base.path));
+      expect(downloads(), 1, reason: 'without a copy it loads into the cache');
+    });
+
     test('downloaded files: size for the settings, "Clear" keeps the connection', () async {
       final base = Directory.systemTemp.createTempSync('schulpult_files_');
       addTearDown(() => base.deleteSync(recursive: true));

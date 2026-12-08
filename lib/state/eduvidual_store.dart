@@ -406,10 +406,13 @@ class EduvidualStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The downloaded copy of [m]'s file, or null.
+  /// The downloaded copy of [m]'s file (desktop: also the one in the
+  /// documents folder), or null.
   File? localFile(CourseMaterial m) {
     final scope = _scope;
     if (scope == null || !_persist || m.file == null) return null;
+    final synced = _syncedCopy(m);
+    if (synced != null) return synced;
     final base = _filesBase;
     if (base == null) {
       unawaited(_resolveFilesBase());
@@ -417,6 +420,26 @@ class EduvidualStore extends ChangeNotifier {
     }
     final file = MaterialFiles.fileFor(base, scope, m);
     return file.existsSync() ? file : null;
+  }
+
+  /// [m]'s file in the documents folder when it is complete there.
+  // ponytail: course folders from this year's courses; if the sync had to
+  // tell two courses apart differently, the file just loads into the cache.
+  File? _syncedCopy(CourseMaterial m) {
+    final folder = _docsFolder, f = m.file!;
+    final sections = contents[m.courseId];
+    if (folder == null || !documentsSupported || sections == null) return null;
+    final dir = EduvidualDocuments.courseDirs(_courses)[m.courseId];
+    if (dir == null) return null;
+    for (var i = 0; i < sections.length; i++) {
+      for (final mod in sections[i].modules) {
+        if (mod.id != m.moduleId || !mod.files.any((x) => x.url == f.url)) continue;
+        final rel = EduvidualDocuments.pathFor(dir, i, sections[i], mod, f);
+        final file = File([folder, ...rel.split('/')].join(Platform.pathSeparator));
+        return file.existsSync() && file.lengthSync() == f.size ? file : null;
+      }
+    }
+    return null;
   }
 
   /// Downloads [m]'s file once and keeps it; a newer version replaces it.

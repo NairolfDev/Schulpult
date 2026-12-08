@@ -33,27 +33,23 @@ class EduvidualDocuments {
   Future<DocumentSyncResult> sync(List<EduvidualCourse> courses) async {
     var downloaded = 0, notes = 0, unchanged = 0;
     final failed = <String>[];
+    final dirs = courseDirs(courses);
 
     for (final course in courses) {
-      final courseDir = _dir([root.path, safeName(course.fullName, fallback: 'Kurs ${course.id}')]);
       final sections = await contents(course.id);
       for (var i = 0; i < sections.length; i++) {
         final section = sections[i];
         if (section.modules.isEmpty) continue;
-        final title = safeName(section.name, fallback: 'Abschnitt');
-        final dir = _dir([courseDir.path, '${i.toString().padLeft(2, '0')} $title']);
+        final dir = '${dirs[course.id]}/${sectionDir(i, section)}';
         final summary = htmlToPlainText(section.summary).trim();
         if (summary.isNotEmpty) {
-          _writeNote(File(_join([dir.path, '_Abschnitt.md'])), '# ${section.name}\n\n$summary\n') ? notes++ : unchanged++;
+          _writeNote(_file('$dir/_Abschnitt.md'), '# ${section.name}\n\n$summary\n') ? notes++ : unchanged++;
         }
         for (final m in section.modules) {
-          final name = safeName(m.name, fallback: '${m.module} ${m.id}');
           final realFiles = m.module == 'page' ? const <EduvidualFile>[] : m.files;
           for (final f in realFiles) {
-            final sub = m.module == 'folder'
-                ? [name, for (final p in f.path.split('/')) if (p.isNotEmpty) safeName(p, fallback: '_')]
-                : const <String>[];
-            final target = File(_join([dir.path, ...sub, safeName(f.name, fallback: 'Datei')]));
+            final rel = pathFor(dirs[course.id]!, i, section, m, f);
+            final target = _file(rel);
             if (target.existsSync() && f.size > 0 && target.lengthSync() == f.size) {
               unchanged++;
               continue;
@@ -71,26 +67,51 @@ class EduvidualDocuments {
               }
               downloaded++;
             } catch (_) {
-              failed.add(_relative(target.path));
+              failed.add(rel);
             }
           }
           if (realFiles.isEmpty || m.description.trim().isNotEmpty) {
+            final note = '$dir/${_moduleName(m)}.md';
             var text = moduleNote(m);
             if (m.module == 'page' && m.files.isNotEmpty) {
               try {
                 final html = utf8.decode(await download(m.files.first.url), allowMalformed: true);
                 text = '$text\n${htmlToPlainText(html).trim()}\n';
               } catch (_) {
-                failed.add(_relative(_join([dir.path, '$name.md'])));
+                failed.add(note);
               }
             }
-            _writeNote(File(_join([dir.path, '$name.md'])), text) ? notes++ : unchanged++;
+            _writeNote(_file(note), text) ? notes++ : unchanged++;
           }
         }
       }
     }
     return DocumentSyncResult(downloaded: downloaded, notes: notes, unchanged: unchanged, failed: failed);
   }
+
+  /// Folder of each course below the root.
+  static Map<int, String> courseDirs(List<EduvidualCourse> courses) => {
+        for (final c in courses) c.id: safeName(c.fullName, fallback: 'Kurs ${c.id}'),
+      };
+
+  /// Folder of the [index]th section of a course: "03 Woche 3".
+  static String sectionDir(int index, EduvidualSection section) =>
+      '${index.toString().padLeft(2, '0')} ${safeName(section.name, fallback: 'Abschnitt')}';
+
+  static String _moduleName(EduvidualModule m) => safeName(m.name, fallback: '${m.module} ${m.id}');
+
+  /// Where the sync puts [f] of [m], relative to the root and always with
+  /// `/`: `<Kurs>/<NN Abschnitt>/[<Ordner>/<Unterpfad>/]<Datei>`.
+  static String pathFor(String courseDir, int index, EduvidualSection section, EduvidualModule m, EduvidualFile f) => [
+        courseDir,
+        sectionDir(index, section),
+        if (m.module == 'folder') ...[
+          _moduleName(m),
+          for (final p in f.path.split('/'))
+            if (p.isNotEmpty) safeName(p, fallback: '_'),
+        ],
+        safeName(f.name, fallback: 'Datei'),
+      ].join('/');
 
   /// Markdown for an activity: title, description and its links.
   static String moduleNote(EduvidualModule m) {
@@ -124,10 +145,5 @@ class EduvidualDocuments {
     return true;
   }
 
-  Directory _dir(List<String> parts) => Directory(_join(parts))..createSync(recursive: true);
-
-  static String _join(List<String> parts) => parts.join(Platform.pathSeparator);
-
-  String _relative(String path) =>
-      path.startsWith(root.path) ? path.substring(root.path.length).replaceFirst(RegExp(r'^[\\/]'), '') : path;
+  File _file(String rel) => File([root.path, ...rel.split('/')].join(Platform.pathSeparator));
 }
