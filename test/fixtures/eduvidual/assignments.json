@@ -173,7 +173,17 @@
           "configs": [],
           "intro": "<p>z</p>",
           "introformat": 1,
-          "introfiles": []
+          "introfiles": [],
+          "introattachments": [
+            {
+              "filename": "angabe.pdf",
+              "filepath": "/",
+              "filesize": 4096,
+              "fileurl": "https://www.eduvidual.at/webservice/pluginfile.php/99/mod_assign/introattachment/0/angabe.pdf",
+              "timemodified": 1789887600,
+              "mimetype": "application/pdf"
+            }
+          ]
         },
         {
           "id": 308,

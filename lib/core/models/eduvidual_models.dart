@@ -201,6 +201,7 @@ class EduvidualAssignment {
     this.cutoff,
     this.allowFrom,
     this.intro = '',
+    this.attachments = const [],
     this.submission,
   });
 
@@ -214,6 +215,10 @@ class EduvidualAssignment {
         cutoff: _ts(j['cutoffdate'] ?? j['cutoff']),
         allowFrom: _ts(j['allowsubmissionsfromdate'] ?? j['allowFrom']),
         intro: _str(j['intro']),
+        attachments: [
+          for (final f in (j['introattachments'] as List? ?? j['attachments'] as List? ?? const []))
+            if (f is Map && _str(f['fileurl']).isNotEmpty) EduvidualFile.fromJson(f.cast<String, dynamic>()),
+        ],
         submission: j['submission'] is Map
             ? EduvidualSubmission.fromJson((j['submission'] as Map).cast<String, dynamic>())
             : null,
@@ -237,6 +242,9 @@ class EduvidualAssignment {
 
   /// Description (HTML).
   final String intro;
+
+  /// Files of the task description (`introattachments`), e.g. the sheet.
+  final List<EduvidualFile> attachments;
   final EduvidualSubmission? submission;
 
   /// Stable key for done-state and reminders: changes with a new attempt,
@@ -253,6 +261,7 @@ class EduvidualAssignment {
         cutoff: cutoff,
         allowFrom: allowFrom,
         intro: intro,
+        attachments: attachments,
         submission: s,
       );
 
@@ -269,6 +278,7 @@ class EduvidualAssignment {
         'cutoff': _toTs(cutoff),
         'allowFrom': _toTs(allowFrom),
         'intro': intro,
+        'attachments': [for (final f in attachments) f.toJson()],
         'submission': submission?.toJson(),
       };
 }
@@ -376,14 +386,7 @@ class EduvidualModule {
         files: [
           for (final c in (j['contents'] as List? ?? j['files'] as List? ?? const []))
             if (c is Map && (c['type'] == 'file' || c['type'] == null) && _str(c['fileurl']).isNotEmpty)
-              EduvidualFile(
-                name: _str(c['filename']),
-                url: _str(c['fileurl']),
-                size: _int(c['filesize']) ?? 0,
-                path: _str(c['filepath']).isEmpty ? '/' : _str(c['filepath']),
-                modified: _ts(c['timemodified']),
-                mimeType: _str(c['mimetype']),
-              ),
+              EduvidualFile.fromJson(c.cast<String, dynamic>()),
         ],
         link: j['link'] as String? ??
             [
@@ -410,18 +413,7 @@ class EduvidualModule {
         'module': module,
         'url': url,
         'description': description,
-        'files': [
-          for (final f in files)
-            {
-              'type': 'file',
-              'filename': f.name,
-              'fileurl': f.url,
-              'filesize': f.size,
-              'filepath': f.path,
-              'timemodified': _toTs(f.modified),
-              'mimetype': f.mimeType,
-            },
-        ],
+        'files': [for (final f in files) f.toJson()],
         'link': link,
       };
 }
@@ -436,6 +428,16 @@ class EduvidualFile {
     this.mimeType = '',
   });
 
+  /// Moodle's file entry (course contents, `introattachments`).
+  factory EduvidualFile.fromJson(Map<String, dynamic> c) => EduvidualFile(
+        name: _str(c['filename']),
+        url: _str(c['fileurl']),
+        size: _int(c['filesize']) ?? 0,
+        path: _str(c['filepath']).isEmpty ? '/' : _str(c['filepath']),
+        modified: _ts(c['timemodified']),
+        mimeType: _str(c['mimetype']),
+      );
+
   final String name;
   final String url;
   final int size;
@@ -448,6 +450,16 @@ class EduvidualFile {
 
   /// e.g. `application/pdf`, '' if unknown.
   final String mimeType;
+
+  Map<String, dynamic> toJson() => {
+        'type': 'file',
+        'filename': name,
+        'fileurl': url,
+        'filesize': size,
+        'filepath': path,
+        'timemodified': _toTs(modified),
+        'mimetype': mimeType,
+      };
 }
 
 // ------------------------------------------------------------ course names

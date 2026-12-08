@@ -304,6 +304,26 @@ void main() {
       expect(e.courseName, 'Physik');
     });
 
+    test('task attachments: read, cached and kept with a new submission state', () async {
+      final client = EduvidualClient(httpClient: _server([]))..restore('tok');
+      final tasks = await client.assignments(const [
+        EduvidualCourse(id: 7001, fullName: 'Softwareentwicklung 4AHITN 2026/27'),
+        EduvidualCourse(id: 7002, fullName: 'Mathematik 4AHITN 2026/27'),
+      ]);
+      final task = tasks.singleWhere((a) => a.cmid == 4107);
+      final sheet = task.attachments.single;
+      expect(sheet.name, 'angabe.pdf');
+      expect(sheet.size, 4096);
+      expect(sheet.modified, DateTime.fromMillisecondsSinceEpoch(1789887600 * 1000));
+      expect(tasks.where((a) => a.attachments.isNotEmpty), hasLength(1));
+
+      final cached = EduvidualAssignment.fromJson(jsonDecode(jsonEncode(task.toJson())) as Map<String, dynamic>);
+      expect(cached.attachments.single.url, sheet.url);
+      expect(cached.attachments.single.modified, sheet.modified);
+      final graded = cached.withSubmission(const EduvidualSubmission(state: EduvidualSubmissionState.submitted));
+      expect(graded.attachments.single.name, 'angabe.pdf');
+    });
+
     test('file links get the token and the web service path', () {
       final client = EduvidualClient()..restore('tok');
       final uri = client.fileUri('https://www.eduvidual.at/pluginfile.php/12/mod_resource/content/1/a.pdf');
@@ -935,6 +955,7 @@ void main() {
       expect(EduvidualDocuments.safeName('..', fallback: 'x'), 'x');
       expect(EduvidualDocuments.safeName('CON', fallback: 'x'), '_CON');
     });
+
   });
 
   group('course names', () {
