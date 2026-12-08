@@ -2781,6 +2781,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonOfflineRetry => 'Offline. Tap to try again.';
 
   @override
+  String get offlineStaleHint =>
+      'You\'ve been offline for a while – data may be out of date.';
+
+  @override
+  String get offlineSyncNow => 'Sync now';
+
+  @override
   String widgetMinutesLeft(int minutes) {
     return '$minutes min left';
   }

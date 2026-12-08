@@ -739,6 +739,8 @@
   "settingsAppLockMinutes": "{minutes} min",
   "settingsAppLockConfirm": "Confirm to turn on the app lock",
   "commonOfflineRetry": "Offline. Tap to try again.",
+  "offlineStaleHint": "You've been offline for a while – data may be out of date.",
+  "offlineSyncNow": "Sync now",
   "widgetMinutesLeft": "{minutes} min left",
   "widgetNowLabel": "Now",
   "widgetThenLabel": "Next",

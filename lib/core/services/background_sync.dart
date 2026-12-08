@@ -120,7 +120,7 @@ class BackgroundSync {
 
   /// One background run: log in with the last used profile, diff the
   /// timetable, notify, refresh caches and widgets.
-  static Future<void> runSyncJob({LocalCache? cache, DateTime? clock}) async {
+  static Future<void> runSyncJob({LocalCache? cache, DateTime? clock, WebUntisClient? untis}) async {
     final store = cache ?? LocalCache();
     final settings = await store.loadSettings();
     final profiles = await store.loadProfiles();
@@ -134,7 +134,7 @@ class BackgroundSync {
     final l10n = WidgetSyncService.localizationsFor(settings);
     await initializeDateFormatting(l10n.localeName);
     final scope = profile.id;
-    final client = WebUntisClient();
+    final client = untis ?? WebUntisClient();
     try {
       final session = await client.loginWithCredentials(creds, corsProxyUrl: settings.corsProxyUrl);
 
@@ -210,6 +210,8 @@ class BackgroundSync {
       final masterSnapshot = await store.loadSnapshot(scope, 'master_data');
       final master = masterSnapshot != null ? MasterData.fromJson(masterSnapshot) : const MasterData();
       final meta = await store.loadSnapshot(scope, 'meta');
+      // WebUntis answered: the app's "older than 24 h" warning counts from now.
+      await store.saveSnapshot(scope, 'meta', {...?meta, 'lastSyncedAt': now.toIso8601String()});
       final rawYear = meta?['schoolYear'];
       var year = rawYear is Map ? SchoolYear.fromJson(Map<String, dynamic>.from(rawYear)) : null;
       if (year == null || year.startDate == 0) year = SchoolYear.fallbackFor(now);

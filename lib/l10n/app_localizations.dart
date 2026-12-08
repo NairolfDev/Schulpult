@@ -4532,6 +4532,18 @@ abstract class AppLocalizations {
   /// **'Offline. Tippen, um es erneut zu versuchen.'**
   String get commonOfflineRetry;
 
+  /// No description provided for @offlineStaleHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Du warst länger offline – Daten könnten veraltet sein.'**
+  String get offlineStaleHint;
+
+  /// No description provided for @offlineSyncNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt synchronisieren'**
+  String get offlineSyncNow;
+
   /// No description provided for @widgetMinutesLeft.
   ///
   /// In de, this message translates to:

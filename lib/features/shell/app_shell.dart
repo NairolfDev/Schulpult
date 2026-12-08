@@ -206,6 +206,7 @@ class _AppShellState extends State<AppShell> {
         if (controller.isOffline)
           _OfflineChip(
             syncedAt: controller.lastSyncedAt,
+            now: controller.now,
             busy: controller.isLoading || controller.isSyncing,
             onRetry: controller.reconnect,
             onDetails: () => showErrorDetails(context, controller.error?.detail ?? ''),
@@ -776,28 +777,51 @@ GoRouter createAppRouter(
 }
 
 /// Compact hint while WebUntis is unreachable: "Offline · As of 07:42".
-/// Tapping retries; saved data stays usable underneath.
+/// Tapping retries; saved data stays usable underneath. After 24 h without
+/// a sync it turns into a warning that explains before it retries.
 class _OfflineChip extends StatelessWidget {
   const _OfflineChip({
     required this.syncedAt,
+    required this.now,
     required this.busy,
     required this.onRetry,
     required this.onDetails,
   });
 
   final DateTime? syncedAt;
+  final DateTime now;
   final bool busy;
   final VoidCallback onRetry;
   final VoidCallback onDetails;
+
+  Future<void> _explain(BuildContext context) async {
+    final l10n = context.l10n;
+    final sync = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded),
+        content: Text(l10n.offlineStaleHint),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.commonClose)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.offlineSyncNow)),
+        ],
+      ),
+    );
+    if (sync == true) onRetry();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colors;
     final synced = syncedAt;
+    final stale = synced != null && now.difference(synced) >= const Duration(hours: 24);
     final label = [
       l10n.commonOffline,
-      if (synced != null) l10n.homeSynced(Dates.of(context).relative(synced, DateTime.now(), l10n)),
+      if (synced != null)
+        l10n.homeSynced(
+          stale ? l10n.commonDaysAgo(now.difference(synced).inDays) : Dates.of(context).relative(synced, now, l10n),
+        ),
     ].join(' · ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -805,22 +829,28 @@ class _OfflineChip extends StatelessWidget {
         child: Semantics(
           button: true,
           liveRegion: true,
-          label: '$label. ${l10n.errorNetwork}',
-          hint: l10n.commonRetry,
+          label: '$label. ${stale ? l10n.offlineStaleHint : l10n.errorNetwork}',
+          hint: stale ? l10n.offlineSyncNow : l10n.commonRetry,
           excludeSemantics: true,
           child: Material(
-            color: colors.signalChange.withValues(alpha: 0.12),
-            shape: StadiumBorder(side: BorderSide(color: colors.signalChange.withValues(alpha: 0.35))),
+            color: colors.signalChange.withValues(alpha: stale ? 0.22 : 0.12),
+            shape: StadiumBorder(
+              side: BorderSide(color: colors.signalChange.withValues(alpha: stale ? 0.7 : 0.35)),
+            ),
             child: InkWell(
               customBorder: const StadiumBorder(),
-              onTap: busy ? null : onRetry,
+              onTap: busy ? null : (stale ? () => _explain(context) : onRetry),
               onLongPress: onDetails,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.cloud_off_rounded, size: 16, color: colors.signalChange),
+                    Icon(
+                      stale ? Icons.warning_amber_rounded : Icons.cloud_off_rounded,
+                      size: 16,
+                      color: colors.signalChange,
+                    ),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(

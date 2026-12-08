@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/services/background_sync.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/app_controller.dart';
 
@@ -299,5 +300,28 @@ void main() {
     for (final w in [-1, 0, 1, 2, 3, 4, 6, 7]) {
       expect(offline.isWeekCached(plus(w)), isTrue, reason: 'stored week $w');
     }
+  });
+
+  test('a background sync stamps lastSyncedAt and keeps the school year', () async {
+    seedStorage(profiles: const [_profile]);
+    final cache = LocalCache();
+    await cache.saveCredentials(
+      _profile.id,
+      const SavedCredentials(
+        server: 'htbla-grieskirchen.webuntis.com',
+        school: 'htbla-grieskirchen',
+        username: 'max',
+        password: 'secret',
+      ),
+    );
+    const year = SchoolYear(id: 7, name: '2026/2027', startDate: 20260907, endDate: 20270702);
+    await cache.saveSnapshot(_profile.id, 'meta', {'schoolYear': year.toJson()});
+
+    final later = mondayMorning.add(const Duration(hours: 30));
+    await BackgroundSync.runSyncJob(cache: cache, clock: later, untis: DemoUntisClient(clock: () => later));
+
+    final meta = await cache.loadSnapshot(_profile.id, 'meta');
+    expect(meta?['lastSyncedAt'], later.toIso8601String());
+    expect(meta?['schoolYear'], year.toJson());
   });
 }

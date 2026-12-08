@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
+import 'package:units/core/storage/local_cache.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/features/lock/app_lock.dart';
 import 'package:units/l10n/l10n.dart';
+import 'package:units/state/app_controller.dart';
 
 import 'support/harness.dart';
 
@@ -235,6 +237,50 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tester.tap(find.textContaining('Offline · Stand'));
+    await tester.pumpAndSettle();
+    expect(controller.isOffline, isFalse);
+    expect(find.textContaining('Offline · Stand'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    ticker.dispose();
+    controller.dispose();
+  });
+
+  testWidgets('after 24 h offline the chip warns and syncs from its dialog', (tester) async {
+    setWindowSize(tester, const Size(400, 800));
+    seedStorage();
+    var clock = mondayMorning;
+    final client = _FlakyDemoClient(clock: () => clock);
+    final controller = AppController(cache: LocalCache(), clock: () => clock, clientFactory: () => client);
+    await controller.initialize();
+    expect(
+      await controller.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    await controller.refreshAll();
+    clock = mondayMorning.add(const Duration(days: 3));
+    client.offline = true;
+    await controller.refreshAll();
+    expect(controller.isOffline, isTrue);
+
+    final ticker = NowTicker(clock: () => clock);
+    await tester.pumpWidget(routerApp(controller, appRouter(controller)..go('/timetable'), ticker: ticker));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline · Stand vor 3 Tagen'), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Daten könnten veraltet sein')), findsOneWidget);
+
+    client.offline = false;
+    // The grade prompt sheet may open after the first sync; close it.
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+      await tester.tapAt(const Offset(200, 10));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Offline · Stand vor 3 Tagen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Du warst länger offline – Daten könnten veraltet sein.'), findsOneWidget);
+    expect(controller.isOffline, isTrue, reason: 'the tap explains first');
+    await tester.tap(find.text('Jetzt synchronisieren'));
     await tester.pumpAndSettle();
     expect(controller.isOffline, isFalse);
     expect(find.textContaining('Offline · Stand'), findsNothing);

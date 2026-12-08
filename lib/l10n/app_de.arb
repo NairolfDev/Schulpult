@@ -1708,6 +1708,8 @@
   },
   "settingsAppLockConfirm": "Bestätige, um die App-Sperre einzuschalten",
   "commonOfflineRetry": "Offline. Tippen, um es erneut zu versuchen.",
+  "offlineStaleHint": "Du warst länger offline – Daten könnten veraltet sein.",
+  "offlineSyncNow": "Jetzt synchronisieren",
   "widgetMinutesLeft": "noch {minutes} min",
   "@widgetMinutesLeft": {
     "placeholders": {
