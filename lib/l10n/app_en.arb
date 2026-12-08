@@ -800,7 +800,7 @@
   "eduvidualDoneHint": "Ticks stay in Schulpult; nothing changes on Eduvidual.",
   "homeCardEduvidual": "Eduvidual assignments",
   "eduvidualDocsTitle": "Documents folder",
-  "eduvidualDocsHint": "Downloads the files of all courses into a folder, with a sub folder per course and section. Pages, texts and links are saved as .md. Runs after every sync and never deletes anything.",
+  "eduvidualDocsHint": "Downloads the files of all courses into a folder, with a sub folder per course and section. Pages, texts and links are saved as .md. Runs at most every 3 hours after a sync while Schulpult is open and never deletes anything.",
   "eduvidualDocsChoose": "Choose folder",
   "eduvidualDocsNone": "No folder chosen",
   "eduvidualDocsSyncNow": "Download now",

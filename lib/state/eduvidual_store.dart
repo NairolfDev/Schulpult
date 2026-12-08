@@ -47,6 +47,7 @@ class EduvidualStore extends ChangeNotifier {
   EduvidualException? _error;
   String? _docsFolder;
   bool _docsSyncing = false;
+  DateTime? _docsSyncedAt;
   DocumentSyncResult? _docsResult;
   Object? _docsError;
 
@@ -154,6 +155,7 @@ class EduvidualStore extends ChangeNotifier {
       final done = await _cache.loadSnapshot(scope, doneKey);
       _manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
       _docsFolder = done?['docsFolder'] as String?;
+      _docsSyncedAt = DateTime.tryParse('${done?['docsSyncedAt']}');
       _readContents(await _cache.loadSnapshot(scope, contentsKey));
     }
     notifyListeners();
@@ -172,6 +174,7 @@ class EduvidualStore extends ChangeNotifier {
     _lastSyncedAt = null;
     _error = null;
     _docsFolder = null;
+    _docsSyncedAt = null;
     _docsResult = null;
     _docsError = null;
     _fullContents.clear();
@@ -274,7 +277,6 @@ class EduvidualStore extends ChangeNotifier {
       _lastSyncedAt = _clock();
       _error = null;
       if (_persist && scope != null) await _cache.saveSnapshot(scope, snapshotKey, _snapshot());
-      if (documentsSupported && _docsFolder != null) unawaited(syncDocuments());
     } on EduvidualException catch (e) {
       if (scope == _scope) _error = e;
     }
@@ -332,16 +334,17 @@ class EduvidualStore extends ChangeNotifier {
   /// Course sections with activities and files: this session's copy, else
   /// the network, else (offline) the lean cache without texts.
   Future<List<EduvidualSection>> courseContents(int courseId) async {
-    final full = _fullContents[courseId];
-    if (full != null) return full;
     try {
-      return await _fetchContents(courseId);
+      return await _full(courseId);
     } on EduvidualException {
       final cached = _cachedContents[courseId];
       if (cached != null) return cached;
       rethrow;
     }
   }
+
+  /// Full contents (with texts): this session's copy or the network.
+  Future<List<EduvidualSection>> _full(int courseId) async => _fullContents[courseId] ?? await _fetchContents(courseId);
 
   Future<List<EduvidualSection>> _fetchContents(int courseId) async {
     final scope = _scope;
@@ -352,8 +355,15 @@ class EduvidualStore extends ChangeNotifier {
     return sections;
   }
 
-  /// After a sync while the app is open, never in the background job.
-  Future<void> foregroundExtras() => prefetchContents();
+  /// After a sync while the app is open, never in the background job:
+  /// course contents (every 6 h) and the documents folder (every 3 h).
+  Future<void> foregroundExtras() async {
+    await prefetchContents();
+    final last = _docsSyncedAt;
+    if (documentsSupported && (last == null || _clock().difference(last) >= const Duration(hours: 3))) {
+      await syncDocuments();
+    }
+  }
 
   /// Keeps the contents of this year's courses for offline use: 4 at a time,
   /// at most every 6 h. Offline or signed out: the cache stays as it is.
@@ -433,6 +443,7 @@ class EduvidualStore extends ChangeNotifier {
       await _cache.saveSnapshot(scope, doneKey, {
         'done': _manualDone.toList()..sort(),
         'docsFolder': ?_docsFolder,
+        'docsSyncedAt': ?_docsSyncedAt?.toIso8601String(),
       });
     }
   }
@@ -454,6 +465,7 @@ class EduvidualStore extends ChangeNotifier {
   // plugin if that bothers people.
   Future<void> syncDocuments() async {
     final folder = _docsFolder;
+    final scope = _scope;
     if (folder == null || _docsSyncing || !_hasToken) return;
     _docsSyncing = true;
     _docsError = null;
@@ -461,11 +473,15 @@ class EduvidualStore extends ChangeNotifier {
     try {
       final client = await _ensureClient();
       if (client == null) return;
-      _docsResult = await EduvidualDocuments(
+      final result = await EduvidualDocuments(
         root: Directory(folder),
-        contents: client.courseContents,
+        contents: _full, // with texts for the notes, never the lean cache
         download: client.downloadFile,
       ).sync(_courses);
+      if (scope != _scope) return; // profile switched meanwhile
+      _docsResult = result;
+      _docsSyncedAt = _clock();
+      await _savePrefs();
     } catch (e) {
       _docsError = e;
     } finally {

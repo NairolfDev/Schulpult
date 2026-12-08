@@ -438,6 +438,64 @@ void main() {
       await expectLater(later.courseContents(7001), throwsA(isA<EduvidualException>()));
     });
 
+    test('documents folder: at most every 3 h after a sync, the button always, never from refresh', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final contents = jsonEncode([
+        {
+          'id': 1,
+          'name': 'Woche 1',
+          'summary': '',
+          'modules': [
+            {
+              'id': 601,
+              'name': 'Linkliste',
+              'modname': 'url',
+              'contents': [
+                {'type': 'url', 'fileurl': 'https://example.org/'},
+              ],
+            },
+          ],
+        },
+      ]);
+      var clock = now;
+      EduvidualClient online() =>
+          EduvidualClient(httpClient: _server([], functions: {EduvidualClient.fnContents: contents}));
+      final cache = LocalCache();
+      final store = EduvidualStore(cache: cache, clock: () => clock, clientFactory: online);
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.prefetchContents(); // joins the run connect started
+      await store.setDocsFolder(root.path);
+
+      await store.refresh();
+      await pumpEventQueue();
+      expect(store.docsResult, isNull, reason: 'a plain refresh never syncs the folder');
+
+      await store.foregroundExtras();
+      final first = store.docsResult;
+      expect(first, isNotNull);
+      expect(File('${root.path}/Mathematik 4AHITN 2026 27/00 Woche 1/Linkliste.md').existsSync(), isTrue);
+
+      clock = now.add(const Duration(hours: 1));
+      await store.foregroundExtras();
+      expect(store.docsResult, same(first), reason: 'not again within 3 h');
+      await store.syncDocuments();
+      expect(store.docsResult, isNot(same(first)), reason: 'the button always syncs');
+
+      // A tick saves the prefs and keeps the sync time.
+      await store.setDone(store.open.first, true);
+      final again = EduvidualStore(cache: cache, clock: () => clock, clientFactory: online);
+      addTearDown(again.dispose);
+      await again.load('p1');
+      await again.foregroundExtras();
+      expect(again.docsResult, isNull, reason: 'synced an hour ago');
+      clock = now.add(const Duration(hours: 4));
+      await again.foregroundExtras();
+      expect(again.docsResult, isNotNull);
+    });
+
     test('old school years stay out of assignments and deadlines; one entry per quiz', () async {
       final site = jsonDecode(_fixture('site_info')) as Map<String, dynamic>;
       (site['functions'] as List).add({'name': EduvidualClient.fnActionEvents, 'version': '1'});
