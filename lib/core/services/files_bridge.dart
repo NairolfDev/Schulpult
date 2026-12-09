@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:units/core/services/eduvidual_documents.dart';
 
+export 'package:units/core/services/eduvidual_documents.dart' show DocsFolderException;
+
 /// Opening a file failed: `no_app` (nothing can open it) or `denied`.
 class FileOpenException implements Exception {
   const FileOpenException(this.code);
@@ -13,17 +15,6 @@ class FileOpenException implements Exception {
 
   @override
   String toString() => 'FileOpenException($code)';
-}
-
-/// The documents folder cannot be used: `no_access` (the permission is gone)
-/// or `not_writable`.
-class DocsFolderException implements Exception {
-  const DocsFolderException(this.code);
-
-  final String code;
-
-  @override
-  String toString() => 'DocsFolderException($code)';
 }
 
 /// Course files on phones (FilesBridge.kt, AppDelegate.swift): is this a

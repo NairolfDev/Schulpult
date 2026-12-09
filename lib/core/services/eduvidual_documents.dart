@@ -26,6 +26,17 @@ class DocumentSyncResult {
   final List<String> failed;
 }
 
+/// The documents folder cannot be used: `no_access` (the permission is gone)
+/// or `not_writable`.
+class DocsFolderException implements Exception {
+  const DocsFolderException(this.code);
+
+  final String code;
+
+  @override
+  String toString() => 'DocsFolderException($code)';
+}
+
 /// Where the documents sync writes: a folder (dart:io) or, on Android, one
 /// picked through the system. Paths are relative and always use `/`.
 abstract interface class DocsTarget {
@@ -58,7 +69,9 @@ class IoDocsTarget implements DocsTarget {
     if (!await root.exists()) return {};
     final prefix = root.path.endsWith(Platform.pathSeparator) ? root.path.length : root.path.length + 1;
     final out = <String, ({int size, DateTime? modified})>{};
-    await for (final e in root.list(recursive: true, followLinks: false)) {
+    // A folder without read rights (System Volume Information, …) is left out.
+    final entries = root.list(recursive: true, followLinks: false).handleError((_) {}, test: (e) => e is FileSystemException);
+    await for (final e in entries) {
       if (e is! File) continue;
       final stat = await e.stat();
       out[e.path.substring(prefix).replaceAll(Platform.pathSeparator, '/')] = (size: stat.size, modified: stat.modified);
@@ -138,38 +151,67 @@ class EduvidualDocuments {
     final dirs = courseDirs(courses);
     if (target case IoDocsTarget(:final root)) await _adoptOldFolders(root, courses, dirs);
     final existing = await target.list();
+    // Folders ignore case on Windows, macOS and Android: "woche 1" is "Woche 1".
+    final lower = {for (final e in existing.entries) e.key.toLowerCase(): e.value};
+    ({int size, DateTime? modified})? copyAt(String rel) => existing[rel] ?? lower[rel.toLowerCase()];
     final tmp = await Directory.systemTemp.createTemp('schulpult_sync_');
     var n = 0;
 
+    // A note or course that fails is listed and the rest goes on; a lost
+    // permission ends the sync.
+    Future<bool?> writeNote(String rel, String text) async {
+      try {
+        return await _writeNote(rel, text);
+      } catch (e) {
+        if (_lostAccess(e)) rethrow;
+        failed.add(rel);
+        return null;
+      }
+    }
+
+    void count(bool? written) {
+      if (written != null) written ? notes++ : unchanged++;
+    }
+
+    Object? unreadable;
+    var read = 0;
     try {
       for (final course in courses) {
-        final sections = await contents(course.id);
+        final List<EduvidualSection> sections;
+        try {
+          sections = await contents(course.id);
+        } catch (e) {
+          unreadable ??= e;
+          failed.add(dirs[course.id]!);
+          continue;
+        }
+        read++;
         for (var i = 0; i < sections.length; i++) {
           final section = sections[i];
           if (section.modules.isEmpty) continue;
           final dir = '${dirs[course.id]}/${sectionDir(i, section)}';
           final summary = htmlToPlainText(section.summary).trim();
           if (summary.isNotEmpty) {
-            await _writeNote('$dir/_Abschnitt.md', '# ${section.name}\n\n$summary\n') ? notes++ : unchanged++;
+            count(await writeNote('$dir/_Abschnitt.md', '# ${section.name}\n\n$summary\n'));
           }
           for (final m in section.modules) {
             final realFiles = m.module == 'page' ? const <EduvidualFile>[] : m.files;
             for (final f in realFiles) {
               final rel = pathFor(dirs[course.id]!, i, section, m, f);
               final placeholder = '$rel (zu groß).md';
-              final have = existing[rel];
+              final have = copyAt(rel);
               final changed = have?.modified != null && f.modified != null && have!.modified!.isBefore(f.modified!);
               final current = have != null && f.size > 0 && have.size == f.size && !changed;
               if (!current && maxBytes > 0 && f.size > maxBytes) {
-                await _writeNote(placeholder, tooLargeNote(m, f, maxBytes));
+                await writeNote(placeholder, tooLargeNote(m, f, maxBytes));
                 skipped++;
                 continue;
               }
               if (current) {
                 unchanged++;
               } else {
+                final file = File('${tmp.path}${Platform.pathSeparator}${n++}');
                 try {
-                  final file = File('${tmp.path}${Platform.pathSeparator}${n++}');
                   if (fetch case final stream?) {
                     await stream(f.url, file);
                   } else {
@@ -177,12 +219,21 @@ class EduvidualDocuments {
                   }
                   await target.writeFile(rel, file);
                   downloaded++;
-                } catch (_) {
+                } catch (e) {
+                  if (_lostAccess(e)) rethrow;
                   failed.add(rel);
                   continue;
+                } finally {
+                  // Copied to another drive, or failed: gone right away, not
+                  // with the temp folder at the end.
+                  try {
+                    if (await file.exists()) await file.delete();
+                  } on FileSystemException {
+                    // The temp folder goes at the end.
+                  }
                 }
               }
-              if (existing.containsKey(placeholder)) {
+              if (copyAt(placeholder) != null) {
                 try {
                   await target.delete(placeholder);
                 } catch (_) {
@@ -201,11 +252,13 @@ class EduvidualDocuments {
                   failed.add(note);
                 }
               }
-              await _writeNote(note, text) ? notes++ : unchanged++;
+              count(await writeNote(note, text));
             }
           }
         }
       }
+      // Not one course: offline or signed out, not a course of its own.
+      if (read == 0 && unreadable != null) throw unreadable;
     } finally {
       try {
         await tmp.delete(recursive: true);
@@ -240,8 +293,15 @@ class EduvidualDocuments {
   /// old folder then just stays.
   static Future<void> _adoptOldFolders(Directory root, List<EduvidualCourse> courses, Map<int, String> dirs) async {
     String path(Iterable<String> parts) => [root.path, ...parts].join(Platform.pathSeparator);
+    String oldName(EduvidualCourse c) => safeName(c.fullName, fallback: 'Kurs ${c.id}');
+    final owners = <String, int>{};
     for (final c in courses) {
-      final old = Directory(path([safeName(c.fullName, fallback: 'Kurs ${c.id}')]));
+      owners.update(oldName(c).toLowerCase(), (n) => n + 1, ifAbsent: () => 1);
+    }
+    for (final c in courses) {
+      // Two courses of one name (last year's and this year's): whose is it?
+      if (owners[oldName(c).toLowerCase()]! > 1) continue;
+      final old = Directory(path([oldName(c)]));
       final dest = Directory(path(dirs[c.id]!.split('/')));
       try {
         if (old.path == dest.path || !await old.exists() || await dest.exists()) continue;
@@ -301,11 +361,13 @@ class EduvidualDocuments {
     if (s.length > 80) {
       // Shorten the name, keep the extension ("…Kapitel 4.pdf").
       final ext = RegExp(r'\.[A-Za-z0-9]{1,8}$').firstMatch(s)?.group(0) ?? '';
-      s = s.substring(0, 80 - ext.length).trim() + ext;
+      s = s.substring(0, 80 - ext.length).replaceAll(RegExp(r'[. ]+$'), '') + ext;
     }
     if (RegExp(r'^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$', caseSensitive: false).hasMatch(s)) s = '_$s';
     return s.isEmpty ? fallback : s;
   }
+
+  static bool _lostAccess(Object e) => e is DocsFolderException && e.code == 'no_access';
 
   /// Writes only when the text changed; true if written.
   Future<bool> _writeNote(String rel, String text) async {

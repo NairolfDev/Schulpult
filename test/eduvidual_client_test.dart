@@ -127,6 +127,13 @@ class _MemoryTarget implements DocsTarget {
   /// Time of the next write.
   DateTime now = DateTime(2030);
 
+  /// Writes to these paths throw.
+  final failing = <String, Object>{};
+
+  /// Downloaded temp files still on disk when each file was written.
+  final leftovers = <int>[];
+  final _sources = <File>[];
+
   @override
   Future<Map<String, ({int size, DateTime? modified})>> list() async =>
       {
@@ -139,6 +146,9 @@ class _MemoryTarget implements DocsTarget {
 
   @override
   Future<void> writeFile(String rel, File src) async {
+    if (failing[rel] case final e?) throw e;
+    leftovers.add(_sources.where((f) => f.existsSync()).length);
+    _sources.add(src);
     files[rel] = src.readAsBytesSync();
     modified[rel] = now;
     writes.add(rel);
@@ -146,6 +156,7 @@ class _MemoryTarget implements DocsTarget {
 
   @override
   Future<void> writeText(String rel, String text) async {
+    if (failing[rel] case final e?) throw e;
     files[rel] = utf8.encode(text);
     modified[rel] = now;
     writes.add(rel);
@@ -1807,10 +1818,89 @@ void main() {
       expect((await io.list()).keys.toSet(), {'Kurs/01 Woche/a.pdf', 'Kurs/01 Woche/Hinweis.md'});
       expect((await io.list())['Kurs/01 Woche/a.pdf']?.size, 3);
       expect(src.existsSync(), isFalse, reason: 'moved into place');
+      final sep = Platform.pathSeparator;
+      if (Platform.isWindows) {
+        expect(File('${root.path}${sep}Kurs${sep}01 Woche${sep}a.pdf:Zone.Identifier').readAsStringSync(), contains('ZoneId=3'));
+      }
+      Directory('${root.path}${sep}Kurs${sep}01 Woche${sep}b.pdf').createSync(recursive: true); // the place is taken
+      final src2 = File('${root.path}${sep}download2')..writeAsStringSync('xyz');
+      await expectLater(io.writeFile('Kurs/01 Woche/b.pdf', src2), throwsA(isA<FileSystemException>()));
+      expect(File('${root.path}${sep}Kurs${sep}01 Woche${sep}b.pdf.part').existsSync(), isFalse, reason: 'no half file stays');
+      Directory('${root.path}${sep}Kurs${sep}01 Woche${sep}b.pdf').deleteSync();
       expect(await io.read('Kurs/01 Woche/Hinweis.md'), 'Text');
       expect(await io.read('Kurs/fehlt.md'), isNull);
       await io.delete('Kurs/01 Woche/Hinweis.md');
       expect((await io.list()).keys, ['Kurs/01 Woche/a.pdf']);
+    });
+
+    test('documents sync: a failing course or note is listed and the rest goes on; a lost permission stops it', () async {
+      List<EduvidualSection> week(String file) => [
+            EduvidualSection.fromJson({
+              'name': 'Woche 1',
+              'summary': '',
+              'modules': [
+                {'id': 1, 'name': 'Hinweis', 'modname': 'label', 'description': 'Test am Freitag'},
+                {'id': 2, 'name': 'Blatt', 'modname': 'resource', 'contents': [
+                  {'type': 'file', 'filename': file, 'fileurl': 'https://www.eduvidual.at/pluginfile.php/2/$file', 'filesize': 3},
+                ]},
+              ],
+            }),
+          ];
+      final target = _MemoryTarget()..failing['Mathe/00 Woche 1/Hinweis.md'] = const FileSystemException('read-only');
+      final docs = EduvidualDocuments(
+        target: target,
+        contents: (id) async => id == 1 ? throw const EduvidualException(EduvidualErrorKind.network, 'Zeitüberschreitung') : week('$id.pdf'),
+        download: (_) async => [1, 2, 3],
+      );
+      const old = EduvidualCourse(id: 1, fullName: 'Archiv', shortName: 'A');
+      const mathe = EduvidualCourse(id: 2, fullName: 'Mathe', shortName: 'M');
+      const physik = EduvidualCourse(id: 3, fullName: 'Physik', shortName: 'P');
+
+      final result = await docs.sync([old, mathe, physik]);
+      expect(result.failed, ['Archiv', 'Mathe/00 Woche 1/Hinweis.md']);
+      expect(target.files.keys, containsAll(['Mathe/00 Woche 1/2.pdf', 'Physik/00 Woche 1/Hinweis.md', 'Physik/00 Woche 1/3.pdf']));
+      expect(target.leftovers, everyElement(0), reason: 'each download leaves the temp folder once it is written');
+
+      target.failing['Physik/00 Woche 1/Hinweis.md'] = const DocsFolderException('no_access');
+      target.files.remove('Physik/00 Woche 1/Hinweis.md');
+      await expectLater(docs.sync([mathe, physik]), throwsA(isA<DocsFolderException>()));
+
+      await expectLater(docs.sync([old]), throwsA(isA<EduvidualException>()), reason: 'not one course: offline, an error of its own');
+    });
+
+    test('documents sync: a folder in other case is the same folder; names never end in a dot', () async {
+      final target = _MemoryTarget()..files['Mathe/00 woche 1/a.pdf'] = [9, 9, 9];
+      final sections = [
+        EduvidualSection.fromJson({
+          'name': 'Woche 1',
+          'summary': '',
+          'modules': [
+            {'id': 1, 'name': 'Blatt', 'modname': 'resource', 'contents': [
+              {'type': 'file', 'filename': 'a.pdf', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/2/a.pdf', 'filesize': 3},
+            ]},
+          ],
+        }),
+      ];
+      final result = await EduvidualDocuments(target: target, contents: (_) async => sections, download: (_) async => [1, 2, 3])
+          .sync([const EduvidualCourse(id: 7, fullName: 'Mathe', shortName: 'M')]);
+      expect(target.writes, isEmpty, reason: 'renamed "woche 1" to "Woche 1": the copy is there');
+      expect(result.unchanged, 1);
+
+      expect(EduvidualDocuments.safeName('${'a' * 79}. und so weiter', fallback: '_'), 'a' * 79);
+      expect(EduvidualDocuments.safeName('${'b' * 75}. Teil 2 und mehr.pdf', fallback: '_'), '${'b' * 75}.pdf');
+    });
+
+    test('documents sync: an old folder two courses could own stays where it is', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final mine = File('${root.path}${Platform.pathSeparator}Mathematik${Platform.pathSeparator}Mitschrift.docx')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('meins');
+      await EduvidualDocuments(root: root, contents: (_) async => const [], download: (_) async => const []).sync(const [
+        EduvidualCourse(id: 8001, fullName: 'Mathematik', shortName: 'M'),
+        EduvidualCourse(id: 9001, fullName: 'Mathematik', shortName: 'M'),
+      ]);
+      expect(mine.readAsStringSync(), 'meins', reason: 'not moved into either course');
     });
 
     test('documents layout: school year and course, shared folders get the id whatever the order', () {
