@@ -29,6 +29,7 @@ class FlutterWindow : public Win32Window {
  private:
   // Adds the tray icon, or updates its tooltip.
   void SyncTrayIcon();
+  void RemoveTrayIcon(HWND window);
   void ShowTrayMenu(int x, int y);
   void ShowFromTray();
 

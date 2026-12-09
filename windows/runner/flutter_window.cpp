@@ -71,7 +71,11 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project,
                              bool hidden)
     : project_(project), hidden_(hidden) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  // windowManager.destroy() (the in-app update) only ends the message loop:
+  // the window still exists here, OnDestroy comes too late to know it.
+  RemoveTrayIcon(GetHandle());
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -142,13 +146,6 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  if (tray_added_) {
-    NOTIFYICONDATAW data = {sizeof(data)};
-    data.hWnd = GetHandle();
-    data.uID = kTrayId;
-    ::Shell_NotifyIconW(NIM_DELETE, &data);
-    tray_added_ = false;
-  }
   if (tray_icon_) {
     ::DestroyIcon(tray_icon_);
     tray_icon_ = nullptr;
@@ -178,10 +175,26 @@ void FlutterWindow::SyncTrayIcon() {
     ::Shell_NotifyIconW(NIM_MODIFY, &data);
     return;
   }
-  if (!::Shell_NotifyIconW(NIM_ADD, &data)) return;
+  // NIM_ADD fails for an icon Explorer still has (TaskbarCreated without a
+  // restart, e.g. on a DPI change): then it is ours, keep it.
+  if (!::Shell_NotifyIconW(NIM_ADD, &data) &&
+      !::Shell_NotifyIconW(NIM_MODIFY, &data)) {
+    return;
+  }
   data.uVersion = NOTIFYICON_VERSION_4;
   ::Shell_NotifyIconW(NIM_SETVERSION, &data);
   tray_added_ = true;
+}
+
+// Explorer knows the icon by its window: remove it while that still exists
+// (Win32Window clears the handle before OnDestroy), or it stays as a ghost.
+void FlutterWindow::RemoveTrayIcon(HWND window) {
+  if (!tray_added_ || !window) return;
+  NOTIFYICONDATAW data = {sizeof(data)};
+  data.hWnd = window;
+  data.uID = kTrayId;
+  ::Shell_NotifyIconW(NIM_DELETE, &data);
+  tray_added_ = false;
 }
 
 void FlutterWindow::ShowTrayMenu(int x, int y) {
@@ -274,6 +287,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           tray_channel_) {
         tray_channel_->InvokeMethod("shown", nullptr);
       }
+      break;
+    case WM_DESTROY:
+      RemoveTrayIcon(hwnd);
       break;
     case WM_QUERYENDSESSION:
       // Signing out, shutting down, or an installer closing Schulpult.

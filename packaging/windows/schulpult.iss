@@ -65,9 +65,26 @@ begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
 end;
 
-// "Mit Windows starten" (set by the app) goes with the app.
+function FindWindow(ClassName, WindowName: String): HWND;
+  external 'FindWindowW@user32.dll stdcall';
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Window: HWND;
+  Waited: Integer;
 begin
-  if CurUninstallStep = usUninstall then
-    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Schulpult');
+  if CurUninstallStep <> usUninstall then exit;
+  // Schulpult keeps running in the notification area, and unlike Setup the
+  // uninstaller does not close it (its files would stay): quit it the way
+  // signing out does, and wait until it is gone (its mutex), 5 s at most.
+  Window := FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'Schulpult');
+  if Window <> 0 then
+    PostMessage(Window, $0016 { WM_ENDSESSION }, 1, 0);
+  Waited := 0;
+  while CheckForMutexes('Local\NairolfDev.Schulpult') and (Waited < 50) do begin
+    Sleep(100);
+    Waited := Waited + 1;
+  end;
+  // "Mit Windows starten" (set by the app) goes with the app.
+  RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Schulpult');
 end;
