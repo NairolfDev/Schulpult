@@ -650,19 +650,22 @@ class EduvidualStore extends ChangeNotifier {
   }
 
   /// Sets [folder] once Schulpult can write there (a folder picked through
-  /// Android is checked first); else [docsError] says why and false.
-  Future<bool> chooseDocsFolder(String folder) async {
+  /// Android is checked first); else returns why. Without a folder so far
+  /// that is also [docsError]; a folder in use keeps working, error-free.
+  Future<Object?> chooseDocsFolder(String folder) async {
     if (folder.startsWith('content://')) {
       try {
         await SafDocsTarget(folder).check();
       } catch (e) {
-        _docsError = e;
-        notifyListeners();
-        return false;
+        if (_docsFolder == null) {
+          _docsError = e;
+          notifyListeners();
+        }
+        return e;
       }
     }
     await setDocsFolder(folder);
-    return true;
+    return null;
   }
 
   /// "Nicht jetzt" on the home card: not offered again.

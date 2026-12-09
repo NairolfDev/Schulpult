@@ -115,7 +115,13 @@ class MaterialFiles {
   /// the default program on desktops (programs: their folder).
   static Future<void> open(File file, {String? mime}) async {
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) return FilesBridge.open(file.path, mime: mime);
+    // Also a copy in the documents folder that an older Schulpult left unmarked.
+    markFromInternet(file);
     final target = isRunnable(file.path) ? Uri.directory(file.parent.path) : Uri.file(file.path);
-    if (!await launchUrl(target)) throw const FileOpenException('no_app');
+    if (!await launch(target)) throw const FileOpenException('no_app');
   }
+
+  /// Opens [uri] in its app (tests replace it).
+  @visibleForTesting
+  static Future<bool> Function(Uri uri) launch = launchUrl;
 }

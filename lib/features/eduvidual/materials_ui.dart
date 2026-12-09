@@ -295,7 +295,8 @@ class _MaterialTileState extends State<MaterialTile> {
     final l10n = context.l10n;
     final local = store.localFile(m);
     try {
-      if (local != null) return await MaterialFiles.open(local, mime: m.file!.mimeType);
+      // A copy deleted from the documents folder since: loaded again below.
+      if (local != null && await local.exists()) return await MaterialFiles.open(local, mime: m.file!.mimeType);
       if (m.file!.size > largeMaterialBytes && !await _confirmLarge()) return;
       if (!mounted) return;
       setState(() {

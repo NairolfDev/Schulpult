@@ -1612,6 +1612,125 @@ void main() {
     expect(find.descendant(of: tile, matching: find.text('Noch keine Dateien auf diesem Gerät')), findsOneWidget);
   });
 
+  Future<AppController> signedInWithEduvidual(WidgetTester tester, String Function(String course) contents) async {
+    const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+    setWindowSize(tester, const Size(420, 1600));
+    seedStorage(profiles: const [profile]);
+    final controller = (await tester.runAsync(() async {
+      await LocalCache().saveCredentials(
+        profile.id,
+        SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+      );
+      final c = AppController(
+        cache: LocalCache(),
+        clock: () => mondayMorning,
+        clientFactory: () => DemoUntisClient(clock: () => mondayMorning),
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([], contents: contents)),
+      );
+      await c.initialize();
+      await c.activateProfile(profile.id);
+      await c.eduvidual.connect(username: 'a', password: 'b');
+      await c.eduvidual.prefetchContents();
+      await pumpEventQueue();
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+    return controller;
+  }
+
+  Future<void> showRoute(WidgetTester tester, AppController controller, String location) async {
+    final ticker = NowTicker(clock: () => mondayMorning);
+    addTearDown(ticker.dispose);
+    final router = appRouter(controller)..go(location);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
+    await tester.pumpAndSettle();
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+      await tester.tapAt(const Offset(200, 10));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  /// Lets real I/O started by a tap finish.
+  Future<void> settleIo(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 300 && !done(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(done(), isTrue, reason: 'did not finish');
+  }
+
+  testWidgets('desktop: a synced copy deleted since is loaded again when tapped', (tester) async {
+    final base = Directory.systemTemp.createTempSync('schulpult_files_');
+    final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+    addTearDown(() => base.deleteSync(recursive: true));
+    addTearDown(() => root.deleteSync(recursive: true));
+    final platformBase = MaterialFiles.base, platformLaunch = MaterialFiles.launch, wasDesktopOs = EduvidualStore.documentsSupported;
+    final opened = <Uri>[];
+    MaterialFiles.base = () async => base;
+    MaterialFiles.launch = (uri) async {
+      opened.add(uri);
+      return true;
+    };
+    EduvidualStore.documentsSupported = true;
+    addTearDown(() {
+      MaterialFiles.base = platformBase;
+      MaterialFiles.launch = platformLaunch;
+      EduvidualStore.documentsSupported = wasDesktopOs;
+    });
+    final controller = await signedInWithEduvidual(
+      tester,
+      (course) => jsonEncode(course != '7003'
+          ? []
+          : [
+              {'name': 'Woche 1', 'modules': [
+                {'id': 51, 'name': 'Skriptum', 'modname': 'resource', 'contents': [
+                  {'type': 'file', 'filename': 'Skriptum.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/51/Skriptum.pdf', 'filesize': 3},
+                ]},
+              ]},
+            ]),
+    );
+    final store = controller.eduvidual;
+    final skript = controller.materialsFor('NVS').single;
+    await tester.runAsync(() async {
+      await store.setDocsFolder(root.path);
+      await store.syncDocuments();
+    });
+    final synced = store.localFile(skript)!;
+    expect(synced.path, startsWith(root.path));
+    synced.deleteSync(); // by the user, in the Explorer
+
+    await showRoute(tester, controller, materialsLink(subject: 'NVS'));
+    await tester.tap(find.text('Skriptum'));
+    await settleIo(tester, () => opened.isNotEmpty);
+    expect(opened.single.toFilePath(), MaterialFiles.fileFor(base, 'p', skript).path, reason: 'loaded into the cache');
+  });
+
+  testWidgets('home: "Einrichten" sets up Documents/Schulpult, syncs, and the offer goes', (tester) async {
+    final docs = Directory.systemTemp.createTempSync('schulpult_documents_');
+    addTearDown(() => docs.deleteSync(recursive: true));
+    final platformDocs = EduvidualStore.documentsDir, wasDesktopOs = EduvidualStore.documentsSupported;
+    EduvidualStore.documentsDir = () async => docs;
+    EduvidualStore.documentsSupported = true;
+    addTearDown(() {
+      EduvidualStore.documentsDir = platformDocs;
+      EduvidualStore.documentsSupported = wasDesktopOs;
+    });
+    final controller = await signedInWithEduvidual(tester, (_) => '[]');
+    final store = controller.eduvidual;
+    await showRoute(tester, controller, '/home');
+    final offer = find.text('Unterlagen als Ordner synchronisieren?');
+    await tester.scrollUntilVisible(offer, 300, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Einrichten'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Einrichten'));
+    await settleIo(tester, () => store.docsResult != null || store.docsError != null);
+    await tester.pumpAndSettle();
+    expect(store.docsFolder, [docs.path, 'Schulpult'].join(Platform.pathSeparator));
+    expect(store.docsError, isNull);
+    expect(offer, findsNothing);
+  });
+
   group('documents folder in the settings (Android)', () {
     const tree = 'content://com.android.externalstorage.documents/tree/primary%3ASchule';
     const channel = MethodChannel('schulpult/files');
@@ -1649,6 +1768,7 @@ void main() {
         await c.initialize();
         await c.activateProfile(profile.id);
         await c.eduvidual.connect(username: 'a', password: 'b');
+        await pumpEventQueue(); // the extras connect started end without a folder
         return c;
       }))!;
       addTearDown(controller.dispose);
@@ -1684,7 +1804,7 @@ void main() {
       expect(find.text('Unterlagen-Ordner'), findsNothing, reason: 'a phone alone has no folder sync');
 
       FilesBridge.desktop.value = true;
-      expect(await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(tree)), isTrue);
+      expect(await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(tree)), isNull);
       FilesBridge.desktop.value = false; // monitor unplugged
       calls.clear();
       await tester.runAsync(() async {
@@ -1705,20 +1825,33 @@ void main() {
       expect(button(tester, 'Unterlagen jetzt laden').onPressed, isNotNull);
     });
 
-    testWidgets('a folder Schulpult cannot write to: the tip and "Ordner neu wählen"', (tester) async {
+    testWidgets('a folder Schulpult cannot write to: the tip and "Ordner neu wählen"; a working one stays so', (tester) async {
+      const drive = 'content://com.google.android.apps.docs.storage/tree/schule';
       final checked = <String>[];
       final controller = await openSettings(tester, (call) async {
         checked.add(call.method);
-        if (call.method == 'docsCheck') throw PlatformException(code: 'not_writable');
+        if (call.method == 'docsCheck' && (call.arguments as Map)['tree'] == drive) throw PlatformException(code: 'not_writable');
         return null;
       });
       FilesBridge.desktop.value = true;
-      expect(await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(tree)), isFalse);
+      expect(
+        await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(drive)),
+        isA<DocsFolderException>().having((e) => e.code, 'code', 'not_writable'),
+      );
       expect(checked, ['docsCheck']);
       expect(controller.eduvidual.docsFolder, isNull, reason: 'not kept');
       await showSection(tester);
       expect(find.textContaining('Cloud-Ordner wie Drive gehen oft nicht'), findsOneWidget);
       expect(button(tester, 'Ordner neu wählen').onPressed, isNotNull);
+
+      expect(await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(tree)), isNull);
+      expect(await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(drive)), isA<DocsFolderException>());
+      await tester.pumpAndSettle();
+      expect(controller.eduvidual.docsFolder, tree, reason: 'the folder in use stays');
+      expect(controller.eduvidual.docsError, isNull, reason: 'and is not shown as broken');
+      expect(find.textContaining('Cloud-Ordner wie Drive gehen oft nicht'), findsNothing);
+      expect(find.text('Ordner neu wählen'), findsNothing);
+      expect(button(tester, 'Unterlagen jetzt laden').onPressed, isNotNull);
     });
   });
 
@@ -1940,6 +2073,22 @@ void main() {
       await expectLater(docs.sync([mathe, physik]), throwsA(isA<DocsFolderException>()));
 
       await expectLater(docs.sync([old]), throwsA(isA<EduvidualException>()), reason: 'not one course: offline, an error of its own');
+    });
+
+    test('opening a file marks it as downloaded (a copy an older Schulpult left unmarked)', () async {
+      final dir = Directory.systemTemp.createTempSync('schulpult_open_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final opened = <Uri>[];
+      final platformLaunch = MaterialFiles.launch;
+      MaterialFiles.launch = (uri) async {
+      opened.add(uri);
+      return true;
+    };
+      addTearDown(() => MaterialFiles.launch = platformLaunch);
+      final file = File('${dir.path}${Platform.pathSeparator}blatt.pdf')..writeAsStringSync('pdf');
+      await MaterialFiles.open(file);
+      expect(opened.single.toFilePath(), file.path);
+      if (Platform.isWindows) expect(File('${file.path}:Zone.Identifier').readAsStringSync(), contains('ZoneId=3'));
     });
 
     test('documents sync: a copy changed here after the teacher\'s file stays; a newer file replaces it', () async {

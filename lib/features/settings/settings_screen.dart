@@ -1116,12 +1116,11 @@ class _EduvidualSection extends StatelessWidget {
                   label: Text(folderError ? l10n.eduvidualDocsChooseAgain : l10n.eduvidualDocsChoose),
                 ),
               if (folder != null) ...[
-                if (!folderError)
-                  OutlinedButton.icon(
-                    onPressed: store.docsSyncing || !canSync ? null : () => unawaited(store.syncDocuments()),
-                    icon: const Icon(Icons.download, size: 18),
-                    label: Text(l10n.eduvidualDocsSyncNow),
-                  ),
+                OutlinedButton.icon(
+                  onPressed: store.docsSyncing || !canSync ? null : () => unawaited(store.syncDocuments()),
+                  icon: const Icon(Icons.download, size: 18),
+                  label: Text(l10n.eduvidualDocsSyncNow),
+                ),
                 if (!folder.startsWith('content://'))
                   TextButton(
                     onPressed: () => unawaited(launchUrl(Uri.directory(folder))),

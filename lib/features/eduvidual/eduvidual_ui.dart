@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -659,19 +660,31 @@ class _DocsOfferCard extends StatelessWidget {
 
 /// Lets the user pick the documents folder (Android: through the system,
 /// with a lasting permission), then syncs it. A folder Schulpult cannot
-/// write to is not kept; [EduvidualStore.docsError] says why.
+/// write to is not kept: without a folder [EduvidualStore.docsError] says
+/// why, else a message (the folder in use stays).
 Future<void> pickDocsFolder(BuildContext context, EduvidualStore store) async {
-  final uri = await FilePicker.pickDirectory(
-    dialogTitle: context.l10n.eduvidualDocsTitle,
-    androidOptions: const FilePickerAndroidOptions(
-      safOptions: AndroidSAFOptions(grant: AndroidSAFGrant.lifetime, accessMode: AndroidSAFAccessMode.readWrite),
-    ),
-  );
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  void tell(Object error) => messenger?.showSnackBar(SnackBar(content: Text(friendlyError(l10n, error))));
+  final Uri? uri;
+  try {
+    uri = await FilePicker.pickDirectory(
+      dialogTitle: l10n.eduvidualDocsTitle,
+      androidOptions: const FilePickerAndroidOptions(
+        safOptions: AndroidSAFOptions(grant: AndroidSAFGrant.lifetime, accessMode: AndroidSAFAccessMode.readWrite),
+      ),
+    );
+  } on PlatformException catch (e) {
+    // already_active: the picker is open in another window (at a monitor).
+    if (e.code != 'already_active') tell(e);
+    return;
+  }
   if (uri == null || !(uri.isScheme('file') || uri.isScheme('content'))) return;
   final old = store.docsFolder;
   final picked = uri.isScheme('file') ? uri.toFilePath() : '$uri';
-  if (!await store.chooseDocsFolder(picked)) {
+  if (await store.chooseDocsFolder(picked) case final error?) {
     if (picked != old) await releaseDocsFolderGrant(picked);
+    if (old != null) tell(error);
     return;
   }
   if (old != picked) await releaseDocsFolderGrant(old);
