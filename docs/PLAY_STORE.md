@@ -29,6 +29,7 @@ Die Play-Builds nutzen für Updates das In-App-Update von Google (Kanal `play`) 
    ```bash
    gh secret set PLAY_SERVICE_ACCOUNT_JSON < service-account.json
    gh variable set PLAY_TRACK --body internal            # oder alpha / beta / production
+   gh variable set PLAY_WEAR_TRACK --body wear:internal  # oder wear:closed, siehe unten
    gh variable set PLAY_RELEASE_STATUS --body draft      # "completed", sobald die App freigeschaltet ist
    ```
 4. Ab dann lädt jedes Tag-Release (keine Vorabversion) beide AABs hoch: das Handy-AAB in den Track `PLAY_TRACK` und das Uhr-AAB in `PLAY_WEAR_TRACK` (ohne die Variable in `wear:internal`). Wear OS hat keinen vorgegebenen geschlossenen Test: Lege ihn unter *Testen und veröffentlichen → Geschlossener Test → Nur Wear OS → Track erstellen* an und setze `PLAY_WEAR_TRACK` auf `wear:<Track-Name>`, hier `wear:closed`. Die Texte kommen aus `distribution/whatsnew/`.

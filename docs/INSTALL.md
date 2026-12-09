@@ -12,7 +12,7 @@ Alle Dateien liegen beim neuesten Release: **https://github.com/NairolfDev/Schul
 | [iPhone und Apple Watch](#ios-und-apple-watch) | `Schulpult-<Version>-ios.zip` (IPA + Anleitung, selbst signieren) |
 
 **Updates:** Die App schaut höchstens alle 12 Stunden auf GitHub nach einer neuen Version und fragt dann, ob du aktualisieren willst.
-Ein Update installierst du einfach über die alte Version, deine Daten bleiben erhalten.
+Ein Update installierst du einfach über die alte Version, deine Daten bleiben erhalten. Unter Windows (Setup) erledigt „Jetzt aktualisieren“ das selbst.
 Abschalten oder sofort prüfen kannst du unter *Einstellungen → Über*.
 
 > **Wichtig für Handy und Uhr:** Installiere beide Apps aus derselben Quelle, also beide von GitHub oder beide aus Google Play.
@@ -63,9 +63,13 @@ Kommen keine Daten an, sind Handy- und Uhr-App wahrscheinlich aus verschiedenen 
 ## Windows
 
 **Mit Installation (empfohlen):** Starte `Schulpult-<Version>-windows-setup.exe`.
-Die Installation braucht keine Administratorrechte. Bei Updates schließt das Setup Schulpult und aktualisiert es.
+Die Installation braucht keine Administratorrechte. Updates lädt und installiert Schulpult danach selbst und startet neu.
 
-**Ohne Installation:** Entpacke `Schulpult-<Version>-windows.zip` in einen beliebigen Ordner und starte `schulpult.exe`.
+**Mit winget:** `winget install NairolfDev.Schulpult`. Neue Versionen kommen dort ein paar Tage nach dem Release an.
+
+**Ohne Installation:** Entpacke `Schulpult-<Version>-windows.zip` in einen beliebigen Ordner und starte `schulpult.exe`. Autostart und Updates mit einem Klick gibt es nur mit dem Setup.
+
+**Infobereich:** Das X schließt Schulpult in den Infobereich (neben der Uhr). Von dort synchronisiert es weiter und erinnert dich. Ein Klick auf das Symbol öffnet das Fenster, ein Rechtsklick zeigt *Öffnen*, *Jetzt synchronisieren*, *Mit Windows starten* und *Beenden*. **Mit Windows starten** gibt es auch unter *Einstellungen → Benachrichtigungen & Sync*; Schulpult startet dann nach der Anmeldung unsichtbar im Infobereich.
 
 **SmartScreen-Warnung:** „Der Computer wurde durch Windows geschützt“ erscheint, weil Schulpult kein kostenpflichtiges Code-Signing-Zertifikat hat.
 Klicke auf *Weitere Informationen* und dann auf *Trotzdem ausführen*.
@@ -184,3 +188,4 @@ Die Update-Prüfung führt unter iOS zur Release-Seite. Die neue IPA signierst d
 - `?` zeigt alle Tastenkürzel.
 - `Strg`/`⌘` + `K` öffnet die Suche.
 - Unter macOS stehen Heute, Woche vor/zurück und die Tabs auch im Menü *Gehe zu*.
+- **Unterlagen-Ordner** (mit Eduvidual): Nach dem Verbinden fragt die Startseite einmal, ob Schulpult alle Kursdateien in einen Ordner spiegeln soll. Am Chromebook/Googlebook oder am Handy mit Monitor wählst du dafür einen Ordner im Gerätespeicher; Cloud-Ordner wie Google Drive gehen oft nicht.

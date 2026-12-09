@@ -50,10 +50,11 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
 **Eduvidual (optional)**
 - Verbinde dein Eduvidual-Konto unter *Einstellungen → Eduvidual*. Ohne Konto läuft die App wie gewohnt.
-- Offene Abgaben mit Kurs, Frist und Abgabestatus erscheinen im Planer und auf der Startseite. Abgegebenes wird automatisch erledigt.
+- Offene Abgaben mit Kurs, Frist und Abgabestatus erscheinen bei den Hausaufgaben und Prüfungen im Planer und auf der Startseite. Abgegebenes wird automatisch erledigt.
 - Erinnerungen vor jeder Frist, die nächsten Fristen auch im Widget „Prüfungen & HÜ“.
 - Kurse, Noten und Kursinhalte bleiben offline im Cache.
-- **Unterlagen-Ordner** (Windows, macOS, Linux): spiegelt alle Kursdateien in einen Ordner deiner Wahl, `Kurs/Abschnitt/Datei`. Seiten und Links werden zu kleinen Notizen. Gelöscht wird nie etwas.
+- **Unterlagen pro Fach:** im Planer-Tab *Unterlagen*, in den Stundendetails, im Noten-Fach und in der Suche, neueste zuerst mit „neu“-Marke. Eine Datei wird beim Öffnen geladen und bleibt offline verfügbar.
+- **Unterlagen-Ordner** (Windows, macOS, Linux, Chromebook/Googlebook und Android-Handy am Monitor): spiegelt alle Kursdateien in einen Ordner deiner Wahl, `Schuljahr/Kurs/Abschnitt/Datei`. Seiten und Links werden zu kleinen Notizen. Zu große Dateien (Limit einstellbar) bekommen einen Platzhalter mit Link. Gelöscht wird nie etwas, und Ordner aus 3.0 werden übernommen.
 - Login mit Benutzername und Passwort. Schulen, die nur über das Bildungsportal (SSO) anmelden, werden noch nicht unterstützt.
 
 **Suche**
@@ -95,12 +96,12 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 **Design und Komfort**
 - Hell, dunkel, **AMOLED-Schwarz**. Akzentfarben, eine eigene Farbe per Farbton-Regler oder **Material You** (die Farben des Hintergrundbilds, ab Android 12).
 - **App-Sperre** mit Fingerabdruck, Gesicht oder Geräte-PIN. Auf Wunsch erst nach einer gewählten Zeit im Hintergrund.
-- Ein Offline-Hinweis zeigt, wie alt die Daten sind. Beim Zurückkehren in die App wird neu geladen.
+- Ein Offline-Hinweis zeigt, wie alt die Daten sind, und warnt, wenn sie älter als einen Tag sind. Der Stundenplan lädt einen Monat im Voraus. Beim Zurückkehren in die App wird neu geladen.
 - „Bewegung reduzieren“ und Haptik lassen sich schalten. Bis 200 % Schriftgröße bleibt alles lesbar.
 - Deutsch und Englisch. Standard ist die Systemsprache, umstellbar in den Einstellungen.
 - **Kalender-Sync** (Android, iOS, optional): Prüfungen, Entfälle, Supplierungen, späterer Schulbeginn und Abgabefristen landen im eigenen Gerätekalender „Schulpult“. Bei jedem Aktualisieren in der App werden Änderungen nachgeführt (nicht im Hintergrund), Zurückgenommenes wird als „Abgesagt:“ markiert, selbst gelöschte Einträge kommen nicht wieder.
 - Kalender-Export als `.ics`.
-- Update-Prüfung über GitHub Releases mit Dialog „Später“ / „Diese Version überspringen“. Builds aus Google Play nutzen das In-App-Update von Google.
+- Update-Prüfung über GitHub Releases mit Dialog „Später“ / „Diese Version überspringen“. Unter Windows (Setup) lädt „Jetzt aktualisieren“ das Update, installiert es und startet neu. Builds aus Google Play nutzen das In-App-Update von Google.
 
 **Android-Extras**
 - Widgets: Tagesplan, Wochenplan, „Jetzt & Nächste“, „Prüfungen & HÜ“, Fehlstunden.
@@ -113,6 +114,7 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Das Fenster merkt sich Größe und Position.
 - Tastenkürzel für alle Tabs, Suche, Aktualisieren und Drucken. `?` zeigt die Übersicht.
 - Unter macOS eine Menüleiste mit Heute, Woche vor/zurück, den Tabs, Suche und Aktualisieren.
+- Unter Windows ein Symbol im Infobereich mit der nächsten Stunde: Das X schließt dorthin, Schulpult synchronisiert und erinnert weiter. Optional **Mit Windows starten**. Ein zweiter Start holt das offene Fenster nach vorn.
 
 **Uhr-Apps (Wear OS und Apple Watch)**
 
