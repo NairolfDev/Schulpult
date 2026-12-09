@@ -56,3 +56,11 @@ Name: "{autodesktop}\Schulpult"; Filename: "{app}\schulpult.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\schulpult.exe"; Description: "{cm:LaunchProgram,Schulpult}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// "Mit Windows starten" (set by the app) goes with the app.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Schulpult');
+end;

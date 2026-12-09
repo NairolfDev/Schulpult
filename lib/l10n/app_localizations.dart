@@ -5185,6 +5185,18 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Schulpult läuft im Infobereich weiter. Beenden kannst du es über das Symbol dort.'**
   String get trayHint;
+
+  /// No description provided for @trayAutostart.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit Windows starten'**
+  String get trayAutostart;
+
+  /// No description provided for @settingsAutostartHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Startet nach der Anmeldung unsichtbar im Infobereich, damit Erinnerungen und Abgleich laufen.'**
+  String get settingsAutostartHint;
 }
 
 class _AppLocalizationsDelegate

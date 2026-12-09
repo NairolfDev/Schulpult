@@ -12,6 +12,7 @@ import 'package:units/core/services/files_bridge.dart';
 import 'package:units/core/services/tray.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/core/storage/local_cache.dart';
+import 'package:units/core/time/now_ticker.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/features/shell/desktop_menu.dart';
 import 'package:units/l10n/l10n.dart';
@@ -374,6 +375,86 @@ void main() {
       windowCalls.clear();
       await DesktopWindow.show(); // a reminder clicked while in the tray
       expect(windowCalls, ['isMinimized', 'show', 'focus']);
+    });
+
+    test('autostart: only for a setup install; the settings and the tray menu agree', () async {
+      final controller = await controllerFor('de');
+      final wasInstalled = DesktopWindow.installedBySetup;
+      addTearDown(() => DesktopWindow.installedBySetup = wasInstalled);
+      DesktopWindow.installedBySetup = false;
+      Tray.start(controller, onSync: () {});
+      await pumpEventQueue();
+      expect(Tray.canAutostart, isFalse);
+      expect(sent()['autostart'], '', reason: 'unpacked from the ZIP: no menu item');
+      expect(calls.map((c) => c.method), isNot(contains('getAutostart')));
+      Tray.stop();
+
+      DesktopWindow.installedBySetup = true;
+      var registry = false;
+      messenger.setMockMethodCallHandler(Tray.channel, (call) async {
+        calls.add(call);
+        if (call.method == 'getAutostart') return registry;
+        if (call.method == 'setAutostart') registry = call.arguments as bool;
+        return null;
+      });
+      calls.clear();
+      Tray.start(controller, onSync: () {});
+      await pumpEventQueue();
+      expect(Tray.autostart.value, isFalse);
+      expect((calls.firstWhere((c) => c.method == 'update').arguments as Map)['autostart'], 'Mit Windows starten');
+
+      await Tray.setAutostart(true);
+      expect(registry, isTrue);
+      expect(Tray.autostart.value, isTrue);
+      await messenger.handlePlatformMessage(
+        Tray.channel.name,
+        Tray.channel.codec.encodeMethodCall(const MethodCall('autostart', false)), // unticked in the tray
+        (_) {},
+      );
+      expect(Tray.autostart.value, isFalse);
+    });
+
+    testWidgets('the settings switch "Mit Windows starten"', (tester) async {
+      final wasInstalled = DesktopWindow.installedBySetup;
+      addTearDown(() => DesktopWindow.installedBySetup = wasInstalled);
+      DesktopWindow.installedBySetup = true;
+      var registry = false;
+      messenger.setMockMethodCallHandler(Tray.channel, (call) async {
+        if (call.method == 'getAutostart') return registry;
+        if (call.method == 'setAutostart') registry = call.arguments as bool;
+        return null;
+      });
+      setWindowSize(tester, const Size(1200, 900)); // a Windows window
+      final controller = (await tester.runAsync(() => controllerFor('de')))!;
+      Tray.start(controller, onSync: () {});
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      final router = appRouter(controller)..go('/settings');
+      addTearDown(router.dispose);
+      await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
+      await tester.pumpAndSettle();
+      if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+        await tester.tapAt(const Offset(200, 10));
+        await tester.pumpAndSettle();
+      }
+      final tile = find.widgetWithText(SwitchListTile, 'Mit Windows starten');
+      await tester.scrollUntilVisible(tile, 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(registry, isTrue);
+      expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+
+      DesktopWindow.installedBySetup = false; // unpacked from the ZIP
+      router.go('/home');
+      await tester.pumpAndSettle();
+      router.go('/settings');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Im Hintergrund aktualisieren'), 300, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Mit Windows starten'), findsNothing);
+      Tray.stop(); // its minute timer
     });
 
     test('"Jetzt synchronisieren" in the tray menu syncs', () async {

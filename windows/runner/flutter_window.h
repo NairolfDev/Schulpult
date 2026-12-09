@@ -43,7 +43,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> tray_channel_;
   HICON tray_icon_ = nullptr;
   bool tray_added_ = false;
-  std::wstring tray_tip_, open_label_, sync_label_, quit_label_;
+  std::wstring tray_tip_, open_label_, sync_label_, autostart_label_,
+      quit_label_;
   // "Beenden" or the end of the Windows session: the X no longer hides.
   bool quitting_ = false;
 };

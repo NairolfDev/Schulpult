@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +26,13 @@ class DesktopWindow with WindowListener {
 
   static bool get isSupported =>
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+
+  /// Installed with the Windows setup (its uninstaller next to the exe),
+  /// not unpacked from the ZIP: may start with Windows and update itself.
+  /// Tests set it.
+  static bool installedBySetup = !kIsWeb &&
+      Platform.isWindows &&
+      File('${File(Platform.resolvedExecutable).parent.path}\\unins000.exe').existsSync();
 
   Timer? _saveTimer;
 

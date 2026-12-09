@@ -13,7 +13,34 @@ namespace {
 
 constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kTrayId = 1;
-enum TrayCommand : UINT { kOpen = 1, kSync, kQuit };
+enum TrayCommand : UINT { kOpen = 1, kSync, kAutostart, kQuit };
+
+// Autostart: the user's Run key starts Schulpult hidden in the tray. The
+// uninstaller removes the value (packaging/windows/schulpult.iss).
+constexpr wchar_t kRunKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr wchar_t kRunValue[] = L"Schulpult";
+
+bool IsAutostart() {
+  return ::RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunValue, RRF_RT_REG_SZ,
+                        nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+}
+
+bool SetAutostart(bool on) {
+  if (!on) {
+    LSTATUS status =
+        ::RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunValue);
+    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+  }
+  wchar_t exe[MAX_PATH];
+  DWORD length = ::GetModuleFileNameW(nullptr, exe, MAX_PATH);
+  if (length == 0 || length == MAX_PATH) return false;
+  std::wstring command = L"\"" + std::wstring(exe, length) + L"\" --hidden";
+  return ::RegSetKeyValueW(
+             HKEY_CURRENT_USER, kRunKey, kRunValue, REG_SZ, command.c_str(),
+             static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) ==
+         ERROR_SUCCESS;
+}
 
 // Explorer restarted: the icon has to be added again.
 UINT TaskbarCreated() {
@@ -73,6 +100,19 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
+        if (call.method_name() == "getAutostart") {
+          result->Success(flutter::EncodableValue(IsAutostart()));
+          return;
+        }
+        if (call.method_name() == "setAutostart") {
+          const auto* on = std::get_if<bool>(call.arguments());
+          if (on && SetAutostart(*on)) {
+            result->Success();
+          } else {
+            result->Error("registry", "Autostart could not be changed");
+          }
+          return;
+        }
         const auto* args =
             std::get_if<flutter::EncodableMap>(call.arguments());
         if (call.method_name() != "update" || !args) {
@@ -82,6 +122,7 @@ bool FlutterWindow::OnCreate() {
         tray_tip_ = Text(*args, "tooltip");
         open_label_ = Text(*args, "open");
         sync_label_ = Text(*args, "sync");
+        autostart_label_ = Text(*args, "autostart");
         quit_label_ = Text(*args, "quit");
         SyncTrayIcon();
         // False: no notification area yet (just signed in); Dart retries.
@@ -147,6 +188,11 @@ void FlutterWindow::ShowTrayMenu(int x, int y) {
   HMENU menu = ::CreatePopupMenu();
   ::AppendMenuW(menu, MF_STRING, kOpen, open_label_.c_str());
   ::AppendMenuW(menu, MF_STRING, kSync, sync_label_.c_str());
+  // Only for a setup install: Dart sends no label for the ZIP.
+  if (!autostart_label_.empty()) {
+    ::AppendMenuW(menu, MF_STRING | (IsAutostart() ? MF_CHECKED : 0),
+                  kAutostart, autostart_label_.c_str());
+  }
   ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   ::AppendMenuW(menu, MF_STRING, kQuit, quit_label_.c_str());
   ::SetMenuDefaultItem(menu, kOpen, FALSE);
@@ -166,6 +212,14 @@ void FlutterWindow::ShowTrayMenu(int x, int y) {
     case kSync:
       tray_channel_->InvokeMethod("sync", nullptr);
       break;
+    case kAutostart: {
+      bool on = !IsAutostart();
+      if (SetAutostart(on)) {
+        tray_channel_->InvokeMethod(
+            "autostart", std::make_unique<flutter::EncodableValue>(on));
+      }
+      break;
+    }
     case kQuit:
       quitting_ = true;
       ::DestroyWindow(window);

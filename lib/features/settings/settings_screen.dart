@@ -18,6 +18,7 @@ import 'package:units/core/services/reminder_planner.dart';
 import 'package:units/core/services/reminder_scheduler.dart';
 import 'package:units/core/services/share_service.dart';
 import 'package:units/core/services/system_accent.dart';
+import 'package:units/core/services/tray.dart';
 import 'package:units/core/services/update_service.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
@@ -348,6 +349,16 @@ class SettingsScreen extends StatelessWidget {
                   fontSize: 12.5,
                   color: context.colors.textTertiary,
                 ),
+              ),
+            ),
+          if (Tray.canAutostart)
+            ValueListenableBuilder<bool?>(
+              valueListenable: Tray.autostart,
+              builder: (context, on, _) => _Switch(
+                title: l10n.trayAutostart,
+                subtitle: l10n.settingsAutostartHint,
+                value: on ?? false,
+                onChanged: (v) => unawaited(Tray.setAutostart(v)),
               ),
             ),
           _Switch(

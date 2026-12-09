@@ -3201,4 +3201,11 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get trayHint =>
       'Schulpult läuft im Infobereich weiter. Beenden kannst du es über das Symbol dort.';
+
+  @override
+  String get trayAutostart => 'Mit Windows starten';
+
+  @override
+  String get settingsAutostartHint =>
+      'Startet nach der Anmeldung unsichtbar im Infobereich, damit Erinnerungen und Abgleich laufen.';
 }

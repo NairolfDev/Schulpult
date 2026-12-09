@@ -29,6 +29,12 @@ class Tray {
 
   static const hintKey = 'tray_hint_shown';
 
+  /// "Mit Windows starten" (the Run key, `--hidden`); null until read.
+  static final autostart = ValueNotifier<bool?>(null);
+
+  /// Autostart is offered: Windows, installed with the setup.
+  static bool get canAutostart => isSupported && DesktopWindow.installedBySetup;
+
   /// Shows a notification (tests replace it).
   @visibleForTesting
   static Future<void> Function(String title, String body) notify = (title, body) async {
@@ -46,6 +52,8 @@ class Tray {
           onSync();
         case 'shown':
           await DesktopWindow.onShown();
+        case 'autostart': // ticked in the tray menu
+          autostart.value = call.arguments == true;
         case 'closedToTray':
           DesktopWindow.visible.value = false;
           await _closedToTray();
@@ -55,6 +63,25 @@ class Tray {
     // ticker sleeps.
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(update()));
     unawaited(update());
+    if (canAutostart) unawaited(_readAutostart());
+  }
+
+  static Future<void> _readAutostart() async {
+    try {
+      autostart.value = await channel.invokeMethod<bool>('getAutostart');
+    } catch (_) {
+      // Runner without autostart (tests).
+    }
+  }
+
+  /// The switch in the settings; the tray menu changes it natively.
+  static Future<void> setAutostart(bool on) async {
+    try {
+      await channel.invokeMethod<void>('setAutostart', on);
+      autostart.value = on;
+    } catch (e) {
+      debugPrint('Autostart: $e'); // a locked-down PC: the switch stays
+    }
   }
 
   static void stop() {
@@ -63,6 +90,7 @@ class Tray {
     _controller = null;
     _sent = null;
     _hinted = false;
+    autostart.value = null;
     if (isSupported) channel.setMethodCallHandler(null);
   }
 
@@ -90,6 +118,7 @@ class Tray {
       'tooltip': tooltip(controller, l10n),
       'open': l10n.trayOpen,
       'sync': l10n.offlineSyncNow,
+      'autostart': canAutostart ? l10n.trayAutostart : '',
       'quit': l10n.trayQuit,
     };
     if (mapEquals(texts, _sent)) return;

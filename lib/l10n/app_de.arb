@@ -1941,5 +1941,7 @@
   "eduvidualDocsOfferLater": "Nicht jetzt",
   "trayOpen": "Öffnen",
   "trayQuit": "Beenden",
-  "trayHint": "Schulpult läuft im Infobereich weiter. Beenden kannst du es über das Symbol dort."
+  "trayHint": "Schulpult läuft im Infobereich weiter. Beenden kannst du es über das Symbol dort.",
+  "trayAutostart": "Mit Windows starten",
+  "settingsAutostartHint": "Startet nach der Anmeldung unsichtbar im Infobereich, damit Erinnerungen und Abgleich laufen."
 }

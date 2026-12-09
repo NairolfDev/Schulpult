@@ -3178,4 +3178,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get trayHint =>
       'Schulpult keeps running in the notification area. You can quit it from the icon there.';
+
+  @override
+  String get trayAutostart => 'Start with Windows';
+
+  @override
+  String get settingsAutostartHint =>
+      'Starts hidden in the notification area when you sign in, so reminders and syncing keep running.';
 }
