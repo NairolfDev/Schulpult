@@ -3185,4 +3185,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAutostartHint =>
       'Starts hidden in the notification area when you sign in, so reminders and syncing keep running.';
+
+  @override
+  String get updateHintWindowsAuto =>
+      'Schulpult downloads the update, installs it and starts again.';
+
+  @override
+  String get updateDownloading => 'Downloading the update';
+
+  @override
+  String get updateRestarting =>
+      'Schulpult is being updated and will start again in a moment.';
 }

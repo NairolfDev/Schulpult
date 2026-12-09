@@ -5197,6 +5197,24 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Startet nach der Anmeldung unsichtbar im Infobereich, damit Erinnerungen und Abgleich laufen.'**
   String get settingsAutostartHint;
+
+  /// No description provided for @updateHintWindowsAuto.
+  ///
+  /// In de, this message translates to:
+  /// **'Schulpult lädt das Update, installiert es und startet neu.'**
+  String get updateHintWindowsAuto;
+
+  /// No description provided for @updateDownloading.
+  ///
+  /// In de, this message translates to:
+  /// **'Update wird geladen'**
+  String get updateDownloading;
+
+  /// No description provided for @updateRestarting.
+  ///
+  /// In de, this message translates to:
+  /// **'Schulpult wird aktualisiert und startet gleich neu.'**
+  String get updateRestarting;
 }
 
 class _AppLocalizationsDelegate

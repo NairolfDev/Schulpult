@@ -646,7 +646,9 @@ class SettingsScreen extends StatelessWidget {
                 final messenger = ScaffoldMessenger.of(context);
                 final version = await _installedVersion;
                 if (!context.mounted) return;
-                final outcome = await UpdatePrompter().checkNow(() => context);
+                final outcome = await UpdatePrompter(
+                  busy: () => controller.isSyncing || controller.eduvidual.docsSyncing,
+                ).checkNow(() => context);
                 final message = switch (outcome) {
                   UpdateCheckOutcome.upToDate => l10n.updateUpToDate(version),
                   UpdateCheckOutcome.failed => l10n.updateCheckFailed,

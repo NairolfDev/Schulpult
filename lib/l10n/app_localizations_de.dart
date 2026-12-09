@@ -3208,4 +3208,15 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsAutostartHint =>
       'Startet nach der Anmeldung unsichtbar im Infobereich, damit Erinnerungen und Abgleich laufen.';
+
+  @override
+  String get updateHintWindowsAuto =>
+      'Schulpult lädt das Update, installiert es und startet neu.';
+
+  @override
+  String get updateDownloading => 'Update wird geladen';
+
+  @override
+  String get updateRestarting =>
+      'Schulpult wird aktualisiert und startet gleich neu.';
 }

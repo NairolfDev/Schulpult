@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -7,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/services/desktop_window.dart';
+import 'package:units/core/services/file_download.dart';
 import 'package:units/core/services/update_service.dart';
 import 'package:units/features/update/update_prompt.dart';
 import 'package:units/l10n/l10n.dart';
@@ -174,6 +178,203 @@ void main() {
       expect(notes, contains('- Wear OS App'));
       expect(notes, isNot(contains('|')));
       expect(notes, isNot(contains('**')));
+    });
+  });
+
+  group('Windows update in the app', () {
+    const setupUrl = 'https://github.com/NairolfDev/Schulpult/releases/download/v4.0.0/Schulpult-4.0.0-windows-setup.exe';
+    late bool wasSelfInstallable;
+    setUp(() => wasSelfInstallable = UpdateService.selfInstallable);
+    tearDown(() => UpdateService.selfInstallable = wasSelfInstallable);
+
+    test('only release files of this repository are trusted', () {
+      bool ok(String url) => UpdateService.isTrustedAsset(Uri.parse(url));
+      expect(ok(setupUrl), isTrue);
+      expect(ok(setupUrl.replaceFirst('https:', 'http:')), isFalse);
+      expect(ok(setupUrl.replaceFirst('github.com', 'github.com.evil.example')), isFalse);
+      expect(ok(setupUrl.replaceFirst('github.com', 'objects.githubusercontent.com')), isFalse);
+      expect(ok(setupUrl.replaceFirst('github.com', 'github.com:8443')), isFalse);
+      expect(ok(setupUrl.replaceFirst('github.com', 'max@github.com')), isFalse);
+      expect(ok(setupUrl.replaceFirst('NairolfDev', 'someone')), isFalse);
+      expect(ok('https://github.com/NairolfDev/Schulpult/releases/download/../../../evil/x/releases/download/a.exe'), isFalse);
+    });
+
+    test('the setup arrives whole or not at all', () async {
+      final dir = Directory.systemTemp.createTempSync('schulpult_update_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/setup.exe');
+      final requests = <http.Request>[];
+      final service = UpdateService(client: MockClient((request) async {
+        requests.add(request);
+        return http.Response.bytes(List.filled(1000, 7), 200);
+      }));
+      ReleaseAsset asset(String url, int size) =>
+          ReleaseAsset(name: 'Schulpult-4.0.0-windows-setup.exe', url: Uri.parse(url), size: size);
+
+      final seen = <int>[];
+      await service.download(asset(setupUrl, 1000), file, onProgress: (received, total) {
+        expect(total, 1000);
+        seen.add(received);
+      });
+      expect(file.lengthSync(), 1000);
+      expect(seen.last, 1000);
+      file.deleteSync();
+
+      await expectLater(service.download(asset(setupUrl, 1200), file), throwsA(isA<UpdateCheckException>()));
+      expect(dir.listSync(), isEmpty, reason: 'cut short: nothing to run');
+      await expectLater(service.download(asset(setupUrl, 1000), file, cancelled: () => true), throwsA(isA<DownloadCancelled>()));
+      expect(dir.listSync(), isEmpty);
+
+      requests.clear();
+      await expectLater(
+        service.download(asset('https://evil.example/Schulpult-4.0.0-windows-setup.exe', 1000), file),
+        throwsA(isA<UpdateCheckException>()),
+      );
+      expect(requests, isEmpty, reason: 'never even asked');
+    });
+
+    test('only a per-user setup install updates itself, and only with the setup file', () {
+      UpdateInfo info(String name, {int size = 1000, String host = 'github.com'}) => UpdateInfo(
+            current: const AppVersion(3, 0, 1),
+            release: ReleaseInfo(
+              tag: 'v4.0.0',
+              version: const AppVersion(4, 0, 0),
+              pageUrl: Uri.parse('https://github.com/NairolfDev/Schulpult/releases/tag/v4.0.0'),
+            ),
+            asset: ReleaseAsset(
+              name: name,
+              url: Uri.parse('https://$host/NairolfDev/Schulpult/releases/download/v4.0.0/$name'),
+              size: size,
+            ),
+          );
+      UpdateService.selfInstallable = true;
+      expect(UpdateService.canSelfInstall(info('Schulpult-4.0.0-windows-setup.exe')), isTrue);
+      expect(UpdateService.canSelfInstall(info('Schulpult-4.0.0-windows.zip')), isFalse);
+      expect(UpdateService.canSelfInstall(info('Schulpult-4.0.0-windows-setup.exe', size: 0)), isFalse);
+      expect(UpdateService.canSelfInstall(info('Schulpult-4.0.0-windows-setup.exe', host: 'evil.example')), isFalse);
+      UpdateService.selfInstallable = false; // the ZIP, an all-users install, other platforms
+      expect(UpdateService.canSelfInstall(info('Schulpult-4.0.0-windows-setup.exe')), isFalse);
+    });
+
+    testWidgets('a running sync gets 30 seconds at most before the setup closes Schulpult', (tester) async {
+      var done = false;
+      unawaited(UpdatePrompter.waitWhile(() => true).then((_) => done = true));
+      await tester.pump(const Duration(seconds: 29));
+      expect(done, isFalse);
+      await tester.pump(const Duration(seconds: 2));
+      expect(done, isTrue);
+
+      var syncing = true;
+      done = false;
+      unawaited(UpdatePrompter.waitWhile(() => syncing).then((_) => done = true));
+      await tester.pump(const Duration(seconds: 3));
+      expect(done, isFalse);
+      syncing = false;
+      await tester.pump(const Duration(seconds: 1));
+      expect(done, isTrue);
+    });
+
+    /// The update dialog of a 3.0.1 setup install, 4.0.0 out with a setup of
+    /// [served] bytes (its release says 1000).
+    Future<({List<String> started, List<Uri> opened, int Function() quit})> offerUpdate(
+      WidgetTester tester, {
+      required int served,
+      required bool Function() busy,
+    }) async {
+      setWindowSize(tester, const Size(900, 700));
+      SharedPreferences.setMockInitialValues({});
+      PackageInfo.setMockInitialValues(
+        appName: 'Schulpult',
+        packageName: 'dev.nairolf.schulpult',
+        version: '3.0.1',
+        buildNumber: '30001',
+        buildSignature: '',
+      );
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      UpdateService.selfInstallable = true;
+      final started = <String>[], opened = <Uri>[];
+      var quit = 0;
+      final platformStart = UpdatePrompter.startSetup, platformQuit = UpdatePrompter.quit, platformOpen = UpdatePrompter.openUrl;
+      UpdatePrompter.startSetup = (setup, args) async => started.add([setup, ...args].join(' '));
+      UpdatePrompter.quit = () async => quit++;
+      UpdatePrompter.openUrl = (url) async {
+        opened.add(url);
+        return true;
+      };
+      final setup = File('${Directory.systemTemp.path}${Platform.pathSeparator}Schulpult-update-setup.exe');
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        UpdatePrompter.startSetup = platformStart;
+        UpdatePrompter.quit = platformQuit;
+        UpdatePrompter.openUrl = platformOpen;
+        if (setup.existsSync()) setup.deleteSync();
+      });
+      final latest = jsonEncode(_release('v4.0.0', assets: const ['Schulpult-4.0.0-windows-setup.exe']));
+      final prompter = UpdatePrompter(
+        busy: busy,
+        service: UpdateService(client: MockClient((request) async {
+          if (request.url.host == 'api.github.com') {
+            return http.Response.bytes(utf8.encode(latest), 200, headers: const {'content-type': 'application/json; charset=utf-8'});
+          }
+          return http.Response.bytes(List.filled(served, 7), 200);
+        })),
+      );
+      late BuildContext appContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: localizationDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('de'),
+          home: Builder(
+            builder: (context) {
+              appContext = context;
+              return const Scaffold();
+            },
+          ),
+        ),
+      );
+      unawaited(prompter.checkOnStart(() => appContext, now: DateTime(2026, 12, 9, 8)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('installiert es und startet neu'), findsOneWidget);
+      await tester.tap(find.text('Jetzt aktualisieren'));
+      await tester.pump();
+      expect(find.text('Update wird geladen'), findsOneWidget);
+      return (started: started, opened: opened, quit: () => quit);
+    }
+
+    /// Lets the real file I/O of the download finish.
+    Future<void> settle(WidgetTester tester, bool Function() done) async {
+      for (var i = 0; i < 300 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump();
+      }
+      expect(done(), isTrue, reason: 'did not finish');
+    }
+
+    testWidgets('"Jetzt aktualisieren": loaded with progress, installed silently after the sync, then Schulpult quits', (tester) async {
+      var syncing = true;
+      final update = await offerUpdate(tester, served: 1000, busy: () => syncing);
+      const restarting = 'Schulpult wird aktualisiert und startet gleich neu.';
+      await settle(tester, () => find.text(restarting).evaluate().isNotEmpty);
+      await tester.pump(const Duration(seconds: 5));
+      expect(update.started, isEmpty, reason: 'a sync is still writing files');
+      syncing = false;
+      await tester.pump(const Duration(seconds: 1));
+      expect(update.started, [
+        '${Directory.systemTemp.path}${Platform.pathSeparator}Schulpult-update-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /relaunch=1',
+      ]);
+      expect(update.quit(), 1);
+      expect(update.opened, isEmpty);
+    });
+
+    testWidgets('a broken download goes to the browser instead', (tester) async {
+      final update = await offerUpdate(tester, served: 700, busy: () => false);
+      await settle(tester, () => update.opened.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(update.opened.single.toString(), setupUrl);
+      expect(update.started, isEmpty);
+      expect(update.quit(), 0);
+      expect(find.text('Update wird geladen'), findsNothing);
     });
   });
 

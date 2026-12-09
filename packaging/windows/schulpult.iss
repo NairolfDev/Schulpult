@@ -56,8 +56,15 @@ Name: "{autodesktop}\Schulpult"; Filename: "{app}\schulpult.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\schulpult.exe"; Description: "{cm:LaunchProgram,Schulpult}"; Flags: nowait postinstall skipifsilent
+; Updated from within the app (/VERYSILENT /relaunch=1): start it again.
+Filename: "{app}\schulpult.exe"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
 // "Mit Windows starten" (set by the app) goes with the app.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin

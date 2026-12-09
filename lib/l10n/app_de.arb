@@ -1943,5 +1943,8 @@
   "trayQuit": "Beenden",
   "trayHint": "Schulpult läuft im Infobereich weiter. Beenden kannst du es über das Symbol dort.",
   "trayAutostart": "Mit Windows starten",
-  "settingsAutostartHint": "Startet nach der Anmeldung unsichtbar im Infobereich, damit Erinnerungen und Abgleich laufen."
+  "settingsAutostartHint": "Startet nach der Anmeldung unsichtbar im Infobereich, damit Erinnerungen und Abgleich laufen.",
+  "updateHintWindowsAuto": "Schulpult lädt das Update, installiert es und startet neu.",
+  "updateDownloading": "Update wird geladen",
+  "updateRestarting": "Schulpult wird aktualisiert und startet gleich neu."
 }

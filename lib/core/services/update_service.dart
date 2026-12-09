@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:units/core/services/desktop_window.dart';
+import 'package:units/core/services/file_download.dart';
 
 /// Where this build came from; set at build time with
 /// `--dart-define=UNITS_CHANNEL=play` (Google Play) or `github` (default).
@@ -248,6 +251,66 @@ class UpdateService {
       // Sideloaded iOS builds are re-signed by the user: send them to the page.
       UpdatePlatform.ios || UpdatePlatform.unsupported => null,
     };
+  }
+
+  /// Only release files of this repository are downloaded and run. Checked
+  /// before the request; GitHub then redirects to its file host.
+  static bool isTrustedAsset(Uri url) =>
+      url.isScheme('https') &&
+      url.host == 'github.com' &&
+      !url.hasPort &&
+      url.userInfo.isEmpty &&
+      url.path.startsWith('/$defaultRepository/releases/download/');
+
+  /// Installed per user with the Windows setup: Schulpult may run the next
+  /// setup itself, without an admin prompt. Tests set it.
+  // ponytail: an all-users install (Program Files) keeps the browser; its
+  // silent setup would ask for admin rights after Schulpult has quit.
+  static bool selfInstallable = DesktopWindow.installedBySetup &&
+      Platform.resolvedExecutable
+          .toLowerCase()
+          .startsWith((Platform.environment['LOCALAPPDATA'] ?? '\u0000').toLowerCase());
+
+  /// "Jetzt aktualisieren" downloads and installs [update] in the app;
+  /// otherwise (ZIP, other platforms) the browser downloads it.
+  static bool canSelfInstall(UpdateInfo update) {
+    final asset = update.asset;
+    return selfInstallable &&
+        asset != null &&
+        asset.size > 0 &&
+        asset.name.toLowerCase().endsWith('-windows-setup.exe') &&
+        isTrustedAsset(asset.url);
+  }
+
+  /// Downloads [asset] to [file]. Throws unless it is a file of this
+  /// repository ([isTrustedAsset]) and arrives with its full size.
+  Future<void> download(
+    ReleaseAsset asset,
+    File file, {
+    void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    if (!isTrustedAsset(asset.url) || asset.size <= 0) {
+      throw const UpdateCheckException('untrusted download');
+    }
+    final request = http.Request('GET', asset.url)
+      ..headers['User-Agent'] = 'Schulpult-App';
+    final response = await _client.send(request).timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      await response.stream.drain<void>();
+      throw UpdateCheckException('HTTP ${response.statusCode}');
+    }
+    await pipeToFile(
+      response.stream,
+      file,
+      total: asset.size,
+      onProgress: onProgress,
+      cancelled: cancelled,
+    );
+    if (await file.length() != asset.size) {
+      await file.delete();
+      throw const UpdateCheckException('incomplete download');
+    }
   }
 
   /// Version of the running app (from the platform's package metadata).

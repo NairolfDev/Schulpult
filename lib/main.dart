@@ -79,7 +79,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
   Timer? _periodicSync;
 
   /// One for the app's lifetime, so checks never overlap.
-  late final _updates = UpdatePrompter();
+  late final _updates = UpdatePrompter(busy: () => _controller.isSyncing || _controller.eduvidual.docsSyncing);
 
   @override
   void initState() {

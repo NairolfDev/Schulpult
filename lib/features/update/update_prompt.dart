@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:in_app_update/in_app_update.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/services/desktop_window.dart';
+import 'package:units/core/services/file_download.dart';
 import 'package:units/core/services/update_service.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:window_manager/window_manager.dart';
 
 /// Result of an update check, for the manual "check now" button.
 enum UpdateCheckOutcome { updateShown, upToDate, unavailable, failed }
@@ -17,9 +20,18 @@ enum UpdateCheckOutcome { updateShown, upToDate, unavailable, failed }
 ///   download for this platform (APK, setup, DMG, archive or release page).
 /// * Google Play builds (`UNITS_CHANNEL=play`): Play's own in-app update flow.
 class UpdatePrompter {
-  UpdatePrompter({UpdateService? service, Future<SharedPreferences>? prefs})
+  UpdatePrompter({UpdateService? service, Future<SharedPreferences>? prefs, this.busy})
     : _service = service ?? UpdateService(),
       _prefs = prefs ?? SharedPreferences.getInstance();
+
+  /// A sync is writing files: the setup waits for it (30 s at most), since
+  /// it closes Schulpult.
+  final bool Function()? busy;
+
+  /// Opens a download in the browser (tests replace it).
+  @visibleForTesting
+  static Future<bool> Function(Uri url) openUrl =
+      (url) => launchUrl(url, mode: LaunchMode.externalApplication);
 
   static const lastCheckKey = 'units_update_last_check';
   static const skippedVersionKey = 'units_update_skipped_version';
@@ -80,10 +92,8 @@ class UpdatePrompter {
       final choice = await showUpdateDialog(ctx, update);
       switch (choice) {
         case UpdateChoice.update:
-          await launchUrl(
-            update.downloadUrl,
-            mode: LaunchMode.externalApplication,
-          );
+          final installing = UpdateService.canSelfInstall(update) && await _install(context, update);
+          if (!installing) await openUrl(update.downloadUrl);
         case UpdateChoice.skip:
           await prefs.setString(
             skippedVersionKey,
@@ -95,6 +105,110 @@ class UpdatePrompter {
       return UpdateCheckOutcome.updateShown;
     } finally {
       _running = false;
+    }
+  }
+
+  /// Downloads the Windows setup with a progress dialog and hands over to
+  /// [installAndQuit]. False when the download failed: then the browser
+  /// gets it. True when it is installing or the user cancelled.
+  Future<bool> _install(BuildContext Function() context, UpdateInfo update) async {
+    final ctx = context();
+    if (!ctx.mounted) return false;
+    final l10n = ctx.l10n;
+    final navigator = Navigator.of(ctx);
+    // A fixed name: nothing from the release ends up in a path.
+    final file = File('${Directory.systemTemp.path}${Platform.pathSeparator}Schulpult-update-setup.exe');
+    final progress = ValueNotifier<double>(0);
+    final done = ValueNotifier<bool>(false);
+    var cancelled = false;
+    unawaited(showDialog<void>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.system_update_rounded),
+        title: Text(l10n.updateDownloading),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ValueListenableBuilder(
+              valueListenable: progress,
+              builder: (context, value, _) => LinearProgressIndicator(value: value),
+            ),
+            ValueListenableBuilder(
+              valueListenable: done,
+              builder: (context, value, _) => value
+                  ? Padding(padding: const EdgeInsets.only(top: 12), child: Text(l10n.updateRestarting))
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+        actions: [
+          ValueListenableBuilder(
+            valueListenable: done,
+            builder: (context, value, _) => TextButton(
+              onPressed: value
+                  ? null
+                  : () {
+                      cancelled = true;
+                      Navigator.of(context).pop();
+                    },
+              child: Text(l10n.commonCancel),
+            ),
+          ),
+        ],
+      ),
+    ));
+    try {
+      await _service.download(
+        update.asset!,
+        file,
+        onProgress: (received, total) => progress.value = received / total,
+        cancelled: () => cancelled,
+      );
+      if (cancelled) throw const DownloadCancelled();
+    } on DownloadCancelled {
+      return true;
+    } catch (_) {
+      if (!cancelled) navigator.pop();
+      return cancelled;
+    }
+    done.value = true;
+    try {
+      await installAndQuit(file.path, busy: busy);
+    } catch (_) {
+      navigator.pop();
+      return false;
+    }
+    return true;
+  }
+
+  static const setupArgs = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/relaunch=1'];
+
+  /// Starts the setup on its own (tests replace it).
+  @visibleForTesting
+  static Future<void> Function(String setup, List<String> args) startSetup = (setup, args) async {
+    await Process.start(setup, args, mode: ProcessStartMode.detached);
+  };
+
+  /// Ends Schulpult, the tray icon included (tests replace it).
+  @visibleForTesting
+  static Future<void> Function() quit = windowManager.destroy;
+
+  /// Runs the setup silently and quits. The setup replaces the files and
+  /// starts Schulpult again (`/relaunch=1`, packaging/windows/schulpult.iss).
+  static Future<void> installAndQuit(String setup, {bool Function()? busy}) async {
+    if (busy != null) await waitWhile(busy);
+    await startSetup(setup, setupArgs);
+    await quit();
+  }
+
+  /// Waits while [busy], [max] at most.
+  @visibleForTesting
+  static Future<void> waitWhile(bool Function() busy, {Duration max = const Duration(seconds: 30)}) async {
+    const step = Duration(milliseconds: 500);
+    for (var waited = Duration.zero; busy() && waited < max; waited += step) {
+      await Future<void>.delayed(step);
     }
   }
 
@@ -132,7 +246,8 @@ Future<UpdateChoice?> showUpdateDialog(
   final notes = UpdateService.shortNotes(update.release.notes);
   final hint = switch (UpdatePlatform.current) {
     UpdatePlatform.android => l10n.updateHintAndroid,
-    UpdatePlatform.windows => l10n.updateHintWindows,
+    UpdatePlatform.windows =>
+      UpdateService.canSelfInstall(update) ? l10n.updateHintWindowsAuto : l10n.updateHintWindows,
     UpdatePlatform.macos => l10n.updateHintMacos,
     UpdatePlatform.linux => l10n.updateHintLinux,
     UpdatePlatform.ios => l10n.updateHintIos,
