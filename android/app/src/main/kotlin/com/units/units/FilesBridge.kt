@@ -133,13 +133,16 @@ class FilesBridge(private val activity: Activity) : MethodChannel.MethodCallHand
         }
     }
 
-    /** Document id at [rel], null if there is none. After [list] the cache answers alone. */
+    /**
+     * Document id at [rel], null if there is none. After [list] the cache answers alone.
+     * Case is ignored, like the phone's storage does ("woche 3" is "Woche 3").
+     */
     private fun idOf(tree: Uri, rel: String): String? {
         if (rel.isEmpty()) return rootId(tree)
         if (idsTree == tree.toString()) return ids[rel]
         val parent = idOf(tree, rel.substringBeforeLast('/', "")) ?: return null
         val name = rel.substringAfterLast('/')
-        return children(tree, parent).firstOrNull { it.name == name }?.id
+        return children(tree, parent).firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
     }
 
     /** Every file: rel → [size, last change or null]. */
@@ -163,7 +166,10 @@ class FilesBridge(private val activity: Activity) : MethodChannel.MethodCallHand
     private fun read(uri: Uri): ByteArray =
         resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("cannot read $uri")
 
-    /** Overwrites in place ("wt"): no data lost when writing fails, no "(1)" copies. */
+    /**
+     * Overwrites in place ("wt"), so no "(1)" copies. A failed write leaves a half file until the
+     * next sync replaces it; a document made for it goes again.
+     */
     private fun write(tree: Uri, rel: String, path: String?, bytes: ByteArray?) {
         var parent = rootId(tree)
         var at = ""
@@ -171,10 +177,19 @@ class FilesBridge(private val activity: Activity) : MethodChannel.MethodCallHand
             at = if (at.isEmpty()) name else "$at/$name"
             parent = idOf(tree, at) ?: create(tree, parent, at, Document.MIME_TYPE_DIR)
         }
-        val id = idOf(tree, rel) ?: create(tree, parent, rel, mimeOf(rel))
-        val out = resolver.openOutputStream(docUri(tree, id), "wt") ?: throw IOException("cannot write $rel")
-        out.use { sink ->
-            if (path != null) FileInputStream(path).use { it.copyTo(sink) } else sink.write(bytes ?: ByteArray(0))
+        val existing = idOf(tree, rel)
+        val id = existing ?: create(tree, parent, rel, mimeOf(rel))
+        try {
+            val out = resolver.openOutputStream(docUri(tree, id), "wt") ?: throw IOException("cannot write $rel")
+            out.use { sink ->
+                if (path != null) FileInputStream(path).use { it.copyTo(sink) } else sink.write(bytes ?: ByteArray(0))
+            }
+        } catch (e: Exception) {
+            if (existing == null) {
+                runCatching { DocumentsContract.deleteDocument(resolver, docUri(tree, id)) }
+                ids.remove(rel)
+            }
+            throw e
         }
     }
 
@@ -187,7 +202,11 @@ class FilesBridge(private val activity: Activity) : MethodChannel.MethodCallHand
             uri = runCatching { DocumentsContract.renameDocument(resolver, uri, name) }.getOrNull() ?: uri
             if (displayName(uri) != name) {
                 runCatching { DocumentsContract.deleteDocument(resolver, uri) }
-                throw IOException("the folder renamed $rel")
+                // Taken in other case, or made by another app since the list: use that one.
+                val same = children(tree, parent).firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    ?: throw IOException("the folder renamed $rel")
+                if (idsTree == tree.toString()) ids[rel] = same.id
+                return same.id
             }
         }
         val id = DocumentsContract.getDocumentId(uri)
@@ -205,6 +224,7 @@ class FilesBridge(private val activity: Activity) : MethodChannel.MethodCallHand
             ?: "application/octet-stream"
 
     private fun delete(tree: Uri, rel: String) {
+        if (rel.isEmpty()) return // never the picked folder itself
         val id = idOf(tree, rel) ?: return
         DocumentsContract.deleteDocument(resolver, docUri(tree, id))
         ids.remove(rel)
@@ -232,9 +252,9 @@ class FilesBridge(private val activity: Activity) : MethodChannel.MethodCallHand
         // One thread for the app's lifetime, shared by recreated activities.
         private val io = Executors.newSingleThreadExecutor()
 
-        // rel → document id in [idsTree], from the last list and later writes.
-        // Only touched on [io].
-        private val ids = HashMap<String, String>()
+        // rel → document id in [idsTree], from the last list and later writes,
+        // case ignored. Only touched on [io].
+        private val ids = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
         private var idsTree: String? = null
     }
 }
