@@ -7,11 +7,20 @@ import 'package:units/core/widgets/linkified_text.dart';
 
 /// Result of one documents sync.
 class DocumentSyncResult {
-  const DocumentSyncResult({this.downloaded = 0, this.notes = 0, this.unchanged = 0, this.failed = const []});
+  const DocumentSyncResult({
+    this.downloaded = 0,
+    this.notes = 0,
+    this.unchanged = 0,
+    this.skipped = 0,
+    this.failed = const [],
+  });
 
   final int downloaded;
   final int notes;
   final int unchanged;
+
+  /// Files over the size limit (a note stands in for them).
+  final int skipped;
 
   /// Relative paths that could not be fetched.
   final List<String> failed;
@@ -90,10 +99,17 @@ class IoDocsTarget implements DocsTarget {
 /// `<2026-27>/<Kurs>/<NN Abschnitt>/<Datei>` (see [courseDirs]). Files are
 /// downloaded (skipped when the copy has the size and is not older),
 /// everything else (pages, labels, links, assignments, …) becomes a small
-/// Markdown note. Never deletes anything.
+/// Markdown note, and so does a file over [maxBytes]. Never deletes
+/// anything but such a note of its own once the file is there.
 class EduvidualDocuments {
-  EduvidualDocuments({Directory? root, DocsTarget? target, required this.contents, required this.download, this.fetch})
-      : target = target ?? IoDocsTarget(root!);
+  EduvidualDocuments({
+    Directory? root,
+    DocsTarget? target,
+    required this.contents,
+    required this.download,
+    this.fetch,
+    this.maxBytes = 0,
+  }) : target = target ?? IoDocsTarget(root!);
 
   final DocsTarget target;
   final Future<List<EduvidualSection>> Function(int courseId) contents;
@@ -102,8 +118,11 @@ class EduvidualDocuments {
   /// Streams a file to its target (large files); else [download] is used.
   final Future<void> Function(String url, File target)? fetch;
 
+  /// Larger files get a note instead (0: no limit).
+  final int maxBytes;
+
   Future<DocumentSyncResult> sync(List<EduvidualCourse> courses) async {
-    var downloaded = 0, notes = 0, unchanged = 0;
+    var downloaded = 0, notes = 0, unchanged = 0, skipped = 0;
     final failed = <String>[];
     final dirs = courseDirs(courses);
     if (target case IoDocsTarget(:final root)) _adoptOldFolders(root, courses, dirs);
@@ -126,22 +145,37 @@ class EduvidualDocuments {
             final realFiles = m.module == 'page' ? const <EduvidualFile>[] : m.files;
             for (final f in realFiles) {
               final rel = pathFor(dirs[course.id]!, i, section, m, f);
+              final placeholder = '$rel (zu groß).md';
               final have = existing[rel];
-              if (have != null && f.size > 0 && have.size == f.size && !have.modified.isBefore(f.modified ?? have.modified)) {
-                unchanged++;
+              final current = have != null && f.size > 0 && have.size == f.size && !have.modified.isBefore(f.modified ?? have.modified);
+              if (!current && maxBytes > 0 && f.size > maxBytes) {
+                await _writeNote(placeholder, tooLargeNote(m, f, maxBytes));
+                skipped++;
                 continue;
               }
-              try {
-                final file = File('${tmp.path}${Platform.pathSeparator}${n++}');
-                if (fetch case final stream?) {
-                  await stream(f.url, file);
-                } else {
-                  file.writeAsBytesSync(await download(f.url), flush: true);
+              if (current) {
+                unchanged++;
+              } else {
+                try {
+                  final file = File('${tmp.path}${Platform.pathSeparator}${n++}');
+                  if (fetch case final stream?) {
+                    await stream(f.url, file);
+                  } else {
+                    file.writeAsBytesSync(await download(f.url), flush: true);
+                  }
+                  await target.writeFile(rel, file);
+                  downloaded++;
+                } catch (_) {
+                  failed.add(rel);
+                  continue;
                 }
-                await target.writeFile(rel, file);
-                downloaded++;
-              } catch (_) {
-                failed.add(rel);
+              }
+              if (existing.containsKey(placeholder)) {
+                try {
+                  await target.delete(placeholder);
+                } catch (_) {
+                  // Stays until the next sync.
+                }
               }
             }
             if (realFiles.isEmpty || m.description.trim().isNotEmpty) {
@@ -167,7 +201,7 @@ class EduvidualDocuments {
         // The system cleans its temp folder.
       }
     }
-    return DocumentSyncResult(downloaded: downloaded, notes: notes, unchanged: unchanged, failed: failed);
+    return DocumentSyncResult(downloaded: downloaded, notes: notes, unchanged: unchanged, skipped: skipped, failed: failed);
   }
 
   /// Folder of each course below the root: "SJ 26/27 5B DBI" goes to
@@ -232,6 +266,17 @@ class EduvidualDocuments {
     final description = htmlToPlainText(m.description).trim();
     if (description.isNotEmpty) b.write('\n$description\n');
     if (m.link != null) b.write('\nLink: ${m.link}\n');
+    if (m.url != null) b.write('\nIn Eduvidual: ${m.url}\n');
+    return b.toString();
+  }
+
+  /// Stands in for a file over the limit: its size and where to get it
+  /// (the activity's page, never the file URL with its token).
+  static String tooLargeNote(EduvidualModule m, EduvidualFile f, int maxBytes) {
+    String mb(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB';
+    final b = StringBuffer('# ${f.name}\n\n')
+      ..write('Zu groß für den Unterlagen-Ordner: ${mb(f.size)}, die Grenze ist ${maxBytes ~/ (1024 * 1024)} MB. ')
+      ..write('Die Grenze lässt sich in Schulpult unter Einstellungen › Eduvidual ändern.\n');
     if (m.url != null) b.write('\nIn Eduvidual: ${m.url}\n');
     return b.toString();
   }

@@ -1916,5 +1916,15 @@
         "type": "int"
       }
     }
-  }
+  },
+  "eduvidualDocsSkipped": "{count, plural, =1{1 Datei übersprungen (zu groß)} other{{count} Dateien übersprungen (zu groß)}}",
+  "@eduvidualDocsSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "eduvidualDocsLimit": "Größenlimit pro Datei",
+  "eduvidualDocsLimitNone": "Ohne"
 }

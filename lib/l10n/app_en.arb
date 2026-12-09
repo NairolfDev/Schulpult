@@ -829,5 +829,8 @@
   "materialsStorageEmpty": "No files on this device yet",
   "materialsStorageClear": "Clear",
   "eduvidualDocsResult": "{files} files and {notes} notes new, {unchanged} up to date",
-  "eduvidualDocsFailed": "{count, plural, =1{1 file could not be downloaded} other{{count} files could not be downloaded}}"
+  "eduvidualDocsFailed": "{count, plural, =1{1 file could not be downloaded} other{{count} files could not be downloaded}}",
+  "eduvidualDocsSkipped": "{count, plural, =1{1 file skipped (too large)} other{{count} files skipped (too large)}}",
+  "eduvidualDocsLimit": "Size limit per file",
+  "eduvidualDocsLimitNone": "None"
 }

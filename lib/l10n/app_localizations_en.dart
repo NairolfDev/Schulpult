@@ -3110,4 +3110,21 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String eduvidualDocsSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files skipped (too large)',
+      one: '1 file skipped (too large)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get eduvidualDocsLimit => 'Size limit per file';
+
+  @override
+  String get eduvidualDocsLimitNone => 'None';
 }

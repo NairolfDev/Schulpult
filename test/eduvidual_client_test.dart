@@ -116,12 +116,15 @@ class _MemoryTarget implements DocsTarget {
   final modified = <String, DateTime>{};
   final writes = <String>[];
 
+  /// Sizes to report instead of the bytes held (large files).
+  final sizes = <String, int>{};
+
   /// Time of the next write.
   DateTime now = DateTime(2030);
 
   @override
   Future<Map<String, ({int size, DateTime modified})>> list() async =>
-      {for (final e in files.entries) e.key: (size: e.value.length, modified: modified[e.key] ?? now)};
+      {for (final e in files.entries) e.key: (size: sizes[e.key] ?? e.value.length, modified: modified[e.key] ?? now)};
 
   @override
   Future<String?> read(String rel) async => files[rel] == null ? null : utf8.decode(files[rel]!);
@@ -676,6 +679,19 @@ void main() {
       expect(store.docsError, isNull);
       expect(File('${root.path}/2025-26/DBI/00 Woche 1/blatt.pdf').readAsStringSync(), 'pdf');
       expect(requests.where((r) => r.method == 'POST' && r.bodyFields['classification'] == 'all'), isNotEmpty);
+    });
+
+    test('size limit of the documents folder: 200 MB at first, kept per profile', () async {
+      final cache = LocalCache();
+      final store = EduvidualStore(cache: cache, clock: () => now);
+      addTearDown(store.dispose);
+      await store.load('p1');
+      expect(store.docsLimitMb, 200);
+      await store.setDocsLimitMb(1000);
+      await store.load('p2');
+      expect(store.docsLimitMb, 200, reason: 'another profile');
+      await store.load('p1');
+      expect(store.docsLimitMb, 1000);
     });
 
     test('desktop: a complete copy in the documents folder opens without a download', () async {
@@ -1618,6 +1634,67 @@ void main() {
       final broken = await docs.sync([nw]);
       expect(File(at('SJ 26 27 5B NW/00 Woche 1/a.pdf')).readAsStringSync(), 'alt', reason: 'a failed move keeps the old folder');
       expect(broken.failed, ['2026-27/NW/00 Woche 1/a.pdf'], reason: 'the sync still runs');
+    });
+
+    test('size limit: a note stands in for a large file until the limit allows it', () async {
+      const mb = 1024 * 1024;
+      final target = _MemoryTarget();
+      const url = 'https://www.eduvidual.at/webservice/pluginfile.php/9/mod_resource/content/1/vortrag.mp4';
+      final sections = [
+        EduvidualSection.fromJson({
+          'name': 'Woche 1',
+          'summary': '',
+          'modules': [
+            {'id': 4, 'name': 'Vortrag', 'modname': 'resource', 'url': 'https://www.eduvidual.at/mod/resource/view.php?id=4', 'contents': [
+              {'type': 'file', 'filename': 'vortrag.mp4', 'fileurl': url, 'filesize': 300 * mb},
+            ]},
+          ],
+        }),
+      ];
+      final downloads = <String>[];
+      EduvidualDocuments docs(int limitMb) => EduvidualDocuments(
+            target: target,
+            contents: (_) async => sections,
+            download: (u) async {
+              downloads.add(u);
+              return [1, 2, 3];
+            },
+            maxBytes: limitMb * mb,
+          );
+      const course = EduvidualCourse(id: 7, fullName: 'Mathe', shortName: 'M');
+      const note = 'Mathe/00 Woche 1/vortrag.mp4 (zu groß).md';
+
+      final skipped = await docs(200).sync([course]);
+      expect(downloads, isEmpty);
+      expect(skipped.skipped, 1);
+      expect(target.files.keys, [note]);
+      final text = utf8.decode(target.files[note]!);
+      expect(text, contains('300,0 MB'));
+      expect(text, contains('200 MB'));
+      expect(text, contains('https://www.eduvidual.at/mod/resource/view.php?id=4'));
+      expect(text, isNot(contains('pluginfile')), reason: 'never the file URL');
+      expect(text.toLowerCase(), isNot(contains('token')));
+
+      target.writes.clear();
+      await docs(200).sync([course]);
+      expect(target.writes, isEmpty, reason: 'the same note is not written again');
+
+      final loaded = await docs(1000).sync([course]);
+      expect(downloads, [url]);
+      expect((loaded.downloaded, loaded.skipped), (1, 0));
+      expect(target.files.keys, ['Mathe/00 Woche 1/vortrag.mp4'], reason: 'its own note goes once the file is there');
+
+      downloads.clear();
+      await docs(0).sync([course]);
+      expect(downloads, [url], reason: 'no limit: loaded (the copy here has another size)');
+
+      // A large file already in the folder (Schulpult 3.0 had no limit) stays without a note.
+      target.sizes['Mathe/00 Woche 1/vortrag.mp4'] = 300 * mb;
+      downloads.clear();
+      final kept = await docs(50).sync([course]);
+      expect(downloads, isEmpty);
+      expect((kept.unchanged, kept.skipped), (1, 0));
+      expect(target.files.keys, ['Mathe/00 Woche 1/vortrag.mp4']);
     });
 
     test('the token is only ever sent to Eduvidual', () async {

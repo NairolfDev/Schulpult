@@ -5077,6 +5077,24 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'{count, plural, =1{1 Datei konnte nicht geladen werden} other{{count} Dateien konnten nicht geladen werden}}'**
   String eduvidualDocsFailed(int count);
+
+  /// No description provided for @eduvidualDocsSkipped.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Datei übersprungen (zu groß)} other{{count} Dateien übersprungen (zu groß)}}'**
+  String eduvidualDocsSkipped(int count);
+
+  /// No description provided for @eduvidualDocsLimit.
+  ///
+  /// In de, this message translates to:
+  /// **'Größenlimit pro Datei'**
+  String get eduvidualDocsLimit;
+
+  /// No description provided for @eduvidualDocsLimitNone.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne'**
+  String get eduvidualDocsLimitNone;
 }
 
 class _AppLocalizationsDelegate

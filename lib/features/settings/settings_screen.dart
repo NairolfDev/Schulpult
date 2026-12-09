@@ -1046,6 +1046,14 @@ class _EduvidualSection extends StatelessWidget {
       await store.syncDocuments();
     }
 
+    // A higher limit loads the skipped files right away.
+    Future<void> setLimit(int? mb) async {
+      if (mb == null) return;
+      final old = store.docsLimitMb;
+      await store.setDocsLimitMb(mb);
+      if (mb == 0 || (old != 0 && mb > old)) await store.syncDocuments();
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1065,6 +1073,7 @@ class _EduvidualSection extends StatelessWidget {
             child: Text(
               [
                 l10n.eduvidualDocsResult(result.downloaded, result.notes, result.unchanged),
+                if (result.skipped > 0) l10n.eduvidualDocsSkipped(result.skipped),
                 if (result.failed.isNotEmpty) l10n.eduvidualDocsFailed(result.failed.length),
               ].join(' · '),
               style: Theme.of(context).textTheme.bodySmall,
@@ -1101,6 +1110,25 @@ class _EduvidualSection extends StatelessWidget {
             ],
           ),
         ),
+        if (folder != null)
+          _Tile(
+            title: l10n.eduvidualDocsLimit,
+            trailing: DropdownButton<int>(
+              isExpanded: context.largeText,
+              value: const [50, 200, 1000, 0].contains(store.docsLimitMb)
+                  ? store.docsLimitMb
+                  : EduvidualStore.defaultDocsLimitMb,
+              underline: const SizedBox.shrink(),
+              items: [
+                for (final mb in const [50, 200, 1000, 0])
+                  DropdownMenuItem(
+                    value: mb,
+                    child: Text(mb == 0 ? l10n.eduvidualDocsLimitNone : mb >= 1000 ? '${mb ~/ 1000} GB' : '$mb MB'),
+                  ),
+              ],
+              onChanged: (v) => unawaited(setLimit(v)),
+            ),
+          ),
       ],
     );
   }

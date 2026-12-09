@@ -71,6 +71,11 @@ class EduvidualStore extends ChangeNotifier {
   static bool get documentsSupported =>
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
   String? get docsFolder => _docsFolder;
+
+  /// Size limit per file in the documents folder in MB (0: none).
+  int get docsLimitMb => _docsLimitMb;
+  int _docsLimitMb = defaultDocsLimitMb;
+  static const defaultDocsLimitMb = 200;
   bool get docsSyncing => _docsSyncing;
   DocumentSyncResult? get docsResult => _docsResult;
   Object? get docsError => _docsError;
@@ -164,6 +169,7 @@ class EduvidualStore extends ChangeNotifier {
       _manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
       _docsFolder = done?['docsFolder'] as String?;
       _docsSyncedAt = DateTime.tryParse('${done?['docsSyncedAt']}');
+      _docsLimitMb = (done?['docsLimitMb'] as num?)?.toInt() ?? defaultDocsLimitMb;
       _materialsBaseline = DateTime.tryParse('${done?['materialsBaseline']}');
       _materialsSeen = {
         for (final e in ((done?['materialsSeen'] as Map?) ?? const {}).entries)
@@ -200,6 +206,7 @@ class EduvidualStore extends ChangeNotifier {
     _error = null;
     _docsFolder = null;
     _docsSyncedAt = null;
+    _docsLimitMb = defaultDocsLimitMb;
     _materialsSeen = {};
     _materialsBaseline = null;
     _docsResult = null;
@@ -571,6 +578,7 @@ class EduvidualStore extends ChangeNotifier {
         'done': _manualDone.toList()..sort(),
         'docsFolder': ?_docsFolder,
         'docsSyncedAt': ?_docsSyncedAt?.toIso8601String(),
+        'docsLimitMb': _docsLimitMb,
         'materialsBaseline': ?_materialsBaseline?.toIso8601String(),
         'materialsSeen': {for (final e in _materialsSeen.entries) e.key: e.value.toIso8601String()},
       });
@@ -584,6 +592,13 @@ class EduvidualStore extends ChangeNotifier {
     _docsFolder = path;
     _docsResult = null;
     _docsError = null;
+    notifyListeners();
+    await _savePrefs();
+  }
+
+  /// A higher limit loads the skipped files with the next sync.
+  Future<void> setDocsLimitMb(int mb) async {
+    _docsLimitMb = mb;
     notifyListeners();
     await _savePrefs();
   }
@@ -607,6 +622,7 @@ class EduvidualStore extends ChangeNotifier {
         contents: _full, // with texts for the notes, never the lean cache
         download: client.downloadFile,
         fetch: (url, target) => client.downloadTo(url, target),
+        maxBytes: _docsLimitMb * 1024 * 1024,
       ).sync(await client.courses(classification: 'all')); // old years too
       if (scope != _scope) return; // profile switched meanwhile
       _docsResult = result;
