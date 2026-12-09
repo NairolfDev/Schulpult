@@ -55,6 +55,10 @@ class EduvidualStore extends ChangeNotifier {
   Map<String, DateTime> _materialsSeen = {};
   DateTime? _materialsBaseline;
   DocumentSyncResult? _docsResult;
+
+  // What the documents folder holds (desktop), read after a sync or a folder
+  // change: showing a material never waits for a (network) drive.
+  Map<String, ({int size, DateTime? modified})> _docsFiles = const {};
   Object? _docsError;
 
   // Course contents: what this session fetched stays in memory in full; the
@@ -170,6 +174,7 @@ class EduvidualStore extends ChangeNotifier {
       _docsFolder = done?['docsFolder'] as String?;
       _docsSyncedAt = DateTime.tryParse('${done?['docsSyncedAt']}');
       _docsLimitMb = (done?['docsLimitMb'] as num?)?.toInt() ?? defaultDocsLimitMb;
+      unawaited(_readDocsFolder());
       _materialsBaseline = DateTime.tryParse('${done?['materialsBaseline']}');
       _materialsSeen = {
         for (final e in ((done?['materialsSeen'] as Map?) ?? const {}).entries)
@@ -211,6 +216,7 @@ class EduvidualStore extends ChangeNotifier {
     _materialsBaseline = null;
     _docsResult = null;
     _docsError = null;
+    _docsFiles = const {};
     _fullContents.clear();
     _cachedContents = {};
     _contentsSyncedAt = null;
@@ -435,18 +441,33 @@ class EduvidualStore extends ChangeNotifier {
   File? _syncedCopy(CourseMaterial m) {
     final folder = _docsFolder, f = m.file!;
     final sections = contents[m.courseId];
-    if (folder == null || !documentsSupported || sections == null) return null;
     final dir = EduvidualDocuments.courseDirs(_courses)[m.courseId];
-    if (dir == null) return null;
+    if (folder == null || _docsFiles.isEmpty || sections == null || dir == null) return null;
     for (var i = 0; i < sections.length; i++) {
       for (final mod in sections[i].modules) {
         if (mod.id != m.moduleId || !mod.files.any((x) => x.url == f.url)) continue;
         final rel = EduvidualDocuments.pathFor(dir, i, sections[i], mod, f);
-        final file = File([folder, ...rel.split('/')].join(Platform.pathSeparator));
-        return file.existsSync() && file.lengthSync() == f.size ? file : null;
+        if (_docsFiles[rel]?.size != f.size) return null;
+        return File([folder, ...rel.split('/')].join(Platform.pathSeparator));
       }
     }
     return null;
+  }
+
+  /// Lists the documents folder for [_syncedCopy]. Never throws.
+  Future<void> _readDocsFolder() async {
+    final folder = _docsFolder, scope = _scope;
+    var files = const <String, ({int size, DateTime? modified})>{};
+    if (folder != null && documentsSupported && !folder.startsWith('content://')) {
+      try {
+        files = await IoDocsTarget(Directory(folder)).list();
+      } catch (_) {
+        // Not reachable: materials load into the cache.
+      }
+    }
+    if (folder != _docsFolder || scope != _scope) return;
+    _docsFiles = files;
+    notifyListeners();
   }
 
   /// Downloads [m]'s file once and keeps it; a newer version replaces it.
@@ -455,7 +476,13 @@ class EduvidualStore extends ChangeNotifier {
     void Function(int received, int total)? onProgress,
     bool Function()? cancelled,
   }) async {
-    final kept = localFile(m);
+    var kept = localFile(m);
+    if (kept != null && !await kept.exists()) {
+      // Deleted from the documents folder meanwhile: read it again.
+      _docsFiles = const {};
+      unawaited(_readDocsFolder());
+      kept = localFile(m);
+    }
     if (kept != null) return kept;
     final scope = _scope;
     final base = _filesBase ?? await _resolveFilesBase();
@@ -592,8 +619,10 @@ class EduvidualStore extends ChangeNotifier {
     _docsFolder = path;
     _docsResult = null;
     _docsError = null;
+    _docsFiles = const {};
     notifyListeners();
     await _savePrefs();
+    await _readDocsFolder();
   }
 
   /// A higher limit loads the skipped files with the next sync.
@@ -607,10 +636,26 @@ class EduvidualStore extends ChangeNotifier {
   // ponytail: no security-scoped bookmark, so the macOS sandbox forgets the
   // folder after a restart (shown as an error, pick it again). Add a bookmark
   // plugin if that bothers people.
-  Future<void> syncDocuments() async {
+  /// A sync already running for this folder is joined; one for another
+  /// folder (changed meanwhile) runs first.
+  Future<void> syncDocuments() {
+    final running = _docsFuture;
+    if (running != null && _docsRunFolder == _docsFolder) return running;
+    _docsRunFolder = _docsFolder;
+    late final Future<void> run;
+    run = (running ?? Future<void>.value()).then((_) => _syncDocuments()).whenComplete(() {
+      if (identical(_docsFuture, run)) _docsFuture = null;
+    });
+    return _docsFuture = run;
+  }
+
+  Future<void>? _docsFuture;
+  String? _docsRunFolder;
+
+  Future<void> _syncDocuments() async {
     final folder = _docsFolder;
     final scope = _scope;
-    if (folder == null || _docsSyncing || !_hasToken) return;
+    if (folder == null || !_hasToken) return;
     _docsSyncing = true;
     _docsError = null;
     notifyListeners();
@@ -619,17 +664,20 @@ class EduvidualStore extends ChangeNotifier {
       if (client == null) return;
       final result = await EduvidualDocuments(
         root: Directory(folder),
-        contents: _full, // with texts for the notes, never the lean cache
+        // With texts for the notes, never the lean cache; old years are not
+        // kept in memory.
+        contents: (id) => _courses.any((c) => c.id == id) ? _full(id) : client.courseContents(id),
         download: client.downloadFile,
         fetch: (url, target) => client.downloadTo(url, target),
         maxBytes: _docsLimitMb * 1024 * 1024,
       ).sync(await client.courses(classification: 'all')); // old years too
-      if (scope != _scope) return; // profile switched meanwhile
+      if (scope != _scope || folder != _docsFolder) return; // switched meanwhile
       _docsResult = result;
       _docsSyncedAt = _clock();
       await _savePrefs();
+      await _readDocsFolder();
     } catch (e) {
-      _docsError = e;
+      if (scope == _scope && folder == _docsFolder) _docsError = e;
     } finally {
       _docsSyncing = false;
       notifyListeners();

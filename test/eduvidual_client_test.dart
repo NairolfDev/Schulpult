@@ -119,12 +119,18 @@ class _MemoryTarget implements DocsTarget {
   /// Sizes to report instead of the bytes held (large files).
   final sizes = <String, int>{};
 
+  /// Reports no change times, like some Android folders.
+  bool unknownTimes = false;
+
   /// Time of the next write.
   DateTime now = DateTime(2030);
 
   @override
-  Future<Map<String, ({int size, DateTime modified})>> list() async =>
-      {for (final e in files.entries) e.key: (size: sizes[e.key] ?? e.value.length, modified: modified[e.key] ?? now)};
+  Future<Map<String, ({int size, DateTime? modified})>> list() async =>
+      {
+        for (final e in files.entries)
+          e.key: (size: sizes[e.key] ?? e.value.length, modified: unknownTimes ? null : modified[e.key] ?? now),
+      };
 
   @override
   Future<String?> read(String rel) async => files[rel] == null ? null : utf8.decode(files[rel]!);
@@ -694,6 +700,43 @@ void main() {
       expect(store.docsLimitMb, 1000);
     });
 
+    test('documents folder changed during a sync: the new one is synced after it', () async {
+      final a = Directory.systemTemp.createTempSync('schulpult_docs_a_');
+      final b = Directory.systemTemp.createTempSync('schulpult_docs_b_');
+      addTearDown(() => a.deleteSync(recursive: true));
+      addTearDown(() => b.deleteSync(recursive: true));
+      final contents = jsonEncode([
+        {
+          'name': 'Woche 1',
+          'modules': [
+            {'id': 21, 'name': 'Blatt', 'modname': 'resource', 'contents': [
+              {'type': 'file', 'filename': 'blatt.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/1/blatt.pdf', 'filesize': 3},
+            ]},
+          ],
+        },
+      ]);
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(httpClient: _server([], contents: (id) => id == '7001' ? contents : '[]')),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.setDocsFolder(a.path);
+      await store.syncDocuments();
+
+      final running = store.syncDocuments();
+      await Future<void>.delayed(Duration.zero);
+      expect(store.docsSyncing, isTrue);
+      await store.setDocsFolder(b.path);
+      await store.syncDocuments();
+      await running;
+      expect(File('${b.path}/Softwareentwicklung 4AHITN 2026 27/00 Woche 1/blatt.pdf').existsSync(), isTrue);
+      expect(store.docsResult, isNotNull);
+      expect(store.docsFolder, b.path);
+    });
+
     test('desktop: a complete copy in the documents folder opens without a download', () async {
       final base = Directory.systemTemp.createTempSync('schulpult_files_');
       final root = Directory.systemTemp.createTempSync('schulpult_docs_');
@@ -723,7 +766,7 @@ void main() {
       await store.load('p1');
       await store.connect(username: 'max', password: 'geheim');
       await store.prefetchContents();
-      await store.setDocsFolder(root.path);
+      await pumpEventQueue(); // the extras connect started end without a folder
       final m = materialsOf([store.currentCourses.firstWhere((c) => c.id == 7001)], store.contents, const [], siteUrl: store.siteUrl)
           .single;
       int downloads() => requests.where((r) => r.method == 'GET').length;
@@ -731,15 +774,19 @@ void main() {
       final synced = File([root.path, 'Softwareentwicklung 4AHITN 2026 27', '01 Woche 1', 'skript.pdf'].join(Platform.pathSeparator))
         ..createSync(recursive: true)
         ..writeAsStringSync('ab');
+      await store.setDocsFolder(root.path); // reads the folder
       expect(store.localFile(m), isNull, reason: 'half synced: not that one');
       synced.writeAsStringSync('abc');
+      await store.syncDocuments(); // same size: kept, the folder is read again
+      expect(downloads(), 0);
       expect(store.localFile(m)?.path, synced.path);
       expect((await store.download(m)).path, synced.path);
       expect(downloads(), 0, reason: 'the synced copy is used');
 
       synced.deleteSync();
       expect((await store.download(m)).path, startsWith(base.path));
-      expect(downloads(), 1, reason: 'without a copy it loads into the cache');
+      expect(downloads(), 1, reason: 'deleted meanwhile: it loads into the cache');
+      expect(store.localFile(m)?.path, startsWith(base.path));
     });
 
     test('downloaded files: size for the settings, "Clear" keeps the connection', () async {
@@ -1582,6 +1629,12 @@ void main() {
       target.writes.clear();
       await docs.sync([course]);
       expect(target.writes, isEmpty, reason: 'the new copy is newer');
+
+      target.modified.clear();
+      target.now = DateTime(1970);
+      target.unknownTimes = true;
+      await docs.sync([course]);
+      expect(target.writes, isEmpty, reason: 'a folder without times: the size decides');
     });
 
     test('documents sync: folders of Schulpult 3.0 move to the new place once', () async {

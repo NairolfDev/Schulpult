@@ -29,8 +29,9 @@ class DocumentSyncResult {
 /// Where the documents sync writes: a folder (dart:io) or, on Android, one
 /// picked through the system. Paths are relative and always use `/`.
 abstract interface class DocsTarget {
-  /// Every file below the root with its size and last change.
-  Future<Map<String, ({int size, DateTime modified})>> list();
+  /// Every file below the root with its size and last change (null if the
+  /// folder does not tell).
+  Future<Map<String, ({int size, DateTime? modified})>> list();
 
   /// Text of a small file (a note), null if there is none.
   Future<String?> read(String rel);
@@ -43,7 +44,8 @@ abstract interface class DocsTarget {
   Future<void> delete(String rel);
 }
 
-/// A folder on this device.
+/// A folder on this device. Asynchronous I/O throughout, so a slow network
+/// drive never blocks the app.
 class IoDocsTarget implements DocsTarget {
   IoDocsTarget(this.root);
 
@@ -52,46 +54,55 @@ class IoDocsTarget implements DocsTarget {
   File _file(String rel) => File([root.path, ...rel.split('/')].join(Platform.pathSeparator));
 
   @override
-  Future<Map<String, ({int size, DateTime modified})>> list() async {
-    if (!root.existsSync()) return {};
+  Future<Map<String, ({int size, DateTime? modified})>> list() async {
+    if (!await root.exists()) return {};
     final prefix = root.path.endsWith(Platform.pathSeparator) ? root.path.length : root.path.length + 1;
-    return {
-      for (final f in root.listSync(recursive: true, followLinks: false).whereType<File>())
-        f.path.substring(prefix).replaceAll(Platform.pathSeparator, '/'): (size: f.lengthSync(), modified: f.lastModifiedSync()),
-    };
+    final out = <String, ({int size, DateTime? modified})>{};
+    await for (final e in root.list(recursive: true, followLinks: false)) {
+      if (e is! File) continue;
+      final stat = await e.stat();
+      out[e.path.substring(prefix).replaceAll(Platform.pathSeparator, '/')] = (size: stat.size, modified: stat.modified);
+    }
+    return out;
   }
 
   @override
   Future<String?> read(String rel) async {
     final f = _file(rel);
-    return f.existsSync() ? utf8.decode(f.readAsBytesSync(), allowMalformed: true) : null;
+    return await f.exists() ? utf8.decode(await f.readAsBytes(), allowMalformed: true) : null;
   }
 
   @override
   Future<void> writeFile(String rel, File src) async {
     final dest = _file(rel);
     final part = File('${dest.path}.part');
-    dest.parent.createSync(recursive: true);
+    await dest.parent.create(recursive: true);
     try {
-      src.renameSync(part.path);
-    } on FileSystemException {
-      src.copySync(part.path); // another drive
+      try {
+        await src.rename(part.path);
+      } on FileSystemException {
+        await src.copy(part.path); // another drive
+      }
+      await part.rename(dest.path);
+    } catch (_) {
+      // The old file is open, say: no half file stays behind.
+      if (await part.exists()) await part.delete();
+      rethrow;
     }
-    part.renameSync(dest.path);
     MaterialFiles.markFromInternet(dest);
   }
 
   @override
   Future<void> writeText(String rel, String text) async {
     final f = _file(rel);
-    f.parent.createSync(recursive: true);
-    f.writeAsStringSync(text, flush: true);
+    await f.parent.create(recursive: true);
+    await f.writeAsString(text, flush: true);
   }
 
   @override
   Future<void> delete(String rel) async {
     final f = _file(rel);
-    if (f.existsSync()) f.deleteSync();
+    if (await f.exists()) await f.delete();
   }
 }
 
@@ -125,9 +136,9 @@ class EduvidualDocuments {
     var downloaded = 0, notes = 0, unchanged = 0, skipped = 0;
     final failed = <String>[];
     final dirs = courseDirs(courses);
-    if (target case IoDocsTarget(:final root)) _adoptOldFolders(root, courses, dirs);
+    if (target case IoDocsTarget(:final root)) await _adoptOldFolders(root, courses, dirs);
     final existing = await target.list();
-    final tmp = Directory.systemTemp.createTempSync('schulpult_sync_');
+    final tmp = await Directory.systemTemp.createTemp('schulpult_sync_');
     var n = 0;
 
     try {
@@ -147,7 +158,8 @@ class EduvidualDocuments {
               final rel = pathFor(dirs[course.id]!, i, section, m, f);
               final placeholder = '$rel (zu groß).md';
               final have = existing[rel];
-              final current = have != null && f.size > 0 && have.size == f.size && !have.modified.isBefore(f.modified ?? have.modified);
+              final changed = have?.modified != null && f.modified != null && have!.modified!.isBefore(f.modified!);
+              final current = have != null && f.size > 0 && have.size == f.size && !changed;
               if (!current && maxBytes > 0 && f.size > maxBytes) {
                 await _writeNote(placeholder, tooLargeNote(m, f, maxBytes));
                 skipped++;
@@ -161,7 +173,7 @@ class EduvidualDocuments {
                   if (fetch case final stream?) {
                     await stream(f.url, file);
                   } else {
-                    file.writeAsBytesSync(await download(f.url), flush: true);
+                    await file.writeAsBytes(await download(f.url), flush: true);
                   }
                   await target.writeFile(rel, file);
                   downloaded++;
@@ -196,7 +208,7 @@ class EduvidualDocuments {
       }
     } finally {
       try {
-        tmp.deleteSync(recursive: true);
+        await tmp.delete(recursive: true);
       } on FileSystemException {
         // The system cleans its temp folder.
       }
@@ -226,15 +238,15 @@ class EduvidualDocuments {
   /// Schulpult 3.0 put each course into `<root>/<full name>`: such a folder
   /// moves to the new place once, if nothing is there yet. Never throws; the
   /// old folder then just stays.
-  static void _adoptOldFolders(Directory root, List<EduvidualCourse> courses, Map<int, String> dirs) {
+  static Future<void> _adoptOldFolders(Directory root, List<EduvidualCourse> courses, Map<int, String> dirs) async {
     String path(Iterable<String> parts) => [root.path, ...parts].join(Platform.pathSeparator);
     for (final c in courses) {
       final old = Directory(path([safeName(c.fullName, fallback: 'Kurs ${c.id}')]));
       final dest = Directory(path(dirs[c.id]!.split('/')));
       try {
-        if (old.path == dest.path || !old.existsSync() || dest.existsSync()) continue;
-        dest.parent.createSync(recursive: true);
-        old.renameSync(dest.path);
+        if (old.path == dest.path || !await old.exists() || await dest.exists()) continue;
+        await dest.parent.create(recursive: true);
+        await old.rename(dest.path);
       } on FileSystemException {
         // A file in use or no rights: the sync fills the new folder.
       }
