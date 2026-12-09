@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:units/core/services/desktop_window.dart';
 import 'package:units/core/services/update_service.dart';
 import 'package:units/features/update/update_prompt.dart';
 import 'package:units/l10n/l10n.dart';
@@ -177,6 +178,23 @@ void main() {
   });
 
   group('UpdatePrompter', () {
+    test('no automatic check while the window sits in the tray', () async {
+      SharedPreferences.setMockInitialValues({});
+      DesktopWindow.visible.value = false;
+      addTearDown(() => DesktopWindow.visible.value = true);
+      var requests = 0;
+      final prompter = UpdatePrompter(
+        service: UpdateService(client: MockClient((_) async {
+          requests++;
+          return http.Response('', 404);
+        })),
+      );
+      await prompter.checkOnStart(() => throw StateError('no dialog'), now: DateTime(2026, 12, 6, 8));
+      expect(requests, 0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(UpdatePrompter.lastCheckKey), isNull, reason: 'the 12 hours start with a real check');
+    });
+
     testWidgets('asks once per version and remembers "skip"', (tester) async {
       setWindowSize(tester, const Size(400, 860));
       SharedPreferences.setMockInitialValues({});

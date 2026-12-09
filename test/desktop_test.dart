@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/desktop_window.dart';
@@ -323,6 +324,56 @@ void main() {
       await closeWindow();
       await pumpEventQueue();
       expect(shown, hasLength(1));
+    });
+
+    test('started hidden (autostart): maximized once shown, hidden again in the tray', () async {
+      final controller = await controllerFor('de');
+      const window = MethodChannel('window_manager');
+      final windowCalls = <String>[];
+      messenger.setMockMethodCallHandler(window, (call) async {
+        windowCalls.add(call.method);
+        return call.method == 'isMinimized' ? false : null;
+      });
+      const screens = MethodChannel('dev.leanflutter.plugins/screen_retriever');
+      messenger.setMockMethodCallHandler(screens, (call) async => {
+            'displays': [
+              {'id': '1', 'size': {'width': 1920.0, 'height': 1080.0}},
+            ],
+          });
+      final platformNotify = Tray.notify;
+      Tray.notify = (title, body) async {};
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(window, null);
+        messenger.setMockMethodCallHandler(screens, null);
+        Tray.notify = platformNotify;
+        DesktopWindow.visible.value = true;
+      });
+      await (await SharedPreferences.getInstance())
+          .setString(DesktopWindow.storageKey, DesktopWindow.encode(const Rect.fromLTWH(0, 0, 900, 700), maximized: true));
+      Future<void> runner(String method) => messenger.handlePlatformMessage(
+            Tray.channel.name,
+            Tray.channel.codec.encodeMethodCall(MethodCall(method)),
+            (_) {},
+          );
+
+      await DesktopWindow.initialize(hidden: true);
+      expect(DesktopWindow.visible.value, isFalse);
+      expect(windowCalls, contains('setBounds'), reason: 'placed as before');
+      expect(windowCalls, isNot(contains('maximize')), reason: 'maximizing would show it');
+      Tray.start(controller, onSync: () {});
+      await runner('shown'); // "Öffnen" in the tray
+      expect(DesktopWindow.visible.value, isTrue);
+      expect(windowCalls.where((m) => m == 'maximize'), hasLength(1));
+
+      await runner('closedToTray');
+      expect(DesktopWindow.visible.value, isFalse);
+      await runner('shown');
+      expect(DesktopWindow.visible.value, isTrue);
+      expect(windowCalls.where((m) => m == 'maximize'), hasLength(1), reason: 'only the first time');
+
+      windowCalls.clear();
+      await DesktopWindow.show(); // a reminder clicked while in the tray
+      expect(windowCalls, ['isMinimized', 'show', 'focus']);
     });
 
     test('"Jetzt synchronisieren" in the tray menu syncs', () async {

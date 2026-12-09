@@ -34,10 +34,12 @@ import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/reminder_coordinator.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Size and place the desktop window before the first frame.
-  await DesktopWindow.initialize().timeout(const Duration(seconds: 2), onTimeout: () {});
+  // Size and place the desktop window before the first frame; started by
+  // Windows (autostart) it stays in the tray.
+  await DesktopWindow.initialize(hidden: args.contains('--hidden'))
+      .timeout(const Duration(seconds: 2), onTimeout: () {});
   runApp(const UnitsApp());
 }
 
@@ -76,6 +78,9 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
   /// Desktop apps stay open (or sit in the tray) for hours: sync now and then.
   Timer? _periodicSync;
 
+  /// One for the app's lifetime, so checks never overlap.
+  late final _updates = UpdatePrompter();
+
   @override
   void initState() {
     super.initState();
@@ -101,16 +106,22 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     );
 
     _widgetClickSub = WidgetSyncService.widgetClickStream.listen(_handleWidgetUri);
-    _notificationTapSub = NotificationService.taps.listen(_handleWidgetUri);
+    _notificationTapSub = NotificationService.taps.listen((uri) {
+      unawaited(DesktopWindow.show()); // also out of the tray
+      _handleWidgetUri(uri);
+    });
     AppShortcuts.initialize(_handleWidgetUri);
     WidgetsBinding.instance.addObserver(this);
 
     if (widget.autoInitialize) {
       unawaited(_bootstrap());
       Tray.start(_controller, onSync: () => _handleWidgetUri(Uri.parse('units://refresh')));
+      DesktopWindow.visible.addListener(_onWindowVisible);
     }
     if (widget.autoInitialize && (DesktopWindow.isSupported || FilesBridge.isAndroid)) {
       _periodicSync = Timer.periodic(const Duration(minutes: 30), (_) {
+        // Weeks in the tray: updates are found too (12 h apart at most).
+        if (DesktopWindow.isSupported) _checkForUpdates();
         // Phones only on a desktop (Googlebook, monitor): they stay open.
         if (!DesktopWindow.isSupported && !FilesBridge.desktop.value) return;
         // 25 < 30: the last sync ended a bit after the previous tick.
@@ -225,15 +236,8 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     _reminders.scheduleSoon();
     unawaited(AppShortcuts.update(WidgetSyncService.localizationsFor(_controller.settings)));
 
-    if (!kIsWeb && _controller.settings.checkForUpdates) {
-      // A moment after start, so the first frame and sync come first.
-      unawaited(Future<void>.delayed(const Duration(seconds: 4), () async {
-        if (!mounted) return;
-        await UpdatePrompter().checkOnStart(
-          () => _router.routerDelegate.navigatorKey.currentContext ?? context,
-        );
-      }));
-    }
+    // A moment after start, so the first frame and sync come first.
+    unawaited(Future<void>.delayed(const Duration(seconds: 4), _checkForUpdates));
 
     try {
       await BackgroundSync.initialize(
@@ -243,6 +247,18 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     } catch (_) {
       // Unsupported platform or tests.
     }
+  }
+
+  /// Quiet unless there is an update; [UpdatePrompter.checkOnStart] skips
+  /// a window in the tray and checks at most every 12 hours.
+  void _checkForUpdates() {
+    if (kIsWeb || !mounted || !_controller.settings.checkForUpdates) return;
+    unawaited(_updates.checkOnStart(() => _router.routerDelegate.navigatorKey.currentContext ?? context));
+  }
+
+  /// Out of the tray (or the hidden autostart): the check that waited.
+  void _onWindowVisible() {
+    if (DesktopWindow.visible.value) _checkForUpdates();
   }
 
   int _linkCount = 0;
@@ -292,7 +308,10 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
   void dispose() {
     _periodicSync?.cancel();
     _metricsDebounce?.cancel();
-    if (widget.autoInitialize) Tray.stop();
+    if (widget.autoInitialize) {
+      Tray.stop();
+      DesktopWindow.visible.removeListener(_onWindowVisible);
+    }
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_widgetClickSub?.cancel());
     unawaited(_notificationTapSub?.cancel());

@@ -40,8 +40,9 @@ std::wstring Text(const flutter::EncodableMap& map, const char* key) {
 
 }  // namespace
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             bool hidden)
+    : project_(project), hidden_(hidden) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -83,11 +84,12 @@ bool FlutterWindow::OnCreate() {
         sync_label_ = Text(*args, "sync");
         quit_label_ = Text(*args, "quit");
         SyncTrayIcon();
-        result->Success();
+        // False: no notification area yet (just signed in); Dart retries.
+        result->Success(flutter::EncodableValue(tray_added_));
       });
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    if (!hidden_) this->Show();
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -193,9 +195,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
     return 0;
   }
-  if (message == TaskbarCreated() && tray_added_) {
+  if (message == TaskbarCreated()) {
+    // Explorer (re)started, also after an autostart that came too early.
     tray_added_ = false;
-    SyncTrayIcon();
+    if (!tray_tip_.empty()) SyncTrayIcon();
     return 0;
   }
   switch (message) {
@@ -206,6 +209,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         ::ShowWindow(hwnd, SW_HIDE);
         tray_channel_->InvokeMethod("closedToTray", nullptr);
         return 0;
+      }
+      break;
+    case WM_WINDOWPOSCHANGED:
+      // Shown in any way (tray, a second start, Dart): Dart catches up on
+      // what waited (maximizing, the update check). WM_SHOWWINDOW misses
+      // SW_SHOWNORMAL.
+      if ((reinterpret_cast<const WINDOWPOS*>(lparam)->flags &
+           SWP_SHOWWINDOW) &&
+          tray_channel_) {
+        tray_channel_->InvokeMethod("shown", nullptr);
       }
       break;
     case WM_QUERYENDSESSION:

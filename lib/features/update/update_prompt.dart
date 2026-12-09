@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:units/core/services/desktop_window.dart';
 import 'package:units/core/services/update_service.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,11 +31,14 @@ class UpdatePrompter {
   final Future<SharedPreferences> _prefs;
   bool _running = false;
 
-  /// Automatic check on app start; quiet unless there is an update.
+  /// Automatic check (start, every 30 minutes on desktops, window opened);
+  /// quiet unless there is an update. Not while the window sits in the tray:
+  /// nobody would see the dialog.
   Future<void> checkOnStart(
     BuildContext Function() context, {
     DateTime? now,
   }) async {
+    if (!DesktopWindow.visible.value) return;
     final clock = now ?? DateTime.now();
     final prefs = await _prefs;
     final last = DateTime.tryParse(prefs.getString(lastCheckKey) ?? '');

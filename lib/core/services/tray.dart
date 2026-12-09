@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:units/core/services/desktop_window.dart';
 import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/l10n/l10n.dart';
@@ -43,7 +44,10 @@ class Tray {
       switch (call.method) {
         case 'sync':
           onSync();
+        case 'shown':
+          await DesktopWindow.onShown();
         case 'closedToTray':
+          DesktopWindow.visible.value = false;
           await _closedToTray();
       }
     });
@@ -91,7 +95,8 @@ class Tray {
     if (mapEquals(texts, _sent)) return;
     _sent = texts;
     try {
-      await channel.invokeMethod<void>('update', texts);
+      // False: no notification area yet (autostart right after sign-in).
+      if (await channel.invokeMethod<bool>('update', texts) == false) _sent = null;
     } catch (_) {
       _sent = null; // Runner without a tray (tests): try again next time.
     }
