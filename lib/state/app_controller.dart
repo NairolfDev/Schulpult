@@ -100,8 +100,12 @@ class AppController extends ChangeNotifier {
     _client = client ?? _clientFactory();
     _selectedWeekStart = currentSchoolWeek(_clock());
     planner = PlannerStore(cache: _cache, clock: _clock)..addListener(notifyListeners);
-    eduvidual = EduvidualStore(cache: _cache, clientFactory: eduvidualClientFactory, clock: _clock)
-      ..addListener(notifyListeners);
+    eduvidual = EduvidualStore(
+      cache: _cache,
+      clientFactory: eduvidualClientFactory,
+      clock: _clock,
+      profileIds: () => _profiles.where((p) => !p.isDemo).map((p) => p.id),
+    )..addListener(notifyListeners);
   }
 
   /// Eduvidual (Moodle) linked to the active profile.
@@ -807,7 +811,9 @@ class AppController extends ChangeNotifier {
     if (wasActive) {
       await _client.logout();
     }
+    Object? folder;
     if (!removed.first.isDemo) {
+      folder = (await _cache.loadSnapshot(id, EduvidualStore.doneKey))?['docsFolder'];
       await _cache.clearCredentials(id);
       await _cache.clearScope(id);
       await MaterialFiles.deleteAll(id);
@@ -816,6 +822,7 @@ class AppController extends ChangeNotifier {
       _profiles.where((p) => p.id != id),
     );
     await _cache.saveProfiles(_profiles.where((p) => !p.isDemo).toList());
+    if (folder is String) await eduvidual.releaseDocsFolder(folder);
 
     if (!wasActive) {
       notifyListeners();

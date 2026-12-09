@@ -683,20 +683,10 @@ Future<void> pickDocsFolder(BuildContext context, EduvidualStore store) async {
   final old = store.docsFolder;
   final picked = uri.isScheme('file') ? uri.toFilePath() : '$uri';
   if (await store.chooseDocsFolder(picked) case final error?) {
-    if (picked != old) await releaseDocsFolderGrant(picked);
+    if (picked != old) await store.releaseDocsFolder(picked);
     if (old != null) tell(error);
     return;
   }
-  if (old != picked) await releaseDocsFolderGrant(old);
+  if (old != picked) await store.releaseDocsFolder(old);
   await store.syncDocuments();
-}
-
-/// Gives back Android's lasting permission for a folder no longer used.
-Future<void> releaseDocsFolderGrant(String? folder) async {
-  if (folder == null || !folder.startsWith('content://')) return;
-  try {
-    await AndroidSAFHandle(accessMode: AndroidSAFAccessMode.readWrite, uri: Uri.parse(folder)).releaseGrant();
-  } catch (_) {
-    // Already gone.
-  }
 }

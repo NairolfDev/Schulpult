@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:units/core/api/eduvidual_client.dart';
@@ -20,8 +21,10 @@ class EduvidualStore extends ChangeNotifier {
     required this._cache,
     EduvidualClient Function()? clientFactory,
     DateTime Function()? clock,
+    Iterable<String> Function()? profileIds,
   })  : _clientFactory = clientFactory ?? EduvidualClient.new,
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? DateTime.now,
+        _profileIds = profileIds ?? (() => const []);
 
   /// Data snapshot (dropped by "clear cache").
   static const snapshotKey = 'eduvidual';
@@ -35,6 +38,9 @@ class EduvidualStore extends ChangeNotifier {
   final LocalCache _cache;
   final EduvidualClient Function() _clientFactory;
   final DateTime Function() _clock;
+
+  /// All saved profiles (the active one included).
+  final Iterable<String> Function() _profileIds;
 
   String? _scope;
   bool _persist = true;
@@ -676,6 +682,9 @@ class EduvidualStore extends ChangeNotifier {
   }
 
   /// "Einrichten" on Windows and Linux: `<Documents>/Schulpult`, synced.
+  // ponytail: one folder for every profile on this PC; two schools that both
+  // tap "Einrichten" share it (courses keep their own folders inside).
+  // A subfolder per profile when families with two schools ask for it.
   Future<void> useDefaultDocsFolder() async {
     final String folder;
     try {
@@ -786,6 +795,27 @@ class EduvidualStore extends ChangeNotifier {
       _events = const [];
     }
   }
+
+  /// Gives back Android's lasting permission for [folder], unless a profile
+  /// still syncs into it (the permission belongs to the whole app).
+  Future<void> releaseDocsFolder(String? folder) async {
+    if (folder == null || !folder.startsWith('content://')) return;
+    for (final id in _profileIds()) {
+      final used = id == _scope ? _docsFolder : (await _cache.loadSnapshot(id, doneKey))?['docsFolder'];
+      if (used == folder) return;
+    }
+    await releaseGrant(folder);
+  }
+
+  /// Releases an Android folder permission (tests replace it).
+  @visibleForTesting
+  static Future<void> Function(String folder) releaseGrant = (folder) async {
+    try {
+      await AndroidSAFHandle(accessMode: AndroidSAFAccessMode.readWrite, uri: Uri.parse(folder)).releaseGrant();
+    } catch (_) {
+      // Already gone.
+    }
+  };
 
   /// Reads the cached data of [scope] without a store (background job).
   static Future<({List<EduvidualAssignment> open, Set<String> done})> cached(LocalCache cache, String scope, DateTime now) async {

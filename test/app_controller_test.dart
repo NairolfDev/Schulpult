@@ -12,6 +12,7 @@ import 'package:units/core/services/background_sync.dart';
 import 'package:units/core/services/material_files.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:units/state/eduvidual_store.dart';
 
 import 'support/harness.dart';
 
@@ -357,5 +358,42 @@ void main() {
     expect(ofA.existsSync(), isTrue);
     await controller.clearCache();
     expect(ofA.existsSync(), isFalse, reason: 'clear cache');
+  });
+
+  test('a removed profile gives back its Android folder, unless another profile syncs there', () async {
+    const tree = 'content://com.android.externalstorage.documents/tree/primary%3ASchule';
+    const other = 'content://com.android.externalstorage.documents/tree/primary%3AEva';
+    final released = <String>[];
+    final platformRelease = EduvidualStore.releaseGrant;
+    EduvidualStore.releaseGrant = (folder) async => released.add(folder);
+    addTearDown(() => EduvidualStore.releaseGrant = platformRelease);
+    const a = SchoolProfile(id: 'a', server: 'a.webuntis.com', schoolLoginName: 'a', username: 'max', schoolDisplayName: 'A');
+    const b = SchoolProfile(id: 'b', server: 'b.webuntis.com', schoolLoginName: 'b', username: 'eva', schoolDisplayName: 'B');
+    const c = SchoolProfile(id: 'c', server: 'c.webuntis.com', schoolLoginName: 'c', username: 'tom', schoolDisplayName: 'C');
+    seedStorage(profiles: const [a, b, c]);
+    for (final p in const [a, b, c]) {
+      await LocalCache().saveCredentials(
+        p.id,
+        SavedCredentials(server: p.server, school: p.schoolLoginName, username: p.username, password: 'secret'),
+      );
+    }
+    await LocalCache().saveSnapshot('b', EduvidualStore.doneKey, {'docsFolder': tree});
+    await LocalCache().saveSnapshot('c', EduvidualStore.doneKey, {'docsFolder': other});
+    final controller = controllerWith(() => _EmptyUntis(clock: () => mondayMorning), now: mondayMorning);
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await controller.activateProfile('a');
+    await controller.eduvidual.setDocsFolder(tree);
+
+    await controller.removeProfile('b');
+    expect(released, isEmpty, reason: 'a, the active profile, syncs there too');
+    await controller.removeProfile('c');
+    expect(released, [other]);
+
+    await controller.eduvidual.setDocsFolder(null);
+    await controller.eduvidual.releaseDocsFolder(tree);
+    expect(released, [other, tree], reason: 'no profile uses it any more');
+    await controller.eduvidual.releaseDocsFolder('/home/max/Schule');
+    expect(released, hasLength(2), reason: 'only Android folders have a permission');
   });
 }

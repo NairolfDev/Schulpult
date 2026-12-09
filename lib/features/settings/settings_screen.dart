@@ -1057,7 +1057,7 @@ class _EduvidualSection extends StatelessWidget {
     Future<void> remove() async {
       final old = store.docsFolder;
       await store.setDocsFolder(null);
-      await releaseDocsFolderGrant(old);
+      await store.releaseDocsFolder(old);
     }
 
     // A higher limit loads the skipped files right away.

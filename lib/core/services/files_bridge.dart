@@ -82,6 +82,9 @@ class SafDocsTarget implements DocsTarget {
   }
 
   /// Only the path of [src] crosses the channel; [src] is deleted after.
+  // ponytail: overwrites in place ("wt"); a write that dies halfway leaves a
+  // half file until the next sync sees the wrong size and loads it again.
+  // Write to a sibling and rename if that ever bites (renameDocument).
   @override
   Future<void> writeFile(String rel, File src) async {
     try {
