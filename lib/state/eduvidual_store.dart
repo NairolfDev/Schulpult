@@ -607,7 +607,7 @@ class EduvidualStore extends ChangeNotifier {
         contents: _full, // with texts for the notes, never the lean cache
         download: client.downloadFile,
         fetch: (url, target) => client.downloadTo(url, target),
-      ).sync(_courses);
+      ).sync(await client.courses(classification: 'all')); // old years too
       if (scope != _scope) return; // profile switched meanwhile
       _docsResult = result;
       _docsSyncedAt = _clock();

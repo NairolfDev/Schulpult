@@ -3001,7 +3001,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eduvidualDocsHint =>
-      'Downloads the files of all courses into a folder, with a sub folder per course and section. Pages, texts and links are saved as .md. Runs at most every 3 hours after a sync while Schulpult is open and never deletes anything.';
+      'Downloads the files of all courses into a folder, sorted by school year, course and section (like 2026-27 › DBI › 01 Week 1). Pages, texts and links are saved as .md. Runs at most every 3 hours after a sync while Schulpult is open and never deletes anything.';
 
   @override
   String get eduvidualDocsChoose => 'Choose folder';

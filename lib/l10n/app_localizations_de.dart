@@ -3022,7 +3022,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get eduvidualDocsHint =>
-      'Lädt die Dateien aller Kurse in einen Ordner, mit je einem Unterordner pro Kurs und Abschnitt. Seiten, Texte und Links werden als .md gespeichert. Läuft bei offener App höchstens alle 3 Stunden nach einem Abgleich, löscht nie etwas.';
+      'Lädt die Dateien aller Kurse in einen Ordner, sortiert nach Schuljahr, Kurs und Abschnitt (etwa 2026-27 › DBI › 01 Woche 1). Seiten, Texte und Links werden als .md gespeichert. Läuft bei offener App höchstens alle 3 Stunden nach einem Abgleich, löscht nie etwas.';
 
   @override
   String get eduvidualDocsChoose => 'Ordner wählen';

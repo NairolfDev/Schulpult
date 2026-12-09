@@ -43,12 +43,14 @@ http.Response _ok(String body) => http.Response.bytes(utf8.encode(body), 200, he
 
 /// Fake Eduvidual: answers token.php and the REST functions; records requests.
 /// [contents] answers `core_course_get_contents` per course id; while
-/// [offline] says so, nothing gets through.
+/// [offline] says so, nothing gets through. [allCourses] answers the course
+/// list with `classification: all`.
 MockClient _server(
   List<http.Request> requests, {
   String token = 'token_ok',
   Map<String, String> functions = const {},
   String Function(String courseId)? contents,
+  String? allCourses,
   bool Function()? offline,
 }) {
   return MockClient((request) async {
@@ -59,6 +61,9 @@ MockClient _server(
     }
     if (request.url.path.endsWith('/login/token.php')) return _ok(_fixture(token));
     final fn = request.bodyFields['wsfunction'];
+    if (fn == EduvidualClient.fnCourses && allCourses != null && request.bodyFields['classification'] == 'all') {
+      return _ok(allCourses);
+    }
     if (functions.containsKey(fn)) return _ok(functions[fn]!);
     if (fn == EduvidualClient.fnContents && contents != null) return _ok(contents(request.bodyFields['courseid']!));
     return switch (fn) {
@@ -108,11 +113,15 @@ class _FlakyUntis extends DemoUntisClient {
 /// Documents target in memory; records what was written.
 class _MemoryTarget implements DocsTarget {
   final files = <String, List<int>>{};
+  final modified = <String, DateTime>{};
   final writes = <String>[];
+
+  /// Time of the next write.
+  DateTime now = DateTime(2030);
 
   @override
   Future<Map<String, ({int size, DateTime modified})>> list() async =>
-      {for (final e in files.entries) e.key: (size: e.value.length, modified: DateTime(2030))};
+      {for (final e in files.entries) e.key: (size: e.value.length, modified: modified[e.key] ?? now)};
 
   @override
   Future<String?> read(String rel) async => files[rel] == null ? null : utf8.decode(files[rel]!);
@@ -120,12 +129,14 @@ class _MemoryTarget implements DocsTarget {
   @override
   Future<void> writeFile(String rel, File src) async {
     files[rel] = src.readAsBytesSync();
+    modified[rel] = now;
     writes.add(rel);
   }
 
   @override
   Future<void> writeText(String rel, String text) async {
     files[rel] = utf8.encode(text);
+    modified[rel] = now;
     writes.add(rel);
   }
 
@@ -249,6 +260,13 @@ void main() {
       expect(courses.map((c) => c.id), [7001, 7002, 7003, 7004]);
       expect(requests.map((r) => r.bodyFields['offset']), ['0', '2', '4']);
       expect(requests.first.bodyFields['classification'], 'inprogress');
+    });
+
+    test('all courses: also past and future ones', () async {
+      final requests = <http.Request>[];
+      final client = EduvidualClient(httpClient: _server(requests))..restore('t');
+      await client.courses(classification: 'all');
+      expect(requests.map((r) => r.bodyFields['classification']).toSet(), {'all'});
     });
 
     test('assignments: course ids as PHP array, due dates, no deadline as null', () async {
@@ -621,6 +639,43 @@ void main() {
       await store.disconnect();
       expect(Directory('${base.path}/eduvidual/p1').existsSync(), isFalse);
       expect(store.localFile(script(5)), isNull);
+    });
+
+    test('documents folder: courses of old school years go to their year', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final requests = <http.Request>[];
+      final past = jsonEncode({
+        'courses': [
+          {'id': 6001, 'fullname': 'SJ 25/26 4B DBI', 'shortname': 'DBI-4B', 'visible': 1},
+        ],
+      });
+      final contents = jsonEncode([
+        {
+          'name': 'Woche 1',
+          'modules': [
+            {'id': 21, 'name': 'Blatt', 'modname': 'resource', 'contents': [
+              {'type': 'file', 'filename': 'blatt.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/1/blatt.pdf', 'filesize': 3},
+            ]},
+          ],
+        },
+      ]);
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () =>
+            EduvidualClient(httpClient: _server(requests, contents: (id) => id == '6001' ? contents : '[]', allCourses: past)),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      expect(store.courses.map((c) => c.id), isNot(contains(6001)), reason: 'only current courses in the app');
+      await store.setDocsFolder(root.path);
+      await store.syncDocuments();
+
+      expect(store.docsError, isNull);
+      expect(File('${root.path}/2025-26/DBI/00 Woche 1/blatt.pdf').readAsStringSync(), 'pdf');
+      expect(requests.where((r) => r.method == 'POST' && r.bodyFields['classification'] == 'all'), isNotEmpty);
     });
 
     test('desktop: a complete copy in the documents folder opens without a download', () async {
@@ -1454,6 +1509,63 @@ void main() {
       expect(await io.read('Kurs/fehlt.md'), isNull);
       await io.delete('Kurs/01 Woche/Hinweis.md');
       expect((await io.list()).keys, ['Kurs/01 Woche/a.pdf']);
+    });
+
+    test('documents layout: school year and course, shared folders get the id whatever the order', () {
+      EduvidualCourse c(int id, String name) => EduvidualCourse(id: id, fullName: name, shortName: '');
+      final courses = [
+        c(1, 'SJ 26/27 5B DBI'),
+        c(2, 'SJ 25/26 4B DBI'),
+        c(3, 'Digitaler Schulhof'),
+        c(4, 'SJ 26/27 5A dbi'),
+        c(5, 'SJ 26/27 5B SEW: Praxis'),
+        c(6, 'SJ 99/00 1A Mathe'),
+      ];
+      final dirs = EduvidualDocuments.courseDirs(courses);
+      expect(dirs, {
+        1: '2026-27/DBI (1)',
+        2: '2025-26/DBI',
+        3: 'Digitaler Schulhof',
+        4: '2026-27/dbi (4)',
+        5: '2026-27/SEW Praxis',
+        6: '2099-00/Mathe',
+      });
+      expect(EduvidualDocuments.courseDirs(courses.reversed.toList()), dirs);
+    });
+
+    test('documents sync: a copy with the size is kept unless the file changed after it', () async {
+      final target = _MemoryTarget()
+        ..files['Mathe/00 Woche 1/a.pdf'] = [9, 9, 9]
+        ..modified['Mathe/00 Woche 1/a.pdf'] = DateTime(2026, 10, 1)
+        ..now = DateTime(2026, 12, 1);
+      var changed = DateTime(2026, 9, 1);
+      List<EduvidualSection> sections() => [
+            EduvidualSection.fromJson({
+              'name': 'Woche 1',
+              'summary': '',
+              'modules': [
+                {'id': 1, 'name': 'Blatt', 'modname': 'resource', 'contents': [
+                  {'type': 'file', 'filename': 'a.pdf', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/2/a.pdf', 'filesize': 3,
+                   'timemodified': changed.millisecondsSinceEpoch ~/ 1000},
+                ]},
+              ],
+            }),
+          ];
+      final docs = EduvidualDocuments(target: target, contents: (_) async => sections(), download: (_) async => [1, 2, 3]);
+      const course = EduvidualCourse(id: 7, fullName: 'Mathe', shortName: 'M');
+
+      await docs.sync([course]);
+      expect(target.writes, isEmpty, reason: 'downloaded after the last change');
+
+      changed = DateTime(2026, 11, 1);
+      final result = await docs.sync([course]);
+      expect(target.writes, ['Mathe/00 Woche 1/a.pdf'], reason: 'same size, but changed after the copy');
+      expect(target.files['Mathe/00 Woche 1/a.pdf'], [1, 2, 3]);
+      expect(result.downloaded, 1);
+
+      target.writes.clear();
+      await docs.sync([course]);
+      expect(target.writes, isEmpty, reason: 'the new copy is newer');
     });
 
     test('the token is only ever sent to Eduvidual', () async {

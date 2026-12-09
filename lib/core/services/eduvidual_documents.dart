@@ -87,9 +87,10 @@ class IoDocsTarget implements DocsTarget {
 }
 
 /// Mirrors the Eduvidual course material into [target]:
-/// `root/<Kurs>/<NN Abschnitt>/<Datei>`. Files are downloaded (skipped when
-/// the size already matches), everything else (pages, labels, links,
-/// assignments, …) becomes a small Markdown note. Never deletes anything.
+/// `<2026-27>/<Kurs>/<NN Abschnitt>/<Datei>` (see [courseDirs]). Files are
+/// downloaded (skipped when the copy has the size and is not older),
+/// everything else (pages, labels, links, assignments, …) becomes a small
+/// Markdown note. Never deletes anything.
 class EduvidualDocuments {
   EduvidualDocuments({Directory? root, DocsTarget? target, required this.contents, required this.download, this.fetch})
       : target = target ?? IoDocsTarget(root!);
@@ -125,7 +126,7 @@ class EduvidualDocuments {
             for (final f in realFiles) {
               final rel = pathFor(dirs[course.id]!, i, section, m, f);
               final have = existing[rel];
-              if (have != null && f.size > 0 && have.size == f.size) {
+              if (have != null && f.size > 0 && have.size == f.size && !have.modified.isBefore(f.modified ?? have.modified)) {
                 unchanged++;
                 continue;
               }
@@ -168,10 +169,24 @@ class EduvidualDocuments {
     return DocumentSyncResult(downloaded: downloaded, notes: notes, unchanged: unchanged, failed: failed);
   }
 
-  /// Folder of each course below the root.
-  static Map<int, String> courseDirs(List<EduvidualCourse> courses) => {
-        for (final c in courses) c.id: safeName(c.fullName, fallback: 'Kurs ${c.id}'),
-      };
+  /// Folder of each course below the root: "SJ 26/27 5B DBI" goes to
+  /// `2026-27/DBI`, other courses keep their name. Courses that would share
+  /// a folder all get their id: `DBI (7001)`.
+  static Map<int, String> courseDirs(List<EduvidualCourse> courses) {
+    String dir(EduvidualCourse c) {
+      final sj = parseSjCourse(c.fullName);
+      final name = safeName(sj?.rest ?? c.fullName, fallback: 'Kurs ${c.id}');
+      if (sj == null) return name;
+      return '${sj.startYear}-${((sj.startYear + 1) % 100).toString().padLeft(2, '0')}/$name';
+    }
+
+    final dirs = {for (final c in courses) c.id: dir(c)};
+    final counts = <String, int>{};
+    for (final d in dirs.values) {
+      counts.update(d.toLowerCase(), (n) => n + 1, ifAbsent: () => 1);
+    }
+    return {for (final e in dirs.entries) e.key: counts[e.value.toLowerCase()]! > 1 ? '${e.value} (${e.key})' : e.value};
+  }
 
   /// Folder of the [index]th section of a course: "03 Woche 3".
   static String sectionDir(int index, EduvidualSection section) =>

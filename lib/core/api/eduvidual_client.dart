@@ -207,13 +207,14 @@ class EduvidualClient {
     );
   }
 
-  /// Current (in progress, not hidden) courses, all pages.
-  Future<List<EduvidualCourse>> courses() async {
+  /// Courses, all pages: current ones (in progress, not hidden) or, with
+  /// [classification] `all`, also past and future ones.
+  Future<List<EduvidualCourse>> courses({String classification = 'inprogress'}) async {
     const pageSize = 50;
     final out = <EduvidualCourse>[];
     var offset = 0;
     for (var page = 0; page < 40; page++) {
-      final body = await _call(fnCourses, {'classification': 'inprogress', 'limit': pageSize, 'offset': offset}) as Map;
+      final body = await _call(fnCourses, {'classification': classification, 'limit': pageSize, 'offset': offset}) as Map;
       final list = body['courses'];
       if (list is! List) throw _schema('$fnCourses.courses');
       for (final c in list) {
