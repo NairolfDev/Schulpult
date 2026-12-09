@@ -1938,5 +1938,7 @@
   "eduvidualDocsOfferPick": "Schulpult legt die Dateien deiner Kurse in einen Ordner deiner Wahl, sortiert nach Schuljahr, Kurs und Abschnitt, und hält ihn aktuell.",
   "eduvidualDocsOfferSetUp": "Einrichten",
   "eduvidualDocsOfferOther": "Anderen Ordner wählen",
-  "eduvidualDocsOfferLater": "Nicht jetzt"
+  "eduvidualDocsOfferLater": "Nicht jetzt",
+  "trayOpen": "Öffnen",
+  "trayQuit": "Beenden"
 }

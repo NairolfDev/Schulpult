@@ -5167,6 +5167,18 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Nicht jetzt'**
   String get eduvidualDocsOfferLater;
+
+  /// No description provided for @trayOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Öffnen'**
+  String get trayOpen;
+
+  /// No description provided for @trayQuit.
+  ///
+  /// In de, this message translates to:
+  /// **'Beenden'**
+  String get trayQuit;
 }
 
 class _AppLocalizationsDelegate

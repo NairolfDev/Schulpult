@@ -105,9 +105,14 @@ class WidgetSyncService {
   /// Pushes the active profile's data from [controller] to the widgets.
   static Future<void> syncFromController(AppController controller) {
     if (!_isAndroid || controller.activeProfile == null) return Future.value();
+    return push(inputFrom(controller));
+  }
+
+  /// What the widgets show, from [controller] (also the Windows tray).
+  static WidgetInput inputFrom(AppController controller) {
     final now = controller.now;
     final monday = AppController.currentSchoolWeek(now);
-    return push(WidgetInput(
+    return WidgetInput(
       now: now,
       todayLessons: controller.todayLessons,
       weekMonday: monday,
@@ -124,7 +129,7 @@ class WidgetSyncService {
         agendaHomework(controller.openHomeworks, controller.subjectLongNames),
         controller.eduvidual.dueWithin(14),
       ),
-    ));
+    );
   }
 
   /// Agenda lines for exams that are still ahead (already filtered and

@@ -1,0 +1,76 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:units/core/services/widget_sync_service.dart';
+import 'package:units/l10n/l10n.dart';
+import 'package:units/state/app_controller.dart';
+
+/// The Schulpult icon in the Windows notification area: its menu in the
+/// app's language, the current or next lesson as tooltip. The icon itself
+/// lives in windows/runner/flutter_window.cpp.
+class Tray {
+  Tray._();
+
+  static const channel = MethodChannel('schulpult/tray');
+
+  @visibleForTesting
+  static bool isSupported = !kIsWeb && Platform.isWindows;
+
+  static AppController? _controller;
+  static Timer? _timer;
+  static Map<String, String>? _sent;
+
+  /// Shows the icon. [onSync]: "Jetzt synchronisieren" in its menu.
+  static void start(AppController controller, {required VoidCallback onSync}) {
+    if (!isSupported) return;
+    _controller = controller;
+    channel.setMethodCallHandler((call) async {
+      if (call.method == 'sync') onSync();
+    });
+    // Also while the window sits hidden in the tray, when the app's own
+    // ticker sleeps.
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(update()));
+    unawaited(update());
+  }
+
+  static void stop() {
+    _timer?.cancel();
+    _timer = null;
+    _controller = null;
+    _sent = null;
+    if (isSupported) channel.setMethodCallHandler(null);
+  }
+
+  /// Sends the texts when they changed (after a sync, a language switch,
+  /// every minute).
+  static Future<void> update() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final l10n = WidgetSyncService.localizationsFor(controller.settings);
+    await initializeDateFormatting(l10n.localeName);
+    final texts = {
+      'tooltip': tooltip(controller, l10n),
+      'open': l10n.trayOpen,
+      'sync': l10n.offlineSyncNow,
+      'quit': l10n.trayQuit,
+    };
+    if (mapEquals(texts, _sent)) return;
+    _sent = texts;
+    try {
+      await channel.invokeMethod<void>('update', texts);
+    } catch (_) {
+      _sent = null; // Runner without a tray (tests): try again next time.
+    }
+  }
+
+  /// "Schulpult", then the line the home screen widget shows.
+  @visibleForTesting
+  static String tooltip(AppController controller, AppLocalizations l10n) {
+    if (controller.phase != AppPhase.ready || controller.activeProfile == null) return l10n.appName;
+    final line = WidgetSyncService.buildPayload(WidgetSyncService.inputFrom(controller), l10n)['tt_subtitle'];
+    return '${l10n.appName}\n$line';
+  }
+}

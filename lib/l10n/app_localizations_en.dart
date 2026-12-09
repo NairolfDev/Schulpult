@@ -3168,4 +3168,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eduvidualDocsOfferLater => 'Not now';
+
+  @override
+  String get trayOpen => 'Open';
+
+  @override
+  String get trayQuit => 'Quit';
 }

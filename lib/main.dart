@@ -13,6 +13,7 @@ import 'package:units/core/services/files_bridge.dart';
 import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/system_accent.dart';
+import 'package:units/core/services/tray.dart';
 import 'package:units/core/services/watch_sync_service.dart';
 import 'package:units/core/services/widget_sync_service.dart';
 import 'package:units/core/theme/app_theme.dart';
@@ -104,7 +105,10 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     AppShortcuts.initialize(_handleWidgetUri);
     WidgetsBinding.instance.addObserver(this);
 
-    if (widget.autoInitialize) unawaited(_bootstrap());
+    if (widget.autoInitialize) {
+      unawaited(_bootstrap());
+      Tray.start(_controller, onSync: () => _handleWidgetUri(Uri.parse('units://refresh')));
+    }
     if (widget.autoInitialize && (DesktopWindow.isSupported || FilesBridge.isAndroid)) {
       _periodicSync = Timer.periodic(const Duration(minutes: 30), (_) {
         // Phones only on a desktop (Googlebook, monitor): they stay open.
@@ -136,6 +140,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
 
   Future<void> _onDataSynced() async {
     _ticker.tick();
+    unawaited(Tray.update());
     await WidgetSyncService.syncFromController(_controller);
     await WatchSyncService.syncFromController(_controller);
     unawaited(DeviceCalendar.syncFromController(_controller));
@@ -183,6 +188,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     }
     if (previous.languageCode != next.languageCode) {
       unawaited(AppShortcuts.update(WidgetSyncService.localizationsFor(next)));
+      unawaited(Tray.update());
     }
     if (previous.mergeDoubleLessons != next.mergeDoubleLessons ||
         previous.languageCode != next.languageCode ||
@@ -286,6 +292,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
   void dispose() {
     _periodicSync?.cancel();
     _metricsDebounce?.cancel();
+    if (widget.autoInitialize) Tray.stop();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_widgetClickSub?.cancel());
     unawaited(_notificationTapSub?.cancel());

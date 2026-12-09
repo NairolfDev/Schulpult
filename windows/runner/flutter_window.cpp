@@ -1,8 +1,44 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+#include <shellapi.h>
+#include <windowsx.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
+
+namespace {
+
+constexpr UINT kTrayMessage = WM_APP + 1;
+constexpr UINT kTrayId = 1;
+enum TrayCommand : UINT { kOpen = 1, kSync, kQuit };
+
+// Explorer restarted: the icon has to be added again.
+UINT TaskbarCreated() {
+  static const UINT message = ::RegisterWindowMessageW(L"TaskbarCreated");
+  return message;
+}
+
+std::wstring Utf16FromUtf8(const std::string& text) {
+  if (text.empty()) return std::wstring();
+  int length = ::MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                                     static_cast<int>(text.size()), nullptr, 0);
+  std::wstring result(length, L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                        result.data(), length);
+  return result;
+}
+
+std::wstring Text(const flutter::EncodableMap& map, const char* key) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return std::wstring();
+  const auto* text = std::get_if<std::string>(&it->second);
+  return text ? Utf16FromUtf8(*text) : std::wstring();
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -27,6 +63,29 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  // The icon appears once Dart sends its texts (lib/core/services/tray.dart).
+  tray_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "schulpult/tray",
+          &flutter::StandardMethodCodec::GetInstance());
+  tray_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const auto* args =
+            std::get_if<flutter::EncodableMap>(call.arguments());
+        if (call.method_name() != "update" || !args) {
+          result->NotImplemented();
+          return;
+        }
+        tray_tip_ = Text(*args, "tooltip");
+        open_label_ = Text(*args, "open");
+        sync_label_ = Text(*args, "sync");
+        quit_label_ = Text(*args, "quit");
+        SyncTrayIcon();
+        result->Success();
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -40,6 +99,18 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (tray_added_) {
+    NOTIFYICONDATAW data = {sizeof(data)};
+    data.hWnd = GetHandle();
+    data.uID = kTrayId;
+    ::Shell_NotifyIconW(NIM_DELETE, &data);
+    tray_added_ = false;
+  }
+  if (tray_icon_) {
+    ::DestroyIcon(tray_icon_);
+    tray_icon_ = nullptr;
+  }
+  tray_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -47,10 +118,86 @@ void FlutterWindow::OnDestroy() {
   Win32Window::OnDestroy();
 }
 
+void FlutterWindow::SyncTrayIcon() {
+  if (!tray_icon_) {
+    tray_icon_ = static_cast<HICON>(::LoadImageW(
+        ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+        ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), 0));
+  }
+  NOTIFYICONDATAW data = {sizeof(data)};
+  data.hWnd = GetHandle();
+  data.uID = kTrayId;
+  data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+  data.uCallbackMessage = kTrayMessage;
+  data.hIcon = tray_icon_;
+  wcsncpy_s(data.szTip, tray_tip_.c_str(), _TRUNCATE);
+  if (tray_added_) {
+    ::Shell_NotifyIconW(NIM_MODIFY, &data);
+    return;
+  }
+  if (!::Shell_NotifyIconW(NIM_ADD, &data)) return;
+  data.uVersion = NOTIFYICON_VERSION_4;
+  ::Shell_NotifyIconW(NIM_SETVERSION, &data);
+  tray_added_ = true;
+}
+
+void FlutterWindow::ShowTrayMenu(int x, int y) {
+  HMENU menu = ::CreatePopupMenu();
+  ::AppendMenuW(menu, MF_STRING, kOpen, open_label_.c_str());
+  ::AppendMenuW(menu, MF_STRING, kSync, sync_label_.c_str());
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING, kQuit, quit_label_.c_str());
+  ::SetMenuDefaultItem(menu, kOpen, FALSE);
+  HWND window = GetHandle();
+  // Without this the menu stays open when clicking elsewhere.
+  ::SetForegroundWindow(window);
+  UINT align = ::GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN
+                                                        : TPM_LEFTALIGN;
+  UINT command = ::TrackPopupMenuEx(
+      menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | align, x, y, window, nullptr);
+  ::PostMessageW(window, WM_NULL, 0, 0);
+  ::DestroyMenu(menu);
+  switch (command) {
+    case kOpen:
+      ShowFromTray();
+      break;
+    case kSync:
+      tray_channel_->InvokeMethod("sync", nullptr);
+      break;
+    case kQuit:
+      ::DestroyWindow(window);
+      break;
+  }
+}
+
+void FlutterWindow::ShowFromTray() {
+  HWND window = GetHandle();
+  ::ShowWindow(window, ::IsIconic(window) ? SW_RESTORE : SW_SHOW);
+  ::SetForegroundWindow(window);
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == kTrayMessage) {
+    switch (LOWORD(lparam)) {
+      case NIN_SELECT:
+      case NIN_KEYSELECT:
+        ShowFromTray();
+        break;
+      case WM_CONTEXTMENU:
+        ShowTrayMenu(GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam));
+        break;
+    }
+    return 0;
+  }
+  if (message == TaskbarCreated() && tray_added_) {
+    tray_added_ = false;
+    SyncTrayIcon();
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

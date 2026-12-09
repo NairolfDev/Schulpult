@@ -8,6 +8,7 @@ import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/desktop_window.dart';
 import 'package:units/core/services/files_bridge.dart';
+import 'package:units/core/services/tray.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/app_controller.dart';
@@ -227,6 +228,88 @@ void main() {
       expect(find.byType(PlatformMenuBar), findsNothing);
       expect(find.text('App'), findsOneWidget);
       controller.dispose();
+    });
+  });
+
+  group('Windows tray', () {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late bool wasSupported;
+    late List<MethodCall> calls;
+
+    setUp(() {
+      wasSupported = Tray.isSupported;
+      Tray.isSupported = true;
+      calls = [];
+      messenger.setMockMethodCallHandler(Tray.channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+    });
+    tearDown(() {
+      Tray.stop();
+      Tray.isSupported = wasSupported;
+      messenger.setMockMethodCallHandler(Tray.channel, null);
+    });
+
+    Future<AppController> controllerFor(String language, {bool signIn = true}) async {
+      const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+      seedStorage(settings: UserSettings(languageCode: language), profiles: [if (signIn) profile]);
+      await LocalCache().saveCredentials(
+        profile.id,
+        SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+      );
+      final controller = AppController(
+        cache: LocalCache(),
+        clock: () => mondayMorning,
+        clientFactory: () => DemoUntisClient(clock: () => mondayMorning),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      if (signIn) await controller.activateProfile(profile.id);
+      return controller;
+    }
+
+    Map<Object?, Object?> sent() => calls.last.arguments as Map<Object?, Object?>;
+
+    test('menu in the app language, the current lesson as tooltip, sent only when changed', () async {
+      final controller = await controllerFor('de');
+      Tray.start(controller, onSync: () {});
+      await pumpEventQueue();
+      expect(calls.single.method, 'update');
+      expect(sent()['open'], 'Öffnen');
+      expect(sent()['sync'], 'Jetzt synchronisieren');
+      expect(sent()['quit'], 'Beenden');
+      expect(sent()['tooltip'], startsWith('Schulpult\nJetzt: '));
+
+      await Tray.update();
+      expect(calls, hasLength(1), reason: 'nothing changed');
+
+      await controller.updateSettings(controller.settings.copyWith(languageCode: 'en'));
+      await Tray.update();
+      expect(calls, hasLength(2));
+      expect(sent()['open'], 'Open');
+      expect(sent()['sync'], 'Sync now');
+      expect(sent()['quit'], 'Quit');
+      expect(sent()['tooltip'], startsWith('Schulpult\nNow: '));
+    });
+
+    test('before sign-in the tooltip is just the name', () async {
+      final controller = await controllerFor('de', signIn: false);
+      Tray.start(controller, onSync: () {});
+      await pumpEventQueue();
+      expect(sent()['tooltip'], 'Schulpult');
+    });
+
+    test('"Jetzt synchronisieren" in the tray menu syncs', () async {
+      final controller = await controllerFor('de');
+      var synced = 0;
+      Tray.start(controller, onSync: () => synced++);
+      await messenger.handlePlatformMessage(
+        Tray.channel.name,
+        Tray.channel.codec.encodeMethodCall(const MethodCall('sync')),
+        (_) {},
+      );
+      expect(synced, 1);
     });
   });
 
