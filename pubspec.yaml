@@ -33,6 +33,7 @@ dependencies:
   units_watch_payload:
     path: packages/units_watch_payload
   file_picker: ^13.4.1
+  android_file_picker: ^2.2.2
   path_provider: ^2.1.6
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1

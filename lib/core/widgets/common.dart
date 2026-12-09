@@ -460,6 +460,8 @@ String friendlyError(AppLocalizations l10n, Object error) => switch (error) {
       EduvidualException(kind: EduvidualErrorKind.maintenance) => l10n.eduvidualErrorMaintenance,
       EduvidualException(kind: EduvidualErrorKind.denied) => l10n.issueForbidden,
       FileOpenException(code: 'no_app') => l10n.filesNoApp,
+      DocsFolderException(code: 'no_access') => l10n.eduvidualDocsNoAccess,
+      DocsFolderException() => l10n.eduvidualDocsNotWritable,
       _ => l10n.issueFailed,
     };
 

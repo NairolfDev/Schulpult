@@ -3127,4 +3127,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eduvidualDocsLimitNone => 'None';
+
+  @override
+  String get eduvidualDocsChooseAgain => 'Choose the folder again';
+
+  @override
+  String get eduvidualDocsNoAccess =>
+      'Schulpult may no longer use this folder.';
+
+  @override
+  String get eduvidualDocsNotWritable =>
+      'Schulpult cannot write to this folder. Cloud folders like Drive often do not work, a folder in the internal storage does.';
+
+  @override
+  String get eduvidualDocsNeedsDesktop =>
+      'Syncs only on a monitor or a Chromebook/Googlebook.';
+
+  @override
+  String get eduvidualDocsInternal => 'Internal storage';
+
+  @override
+  String get eduvidualDocsPicked => 'Folder picked in Android';
 }

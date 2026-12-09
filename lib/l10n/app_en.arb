@@ -832,5 +832,11 @@
   "eduvidualDocsFailed": "{count, plural, =1{1 file could not be downloaded} other{{count} files could not be downloaded}}",
   "eduvidualDocsSkipped": "{count, plural, =1{1 file skipped (too large)} other{{count} files skipped (too large)}}",
   "eduvidualDocsLimit": "Size limit per file",
-  "eduvidualDocsLimitNone": "None"
+  "eduvidualDocsLimitNone": "None",
+  "eduvidualDocsChooseAgain": "Choose the folder again",
+  "eduvidualDocsNoAccess": "Schulpult may no longer use this folder.",
+  "eduvidualDocsNotWritable": "Schulpult cannot write to this folder. Cloud folders like Drive often do not work, a folder in the internal storage does.",
+  "eduvidualDocsNeedsDesktop": "Syncs only on a monitor or a Chromebook/Googlebook.",
+  "eduvidualDocsInternal": "Internal storage",
+  "eduvidualDocsPicked": "Folder picked in Android"
 }

@@ -14,6 +14,7 @@ import 'package:units/core/models/course_materials.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/eduvidual_documents.dart';
+import 'package:units/core/services/files_bridge.dart';
 import 'package:units/core/services/file_download.dart';
 import 'package:units/core/services/material_files.dart';
 import 'package:units/core/storage/local_cache.dart';
@@ -1512,6 +1513,105 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved.existsSync(), isFalse);
     expect(find.descendant(of: tile, matching: find.text('Noch keine Dateien auf diesem Gerät')), findsOneWidget);
+  });
+
+  group('documents folder in the settings (Android)', () {
+    const tree = 'content://com.android.externalstorage.documents/tree/primary%3ASchule';
+    const channel = MethodChannel('schulpult/files');
+    late bool wasDesktopOs, wasAndroid;
+
+    setUp(() {
+      wasDesktopOs = EduvidualStore.documentsSupported;
+      wasAndroid = FilesBridge.isAndroid;
+      EduvidualStore.documentsSupported = false;
+      FilesBridge.isAndroid = true;
+    });
+    tearDown(() {
+      EduvidualStore.documentsSupported = wasDesktopOs;
+      FilesBridge.isAndroid = wasAndroid;
+      FilesBridge.desktop.value = false;
+    });
+
+    Future<AppController> openSettings(WidgetTester tester, Future<Object?> Function(MethodCall) channelAnswer) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, channelAnswer);
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+      const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+      setWindowSize(tester, const Size(420, 1000));
+      seedStorage(profiles: const [profile]);
+      final controller = (await tester.runAsync(() async {
+        await LocalCache().saveCredentials(
+          profile.id,
+          SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+        );
+        final c = AppController(
+          cache: LocalCache(),
+          clock: () => mondayMorning,
+          clientFactory: () => DemoUntisClient(clock: () => mondayMorning),
+          eduvidualClientFactory: () => EduvidualClient(httpClient: _server([])),
+        );
+        await c.initialize();
+        await c.activateProfile(profile.id);
+        await c.eduvidual.connect(username: 'a', password: 'b');
+        return c;
+      }))!;
+      addTearDown(controller.dispose);
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      final router = appRouter(controller)..go('/settings');
+      addTearDown(router.dispose);
+      await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
+      await tester.pumpAndSettle();
+      if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+        await tester.tapAt(const Offset(200, 10));
+        await tester.pumpAndSettle();
+      }
+      return controller;
+    }
+
+    Future<void> showSection(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Unterlagen-Ordner'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+    }
+
+    ButtonStyleButton button(WidgetTester tester, String label) =>
+        tester.widget<ButtonStyleButton>(find.ancestor(of: find.text(label), matching: find.bySubtype<ButtonStyleButton>()));
+
+    testWidgets('a phone without a monitor: no section; a folder set on the monitor stays, the sync waits', (tester) async {
+      final controller = await openSettings(tester, (call) async => null);
+      await tester.pumpAndSettle();
+      expect(find.text('Unterlagen-Ordner'), findsNothing, reason: 'a phone alone has no folder sync');
+
+      FilesBridge.desktop.value = true;
+      expect(await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(tree)), isTrue);
+      FilesBridge.desktop.value = false; // monitor unplugged
+      await showSection(tester);
+      expect(find.textContaining('Interner Speicher › Schule'), findsOneWidget);
+      expect(find.text('Abgleich nur am Monitor oder auf dem Chromebook bzw. Googlebook.'), findsOneWidget);
+      expect(button(tester, 'Unterlagen jetzt laden').onPressed, isNull);
+      expect(find.text('Ordner öffnen'), findsNothing, reason: 'Android has no folder to open');
+
+      FilesBridge.desktop.value = true; // plugged in again
+      await tester.pumpAndSettle();
+      expect(find.text('Abgleich nur am Monitor oder auf dem Chromebook bzw. Googlebook.'), findsNothing);
+      expect(button(tester, 'Unterlagen jetzt laden').onPressed, isNotNull);
+    });
+
+    testWidgets('a folder Schulpult cannot write to: the tip and "Ordner neu wählen"', (tester) async {
+      final checked = <String>[];
+      final controller = await openSettings(tester, (call) async {
+        checked.add(call.method);
+        if (call.method == 'docsCheck') throw PlatformException(code: 'not_writable');
+        return null;
+      });
+      FilesBridge.desktop.value = true;
+      expect(await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(tree)), isFalse);
+      expect(checked, ['docsCheck']);
+      expect(controller.eduvidual.docsFolder, isNull, reason: 'not kept');
+      await showSection(tester);
+      expect(find.textContaining('Cloud-Ordner wie Drive gehen oft nicht'), findsOneWidget);
+      expect(button(tester, 'Ordner neu wählen').onPressed, isNotNull);
+    });
   });
 
   test('planner tabs: materials between homework and class register', () {

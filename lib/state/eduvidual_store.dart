@@ -72,9 +72,9 @@ class EduvidualStore extends ChangeNotifier {
   Directory? _filesBase;
   Future<Directory?>? _filesBaseFuture;
 
-  /// Documents sync into a local folder: desktop only.
-  static bool get documentsSupported =>
-      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+  /// Documents sync into a local folder: desktop only. Tests pretend
+  /// otherwise.
+  static bool documentsSupported = !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
   /// The documents folder syncs here: desktops, and Android on a
   /// Chromebook/Googlebook or an external monitor (a folder picked through
@@ -87,6 +87,7 @@ class EduvidualStore extends ChangeNotifier {
   int _docsLimitMb = defaultDocsLimitMb;
   static const defaultDocsLimitMb = 200;
   bool get docsSyncing => _docsSyncing;
+  DateTime? get docsSyncedAt => _docsSyncedAt;
   DocumentSyncResult? get docsResult => _docsResult;
   Object? get docsError => _docsError;
 
@@ -629,6 +630,22 @@ class EduvidualStore extends ChangeNotifier {
     notifyListeners();
     await _savePrefs();
     await _readDocsFolder();
+  }
+
+  /// Sets [folder] once Schulpult can write there (a folder picked through
+  /// Android is checked first); else [docsError] says why and false.
+  Future<bool> chooseDocsFolder(String folder) async {
+    if (folder.startsWith('content://')) {
+      try {
+        await SafDocsTarget(folder).check();
+      } catch (e) {
+        _docsError = e;
+        notifyListeners();
+        return false;
+      }
+    }
+    await setDocsFolder(folder);
+    return true;
   }
 
   /// A higher limit loads the skipped files with the next sync.

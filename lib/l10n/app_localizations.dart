@@ -5095,6 +5095,42 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Ohne'**
   String get eduvidualDocsLimitNone;
+
+  /// No description provided for @eduvidualDocsChooseAgain.
+  ///
+  /// In de, this message translates to:
+  /// **'Ordner neu wählen'**
+  String get eduvidualDocsChooseAgain;
+
+  /// No description provided for @eduvidualDocsNoAccess.
+  ///
+  /// In de, this message translates to:
+  /// **'Schulpult darf diesen Ordner nicht mehr verwenden.'**
+  String get eduvidualDocsNoAccess;
+
+  /// No description provided for @eduvidualDocsNotWritable.
+  ///
+  /// In de, this message translates to:
+  /// **'In diesen Ordner kann Schulpult nicht schreiben. Cloud-Ordner wie Drive gehen oft nicht, ein Ordner im internen Speicher schon.'**
+  String get eduvidualDocsNotWritable;
+
+  /// No description provided for @eduvidualDocsNeedsDesktop.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich nur am Monitor oder auf dem Chromebook bzw. Googlebook.'**
+  String get eduvidualDocsNeedsDesktop;
+
+  /// No description provided for @eduvidualDocsInternal.
+  ///
+  /// In de, this message translates to:
+  /// **'Interner Speicher'**
+  String get eduvidualDocsInternal;
+
+  /// No description provided for @eduvidualDocsPicked.
+  ///
+  /// In de, this message translates to:
+  /// **'Über Android gewählter Ordner'**
+  String get eduvidualDocsPicked;
 }
 
 class _AppLocalizationsDelegate

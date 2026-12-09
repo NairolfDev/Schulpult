@@ -3149,4 +3149,25 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get eduvidualDocsLimitNone => 'Ohne';
+
+  @override
+  String get eduvidualDocsChooseAgain => 'Ordner neu wählen';
+
+  @override
+  String get eduvidualDocsNoAccess =>
+      'Schulpult darf diesen Ordner nicht mehr verwenden.';
+
+  @override
+  String get eduvidualDocsNotWritable =>
+      'In diesen Ordner kann Schulpult nicht schreiben. Cloud-Ordner wie Drive gehen oft nicht, ein Ordner im internen Speicher schon.';
+
+  @override
+  String get eduvidualDocsNeedsDesktop =>
+      'Abgleich nur am Monitor oder auf dem Chromebook bzw. Googlebook.';
+
+  @override
+  String get eduvidualDocsInternal => 'Interner Speicher';
+
+  @override
+  String get eduvidualDocsPicked => 'Über Android gewählter Ordner';
 }

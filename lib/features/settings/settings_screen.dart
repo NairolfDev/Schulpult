@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:units/core/models/school_profile.dart';
@@ -11,6 +12,7 @@ import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/backup_codec.dart';
 import 'package:units/core/services/csv_export.dart';
 import 'package:units/core/services/device_calendar.dart';
+import 'package:units/core/services/files_bridge.dart';
 import 'package:units/core/services/haptics.dart';
 import 'package:units/core/services/notification_service.dart';
 import 'package:units/core/services/reminder_planner.dart';
@@ -1029,7 +1031,15 @@ class _EduvidualSection extends StatelessWidget {
             ),
           ),
           _DownloadsTile(store: store),
-          if (EduvidualStore.documentsSupported) _documents(context, store),
+          // Android: on a Chromebook/Googlebook or a monitor; a folder set
+          // there stays visible when the monitor is unplugged.
+          if (EduvidualStore.documentsSupported || FilesBridge.isAndroid)
+            ValueListenableBuilder<bool>(
+              valueListenable: FilesBridge.desktop,
+              builder: (context, _, _) => EduvidualStore.canSyncDocs || store.docsFolder != null
+                  ? _documents(context, store)
+                  : const SizedBox.shrink(),
+            ),
         ],
       ],
     );
@@ -1037,13 +1047,34 @@ class _EduvidualSection extends StatelessWidget {
 
   Widget _documents(BuildContext context, EduvidualStore store) {
     final l10n = context.l10n;
+    final dates = Dates.of(context);
     final folder = store.docsFolder;
     final result = store.docsResult;
+    final synced = store.docsSyncedAt;
+    final canSync = EduvidualStore.canSyncDocs;
+    final folderError = store.docsError is DocsFolderException;
     Future<void> choose() async {
-      final uri = await FilePicker.pickDirectory(dialogTitle: l10n.eduvidualDocsTitle);
-      if (uri == null || !uri.isScheme('file')) return;
-      await store.setDocsFolder(uri.toFilePath());
+      final uri = await FilePicker.pickDirectory(
+        dialogTitle: l10n.eduvidualDocsTitle,
+        androidOptions: const FilePickerAndroidOptions(
+          safOptions: AndroidSAFOptions(grant: AndroidSAFGrant.lifetime, accessMode: AndroidSAFAccessMode.readWrite),
+        ),
+      );
+      if (uri == null || !(uri.isScheme('file') || uri.isScheme('content'))) return;
+      final old = store.docsFolder;
+      final picked = uri.isScheme('file') ? uri.toFilePath() : '$uri';
+      if (!await store.chooseDocsFolder(picked)) {
+        if (picked != old) await _releaseFolderGrant(picked);
+        return;
+      }
+      if (old != picked) await _releaseFolderGrant(old);
       await store.syncDocuments();
+    }
+
+    Future<void> remove() async {
+      final old = store.docsFolder;
+      await store.setDocsFolder(null);
+      await _releaseFolderGrant(old);
     }
 
     // A higher limit loads the skipped files right away.
@@ -1061,8 +1092,18 @@ class _EduvidualSection extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.folder_copy_outlined),
           title: Text(l10n.eduvidualDocsTitle),
-          subtitle: Text(folder ?? l10n.eduvidualDocsHint),
+          subtitle: Text(folder == null
+              ? l10n.eduvidualDocsHint
+              : [
+                  _docsFolderLabel(folder, l10n),
+                  if (synced != null) l10n.eduvidualLastSync('${dates.medium(synced)} ${dates.time(synced)}'),
+                ].join('\n')),
         ),
+        if (!canSync)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(l10n.eduvidualDocsNeedsDesktop, style: Theme.of(context).textTheme.bodySmall),
+          ),
         if (store.docsSyncing)
           const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: LinearProgressIndicator())
         else if (store.docsError != null)
@@ -1085,25 +1126,27 @@ class _EduvidualSection extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (folder == null)
+              if (folder == null || folderError)
                 FilledButton.icon(
                   onPressed: () => unawaited(choose()),
                   icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-                  label: Text(l10n.eduvidualDocsChoose),
-                )
-              else ...[
-                OutlinedButton.icon(
-                  onPressed: store.docsSyncing ? null : () => unawaited(store.syncDocuments()),
-                  icon: const Icon(Icons.download, size: 18),
-                  label: Text(l10n.eduvidualDocsSyncNow),
+                  label: Text(folderError ? l10n.eduvidualDocsChooseAgain : l10n.eduvidualDocsChoose),
                 ),
+              if (folder != null) ...[
+                if (!folderError)
+                  OutlinedButton.icon(
+                    onPressed: store.docsSyncing || !canSync ? null : () => unawaited(store.syncDocuments()),
+                    icon: const Icon(Icons.download, size: 18),
+                    label: Text(l10n.eduvidualDocsSyncNow),
+                  ),
+                if (!folder.startsWith('content://'))
+                  TextButton(
+                    onPressed: () => unawaited(launchUrl(Uri.directory(folder))),
+                    child: Text(l10n.eduvidualDocsOpen),
+                  ),
+                if (!folderError) TextButton(onPressed: () => unawaited(choose()), child: Text(l10n.eduvidualDocsChoose)),
                 TextButton(
-                  onPressed: () => unawaited(launchUrl(Uri.directory(folder))),
-                  child: Text(l10n.eduvidualDocsOpen),
-                ),
-                TextButton(onPressed: () => unawaited(choose()), child: Text(l10n.eduvidualDocsChoose)),
-                TextButton(
-                  onPressed: () => unawaited(store.setDocsFolder(null)),
+                  onPressed: () => unawaited(remove()),
                   child: Text(l10n.eduvidualDocsRemove),
                 ),
               ],
@@ -1772,5 +1815,32 @@ class _ProxyField extends StatelessWidget {
       icon: Icons.shield_outlined,
       onSaved: onSaved,
     );
+  }
+}
+
+/// "C:\Users\…\Schule" as it is; a folder picked through Android as
+/// "Interner Speicher › Schule".
+String _docsFolderLabel(String folder, AppLocalizations l10n) {
+  if (!folder.startsWith('content://')) return folder;
+  final uri = Uri.parse(folder);
+  // ponytail: only the system's storage provider is readable; others (Drive)
+  // get a general name.
+  if (uri.host != 'com.android.externalstorage.documents' || uri.pathSegments.length < 2) return l10n.eduvidualDocsPicked;
+  final id = uri.pathSegments[1]; // "primary:Schule/Mathe", decoded
+  final colon = id.indexOf(':');
+  final volume = colon < 0 ? '' : id.substring(0, colon);
+  return [
+    volume == 'primary' ? l10n.eduvidualDocsInternal : volume,
+    ...id.substring(colon + 1).split('/').where((p) => p.isNotEmpty),
+  ].where((p) => p.isNotEmpty).join(' › ');
+}
+
+/// Gives back Android's lasting permission for a folder no longer used.
+Future<void> _releaseFolderGrant(String? folder) async {
+  if (folder == null || !folder.startsWith('content://')) return;
+  try {
+    await AndroidSAFHandle(accessMode: AndroidSAFAccessMode.readWrite, uri: Uri.parse(folder)).releaseGrant();
+  } catch (_) {
+    // Already gone.
   }
 }
