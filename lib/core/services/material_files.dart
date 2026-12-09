@@ -72,6 +72,7 @@ class MaterialFiles {
     'exe', 'msi', 'msix', 'appx', 'bat', 'cmd', 'com', 'scr', 'pif', 'cpl', 'lnk', 'url', 'hta', 'js', 'jse', //
     'vbs', 'vbe', 'wsf', 'wsh', 'ps1', 'psm1', 'reg', 'jar', 'msc', 'scf', 'inf', 'chm', 'application', 'appref-ms',
     'iso', 'img', 'vhd', 'vhdx', 'app', 'command', 'tool', 'pkg', 'dmg', 'sh', 'run', 'bin', 'desktop', 'appimage',
+    'py', 'pyw', 'pyz', 'pyzw', 'pyc', 'rb', 'pl', 'php', 'ahk', 'au3', 'xll', // interpreters a student PC may have
   };
 
   /// Desktops show these in their folder instead of starting them.

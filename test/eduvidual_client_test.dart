@@ -2444,7 +2444,7 @@ void main() {
     });
 
     test('downloaded programs open their folder, documents themselves', () {
-      for (final f in ['setup.exe', 'a/b/Start.BAT', 'tool.ps1', 'run.sh', 'x.lnk']) {
+      for (final f in ['setup.exe', 'a/b/Start.BAT', 'tool.ps1', 'run.sh', 'x.lnk', 'loesung.py', 'gui.PYW', 'app.pyz']) {
         expect(MaterialFiles.isRunnable(f), isTrue, reason: f);
       }
       for (final f in ['skript.pdf', 'bild.PNG', 'notizen.txt', 'tabelle.xlsx', 'ohne']) {
@@ -2491,6 +2491,26 @@ void main() {
       expect(list[0].moduleUrl, 'https://www.eduvidual.at/mod/assign/view.php?id=31');
       expect(list.last.link, 'https://example.org/doku');
       expect(list.last.file, isNull);
+    });
+
+    test('a link opens only web pages, other targets its page on Eduvidual', () {
+      CourseMaterial link(String? target, {String? page = 'https://www.eduvidual.at/mod/url/view.php?id=15'}) =>
+          CourseMaterial(courseId: 1, moduleId: 15, module: 'url', name: 'Doku', subtitle: '', link: target, moduleUrl: page);
+      expect(link('https://example.org/doku').webLink.toString(), 'https://example.org/doku');
+      expect(link('http://example.org/alt').webLink.toString(), 'http://example.org/alt');
+      for (final target in [
+        'file://203.0.113.5/share/Arbeitsblatt.exe',
+        'file:///C:/Windows/System32/cmd.exe',
+        r'search-ms:query=Angabe&crumb=location:\203.0.113.5\share',
+        'ms-msdt:/id PCWDiagnostic',
+        'javascript:alert(1)',
+        'https://',
+        'not a link',
+        null,
+      ]) {
+        expect(link(target).webLink.toString(), 'https://www.eduvidual.at/mod/url/view.php?id=15', reason: '$target');
+      }
+      expect(link('file:///x', page: null).webLink, isNull, reason: 'nothing to open');
     });
 
     test('two courses of one subject: the course before the section', () {

@@ -278,8 +278,8 @@ class _MaterialTileState extends State<MaterialTile> {
 
   CourseMaterial get _m => widget.material;
 
-  Future<void> _launch(String? url) async {
-    if (url != null) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  Future<void> _launch(Uri? url) async {
+    if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
   Future<void> _open() async {
@@ -288,8 +288,8 @@ class _MaterialTileState extends State<MaterialTile> {
       return;
     }
     final m = _m;
-    if (m.file == null) return _launch(m.link);
-    if (kIsWeb) return _launch(m.moduleUrl); // never the token link in a browser
+    if (m.file == null) return _launch(m.webLink);
+    if (kIsWeb) return _launch(webUri(m.moduleUrl)); // never the token link in a browser
     final store = widget.controller.eduvidual;
     final messenger = ScaffoldMessenger.of(context);
     final l10n = context.l10n;
@@ -335,7 +335,7 @@ class _MaterialTileState extends State<MaterialTile> {
         ],
       ),
     );
-    if (choice == 'web') await _launch(_m.moduleUrl);
+    if (choice == 'web') await _launch(webUri(_m.moduleUrl));
     return choice == 'load';
   }
 

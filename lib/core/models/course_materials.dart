@@ -38,8 +38,19 @@ class CourseMaterial {
 
   DateTime? get modified => file?.modified;
 
+  /// What the browser opens for a link: the teacher's target only if it is a
+  /// web page (Moodle takes any scheme, e.g. file://server/x.exe or
+  /// search-ms:), else the link's page on Eduvidual.
+  Uri? get webLink => webUri(link) ?? webUri(moduleUrl);
+
   /// Stable id, e.g. for "new" marks.
   String get key => file == null ? 'l$moduleId' : 'f$moduleId${file!.path}${file!.name}';
+}
+
+/// [url] if it is an http(s) address.
+Uri? webUri(String? url) {
+  final uri = url == null ? null : Uri.tryParse(url);
+  return uri != null && (uri.isScheme('https') || uri.isScheme('http')) && uri.host.isNotEmpty ? uri : null;
 }
 
 /// Files and links of [courses] (one subject), newest first; undated ones
