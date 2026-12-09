@@ -121,7 +121,8 @@ class IoDocsTarget implements DocsTarget {
 
 /// Mirrors the Eduvidual course material into [target]:
 /// `<2026-27>/<Kurs>/<NN Abschnitt>/<Datei>` (see [courseDirs]). Files are
-/// downloaded (skipped when the copy has the size and is not older),
+/// downloaded (skipped when the copy has the size and is not older, or was
+/// changed here after the teacher's version),
 /// everything else (pages, labels, links, assignments, …) becomes a small
 /// Markdown note, and so does a file over [maxBytes]. Never deletes
 /// anything but such a note of its own once the file is there.
@@ -156,6 +157,11 @@ class EduvidualDocuments {
     ({int size, DateTime? modified})? copyAt(String rel) => existing[rel] ?? lower[rel.toLowerCase()];
     final tmp = await Directory.systemTemp.createTemp('schulpult_sync_');
     var n = 0;
+    final claimed = <String>{};
+    // A copy saved after the teacher's version (notes in a PDF opened from
+    // Schulpult) stays. Only in a folder here, where writes are whole: in an
+    // Android folder a half file would look the same.
+    final keepEdits = target is IoDocsTarget;
 
     // A note or course that fails is listed and the rest goes on; a lost
     // permission ends the sync.
@@ -197,11 +203,22 @@ class EduvidualDocuments {
           for (final m in section.modules) {
             final realFiles = m.module == 'page' ? const <EduvidualFile>[] : m.files;
             for (final f in realFiles) {
-              final rel = pathFor(dirs[course.id]!, i, section, m, f);
+              var rel = pathFor(dirs[course.id]!, i, section, m, f);
+              if (!claimed.add(rel.toLowerCase())) {
+                // Two activities with an "Angabe.pdf": the second gets a folder.
+                rel = '$dir/${_moduleName(m)}/${safeName(f.name, fallback: 'Datei')}';
+                claimed.add(rel.toLowerCase());
+              }
               final placeholder = '$rel (zu groß).md';
               final have = copyAt(rel);
               final changed = have?.modified != null && f.modified != null && have!.modified!.isBefore(f.modified!);
-              final current = have != null && f.size > 0 && have.size == f.size && !changed;
+              final edited = keepEdits &&
+                  have != null &&
+                  have.size != f.size &&
+                  have.modified != null &&
+                  f.modified != null &&
+                  have.modified!.isAfter(f.modified!);
+              final current = edited || (have != null && f.size > 0 && have.size == f.size && !changed);
               if (!current && maxBytes > 0 && f.size > maxBytes) {
                 await writeNote(placeholder, tooLargeNote(m, f, maxBytes));
                 skipped++;

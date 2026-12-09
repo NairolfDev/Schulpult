@@ -1868,6 +1868,72 @@ void main() {
       await expectLater(docs.sync([old]), throwsA(isA<EduvidualException>()), reason: 'not one course: offline, an error of its own');
     });
 
+    test('documents sync: a copy changed here after the teacher\'s file stays; a newer file replaces it', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      var changed = DateTime(2026, 11, 1);
+      List<EduvidualSection> sections() => [
+            EduvidualSection.fromJson({
+              'name': 'Woche 1',
+              'summary': '',
+              'modules': [
+                {'id': 1, 'name': 'Blatt', 'modname': 'resource', 'contents': [
+                  {'type': 'file', 'filename': 'a.pdf', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/2/a.pdf', 'filesize': 3,
+                   'timemodified': changed.millisecondsSinceEpoch ~/ 1000},
+                ]},
+              ],
+            }),
+          ];
+      const course = EduvidualCourse(id: 7, fullName: 'Mathe', shortName: 'M');
+      final copy = File([root.path, 'Mathe', '00 Woche 1', 'a.pdf'].join(Platform.pathSeparator))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('abc + meine Notizen')
+        ..setLastModifiedSync(DateTime(2026, 11, 15));
+      final docs = EduvidualDocuments(root: root, contents: (_) async => sections(), download: (_) async => [1, 2, 3]);
+
+      final kept = await docs.sync([course]);
+      expect(copy.readAsStringSync(), 'abc + meine Notizen', reason: 'saved after the teacher\'s version: the user\'s');
+      expect((kept.downloaded, kept.unchanged), (0, 1));
+
+      changed = DateTime(2026, 12, 1);
+      await docs.sync([course]);
+      expect(copy.readAsBytesSync(), [1, 2, 3], reason: 'the teacher uploaded a newer one');
+
+      final android = _MemoryTarget()
+        ..files['Mathe/00 Woche 1/a.pdf'] = [1, 2]
+        ..modified['Mathe/00 Woche 1/a.pdf'] = DateTime(2026, 12, 5);
+      await EduvidualDocuments(target: android, contents: (_) async => sections(), download: (_) async => [1, 2, 3]).sync([course]);
+      expect(android.files['Mathe/00 Woche 1/a.pdf'], [1, 2, 3], reason: 'an Android folder: a half file is repaired');
+    });
+
+    test('documents sync: two activities with a file of one name each keep theirs', () async {
+      final target = _MemoryTarget();
+      final sections = [
+        EduvidualSection.fromJson({
+          'name': 'Woche 1',
+          'summary': '',
+          'modules': [
+            for (final (id, size) in [(1, 3), (2, 4)])
+              {'id': id, 'name': 'Hausübung $id', 'modname': 'resource', 'contents': [
+                {'type': 'file', 'filename': 'Angabe.pdf', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/$id/Angabe.pdf', 'filesize': size},
+              ]},
+          ],
+        }),
+      ];
+      final docs = EduvidualDocuments(
+        target: target,
+        contents: (_) async => sections,
+        download: (url) async => url.contains('/1/') ? [1, 1, 1] : [2, 2, 2, 2],
+      );
+      const course = EduvidualCourse(id: 7, fullName: 'Mathe', shortName: 'M');
+      await docs.sync([course]);
+      expect(target.files['Mathe/00 Woche 1/Angabe.pdf'], [1, 1, 1]);
+      expect(target.files['Mathe/00 Woche 1/Hausübung 2/Angabe.pdf'], [2, 2, 2, 2]);
+      target.writes.clear();
+      await docs.sync([course]);
+      expect(target.writes, isEmpty, reason: 'nothing swaps places');
+    });
+
     test('documents sync: a folder in other case is the same folder; names never end in a dot', () async {
       final target = _MemoryTarget()..files['Mathe/00 woche 1/a.pdf'] = [9, 9, 9];
       final sections = [
