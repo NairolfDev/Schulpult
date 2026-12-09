@@ -106,6 +106,7 @@ class EduvidualDocuments {
     var downloaded = 0, notes = 0, unchanged = 0;
     final failed = <String>[];
     final dirs = courseDirs(courses);
+    if (target case IoDocsTarget(:final root)) _adoptOldFolders(root, courses, dirs);
     final existing = await target.list();
     final tmp = Directory.systemTemp.createTempSync('schulpult_sync_');
     var n = 0;
@@ -186,6 +187,24 @@ class EduvidualDocuments {
       counts.update(d.toLowerCase(), (n) => n + 1, ifAbsent: () => 1);
     }
     return {for (final e in dirs.entries) e.key: counts[e.value.toLowerCase()]! > 1 ? '${e.value} (${e.key})' : e.value};
+  }
+
+  /// Schulpult 3.0 put each course into `<root>/<full name>`: such a folder
+  /// moves to the new place once, if nothing is there yet. Never throws; the
+  /// old folder then just stays.
+  static void _adoptOldFolders(Directory root, List<EduvidualCourse> courses, Map<int, String> dirs) {
+    String path(Iterable<String> parts) => [root.path, ...parts].join(Platform.pathSeparator);
+    for (final c in courses) {
+      final old = Directory(path([safeName(c.fullName, fallback: 'Kurs ${c.id}')]));
+      final dest = Directory(path(dirs[c.id]!.split('/')));
+      try {
+        if (old.path == dest.path || !old.existsSync() || dest.existsSync()) continue;
+        dest.parent.createSync(recursive: true);
+        old.renameSync(dest.path);
+      } on FileSystemException {
+        // A file in use or no rights: the sync fills the new folder.
+      }
+    }
   }
 
   /// Folder of the [index]th section of a course: "03 Woche 3".

@@ -1568,6 +1568,58 @@ void main() {
       expect(target.writes, isEmpty, reason: 'the new copy is newer');
     });
 
+    test('documents sync: folders of Schulpult 3.0 move to the new place once', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      String at(String rel) => [root.path, ...rel.split('/')].join(Platform.pathSeparator);
+      File put(String rel, String text) => File(at(rel))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      final sections = [
+        EduvidualSection.fromJson({
+          'name': 'Woche 1',
+          'summary': '',
+          'modules': [
+            {'id': 1, 'name': 'Blatt', 'modname': 'resource', 'contents': [
+              {'type': 'file', 'filename': 'a.pdf', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/2/a.pdf', 'filesize': 3},
+            ]},
+          ],
+        }),
+      ];
+      final downloads = <String>[];
+      final docs = EduvidualDocuments(
+        root: root,
+        contents: (_) async => sections,
+        download: (url) async {
+          downloads.add(url);
+          return [1, 2, 3];
+        },
+      );
+      const dbi = EduvidualCourse(id: 1, fullName: 'SJ 26/27 5B DBI', shortName: 'DBI');
+      const sew = EduvidualCourse(id: 2, fullName: 'SJ 26/27 5B SEW', shortName: 'SEW');
+      const nw = EduvidualCourse(id: 3, fullName: 'SJ 26/27 5B NW', shortName: 'NW');
+
+      put('SJ 26 27 5B DBI/00 Woche 1/a.pdf', 'abc');
+      put('SJ 26 27 5B DBI/00 Woche 1/Mitschrift.docx', 'meins');
+      final result = await docs.sync([dbi]);
+      expect(Directory(at('SJ 26 27 5B DBI')).existsSync(), isFalse);
+      expect(File(at('2026-27/DBI/00 Woche 1/Mitschrift.docx')).readAsStringSync(), 'meins', reason: 'own files move along');
+      expect(downloads, isEmpty, reason: 'the moved copy counts');
+      expect(result.unchanged, 1);
+
+      put('SJ 26 27 5B SEW/00 Woche 1/a.pdf', 'alt');
+      put('2026-27/SEW/00 Woche 1/a.pdf', 'abc');
+      await docs.sync([sew]);
+      expect(File(at('SJ 26 27 5B SEW/00 Woche 1/a.pdf')).readAsStringSync(), 'alt', reason: 'target there: nothing moves');
+
+      put('SJ 26 27 5B NW/00 Woche 1/a.pdf', 'alt');
+      Directory(at('2026-27')).deleteSync(recursive: true);
+      put('2026-27', 'a file where the year folder should be');
+      final broken = await docs.sync([nw]);
+      expect(File(at('SJ 26 27 5B NW/00 Woche 1/a.pdf')).readAsStringSync(), 'alt', reason: 'a failed move keeps the old folder');
+      expect(broken.failed, ['2026-27/NW/00 Woche 1/a.pdf'], reason: 'the sync still runs');
+    });
+
     test('the token is only ever sent to Eduvidual', () async {
       final client = EduvidualClient(httpClient: MockClient((_) async => http.Response('x', 200)))..restore('tok');
       expect(client.fileUri('https://evil.example/pluginfile.php/1/a.pdf').queryParameters, isNot(contains('token')));
