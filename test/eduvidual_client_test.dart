@@ -105,6 +105,34 @@ class _FlakyUntis extends DemoUntisClient {
   }
 }
 
+/// Documents target in memory; records what was written.
+class _MemoryTarget implements DocsTarget {
+  final files = <String, List<int>>{};
+  final writes = <String>[];
+
+  @override
+  Future<Map<String, ({int size, DateTime modified})>> list() async =>
+      {for (final e in files.entries) e.key: (size: e.value.length, modified: DateTime(2030))};
+
+  @override
+  Future<String?> read(String rel) async => files[rel] == null ? null : utf8.decode(files[rel]!);
+
+  @override
+  Future<void> writeFile(String rel, File src) async {
+    files[rel] = src.readAsBytesSync();
+    writes.add(rel);
+  }
+
+  @override
+  Future<void> writeText(String rel, String text) async {
+    files[rel] = utf8.encode(text);
+    writes.add(rel);
+  }
+
+  @override
+  Future<void> delete(String rel) async => files.remove(rel);
+}
+
 /// Waits for an Eduvidual sync that is already running. Never starts one
 /// (`refresh()` would), so a test cannot pass by syncing itself.
 Future<void> _eduvidualIdle(AppController controller) async {
@@ -1384,6 +1412,48 @@ void main() {
       expect(second.downloaded, 0);
       expect(second.notes, 0);
       expect(downloads.where((u) => u.endsWith('.pdf')), isEmpty, reason: 'same size: kept');
+    });
+
+    test('documents target: an unchanged note is not written again, keys always use "/"', () async {
+      final target = _MemoryTarget();
+      final sections = [
+        EduvidualSection.fromJson({
+          'name': 'Woche 1',
+          'summary': '',
+          'modules': [
+            {'id': 1, 'name': 'Material', 'modname': 'folder', 'contents': [
+              {'type': 'file', 'filename': 'a.pdf', 'filepath': '/Teil 1/', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/2/a.pdf', 'filesize': 3},
+            ]},
+            {'id': 2, 'name': 'Hinweis', 'modname': 'label', 'description': 'Test am Freitag'},
+          ],
+        }),
+      ];
+      final docs = EduvidualDocuments(target: target, contents: (_) async => sections, download: (_) async => [1, 2, 3]);
+      const course = EduvidualCourse(id: 7, fullName: 'Mathe', shortName: 'M');
+
+      final first = await docs.sync([course]);
+      expect(target.writes, ['Mathe/00 Woche 1/Material/Teil 1/a.pdf', 'Mathe/00 Woche 1/Hinweis.md']);
+      expect(target.files['Mathe/00 Woche 1/Material/Teil 1/a.pdf'], [1, 2, 3]);
+      expect((first.downloaded, first.notes), (1, 1));
+
+      target.writes.clear();
+      final second = await docs.sync([course]);
+      expect(target.writes, isEmpty, reason: 'same size, same note: nothing written');
+      expect(second.unchanged, 2);
+
+      final root = Directory.systemTemp.createTempSync('schulpult_target_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final io = IoDocsTarget(root);
+      final src = File('${root.path}${Platform.pathSeparator}download')..writeAsStringSync('abc');
+      await io.writeFile('Kurs/01 Woche/a.pdf', src);
+      await io.writeText('Kurs/01 Woche/Hinweis.md', 'Text');
+      expect((await io.list()).keys.toSet(), {'Kurs/01 Woche/a.pdf', 'Kurs/01 Woche/Hinweis.md'});
+      expect((await io.list())['Kurs/01 Woche/a.pdf']?.size, 3);
+      expect(src.existsSync(), isFalse, reason: 'moved into place');
+      expect(await io.read('Kurs/01 Woche/Hinweis.md'), 'Text');
+      expect(await io.read('Kurs/fehlt.md'), isNull);
+      await io.delete('Kurs/01 Woche/Hinweis.md');
+      expect((await io.list()).keys, ['Kurs/01 Woche/a.pdf']);
     });
 
     test('the token is only ever sent to Eduvidual', () async {

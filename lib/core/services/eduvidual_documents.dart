@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:units/core/models/eduvidual_models.dart';
+import 'package:units/core/services/material_files.dart';
 import 'package:units/core/widgets/linkified_text.dart';
 
 /// Result of one documents sync.
@@ -16,14 +17,84 @@ class DocumentSyncResult {
   final List<String> failed;
 }
 
-/// Mirrors the Eduvidual course material into [root]:
+/// Where the documents sync writes: a folder (dart:io) or, on Android, one
+/// picked through the system. Paths are relative and always use `/`.
+abstract interface class DocsTarget {
+  /// Every file below the root with its size and last change.
+  Future<Map<String, ({int size, DateTime modified})>> list();
+
+  /// Text of a small file (a note), null if there is none.
+  Future<String?> read(String rel);
+
+  /// Puts [src] at [rel], replacing what is there; [src] may be moved away.
+  Future<void> writeFile(String rel, File src);
+
+  Future<void> writeText(String rel, String text);
+
+  Future<void> delete(String rel);
+}
+
+/// A folder on this device.
+class IoDocsTarget implements DocsTarget {
+  IoDocsTarget(this.root);
+
+  final Directory root;
+
+  File _file(String rel) => File([root.path, ...rel.split('/')].join(Platform.pathSeparator));
+
+  @override
+  Future<Map<String, ({int size, DateTime modified})>> list() async {
+    if (!root.existsSync()) return {};
+    final prefix = root.path.endsWith(Platform.pathSeparator) ? root.path.length : root.path.length + 1;
+    return {
+      for (final f in root.listSync(recursive: true, followLinks: false).whereType<File>())
+        f.path.substring(prefix).replaceAll(Platform.pathSeparator, '/'): (size: f.lengthSync(), modified: f.lastModifiedSync()),
+    };
+  }
+
+  @override
+  Future<String?> read(String rel) async {
+    final f = _file(rel);
+    return f.existsSync() ? utf8.decode(f.readAsBytesSync(), allowMalformed: true) : null;
+  }
+
+  @override
+  Future<void> writeFile(String rel, File src) async {
+    final dest = _file(rel);
+    final part = File('${dest.path}.part');
+    dest.parent.createSync(recursive: true);
+    try {
+      src.renameSync(part.path);
+    } on FileSystemException {
+      src.copySync(part.path); // another drive
+    }
+    part.renameSync(dest.path);
+    MaterialFiles.markFromInternet(dest);
+  }
+
+  @override
+  Future<void> writeText(String rel, String text) async {
+    final f = _file(rel);
+    f.parent.createSync(recursive: true);
+    f.writeAsStringSync(text, flush: true);
+  }
+
+  @override
+  Future<void> delete(String rel) async {
+    final f = _file(rel);
+    if (f.existsSync()) f.deleteSync();
+  }
+}
+
+/// Mirrors the Eduvidual course material into [target]:
 /// `root/<Kurs>/<NN Abschnitt>/<Datei>`. Files are downloaded (skipped when
 /// the size already matches), everything else (pages, labels, links,
 /// assignments, …) becomes a small Markdown note. Never deletes anything.
 class EduvidualDocuments {
-  EduvidualDocuments({required this.root, required this.contents, required this.download, this.fetch});
+  EduvidualDocuments({Directory? root, DocsTarget? target, required this.contents, required this.download, this.fetch})
+      : target = target ?? IoDocsTarget(root!);
 
-  final Directory root;
+  final DocsTarget target;
   final Future<List<EduvidualSection>> Function(int courseId) contents;
   final Future<List<int>> Function(String url) download;
 
@@ -34,56 +105,64 @@ class EduvidualDocuments {
     var downloaded = 0, notes = 0, unchanged = 0;
     final failed = <String>[];
     final dirs = courseDirs(courses);
+    final existing = await target.list();
+    final tmp = Directory.systemTemp.createTempSync('schulpult_sync_');
+    var n = 0;
 
-    for (final course in courses) {
-      final sections = await contents(course.id);
-      for (var i = 0; i < sections.length; i++) {
-        final section = sections[i];
-        if (section.modules.isEmpty) continue;
-        final dir = '${dirs[course.id]}/${sectionDir(i, section)}';
-        final summary = htmlToPlainText(section.summary).trim();
-        if (summary.isNotEmpty) {
-          _writeNote(_file('$dir/_Abschnitt.md'), '# ${section.name}\n\n$summary\n') ? notes++ : unchanged++;
-        }
-        for (final m in section.modules) {
-          final realFiles = m.module == 'page' ? const <EduvidualFile>[] : m.files;
-          for (final f in realFiles) {
-            final rel = pathFor(dirs[course.id]!, i, section, m, f);
-            final target = _file(rel);
-            if (target.existsSync() && f.size > 0 && target.lengthSync() == f.size) {
-              unchanged++;
-              continue;
-            }
-            try {
-              final stream = fetch;
-              if (stream != null) {
-                await stream(f.url, target);
-              } else {
-                final bytes = await download(f.url);
-                target.parent.createSync(recursive: true);
-                final tmp = File('${target.path}.part')..writeAsBytesSync(bytes, flush: true);
-                if (target.existsSync()) target.deleteSync();
-                tmp.renameSync(target.path);
-              }
-              downloaded++;
-            } catch (_) {
-              failed.add(rel);
-            }
+    try {
+      for (final course in courses) {
+        final sections = await contents(course.id);
+        for (var i = 0; i < sections.length; i++) {
+          final section = sections[i];
+          if (section.modules.isEmpty) continue;
+          final dir = '${dirs[course.id]}/${sectionDir(i, section)}';
+          final summary = htmlToPlainText(section.summary).trim();
+          if (summary.isNotEmpty) {
+            await _writeNote('$dir/_Abschnitt.md', '# ${section.name}\n\n$summary\n') ? notes++ : unchanged++;
           }
-          if (realFiles.isEmpty || m.description.trim().isNotEmpty) {
-            final note = '$dir/${_moduleName(m)}.md';
-            var text = moduleNote(m);
-            if (m.module == 'page' && m.files.isNotEmpty) {
+          for (final m in section.modules) {
+            final realFiles = m.module == 'page' ? const <EduvidualFile>[] : m.files;
+            for (final f in realFiles) {
+              final rel = pathFor(dirs[course.id]!, i, section, m, f);
+              final have = existing[rel];
+              if (have != null && f.size > 0 && have.size == f.size) {
+                unchanged++;
+                continue;
+              }
               try {
-                final html = utf8.decode(await download(m.files.first.url), allowMalformed: true);
-                text = '$text\n${htmlToPlainText(html).trim()}\n';
+                final file = File('${tmp.path}${Platform.pathSeparator}${n++}');
+                if (fetch case final stream?) {
+                  await stream(f.url, file);
+                } else {
+                  file.writeAsBytesSync(await download(f.url), flush: true);
+                }
+                await target.writeFile(rel, file);
+                downloaded++;
               } catch (_) {
-                failed.add(note);
+                failed.add(rel);
               }
             }
-            _writeNote(_file(note), text) ? notes++ : unchanged++;
+            if (realFiles.isEmpty || m.description.trim().isNotEmpty) {
+              final note = '$dir/${_moduleName(m)}.md';
+              var text = moduleNote(m);
+              if (m.module == 'page' && m.files.isNotEmpty) {
+                try {
+                  final html = utf8.decode(await download(m.files.first.url), allowMalformed: true);
+                  text = '$text\n${htmlToPlainText(html).trim()}\n';
+                } catch (_) {
+                  failed.add(note);
+                }
+              }
+              await _writeNote(note, text) ? notes++ : unchanged++;
+            }
           }
         }
+      }
+    } finally {
+      try {
+        tmp.deleteSync(recursive: true);
+      } on FileSystemException {
+        // The system cleans its temp folder.
       }
     }
     return DocumentSyncResult(downloaded: downloaded, notes: notes, unchanged: unchanged, failed: failed);
@@ -138,12 +217,9 @@ class EduvidualDocuments {
   }
 
   /// Writes only when the text changed; true if written.
-  bool _writeNote(File file, String text) {
-    if (file.existsSync() && file.readAsStringSync() == text) return false;
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync(text, flush: true);
+  Future<bool> _writeNote(String rel, String text) async {
+    if (await target.read(rel) == text) return false;
+    await target.writeText(rel, text);
     return true;
   }
-
-  File _file(String rel) => File([root.path, ...rel.split('/')].join(Platform.pathSeparator));
 }
