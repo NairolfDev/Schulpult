@@ -280,6 +280,7 @@ void main() {
       WidgetTester tester, {
       required int served,
       required bool Function() busy,
+      bool nested = false,
     }) async {
       setWindowSize(tester, const Size(900, 700));
       SharedPreferences.setMockInitialValues({});
@@ -325,12 +326,22 @@ void main() {
           localizationsDelegates: localizationDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('de'),
-          home: Builder(
-            builder: (context) {
-              appContext = context;
-              return const Scaffold();
-            },
-          ),
+          // nested: started from Settings, a page in the shell's own navigator.
+          home: nested
+              ? Navigator(
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (context) {
+                      appContext = context;
+                      return const Scaffold(body: Text('Einstellungen'));
+                    },
+                  ),
+                )
+              : Builder(
+                  builder: (context) {
+                    appContext = context;
+                    return const Scaffold();
+                  },
+                ),
         ),
       );
       unawaited(prompter.checkOnStart(() => appContext, now: DateTime(2026, 12, 9, 8)));
@@ -367,14 +378,15 @@ void main() {
       expect(update.opened, isEmpty);
     });
 
-    testWidgets('a broken download goes to the browser instead', (tester) async {
-      final update = await offerUpdate(tester, served: 700, busy: () => false);
+    testWidgets('a broken download goes to the browser instead, also when started from Settings', (tester) async {
+      final update = await offerUpdate(tester, served: 700, busy: () => false, nested: true);
       await settle(tester, () => update.opened.isNotEmpty);
       await tester.pumpAndSettle();
       expect(update.opened.single.toString(), setupUrl);
       expect(update.started, isEmpty);
       expect(update.quit(), 0);
       expect(find.text('Update wird geladen'), findsNothing);
+      expect(find.text('Einstellungen'), findsOneWidget, reason: 'Settings stay open');
     });
   });
 

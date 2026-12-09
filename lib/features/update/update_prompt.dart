@@ -115,7 +115,8 @@ class UpdatePrompter {
     final ctx = context();
     if (!ctx.mounted) return false;
     final l10n = ctx.l10n;
-    final navigator = Navigator.of(ctx);
+    // Where showDialog puts it, also from Settings inside the shell's navigator.
+    final navigator = Navigator.of(ctx, rootNavigator: true);
     // A fixed name: nothing from the release ends up in a path.
     final file = File('${Directory.systemTemp.path}${Platform.pathSeparator}Schulpult-update-setup.exe');
     final progress = ValueNotifier<double>(0);
