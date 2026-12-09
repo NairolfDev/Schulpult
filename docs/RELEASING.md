@@ -5,6 +5,7 @@ Ein Git-Tag `vX.Y.Z` reicht. Den Rest erledigt [`.github/workflows/release.yml`]
 2. Builds für alle Plattformen
 3. GitHub-Release mit allen Dateien, Prüfsummen und Notizen
 4. optional Upload zu Google Play
+5. optional ein Pull Request an winget (ab 4.0.1)
 
 | Datei | Gebaut auf | Hinweis |
 |---|---|---|
@@ -73,6 +74,27 @@ Bei einem privaten Repository antwortet GitHub mit 404, und die App meldet einfa
 
 - **macOS:** Die App ist ad-hoc signiert und nicht notarisiert. Beim ersten Start muss man sie freigeben (siehe INSTALL.md). Mit einem Apple-Developer-Konto könnte man `codesign` und `notarytool` in `packaging/macos/dmg.sh` ergänzen.
 - **Windows:** Ohne Code-Signing-Zertifikat warnt SmartScreen beim ersten Start.
+
+## winget
+
+Ab 4.0.1 stellt der Job `winget` bei jedem finalen Release einen Pull Request an [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) (über [winget-releaser](https://github.com/vedantmgoyal9/winget-releaser)). Vorabversionen gehen nicht zu winget.
+
+Einmalig:
+1. `microsoft/winget-pkgs` nach `NairolfDev/winget-pkgs` forken.
+2. Einen klassischen Personal Access Token mit dem Scope `public_repo` anlegen und als Secret `WINGET_TOKEN` speichern. Ohne das Secret überspringt der Job den Schritt.
+
+Der erste Eintrag (4.0.0) entstand von Hand; spätere Versionen übernehmen seine Felder:
+
+| Feld | Wert |
+|---|---|
+| `PackageIdentifier` | `NairolfDev.Schulpult` |
+| `InstallerType` | `inno` |
+| `Scope` | `user` |
+| `InstallerSwitches.Custom` | `/CURRENTUSER` |
+| `ProductCode` | `{2E3F0CE0-FD63-48CA-B273-11999BD694BC}_is1` |
+| `InstallerUrl` | `…/releases/download/vX.Y.Z/Schulpult-X.Y.Z-windows-setup.exe` |
+
+Die `AppId` in `packaging/windows/schulpult.iss` darf sich nie ändern, sonst passt der `ProductCode` nicht mehr.
 
 ## Google Play
 
