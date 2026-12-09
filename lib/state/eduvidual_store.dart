@@ -638,8 +638,9 @@ class EduvidualStore extends ChangeNotifier {
 
   /// Folder for the course material (null turns the sync off).
   Future<void> setDocsFolder(String? path) async {
+    if (path != _docsFolder) _docsSyncedAt = null; // a new folder was never synced
     _docsFolder = path;
-    if (path != null) _docsOffered = true;
+    _docsOffered = true; // decided: no offer on the home screen any more
     _docsResult = null;
     _docsError = null;
     _docsFiles = const {};
@@ -698,12 +699,13 @@ class EduvidualStore extends ChangeNotifier {
   // ponytail: no security-scoped bookmark, so the macOS sandbox forgets the
   // folder after a restart (shown as an error, pick it again). Add a bookmark
   // plugin if that bothers people.
-  /// A sync already running for this folder is joined; one for another
-  /// folder (changed meanwhile) runs first.
+  /// A sync already running for this profile, folder and size limit is
+  /// joined; otherwise (changed meanwhile) the new one runs after it.
   Future<void> syncDocuments() {
     final running = _docsFuture;
-    if (running != null && _docsRunFolder == _docsFolder) return running;
-    _docsRunFolder = _docsFolder;
+    final key = '$_scope|$_docsFolder|$_docsLimitMb';
+    if (running != null && _docsRunKey == key) return running;
+    _docsRunKey = key;
     late final Future<void> run;
     run = (running ?? Future<void>.value()).then((_) => _syncDocuments()).whenComplete(() {
       if (identical(_docsFuture, run)) _docsFuture = null;
@@ -712,7 +714,7 @@ class EduvidualStore extends ChangeNotifier {
   }
 
   Future<void>? _docsFuture;
-  String? _docsRunFolder;
+  String? _docsRunKey;
 
   Future<void> _syncDocuments() async {
     final folder = _docsFolder;

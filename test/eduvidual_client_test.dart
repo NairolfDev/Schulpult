@@ -698,6 +698,59 @@ void main() {
       expect(store.docsError, isNull);
       expect(File('${root.path}/2025-26/DBI/00 Woche 1/blatt.pdf').readAsStringSync(), 'pdf');
       expect(requests.where((r) => r.method == 'POST' && r.bodyFields['classification'] == 'all'), isNotEmpty);
+      expect(store.contents.containsKey(6001), isFalse, reason: 'old years are not kept in memory');
+    });
+
+    test('documents folder: one run at a time, the size limit applies, a higher one loads again', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final requests = <http.Request>[];
+      const url = 'https://www.eduvidual.at/webservice/pluginfile.php/9/vortrag.mp4';
+      final contents = jsonEncode([
+        {
+          'name': 'Woche 1',
+          'modules': [
+            {'id': 4, 'name': 'Vortrag', 'modname': 'resource', 'url': 'https://www.eduvidual.at/mod/resource/view.php?id=4', 'contents': [
+              {'type': 'file', 'filename': 'vortrag.mp4', 'fileurl': url, 'filesize': 300 * 1024 * 1024},
+            ]},
+          ],
+        },
+      ]);
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(httpClient: _server(requests, contents: (id) => id == '7001' ? contents : '[]')),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await pumpEventQueue();
+      await store.setDocsFolder(root.path);
+      requests.clear();
+      final dir = '${root.path}/Softwareentwicklung 4AHITN 2026 27/00 Woche 1';
+
+      final first = store.syncDocuments();
+      expect(identical(store.syncDocuments(), first), isTrue, reason: 'joined');
+      await first;
+      expect(
+        requests.where((r) => r.method == 'POST' && r.bodyFields['classification'] == 'all' && r.bodyFields['offset'] == '0'),
+        hasLength(1),
+        reason: 'one run',
+      );
+      expect(File('$dir/vortrag.mp4 (zu groß).md').existsSync(), isTrue, reason: '300 MB over the 200 MB at first');
+      expect(requests.where((r) => r.method == 'GET'), isEmpty);
+      expect(store.docsResult?.skipped, 1);
+
+      final running = store.syncDocuments();
+      await Future<void>.delayed(Duration.zero);
+      expect(store.docsSyncing, isTrue);
+      await store.setDocsLimitMb(1000);
+      final raised = store.syncDocuments();
+      expect(identical(raised, running), isFalse, reason: 'the running one still has 200 MB');
+      await raised;
+      expect(File('$dir/vortrag.mp4').existsSync(), isTrue);
+      expect(File('$dir/vortrag.mp4 (zu groß).md').existsSync(), isFalse);
+      expect(store.docsResult?.skipped, 0);
     });
 
     test('size limit of the documents folder: 200 MB at first, kept per profile', () async {
@@ -738,11 +791,13 @@ void main() {
       await store.connect(username: 'max', password: 'geheim');
       await store.setDocsFolder(a.path);
       await store.syncDocuments();
+      expect(store.docsSyncedAt, isNotNull);
 
       final running = store.syncDocuments();
       await Future<void>.delayed(Duration.zero);
       expect(store.docsSyncing, isTrue);
       await store.setDocsFolder(b.path);
+      expect(store.docsSyncedAt, isNull, reason: 'b was never synced');
       await store.syncDocuments();
       await running;
       expect(File('${b.path}/Softwareentwicklung 4AHITN 2026 27/00 Woche 1/blatt.pdf').existsSync(), isTrue);
@@ -816,7 +871,15 @@ void main() {
       expect(Directory(store.docsFolder!).existsSync(), isTrue);
       expect(store.docsOffered, isTrue);
       expect(store.docsError, isNull);
-    expect(store.docsResult, isNotNull, reason: 'synced right away');
+      expect(store.docsResult, isNotNull, reason: 'synced right away');
+
+      // Set up before the offer existed, then removed.
+      await LocalCache().saveSnapshot('p2', EduvidualStore.doneKey, {'docsFolder': docs.path});
+      await store.load('p2');
+      expect(store.docsFolder, docs.path);
+      expect(store.docsOffered, isFalse);
+      await store.setDocsFolder(null);
+      expect(store.docsOffered, isTrue, reason: 'turned off on purpose: not offered again');
     });
 
     test('desktop: a complete copy in the documents folder opens without a download', () async {
@@ -1612,13 +1675,24 @@ void main() {
         tester.widget<ButtonStyleButton>(find.ancestor(of: find.text(label), matching: find.bySubtype<ButtonStyleButton>()));
 
     testWidgets('a phone without a monitor: no section; a folder set on the monitor stays, the sync waits', (tester) async {
-      final controller = await openSettings(tester, (call) async => null);
+      final calls = <String>[];
+      final controller = await openSettings(tester, (call) async {
+        calls.add(call.method);
+        return null;
+      });
       await tester.pumpAndSettle();
       expect(find.text('Unterlagen-Ordner'), findsNothing, reason: 'a phone alone has no folder sync');
 
       FilesBridge.desktop.value = true;
       expect(await tester.runAsync(() => controller.eduvidual.chooseDocsFolder(tree)), isTrue);
       FilesBridge.desktop.value = false; // monitor unplugged
+      calls.clear();
+      await tester.runAsync(() async {
+        await controller.eduvidual.syncDocuments();
+        await controller.eduvidual.foregroundExtras();
+      });
+      expect(calls, isEmpty, reason: 'no sync without a monitor');
+      expect(controller.eduvidual.docsResult, isNull);
       await showSection(tester);
       expect(find.textContaining('Interner Speicher › Schule'), findsOneWidget);
       expect(find.text('Abgleich nur am Monitor oder auf dem Chromebook bzw. Googlebook.'), findsOneWidget);
