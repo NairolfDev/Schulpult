@@ -251,7 +251,7 @@ jobs:
           $release = "build\windows\x64\runner\Release"
           # Visual C++ runtime next to the exe, so no separate redistributable is needed.
           foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
-            Copy-Item "$env:WINDIR\System32\$dll" $release -ErrorAction SilentlyContinue
+            Copy-Item "$env:WINDIR\System32\$dll" $release
           }
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path "$release\*" -DestinationPath "dist\Schulpult-$env:VERSION-windows.zip"
