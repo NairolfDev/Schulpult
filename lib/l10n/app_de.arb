@@ -1940,5 +1940,6 @@
   "eduvidualDocsOfferOther": "Anderen Ordner wählen",
   "eduvidualDocsOfferLater": "Nicht jetzt",
   "trayOpen": "Öffnen",
-  "trayQuit": "Beenden"
+  "trayQuit": "Beenden",
+  "trayHint": "Schulpult läuft im Infobereich weiter. Beenden kannst du es über das Symbol dort."
 }

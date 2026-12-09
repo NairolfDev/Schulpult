@@ -42,6 +42,8 @@ class FlutterWindow : public Win32Window {
   HICON tray_icon_ = nullptr;
   bool tray_added_ = false;
   std::wstring tray_tip_, open_label_, sync_label_, quit_label_;
+  // "Beenden" or the end of the Windows session: the X no longer hides.
+  bool quitting_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -339,7 +339,7 @@ class SettingsScreen extends StatelessWidget {
         title: l10n.settingsSectionNotifications,
         icon: Icons.notifications_outlined,
         children: [
-          if (kIsWeb || defaultTargetPlatform != TargetPlatform.android)
+          if (kIsWeb || !const {TargetPlatform.android, TargetPlatform.windows}.contains(defaultTargetPlatform))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Text(

@@ -300,6 +300,31 @@ void main() {
       expect(sent()['tooltip'], 'Schulpult');
     });
 
+    test('the X hides into the tray: a notification the first time only, also after a restart', () async {
+      final controller = await controllerFor('de');
+      final shown = <String>[];
+      final platformNotify = Tray.notify;
+      Tray.notify = (title, body) async => shown.add('$title: $body');
+      addTearDown(() => Tray.notify = platformNotify);
+      Future<void> closeWindow() => messenger.handlePlatformMessage(
+            Tray.channel.name,
+            Tray.channel.codec.encodeMethodCall(const MethodCall('closedToTray')),
+            (_) {},
+          );
+
+      Tray.start(controller, onSync: () {});
+      await closeWindow();
+      await closeWindow();
+      await pumpEventQueue();
+      expect(shown, ['Schulpult: Schulpult läuft im Infobereich weiter. Beenden kannst du es über das Symbol dort.']);
+
+      Tray.stop(); // the app starts again
+      Tray.start(controller, onSync: () {});
+      await closeWindow();
+      await pumpEventQueue();
+      expect(shown, hasLength(1));
+    });
+
     test('"Jetzt synchronisieren" in the tray menu syncs', () async {
       final controller = await controllerFor('de');
       var synced = 0;

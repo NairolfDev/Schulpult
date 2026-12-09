@@ -3174,4 +3174,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trayQuit => 'Quit';
+
+  @override
+  String get trayHint =>
+      'Schulpult keeps running in the notification area. You can quit it from the icon there.';
 }

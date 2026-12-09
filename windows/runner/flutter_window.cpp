@@ -165,6 +165,7 @@ void FlutterWindow::ShowTrayMenu(int x, int y) {
       tray_channel_->InvokeMethod("sync", nullptr);
       break;
     case kQuit:
+      quitting_ = true;
       ::DestroyWindow(window);
       break;
   }
@@ -196,6 +197,27 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     tray_added_ = false;
     SyncTrayIcon();
     return 0;
+  }
+  switch (message) {
+    case WM_CLOSE:
+      // The X (and Alt+F4) hide the window into the tray, before Flutter or
+      // a plugin can act on it. Without an icon there is no way back: close.
+      if (!quitting_ && tray_added_) {
+        ::ShowWindow(hwnd, SW_HIDE);
+        tray_channel_->InvokeMethod("closedToTray", nullptr);
+        return 0;
+      }
+      break;
+    case WM_QUERYENDSESSION:
+      // Signing out, shutting down, or an installer closing Schulpult.
+      return TRUE;
+    case WM_ENDSESSION:
+      if (wparam) {
+        quitting_ = true;
+        ::DestroyWindow(hwnd);
+        return 0;
+      }
+      break;
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

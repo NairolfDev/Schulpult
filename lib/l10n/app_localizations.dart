@@ -5179,6 +5179,12 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Beenden'**
   String get trayQuit;
+
+  /// No description provided for @trayHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Schulpult läuft im Infobereich weiter. Beenden kannst du es über das Symbol dort.'**
+  String get trayHint;
 }
 
 class _AppLocalizationsDelegate
