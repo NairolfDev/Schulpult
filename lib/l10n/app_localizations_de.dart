@@ -3170,4 +3170,25 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get eduvidualDocsPicked => 'Über Android gewählter Ordner';
+
+  @override
+  String get eduvidualDocsOfferTitle =>
+      'Unterlagen als Ordner synchronisieren?';
+
+  @override
+  String get eduvidualDocsOfferDefault =>
+      'Schulpult legt die Dateien deiner Kurse unter Dokumente › Schulpult ab, sortiert nach Schuljahr, Kurs und Abschnitt, und hält den Ordner aktuell.';
+
+  @override
+  String get eduvidualDocsOfferPick =>
+      'Schulpult legt die Dateien deiner Kurse in einen Ordner deiner Wahl, sortiert nach Schuljahr, Kurs und Abschnitt, und hält ihn aktuell.';
+
+  @override
+  String get eduvidualDocsOfferSetUp => 'Einrichten';
+
+  @override
+  String get eduvidualDocsOfferOther => 'Anderen Ordner wählen';
+
+  @override
+  String get eduvidualDocsOfferLater => 'Nicht jetzt';
 }

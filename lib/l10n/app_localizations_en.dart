@@ -3148,4 +3148,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eduvidualDocsPicked => 'Folder picked in Android';
+
+  @override
+  String get eduvidualDocsOfferTitle => 'Sync your course files to a folder?';
+
+  @override
+  String get eduvidualDocsOfferDefault =>
+      'Schulpult keeps the files of your courses in Documents › Schulpult, sorted by school year, course and section, and keeps the folder up to date.';
+
+  @override
+  String get eduvidualDocsOfferPick =>
+      'Schulpult keeps the files of your courses in a folder of your choice, sorted by school year, course and section, and keeps it up to date.';
+
+  @override
+  String get eduvidualDocsOfferSetUp => 'Set up';
+
+  @override
+  String get eduvidualDocsOfferOther => 'Choose another folder';
+
+  @override
+  String get eduvidualDocsOfferLater => 'Not now';
 }

@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:units/core/models/school_profile.dart';
@@ -1053,28 +1052,12 @@ class _EduvidualSection extends StatelessWidget {
     final synced = store.docsSyncedAt;
     final canSync = EduvidualStore.canSyncDocs;
     final folderError = store.docsError is DocsFolderException;
-    Future<void> choose() async {
-      final uri = await FilePicker.pickDirectory(
-        dialogTitle: l10n.eduvidualDocsTitle,
-        androidOptions: const FilePickerAndroidOptions(
-          safOptions: AndroidSAFOptions(grant: AndroidSAFGrant.lifetime, accessMode: AndroidSAFAccessMode.readWrite),
-        ),
-      );
-      if (uri == null || !(uri.isScheme('file') || uri.isScheme('content'))) return;
-      final old = store.docsFolder;
-      final picked = uri.isScheme('file') ? uri.toFilePath() : '$uri';
-      if (!await store.chooseDocsFolder(picked)) {
-        if (picked != old) await _releaseFolderGrant(picked);
-        return;
-      }
-      if (old != picked) await _releaseFolderGrant(old);
-      await store.syncDocuments();
-    }
+    Future<void> choose() => pickDocsFolder(context, store);
 
     Future<void> remove() async {
       final old = store.docsFolder;
       await store.setDocsFolder(null);
-      await _releaseFolderGrant(old);
+      await releaseDocsFolderGrant(old);
     }
 
     // A higher limit loads the skipped files right away.
@@ -1833,14 +1816,4 @@ String _docsFolderLabel(String folder, AppLocalizations l10n) {
     volume == 'primary' ? l10n.eduvidualDocsInternal : volume,
     ...id.substring(colon + 1).split('/').where((p) => p.isNotEmpty),
   ].where((p) => p.isNotEmpty).join(' › ');
-}
-
-/// Gives back Android's lasting permission for a folder no longer used.
-Future<void> _releaseFolderGrant(String? folder) async {
-  if (folder == null || !folder.startsWith('content://')) return;
-  try {
-    await AndroidSAFHandle(accessMode: AndroidSAFAccessMode.readWrite, uri: Uri.parse(folder)).releaseGrant();
-  } catch (_) {
-    // Already gone.
-  }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/course_materials.dart';
 import 'package:units/core/models/eduvidual_models.dart';
@@ -88,6 +89,17 @@ class EduvidualStore extends ChangeNotifier {
   static const defaultDocsLimitMb = 200;
   bool get docsSyncing => _docsSyncing;
   DateTime? get docsSyncedAt => _docsSyncedAt;
+
+  /// The home card offered the documents folder (answered, or a folder set).
+  bool get docsOffered => _docsOffered;
+  bool _docsOffered = false;
+
+  /// Windows and Linux set the folder up without asking:
+  /// `<Documents>/Schulpult` (the macOS sandbox and Android need a pick).
+  static bool get hasDefaultDocsFolder => documentsSupported && !kIsWeb && (Platform.isWindows || Platform.isLinux);
+
+  /// Tests point it at a temporary folder.
+  static Future<Directory> Function() documentsDir = getApplicationDocumentsDirectory;
   DocumentSyncResult? get docsResult => _docsResult;
   Object? get docsError => _docsError;
 
@@ -181,6 +193,7 @@ class EduvidualStore extends ChangeNotifier {
       _docsFolder = done?['docsFolder'] as String?;
       _docsSyncedAt = DateTime.tryParse('${done?['docsSyncedAt']}');
       _docsLimitMb = (done?['docsLimitMb'] as num?)?.toInt() ?? defaultDocsLimitMb;
+      _docsOffered = done?['docsOffered'] == true;
       unawaited(_readDocsFolder());
       _materialsBaseline = DateTime.tryParse('${done?['materialsBaseline']}');
       _materialsSeen = {
@@ -219,6 +232,7 @@ class EduvidualStore extends ChangeNotifier {
     _docsFolder = null;
     _docsSyncedAt = null;
     _docsLimitMb = defaultDocsLimitMb;
+    _docsOffered = false;
     _materialsSeen = {};
     _materialsBaseline = null;
     _docsResult = null;
@@ -613,6 +627,7 @@ class EduvidualStore extends ChangeNotifier {
         'docsFolder': ?_docsFolder,
         'docsSyncedAt': ?_docsSyncedAt?.toIso8601String(),
         'docsLimitMb': _docsLimitMb,
+        'docsOffered': _docsOffered,
         'materialsBaseline': ?_materialsBaseline?.toIso8601String(),
         'materialsSeen': {for (final e in _materialsSeen.entries) e.key: e.value.toIso8601String()},
       });
@@ -624,6 +639,7 @@ class EduvidualStore extends ChangeNotifier {
   /// Folder for the course material (null turns the sync off).
   Future<void> setDocsFolder(String? path) async {
     _docsFolder = path;
+    if (path != null) _docsOffered = true;
     _docsResult = null;
     _docsError = null;
     _docsFiles = const {};
@@ -646,6 +662,29 @@ class EduvidualStore extends ChangeNotifier {
     }
     await setDocsFolder(folder);
     return true;
+  }
+
+  /// "Nicht jetzt" on the home card: not offered again.
+  Future<void> dismissDocsOffer() async {
+    _docsOffered = true;
+    notifyListeners();
+    await _savePrefs();
+  }
+
+  /// "Einrichten" on Windows and Linux: `<Documents>/Schulpult`, synced.
+  Future<void> useDefaultDocsFolder() async {
+    final String folder;
+    try {
+      final dir = Directory([(await documentsDir()).path, 'Schulpult'].join(Platform.pathSeparator));
+      await dir.create(recursive: true);
+      folder = dir.path;
+    } catch (e) {
+      _docsError = e;
+      notifyListeners();
+      return;
+    }
+    await setDocsFolder(folder);
+    await syncDocuments();
   }
 
   /// A higher limit loads the skipped files with the next sync.

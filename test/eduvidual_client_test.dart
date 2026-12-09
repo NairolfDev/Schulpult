@@ -785,6 +785,29 @@ void main() {
       expect(store.docsResult?.downloaded, 1);
     });
 
+    test('"Einrichten": Documents/Schulpult, synced at once', () async {
+      final docs = Directory.systemTemp.createTempSync('schulpult_documents_');
+      addTearDown(() => docs.deleteSync(recursive: true));
+      final platformDocs = EduvidualStore.documentsDir;
+      EduvidualStore.documentsDir = () async => docs;
+      addTearDown(() => EduvidualStore.documentsDir = platformDocs);
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => DateTime(2026, 12, 9),
+        clientFactory: () => EduvidualClient(httpClient: _server([], contents: (_) => '[]')),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      expect(store.docsOffered, isFalse);
+      await store.useDefaultDocsFolder();
+      expect(store.docsFolder, [docs.path, 'Schulpult'].join(Platform.pathSeparator));
+      expect(Directory(store.docsFolder!).existsSync(), isTrue);
+      expect(store.docsOffered, isTrue);
+      expect(store.docsError, isNull);
+    expect(store.docsResult, isNotNull, reason: 'synced right away');
+    });
+
     test('desktop: a complete copy in the documents folder opens without a download', () async {
       final base = Directory.systemTemp.createTempSync('schulpult_files_');
       final root = Directory.systemTemp.createTempSync('schulpult_docs_');
@@ -1612,6 +1635,75 @@ void main() {
       expect(find.textContaining('Cloud-Ordner wie Drive gehen oft nicht'), findsOneWidget);
       expect(button(tester, 'Ordner neu wählen').onPressed, isNotNull);
     });
+  });
+
+  testWidgets('home: the folder offer shows once, "Nicht jetzt" stays, never on a phone', (tester) async {
+    const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+    final wasDesktopOs = EduvidualStore.documentsSupported, wasAndroid = FilesBridge.isAndroid;
+    addTearDown(() {
+      EduvidualStore.documentsSupported = wasDesktopOs;
+      FilesBridge.isAndroid = wasAndroid;
+      FilesBridge.desktop.value = false;
+    });
+    setWindowSize(tester, const Size(420, 1600));
+    seedStorage(profiles: const [profile]);
+    final controller = (await tester.runAsync(() async {
+      await LocalCache().saveCredentials(
+        profile.id,
+        SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+      );
+      final c = AppController(
+        cache: LocalCache(),
+        clock: () => mondayMorning,
+        clientFactory: () => DemoUntisClient(clock: () => mondayMorning),
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([])),
+      );
+      await c.initialize();
+      await c.activateProfile(profile.id);
+      await c.eduvidual.connect(username: 'a', password: 'b');
+      return c;
+    }))!;
+    addTearDown(controller.dispose);
+    final ticker = NowTicker(clock: () => mondayMorning);
+    addTearDown(ticker.dispose);
+    final router = appRouter(controller)..go('/home');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
+    await tester.pumpAndSettle();
+    if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+      await tester.tapAt(const Offset(200, 10));
+      await tester.pumpAndSettle();
+    }
+    final offer = find.text('Unterlagen als Ordner synchronisieren?');
+    Future<void> rebuild() async {
+      controller.eduvidual.notifyListeners();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.scrollUntilVisible(offer, 300, scrollable: find.byType(Scrollable).first);
+    expect(offer, findsOneWidget);
+    expect(find.text('Einrichten'), findsOneWidget);
+    expect(find.text('Anderen Ordner wählen'), findsOneWidget);
+
+    // A phone (no monitor): never.
+    EduvidualStore.documentsSupported = false;
+    FilesBridge.isAndroid = true;
+    await rebuild();
+    expect(offer, findsNothing);
+    // At a monitor: a folder can only be picked.
+    FilesBridge.desktop.value = true;
+    await rebuild();
+    expect(offer, findsOneWidget);
+    expect(find.text('Einrichten'), findsNothing);
+    expect(find.text('Ordner wählen'), findsOneWidget);
+
+    await tester.tap(find.text('Nicht jetzt'));
+    await tester.pumpAndSettle();
+    expect(offer, findsNothing);
+    await tester.runAsync(() => controller.eduvidual.load(profile.id));
+    await rebuild();
+    expect(controller.eduvidual.docsOffered, isTrue, reason: 'kept after a restart');
+    expect(offer, findsNothing);
   });
 
   test('planner tabs: materials between homework and class register', () {

@@ -5131,6 +5131,42 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Über Android gewählter Ordner'**
   String get eduvidualDocsPicked;
+
+  /// No description provided for @eduvidualDocsOfferTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Unterlagen als Ordner synchronisieren?'**
+  String get eduvidualDocsOfferTitle;
+
+  /// No description provided for @eduvidualDocsOfferDefault.
+  ///
+  /// In de, this message translates to:
+  /// **'Schulpult legt die Dateien deiner Kurse unter Dokumente › Schulpult ab, sortiert nach Schuljahr, Kurs und Abschnitt, und hält den Ordner aktuell.'**
+  String get eduvidualDocsOfferDefault;
+
+  /// No description provided for @eduvidualDocsOfferPick.
+  ///
+  /// In de, this message translates to:
+  /// **'Schulpult legt die Dateien deiner Kurse in einen Ordner deiner Wahl, sortiert nach Schuljahr, Kurs und Abschnitt, und hält ihn aktuell.'**
+  String get eduvidualDocsOfferPick;
+
+  /// No description provided for @eduvidualDocsOfferSetUp.
+  ///
+  /// In de, this message translates to:
+  /// **'Einrichten'**
+  String get eduvidualDocsOfferSetUp;
+
+  /// No description provided for @eduvidualDocsOfferOther.
+  ///
+  /// In de, this message translates to:
+  /// **'Anderen Ordner wählen'**
+  String get eduvidualDocsOfferOther;
+
+  /// No description provided for @eduvidualDocsOfferLater.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht jetzt'**
+  String get eduvidualDocsOfferLater;
 }
 
 class _AppLocalizationsDelegate

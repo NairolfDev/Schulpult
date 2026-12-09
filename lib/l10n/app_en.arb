@@ -838,5 +838,11 @@
   "eduvidualDocsNotWritable": "Schulpult cannot write to this folder. Cloud folders like Drive often do not work, a folder in the internal storage does.",
   "eduvidualDocsNeedsDesktop": "Syncs only on a monitor or a Chromebook/Googlebook.",
   "eduvidualDocsInternal": "Internal storage",
-  "eduvidualDocsPicked": "Folder picked in Android"
+  "eduvidualDocsPicked": "Folder picked in Android",
+  "eduvidualDocsOfferTitle": "Sync your course files to a folder?",
+  "eduvidualDocsOfferDefault": "Schulpult keeps the files of your courses in Documents › Schulpult, sorted by school year, course and section, and keeps the folder up to date.",
+  "eduvidualDocsOfferPick": "Schulpult keeps the files of your courses in a folder of your choice, sorted by school year, course and section, and keeps it up to date.",
+  "eduvidualDocsOfferSetUp": "Set up",
+  "eduvidualDocsOfferOther": "Choose another folder",
+  "eduvidualDocsOfferLater": "Not now"
 }

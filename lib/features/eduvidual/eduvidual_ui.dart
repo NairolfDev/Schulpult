@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:android_file_picker/android_file_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -559,9 +561,12 @@ class EduvidualHomeCard extends StatelessWidget {
         ),
       );
     }
-    final due = controller.eduvidual.dueWithin(14);
-    if (due.isEmpty) return const SizedBox.shrink();
-    return SectionCard(
+    final store = controller.eduvidual;
+    // Once, where the folder sync runs (on a phone: at a monitor).
+    final offer = store.docsFolder == null && !store.docsOffered && EduvidualStore.canSyncDocs && !controller.isDemo;
+    final due = store.dueWithin(14);
+    if (due.isEmpty) return offer ? _DocsOfferCard(store: store) : const SizedBox.shrink();
+    final dueCard = SectionCard(
       title: l10n.homeCardEduvidual,
       icon: Icons.school_outlined,
       onTap: () => context.go('/tasks?tab=homework'),
@@ -596,5 +601,89 @@ class EduvidualHomeCard extends StatelessWidget {
         ],
       ),
     );
+    if (!offer) return dueCard;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [_DocsOfferCard(store: store), const SizedBox(height: 12), dueCard],
+    );
+  }
+}
+
+/// "Unterlagen als Ordner synchronisieren?" on the home screen.
+class _DocsOfferCard extends StatelessWidget {
+  const _DocsOfferCard({required this.store});
+
+  final EduvidualStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final suggested = EduvidualStore.hasDefaultDocsFolder;
+    final error = store.docsError;
+    return SectionCard(
+      title: l10n.eduvidualDocsOfferTitle,
+      icon: Icons.folder_copy_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            suggested ? l10n.eduvidualDocsOfferDefault : l10n.eduvidualDocsOfferPick,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          if (error != null) ...[const SizedBox(height: 8), ErrorNotice(error: error)],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonal(
+                onPressed: () => unawaited(suggested ? store.useDefaultDocsFolder() : pickDocsFolder(context, store)),
+                child: Text(suggested ? l10n.eduvidualDocsOfferSetUp : l10n.eduvidualDocsChoose),
+              ),
+              if (suggested)
+                TextButton(
+                  onPressed: () => unawaited(pickDocsFolder(context, store)),
+                  child: Text(l10n.eduvidualDocsOfferOther),
+                ),
+              TextButton(
+                onPressed: () => unawaited(store.dismissDocsOffer()),
+                child: Text(l10n.eduvidualDocsOfferLater),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lets the user pick the documents folder (Android: through the system,
+/// with a lasting permission), then syncs it. A folder Schulpult cannot
+/// write to is not kept; [EduvidualStore.docsError] says why.
+Future<void> pickDocsFolder(BuildContext context, EduvidualStore store) async {
+  final uri = await FilePicker.pickDirectory(
+    dialogTitle: context.l10n.eduvidualDocsTitle,
+    androidOptions: const FilePickerAndroidOptions(
+      safOptions: AndroidSAFOptions(grant: AndroidSAFGrant.lifetime, accessMode: AndroidSAFAccessMode.readWrite),
+    ),
+  );
+  if (uri == null || !(uri.isScheme('file') || uri.isScheme('content'))) return;
+  final old = store.docsFolder;
+  final picked = uri.isScheme('file') ? uri.toFilePath() : '$uri';
+  if (!await store.chooseDocsFolder(picked)) {
+    if (picked != old) await releaseDocsFolderGrant(picked);
+    return;
+  }
+  if (old != picked) await releaseDocsFolderGrant(old);
+  await store.syncDocuments();
+}
+
+/// Gives back Android's lasting permission for a folder no longer used.
+Future<void> releaseDocsFolderGrant(String? folder) async {
+  if (folder == null || !folder.startsWith('content://')) return;
+  try {
+    await AndroidSAFHandle(accessMode: AndroidSAFAccessMode.readWrite, uri: Uri.parse(folder)).releaseGrant();
+  } catch (_) {
+    // Already gone.
   }
 }
