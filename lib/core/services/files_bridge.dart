@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:units/core/services/eduvidual_documents.dart';
 
 /// Opening a file failed: `no_app` (nothing can open it) or `denied`.
 class FileOpenException implements Exception {
@@ -11,6 +13,17 @@ class FileOpenException implements Exception {
 
   @override
   String toString() => 'FileOpenException($code)';
+}
+
+/// The documents folder cannot be used: `no_access` (the permission is gone)
+/// or `not_writable`.
+class DocsFolderException implements Exception {
+  const DocsFolderException(this.code);
+
+  final String code;
+
+  @override
+  String toString() => 'DocsFolderException($code)';
 }
 
 /// Course files on phones (FilesBridge.kt, AppDelegate.swift): is this a
@@ -44,4 +57,57 @@ class FilesBridge {
       throw FileOpenException(e.code);
     }
   }
+}
+
+/// A documents folder picked through the system on Android (`content://`
+/// tree), written by FilesBridge.kt.
+class SafDocsTarget implements DocsTarget {
+  SafDocsTarget(this.tree);
+
+  final String tree;
+
+  Future<T?> _call<T>(String method, [Map<String, Object?> args = const {}]) async {
+    try {
+      return await FilesBridge._channel.invokeMethod<T>(method, {'tree': tree, ...args});
+    } on PlatformException catch (e) {
+      throw DocsFolderException(e.code);
+    }
+  }
+
+  @override
+  Future<Map<String, ({int size, DateTime? modified})>> list() async {
+    final raw = await _call<Map<Object?, Object?>>('docsList') ?? const {};
+    return {
+      for (final e in raw.entries)
+        if ((e.key, e.value) case (final String rel, [final int size, final int? ms]))
+          rel: (size: size, modified: ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms)),
+    };
+  }
+
+  @override
+  Future<String?> read(String rel) async {
+    final bytes = await _call<Uint8List>('docsRead', {'rel': rel});
+    return bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
+  }
+
+  /// Only the path of [src] crosses the channel; [src] is deleted after.
+  @override
+  Future<void> writeFile(String rel, File src) async {
+    try {
+      await _call<void>('docsWrite', {'rel': rel, 'path': src.path});
+    } finally {
+      if (await src.exists()) await src.delete();
+    }
+  }
+
+  @override
+  Future<void> writeText(String rel, String text) =>
+      _call<void>('docsWrite', {'rel': rel, 'bytes': Uint8List.fromList(utf8.encode(text))});
+
+  @override
+  Future<void> delete(String rel) => _call<void>('docsDelete', {'rel': rel});
+
+  /// The lasting permission is there and a test file can be written; else
+  /// a [DocsFolderException].
+  Future<void> check() => _call<void>('docsCheck');
 }

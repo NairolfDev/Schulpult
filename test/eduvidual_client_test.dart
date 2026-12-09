@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -735,6 +736,52 @@ void main() {
       expect(File('${b.path}/Softwareentwicklung 4AHITN 2026 27/00 Woche 1/blatt.pdf').existsSync(), isTrue);
       expect(store.docsResult, isNotNull);
       expect(store.docsFolder, b.path);
+    });
+
+    test('a folder picked through Android (content://) syncs over the files channel', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('schulpult/files');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final written = <String, String>{};
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final args = call.arguments as Map;
+        switch (call.method) {
+          case 'docsList':
+            return <String, Object?>{};
+          case 'docsWrite':
+            written['${args['rel']}'] = args['path'] != null
+                ? File(args['path'] as String).readAsStringSync()
+                : utf8.decode(args['bytes'] as Uint8List);
+            return null;
+          default:
+            return null;
+        }
+      });
+      final contents = jsonEncode([
+        {
+          'name': 'Woche 1',
+          'modules': [
+            {'id': 21, 'name': 'Blatt', 'modname': 'resource', 'contents': [
+              {'type': 'file', 'filename': 'blatt.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/1/blatt.pdf', 'filesize': 3},
+            ]},
+          ],
+        },
+      ]);
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(httpClient: _server([], contents: (id) => id == '7001' ? contents : '[]')),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.setDocsFolder('content://com.android.externalstorage.documents/tree/primary%3ASchule');
+      await store.syncDocuments();
+
+      expect(store.docsError, isNull);
+      expect(written, {'Softwareentwicklung 4AHITN 2026 27/00 Woche 1/blatt.pdf': 'pdf'});
+      expect(store.docsResult?.downloaded, 1);
     });
 
     test('desktop: a complete copy in the documents folder opens without a download', () async {

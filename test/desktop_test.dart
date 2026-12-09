@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -70,6 +73,74 @@ void main() {
         friendlyError(lookupAppLocalizations(const Locale('de')), error!),
         'Keine App auf diesem Gerät kann diese Datei öffnen.',
       );
+    });
+
+    group('documents folder (SAF)', () {
+      const tree = 'content://com.android.externalstorage.documents/tree/primary%3ASchule';
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+      test('list: sizes and times, a missing time stays unknown', () async {
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'docsList');
+          expect(call.arguments, {'tree': tree});
+          return {
+            '2026-27/DBI/00 Woche 1/a.pdf': [3, 1793000000000],
+            '2026-27/DBI/00 Woche 1/Hinweis.md': [12, null],
+          };
+        });
+        final files = await SafDocsTarget(tree).list();
+        expect(files.keys, {'2026-27/DBI/00 Woche 1/a.pdf', '2026-27/DBI/00 Woche 1/Hinweis.md'});
+        expect(files['2026-27/DBI/00 Woche 1/a.pdf'], (size: 3, modified: DateTime.fromMillisecondsSinceEpoch(1793000000000)));
+        expect(files['2026-27/DBI/00 Woche 1/Hinweis.md'], (size: 12, modified: null));
+      });
+
+      test('write: a file goes as its path and is gone afterwards, a text as bytes', () async {
+        final dir = Directory.systemTemp.createTempSync('schulpult_saf_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final calls = <MethodCall>[];
+        var fail = false;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          final args = call.arguments as Map;
+          if (args['path'] != null) expect(File(args['path'] as String).readAsStringSync(), 'pdf', reason: 'still there while written');
+          if (fail) throw PlatformException(code: 'not_writable');
+          return null;
+        });
+        final target = SafDocsTarget(tree);
+        final src = File('${dir.path}/0')..writeAsStringSync('pdf');
+        await target.writeFile('DBI/a.pdf', src);
+        expect(calls.single.method, 'docsWrite');
+        expect(calls.single.arguments, {'tree': tree, 'rel': 'DBI/a.pdf', 'path': src.path});
+        expect(src.existsSync(), isFalse);
+
+        calls.clear();
+        await target.writeText('DBI/Hinweis.md', 'Größe');
+        final bytes = (calls.single.arguments as Map)['bytes'];
+        expect(bytes, isA<Uint8List>());
+        expect(utf8.decode(bytes as Uint8List), 'Größe');
+
+        fail = true;
+        final failed = File('${dir.path}/1')..writeAsStringSync('pdf');
+        await expectLater(target.writeFile('DBI/b.pdf', failed), throwsA(isA<DocsFolderException>()));
+        expect(failed.existsSync(), isFalse, reason: 'no temp file left when writing fails');
+      });
+
+      test('read, delete and check; errors are typed', () async {
+        messenger.setMockMethodCallHandler(channel, (call) async => switch (call.method) {
+              'docsRead' when (call.arguments as Map)['rel'] == 'a.md' => Uint8List.fromList(utf8.encode('# Notiz')),
+              'docsRead' => null,
+              'docsDelete' => null,
+              _ => throw PlatformException(code: 'no_access'),
+            });
+        final target = SafDocsTarget(tree);
+        expect(await target.read('a.md'), '# Notiz');
+        expect(await target.read('b.md'), isNull);
+        await target.delete('a.md');
+        await expectLater(
+          target.check(),
+          throwsA(isA<DocsFolderException>().having((e) => e.code, 'code', 'no_access')),
+        );
+      });
     });
   });
 

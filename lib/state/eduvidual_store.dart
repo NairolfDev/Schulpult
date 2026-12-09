@@ -6,6 +6,7 @@ import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/course_materials.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/services/eduvidual_documents.dart';
+import 'package:units/core/services/files_bridge.dart';
 import 'package:units/core/services/material_files.dart';
 import 'package:units/core/storage/local_cache.dart';
 
@@ -74,6 +75,11 @@ class EduvidualStore extends ChangeNotifier {
   /// Documents sync into a local folder: desktop only.
   static bool get documentsSupported =>
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+
+  /// The documents folder syncs here: desktops, and Android on a
+  /// Chromebook/Googlebook or an external monitor (a folder picked through
+  /// the system).
+  static bool get canSyncDocs => documentsSupported || FilesBridge.desktop.value;
   String? get docsFolder => _docsFolder;
 
   /// Size limit per file in the documents folder in MB (0: none).
@@ -516,7 +522,7 @@ class EduvidualStore extends ChangeNotifier {
   Future<void> foregroundExtras() async {
     await prefetchContents();
     final last = _docsSyncedAt;
-    if (documentsSupported && (last == null || _clock().difference(last) >= const Duration(hours: 3))) {
+    if (canSyncDocs && (last == null || _clock().difference(last) >= const Duration(hours: 3))) {
       await syncDocuments();
     }
   }
@@ -655,7 +661,7 @@ class EduvidualStore extends ChangeNotifier {
   Future<void> _syncDocuments() async {
     final folder = _docsFolder;
     final scope = _scope;
-    if (folder == null || !_hasToken) return;
+    if (folder == null || !_hasToken || !canSyncDocs) return;
     _docsSyncing = true;
     _docsError = null;
     notifyListeners();
@@ -663,7 +669,7 @@ class EduvidualStore extends ChangeNotifier {
       final client = await _ensureClient();
       if (client == null) return;
       final result = await EduvidualDocuments(
-        root: Directory(folder),
+        target: folder.startsWith('content://') ? SafDocsTarget(folder) : IoDocsTarget(Directory(folder)),
         // With texts for the notes, never the lean cache; old years are not
         // kept in memory.
         contents: (id) => _courses.any((c) => c.id == id) ? _full(id) : client.courseContents(id),
