@@ -611,6 +611,50 @@ void main() {
       expect(again.docsResult, isNotNull);
     });
 
+    test('a file the folder sync brings is not "new" once its subject is opened', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      String sheet(int id, DateTime modified) => jsonEncode({
+            'id': id,
+            'name': 'Blatt $id',
+            'modname': 'resource',
+            'contents': [
+              {
+                'type': 'file',
+                'filename': 'blatt$id.pdf',
+                'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/$id/blatt$id.pdf',
+                'filesize': 3,
+                'timemodified': modified.millisecondsSinceEpoch ~/ 1000,
+              },
+            ],
+          });
+      var sheets = [sheet(1, now.subtract(const Duration(days: 1)))];
+      var clock = now;
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => clock,
+        clientFactory: () => EduvidualClient(
+          httpClient: _server([], contents: (id) => id == '7001' ? '[{"name":"Woche 1","summary":"","modules":[${sheets.join(',')}]}]' : '[]'),
+        ),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.prefetchContents();
+      await store.setDocsFolder(root.path);
+
+      // The teacher uploads a sheet an hour later; the folder sync at 4 h brings it.
+      sheets = [...sheets, sheet(2, now.add(const Duration(hours: 1)))];
+      clock = now.add(const Duration(hours: 4));
+      await store.syncDocuments();
+      final course = store.currentCourses.firstWhere((c) => c.id == 7001);
+      final added = materialsOf([course], store.contents, const [], siteUrl: store.siteUrl)
+          .firstWhere((m) => m.file?.name == 'blatt2.pdf');
+      expect(File('${root.path}/Softwareentwicklung 4AHITN 2026 27/00 Woche 1/blatt2.pdf').existsSync(), isTrue);
+      await store.markMaterialsSeen('SEW');
+      expect(isNewMaterial(added, store.materialsSeen('SEW')), isFalse);
+    });
+
     test('"clear cache" saves the offline course contents again right away', () async {
       var offline = false;
       const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');

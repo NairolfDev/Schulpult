@@ -544,11 +544,11 @@ class EduvidualStore extends ChangeNotifier {
   /// After a sync while the app is open, never in the background job:
   /// course contents (every 6 h) and the documents folder (every 3 h).
   Future<void> foregroundExtras() async {
-    await prefetchContents();
     final last = _docsSyncedAt;
-    if (canSyncDocs && (last == null || _clock().difference(last) >= const Duration(hours: 3))) {
-      await syncDocuments();
-    }
+    final docsDue = canSyncDocs && _docsFolder != null && (last == null || _clock().difference(last) >= const Duration(hours: 3));
+    // The folder sync loads the contents itself, fresh.
+    if (docsDue) return syncDocuments();
+    await prefetchContents();
   }
 
   /// The offline contents went with "clear cache": the next sync saves them
@@ -745,11 +745,14 @@ class EduvidualStore extends ChangeNotifier {
     try {
       final client = await _ensureClient();
       if (client == null) return;
+      // This year's contents fresh: also the offline copy, and what "neu"
+      // counts from once a subject is opened.
+      await prefetchContents(force: true);
       final result = await EduvidualDocuments(
         target: folder.startsWith('content://') ? SafDocsTarget(folder) : IoDocsTarget(Directory(folder)),
-        // Fresh, with texts for the notes (never the lean cache), and kept
-        // as this session's copy; old years are not kept in memory.
-        contents: (id) => _courses.any((c) => c.id == id) ? _fetchContents(id) : client.courseContents(id),
+        // With texts for the notes, never the lean cache; old years are not
+        // kept in memory.
+        contents: (id) => currentCourses.any((c) => c.id == id) ? _full(id) : client.courseContents(id),
         download: client.downloadFile,
         fetch: (url, target) => client.downloadTo(url, target),
         maxBytes: _docsLimitMb * 1024 * 1024,
