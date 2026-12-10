@@ -80,8 +80,9 @@ Bei einem privaten Repository antwortet GitHub mit 404, und die App meldet einfa
 Ab 4.0.1 stellt der Job `winget` bei jedem finalen Release einen Pull Request an [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) (über [winget-releaser](https://github.com/vedantmgoyal9/winget-releaser)). Vorabversionen gehen nicht zu winget.
 
 Einmalig:
-1. `microsoft/winget-pkgs` nach `NairolfDev/winget-pkgs` forken.
-2. Einen klassischen Personal Access Token mit dem Scope `public_repo` anlegen und als Secret `WINGET_TOKEN` speichern. Ohne das Secret überspringt der Job den Schritt.
+1. Ein eigenes GitHub-Konto für den Bot anlegen, **ohne** Zugriff auf `NairolfDev/Schulpult`. Der Job gibt den Token an Code, der nicht fest gepinnt ist (winget-releaser lädt `cargo-binstall@main` und das neueste komac). Ein Token mit Schreibrecht auf Schulpult könnte so ein falsches Setup in ein Release legen, und das Ein-Klick-Update würde es installieren.
+2. Mit dem Bot-Konto `microsoft/winget-pkgs` forken.
+3. Für das Bot-Konto einen klassischen Personal Access Token mit dem Scope `public_repo` anlegen und hier als Secret `WINGET_TOKEN` speichern, den Kontonamen als Variable: `gh variable set WINGET_FORK_USER --body <bot-konto>`. Fehlt eins von beiden, überspringt der Job den Schritt.
 
 Der erste Eintrag (4.0.0) entstand von Hand; spätere Versionen übernehmen seine Felder:
 

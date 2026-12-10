@@ -12,8 +12,10 @@
 #   UNITS_KEY_ALIAS           key alias
 #   UNITS_KEY_PASSWORD        key password
 #   PLAY_SERVICE_ACCOUNT_JSON (optional) Google Play upload, see docs/PLAY_STORE.md
-#   WINGET_TOKEN              (optional) classic PAT (public_repo) for winget, see docs/RELEASING.md
+#   WINGET_TOKEN              (optional) classic PAT (public_repo) of a bot account
+#                             without access to this repo, see docs/RELEASING.md
 # Variables (optional):
+#   WINGET_FORK_USER          that bot account (owns the winget-pkgs fork)
 #   PLAY_TRACK                default "internal"
 #   PLAY_WEAR_TRACK           default "wear:internal"
 #   PLAY_RELEASE_STATUS       default "draft" (use "completed" once the app is live)
@@ -416,7 +418,9 @@ jobs:
     # (submitted by hand); this updates it, see docs/RELEASING.md.
     if: needs.meta.outputs.publish == 'true' && needs.meta.outputs.prerelease == 'false'
     env:
-      HAS_WINGET: ${{ secrets.WINGET_TOKEN != '' }}
+      # The action runs code that is not pinned (cargo-binstall@main, the
+      # latest komac) with the token: never one that can write to this repo.
+      HAS_WINGET: ${{ secrets.WINGET_TOKEN != '' && vars.WINGET_FORK_USER != '' }}
     steps:
       - name: Pull request to microsoft/winget-pkgs
         if: env.HAS_WINGET == 'true'
@@ -426,7 +430,8 @@ jobs:
           version: ${{ needs.meta.outputs.version }}
           installers-regex: '-windows-setup\.exe$'
           release-tag: ${{ github.ref_name }}
+          fork-user: ${{ vars.WINGET_FORK_USER }}
           token: ${{ secrets.WINGET_TOKEN }}
       - name: Skipped
         if: env.HAS_WINGET != 'true'
-        run: echo "WINGET_TOKEN not set – winget submission skipped (see docs/RELEASING.md)."
+        run: echo "WINGET_TOKEN or WINGET_FORK_USER not set – winget submission skipped (see docs/RELEASING.md)."
