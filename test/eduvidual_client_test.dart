@@ -932,6 +932,7 @@ void main() {
       late List<http.Request> requests;
       late DateTime clock;
       late AppController controller;
+      late _GatedUntis untis;
       Completer<void>? gate; // holds file downloads while set
       var broken = false; // the course list of all years fails
       var downloading = false;
@@ -970,10 +971,11 @@ void main() {
               ? http.Response('', 503)
               : null,
         );
+        untis = _GatedUntis(clock: () => clock);
         controller = AppController(
           cache: LocalCache(),
           clock: () => clock,
-          clientFactory: () => DemoUntisClient(clock: () => clock),
+          clientFactory: () => untis,
           eduvidualClientFactory: () => EduvidualClient(
             httpClient: MockClient((r) async {
               if (r.method == 'GET') {
@@ -1033,6 +1035,28 @@ void main() {
         await sync;
         await settle();
         expect(File('${root.path}/Softwareentwicklung 4AHITN 2026 27/00 Woche 1/blatt1.pdf').existsSync(), isTrue);
+      });
+
+      test('a clear during a sync does not wait for the folder sync it started', () async {
+        untis.gate = Completer<void>();
+        gate = Completer<void>();
+        final sync = controller.refreshAll();
+        while (!downloading) {
+          await pumpEventQueue(); // its folder sync waits for a file
+        }
+        expect(controller.isSyncing, isTrue);
+        var cleared = false;
+        final clearing = controller.clearCache().then((_) => cleared = true);
+        await pumpEventQueue();
+        untis.gate!.complete();
+        await sync;
+        await pumpEventQueue();
+        expect(cleared, isTrue, reason: 'the confirmation does not wait for the downloads');
+        expect(controller.eduvidual.docsSyncing, isTrue);
+        gate!.complete();
+        await clearing;
+        await settle();
+        expect(await saved(), isNotNull);
       });
     });
 

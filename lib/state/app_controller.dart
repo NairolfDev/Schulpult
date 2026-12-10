@@ -1475,8 +1475,9 @@ class AppController extends ChangeNotifier {
     final joined = isSyncing;
     await refreshAll();
     // A sync that was running already may have done its Eduvidual extras
-    // before the clear: once more, for the offline course contents.
-    if (joined && _persist) await eduvidual.foregroundExtras();
+    // before the clear: once more, for the offline course contents (not
+    // awaited: a folder sync they join can take minutes).
+    if (joined && _persist) unawaited(eduvidual.foregroundExtras());
   }
 
   // ---------------------------------------------------------------------------
