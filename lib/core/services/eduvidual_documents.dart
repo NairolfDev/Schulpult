@@ -205,9 +205,15 @@ class EduvidualDocuments {
             for (final f in realFiles) {
               var rel = pathFor(dirs[course.id]!, i, section, m, f);
               if (!claimed.add(rel.toLowerCase())) {
-                // Two activities with an "Angabe.pdf": the second gets a folder.
-                rel = '$dir/${_moduleName(m)}/${safeName(f.name, fallback: 'Datei')}';
-                claimed.add(rel.toLowerCase());
+                // Two activities with an "Angabe.pdf": the second gets a
+                // folder, any further one a number as well.
+                final name = safeName(f.name, fallback: 'Datei');
+                final dot = name.lastIndexOf('.');
+                final (stem, ext) = dot > 0 ? (name.substring(0, dot), name.substring(dot)) : (name, '');
+                rel = '$dir/${_moduleName(m)}/$name';
+                for (var k = 2; !claimed.add(rel.toLowerCase()); k++) {
+                  rel = '$dir/${_moduleName(m)}/$stem ($k)$ext';
+                }
               }
               final placeholder = '$rel (zu groß).md';
               final have = copyAt(rel);
@@ -338,16 +344,20 @@ class EduvidualDocuments {
 
   /// Where the sync puts [f] of [m], relative to the root and always with
   /// `/`: `<Kurs>/<NN Abschnitt>/[<Ordner>/<Unterpfad>/]<Datei>`.
-  static String pathFor(String courseDir, int index, EduvidualSection section, EduvidualModule m, EduvidualFile f) => [
-        courseDir,
-        sectionDir(index, section),
-        if (m.module == 'folder') ...[
-          _moduleName(m),
-          for (final p in f.path.split('/'))
-            if (p.isNotEmpty) safeName(p, fallback: '_'),
-        ],
-        safeName(f.name, fallback: 'Datei'),
-      ].join('/');
+  /// Files in a sub path (a book's chapters, all "index.html") go below the
+  /// activity like a folder's.
+  static String pathFor(String courseDir, int index, EduvidualSection section, EduvidualModule m, EduvidualFile f) {
+    final sub = [
+      for (final p in f.path.split('/'))
+        if (p.isNotEmpty) safeName(p, fallback: '_'),
+    ];
+    return [
+      courseDir,
+      sectionDir(index, section),
+      if (m.module == 'folder' || sub.isNotEmpty) ...[_moduleName(m), ...sub],
+      safeName(f.name, fallback: 'Datei'),
+    ].join('/');
+  }
 
   /// Markdown for an activity: title, description and its links.
   static String moduleNote(EduvidualModule m) {

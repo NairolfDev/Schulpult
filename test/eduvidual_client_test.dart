@@ -2187,6 +2187,40 @@ void main() {
       expect(target.writes, isEmpty, reason: 'nothing swaps places');
     });
 
+    test('documents sync: book chapters and a third file of one name each keep theirs', () async {
+      final target = _MemoryTarget();
+      final sections = [
+        EduvidualSection.fromJson({
+          'name': 'Woche 1',
+          'summary': '',
+          'modules': [
+            // Moodle gives every chapter of a book as "index.html", size 0.
+            {'id': 5, 'name': 'Skriptum', 'modname': 'book', 'contents': [
+              for (final chapter in [11, 12, 13])
+                {'type': 'file', 'filename': 'index.html', 'filepath': '/$chapter/', 'filesize': 0,
+                  'fileurl': 'https://www.eduvidual.at/pluginfile.php/5/mod_book/chapter/$chapter/index.html'},
+            ]},
+            for (final id in [1, 2, 3])
+              {'id': id, 'name': 'Übung', 'modname': 'resource', 'contents': [
+                {'type': 'file', 'filename': 'Angabe.pdf', 'fileurl': 'https://www.eduvidual.at/pluginfile.php/$id/Angabe.pdf', 'filesize': 1},
+              ]},
+          ],
+        }),
+      ];
+      // A file holds the URL it came from.
+      final docs = EduvidualDocuments(target: target, contents: (_) async => sections, download: (url) async => utf8.encode(url));
+      const course = EduvidualCourse(id: 7, fullName: 'Mathe', shortName: 'M');
+      await docs.sync([course]);
+      String at(String rel) => utf8.decode(target.files[rel] ?? const [], allowMalformed: true);
+      for (final chapter in [11, 12, 13]) {
+        expect(at('Mathe/00 Woche 1/Skriptum/$chapter/index.html'), contains('/chapter/$chapter/'));
+      }
+      expect(at('Mathe/00 Woche 1/Angabe.pdf'), contains('/1/'));
+      expect(at('Mathe/00 Woche 1/Übung/Angabe.pdf'), contains('/2/'));
+      expect(at('Mathe/00 Woche 1/Übung/Angabe (2).pdf'), contains('/3/'));
+      expect(target.files.keys.where((k) => k.endsWith('.html') || k.endsWith('.pdf')), hasLength(6));
+    });
+
     test('documents sync: a folder in other case is the same folder; names never end in a dot', () async {
       final target = _MemoryTarget()..files['Mathe/00 woche 1/a.pdf'] = [9, 9, 9];
       final sections = [
