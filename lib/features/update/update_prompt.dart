@@ -122,9 +122,13 @@ class UpdatePrompter {
     final progress = ValueNotifier<double>(0);
     final done = ValueNotifier<bool>(false);
     var cancelled = false;
-    unawaited(showDialog<void>(
+    // Its own route: closed on failure even under a sheet that opened above
+    // it meanwhile (the grade prompt after the sync it waits for).
+    final route = DialogRoute<void>(
       context: ctx,
       barrierDismissible: false,
+      themes: InheritedTheme.capture(from: ctx, to: navigator.context),
+      traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.system_update_rounded),
         title: Text(l10n.updateDownloading),
@@ -159,7 +163,8 @@ class UpdatePrompter {
           ),
         ],
       ),
-    ));
+    );
+    unawaited(navigator.push(route));
     try {
       await _service.download(
         update.asset!,
@@ -171,14 +176,14 @@ class UpdatePrompter {
     } on DownloadCancelled {
       return true;
     } catch (_) {
-      if (!cancelled) navigator.pop();
+      if (route.isActive) navigator.removeRoute(route);
       return cancelled;
     }
     done.value = true;
     try {
       await installAndQuit(file.path, busy: busy);
     } catch (_) {
-      navigator.pop();
+      if (route.isActive) navigator.removeRoute(route);
       return false;
     }
     return true;

@@ -378,6 +378,26 @@ void main() {
       expect(update.opened, isEmpty);
     });
 
+    testWidgets('a setup that cannot start closes its dialog, not a sheet that opened above it', (tester) async {
+      var syncing = true;
+      final update = await offerUpdate(tester, served: 1000, busy: () => syncing);
+      UpdatePrompter.startSetup = (setup, args) async => throw const FileSystemException('blocked', 'setup.exe');
+      await settle(tester, () => find.text('Schulpult wird aktualisiert und startet gleich neu.').evaluate().isNotEmpty);
+      // The sync it waits for ends and opens the grade prompt.
+      unawaited(showModalBottomSheet<void>(
+        context: tester.element(find.byType(Scaffold).first),
+        builder: (_) => const Text('Neue Noten'),
+      ));
+      await tester.pumpAndSettle();
+      syncing = false;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Update wird geladen'), findsNothing);
+      expect(find.text('Neue Noten'), findsOneWidget);
+      expect(update.opened.single.toString(), setupUrl, reason: 'the browser instead');
+      expect(update.quit(), 0);
+    });
+
     testWidgets('a broken download goes to the browser instead, also when started from Settings', (tester) async {
       final update = await offerUpdate(tester, served: 700, busy: () => false, nested: true);
       await settle(tester, () => update.opened.isNotEmpty);
