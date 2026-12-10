@@ -354,8 +354,10 @@ void main() {
 
       expect(controller.activeProfile?.schoolLoginName, 'c');
       expect(controller.exams, isEmpty, reason: 'C has no exams: these would be A\'s');
-      expect(other.fetched, isNotEmpty, reason: 'C syncs its timetable');
       final week = AppController.currentSchoolWeek(mondayMorning);
+      // Only C's own sync loads this week; A's leftover prefetch (through
+      // the new client) loads the weeks around it.
+      expect(other.fetched, contains(week), reason: 'C syncs its timetable');
       for (final monday in [week, week.add(const Duration(days: 7))]) {
         expect(controller.lessonsForWeek(monday), isEmpty, reason: 'no lessons of A in C ($monday)');
       }
