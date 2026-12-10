@@ -474,7 +474,10 @@ class EduvidualStore extends ChangeNotifier {
       for (final mod in sections[i].modules) {
         if (mod.id != m.moduleId || !mod.files.any((x) => x.url == f.url)) continue;
         final rel = EduvidualDocuments.pathFor(dir, i, sections[i], mod, f);
-        if (_docsFiles[rel]?.size != f.size) return null;
+        // Complete and not older than the teacher's version (as in the sync).
+        final have = _docsFiles[rel];
+        if (have == null || have.size != f.size) return null;
+        if (have.modified != null && f.modified != null && have.modified!.isBefore(f.modified!)) return null;
         return File([folder, ...rel.split('/')].join(Platform.pathSeparator));
       }
     }

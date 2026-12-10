@@ -927,7 +927,8 @@ void main() {
           'name': 'Woche 1',
           'modules': [
             {'id': 11, 'name': 'Skriptum', 'modname': 'resource', 'contents': [
-              {'type': 'file', 'filename': 'skript.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/1/skript.pdf', 'filesize': 3},
+              {'type': 'file', 'filename': 'skript.pdf', 'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/1/skript.pdf', 'filesize': 3,
+                'timemodified': 1790812800}, // 1 October 2026
             ]},
           ],
         },
@@ -961,6 +962,14 @@ void main() {
       synced.deleteSync();
       expect((await store.download(m)).path, startsWith(base.path));
       expect(downloads(), 1, reason: 'deleted meanwhile: it loads into the cache');
+      expect(store.localFile(m)?.path, startsWith(base.path));
+
+      // A copy from before the teacher's version, of the same size (a
+      // corrected sheet): not that one until the sync brings the new one.
+      synced
+        ..writeAsStringSync('abc')
+        ..setLastModifiedSync(DateTime(2026, 9, 1));
+      await store.setDocsFolder(root.path); // reads the folder again
       expect(store.localFile(m)?.path, startsWith(base.path));
     });
 
@@ -2185,6 +2194,24 @@ void main() {
       target.writes.clear();
       await docs.sync([course]);
       expect(target.writes, isEmpty, reason: 'nothing swaps places');
+    });
+
+    test('documents sync: the temp folder of a sync killed a day ago goes, a running one stays', () async {
+      String temp(String name) => '${Directory.systemTemp.path}${Platform.pathSeparator}$name';
+      final killed = Directory(temp('schulpult_sync_0_killed'))..createSync();
+      File('${killed.path}${Platform.pathSeparator}0.part').writeAsBytesSync([1, 2, 3]);
+      final running = Directory.systemTemp.createTempSync('schulpult_sync_${DateTime.now().millisecondsSinceEpoch}_');
+      final other = Directory.systemTemp.createTempSync('schulpult_other_0_');
+      addTearDown(() {
+        for (final d in [killed, running, other]) {
+          if (d.existsSync()) d.deleteSync(recursive: true);
+        }
+      });
+      await EduvidualDocuments(target: _MemoryTarget(), contents: (_) async => const [], download: (_) async => const [])
+          .sync(const [EduvidualCourse(id: 7, fullName: 'Mathe', shortName: 'M')]);
+      expect(killed.existsSync(), isFalse);
+      expect(running.existsSync(), isTrue, reason: 'may be another window\'s sync');
+      expect(other.existsSync(), isTrue, reason: 'not ours');
     });
 
     test('documents sync: book chapters and a third file of one name each keep theirs', () async {

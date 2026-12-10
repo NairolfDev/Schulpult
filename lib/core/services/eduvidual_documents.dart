@@ -155,7 +155,8 @@ class EduvidualDocuments {
     // Folders ignore case on Windows, macOS and Android: "woche 1" is "Woche 1".
     final lower = {for (final e in existing.entries) e.key.toLowerCase(): e.value};
     ({int size, DateTime? modified})? copyAt(String rel) => existing[rel] ?? lower[rel.toLowerCase()];
-    final tmp = await Directory.systemTemp.createTemp('schulpult_sync_');
+    await _dropKilledSyncs();
+    final tmp = await Directory.systemTemp.createTemp('schulpult_sync_${DateTime.now().millisecondsSinceEpoch}_');
     var n = 0;
     final claimed = <String>{};
     // A copy saved after the teacher's version (notes in a PDF opened from
@@ -290,6 +291,26 @@ class EduvidualDocuments {
       }
     }
     return DocumentSyncResult(downloaded: downloaded, notes: notes, unchanged: unchanged, skipped: skipped, failed: failed);
+  }
+
+  /// A sync that was killed (Quit, the update, shutting down) leaves its temp
+  /// folder with a partial download: gone after a day, by the start time in
+  /// its name (a running one may be another window's).
+  static Future<void> _dropKilledSyncs() async {
+    final dayAgo = DateTime.now().subtract(const Duration(days: 1)).millisecondsSinceEpoch;
+    try {
+      await for (final e in Directory.systemTemp.list()) {
+        final started = RegExp(r'schulpult_sync_(\d+)_[^\\/]*$').firstMatch(e.path)?.group(1);
+        if (e is! Directory || started == null || int.parse(started) >= dayAgo) continue;
+        try {
+          await e.delete(recursive: true);
+        } on FileSystemException {
+          // Another user's, or in use: next time.
+        }
+      }
+    } on FileSystemException {
+      // Next time.
+    }
   }
 
   /// Folder of each course below the root: "SJ 26/27 5B DBI" goes to
