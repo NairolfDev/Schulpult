@@ -43,10 +43,35 @@ class TasksScreen extends StatefulWidget {
 
 class _TasksScreenState extends State<TasksScreen> {
   String? _handledAction;
+  GoRouteInformationProvider? _routes;
+  RouteInformation? _link;
+  int _links = 0;
+
+  /// Every link here (go or push) opens its tab, also one to the address
+  /// already shown after a tab was picked by hand. A router refresh (the
+  /// controller notifies) or the address the router reports back is none.
+  void _onRoute() {
+    final info = _routes!.value;
+    if (identical(info, _link) || info.state is! RouteInformationState || info.uri.path != '/tasks') return;
+    _link = info;
+    setState(() => _links++);
+  }
+
+  @override
+  void dispose() {
+    _routes?.removeListener(_onRoute);
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final routes = GoRouter.maybeOf(context)?.routeInformationProvider;
+    if (routes != _routes) {
+      _routes?.removeListener(_onRoute);
+      _routes = routes?..addListener(_onRoute);
+      _link = routes?.value; // opened this screen: the first build handles it
+    }
     String? action;
     try {
       action = GoRouterState.of(context).uri.queryParameters['action'];
@@ -78,7 +103,7 @@ class _TasksScreenState extends State<TasksScreen> {
     return DefaultTabController(
       // Every new link opens its tab, also one to the tab the URL names
       // already (a search hit after switching tabs by hand).
-      key: ValueKey('tasks-${_location(context)}'),
+      key: ValueKey('tasks-${_location(context)}-$_links'),
       length: tabs.length,
       initialIndex: initial,
       child: Scaffold(

@@ -1522,6 +1522,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(DefaultTabController.of(tester.element(find.byType(MaterialsTab))).index, 3);
     expect(find.text('aufzeichnung.mp4'), findsOneWidget);
+
+    // The same link once more after picking a tab by hand. A refresh of the
+    // router (the controller notifies, e.g. after a sync) is no link.
+    await tester.tap(find.textContaining('Hausübungen'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => controller.updateSettings(controller.settings));
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 2, reason: 'a refresh keeps the tab');
+    router.go('/tasks?tab=docs&subject=NVS');
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3, reason: 'the same link again');
   });
 
   testWidgets('materials tab without Eduvidual offers to connect', (tester) async {
