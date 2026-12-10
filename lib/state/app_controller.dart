@@ -713,11 +713,15 @@ class AppController extends ChangeNotifier {
         );
       }
 
-      if (previous != null && previous.id != profile.id) {
-        unawaited(_client.logout());
-      }
       final switching = previous?.id != profile.id;
-      if (switching) _resetProfileState();
+      if (switching) {
+        // As in activateProfile: the old profile's running sync would save its
+        // data under the new one, or stand in for the new one's first sync.
+        await _syncFuture?.catchError((_) {});
+        await _eduvidualSync?.catchError((_) {});
+        if (previous != null) unawaited(_client.logout());
+        _resetProfileState();
+      }
 
       _activeProfile = profile;
       _client = client;
@@ -810,6 +814,10 @@ class AppController extends ChangeNotifier {
     if (removed.isEmpty) return;
     if (wasActive) {
       await _client.logout();
+      // Before its storage goes: a sync still running for it then saves
+      // nothing (no profile, no session, no Eduvidual scope).
+      _resetProfileState();
+      _activeProfile = null;
     }
     Object? folder;
     if (!removed.first.isDemo) {
@@ -828,8 +836,6 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    _resetProfileState();
-    _activeProfile = null;
     await _cache.saveLastProfileId(null);
     if (_profiles.isEmpty) {
       _phase = AppPhase.onboarding;

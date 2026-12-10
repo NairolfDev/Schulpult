@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
@@ -24,12 +25,19 @@ const _profile = SchoolProfile(
   schoolDisplayName: 'HTBLA Grieskirchen',
 );
 
-/// WebUntis whose timetable answers only after [release].
+/// WebUntis whose timetable (or, with [gateExams], exams) answers only
+/// after [release].
 class _GatedUntis extends DemoUntisClient {
-  _GatedUntis({super.clock});
+  _GatedUntis({super.clock, this.gateExams = false});
 
+  final bool gateExams;
   final started = Completer<void>();
   final release = Completer<void>();
+
+  Future<void> _gate() async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+  }
 
   @override
   Future<List<UntisLesson>> getTimetable({
@@ -38,9 +46,33 @@ class _GatedUntis extends DemoUntisClient {
     required DateTime start,
     required DateTime end,
   }) async {
-    if (!started.isCompleted) started.complete();
-    await release.future;
+    if (!gateExams) await _gate();
     return super.getTimetable(elementId: elementId, elementType: elementType, start: start, end: end);
+  }
+
+  @override
+  Future<List<UntisExam>> getExams(DateTime start, DateTime end) async {
+    if (gateExams) await _gate();
+    return super.getExams(start, end);
+  }
+}
+
+/// WebUntis without lessons and exams.
+class _NoExamsUntis extends _EmptyUntis {
+  _NoExamsUntis({super.clock});
+
+  @override
+  Future<List<UntisExam>> getExams(DateTime start, DateTime end) async => const [];
+}
+
+/// Runs [afterClear] once a profile's storage is cleared.
+class _HookedCache extends LocalCache {
+  Future<void> Function()? afterClear;
+
+  @override
+  Future<void> clearScope(String scope) async {
+    await super.clearScope(scope);
+    await afterClear?.call();
   }
 }
 
@@ -238,6 +270,79 @@ void main() {
       expect(controller.lessonsForWeek(monday), isEmpty, reason: 'no lessons of A in B ($monday)');
     }
     expect(controller.isSyncing, isFalse);
+  });
+
+  group('during a running sync of school A', () {
+    const a = SchoolProfile(id: 'a', server: 'a.webuntis.com', schoolLoginName: 'a', username: 'max', schoolDisplayName: 'Schule A');
+    const b = SchoolProfile(id: 'b', server: 'b.webuntis.com', schoolLoginName: 'b', username: 'eva', schoolDisplayName: 'Schule B');
+    late _GatedUntis gated;
+    late _EmptyUntis other;
+    late _HookedCache cache;
+    late AppController controller;
+    late Future<void> syncingA;
+
+    /// Activates A, whose sync then hangs in the timetable or the exams.
+    Future<void> startA({bool gateExams = false}) async {
+      seedStorage(profiles: const [a, b]);
+      for (final p in const [a, b]) {
+        await LocalCache().saveCredentials(
+          p.id,
+          SavedCredentials(server: p.server, school: p.schoolLoginName, username: p.username, password: 'secret'),
+        );
+      }
+      gated = _GatedUntis(clock: () => mondayMorning, gateExams: gateExams);
+      other = _NoExamsUntis(clock: () => mondayMorning);
+      // The first client is the constructor's.
+      final clients = <WebUntisClient>[DemoUntisClient(), gated, other];
+      cache = _HookedCache();
+      controller = AppController(cache: cache, clock: () => mondayMorning, clientFactory: () => clients.removeAt(0));
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      syncingA = controller.activateProfile('a');
+      await gated.started.future;
+    }
+
+    Future<void> settle() async {
+      for (var i = 0; i < 100 && controller.isSyncing; i++) {
+        await pumpEventQueue();
+      }
+      expect(controller.isSyncing, isFalse);
+    }
+
+    test('signing in to another school: it syncs itself, nothing of A in it', () async {
+      // A's exams are on their way (with A's client) when C signs in.
+      await startA(gateExams: true);
+      final signIn = controller.login(server: 'c.webuntis.com', school: 'c', username: 'lea', password: 'secret');
+      await pumpEventQueue(); // let the sign-in get as far as it can while A hangs
+      gated.release.complete();
+      expect(await signIn, isTrue);
+      await syncingA;
+      await settle();
+
+      expect(controller.activeProfile?.schoolLoginName, 'c');
+      expect(controller.exams, isEmpty, reason: 'C has no exams: these would be A\'s');
+      expect(other.fetched, isNotEmpty, reason: 'C syncs its timetable');
+      final week = AppController.currentSchoolWeek(mondayMorning);
+      for (final monday in [week, week.add(const Duration(days: 7))]) {
+        expect(controller.lessonsForWeek(monday), isEmpty, reason: 'no lessons of A in C ($monday)');
+      }
+    });
+
+    test('removing A: nothing of it is saved again once its storage is gone', () async {
+      await startA();
+      // A's sync runs to its end right after A's storage was cleared.
+      cache.afterClear = () async {
+        gated.release.complete();
+        await syncingA;
+      };
+      await controller.removeProfile('a');
+      await settle();
+
+      expect(controller.activeProfile?.id, 'b');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys().where((k) => k.startsWith('units_p_a_')), isEmpty);
+      expect(controller.profiles.map((p) => p.id), ['b']);
+    });
   });
 
   test('saved weeks are the ones closest in days, not in yyyymmdd numbers', () async {
