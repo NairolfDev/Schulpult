@@ -1472,7 +1472,11 @@ class AppController extends ChangeNotifier {
     _weekFetchedAt.clear();
     _todayLessons = const [];
     notifyListeners();
+    final joined = isSyncing;
     await refreshAll();
+    // A sync that was running already may have done its Eduvidual extras
+    // before the clear: once more, for the offline course contents.
+    if (joined && _persist) await eduvidual.foregroundExtras();
   }
 
   // ---------------------------------------------------------------------------

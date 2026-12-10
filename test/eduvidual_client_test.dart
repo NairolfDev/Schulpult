@@ -926,6 +926,116 @@ void main() {
       expect(await saved(), isNotNull, reason: 'the running sync does not save them again');
     });
 
+    group('"clear cache" with a documents folder', () {
+      const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+      late Directory root;
+      late List<http.Request> requests;
+      late DateTime clock;
+      late AppController controller;
+      Completer<void>? gate; // holds file downloads while set
+      var broken = false; // the course list of all years fails
+      var downloading = false;
+
+      Future<Object?> saved() => LocalCache().loadSnapshot(profile.id, EduvidualStore.contentsKey);
+      bool post(http.Request r, String fn) => r.method == 'POST' && r.bodyFields['wsfunction'] == fn;
+      int contents(int course) => requests.where((r) => post(r, EduvidualClient.fnContents) && r.bodyFields['courseid'] == '$course').length;
+      // Folder sync attempts: the first page of the course list of all years.
+      int allYears() => requests
+          .where((r) => post(r, EduvidualClient.fnCourses) && r.bodyFields['classification'] == 'all' && r.bodyFields['offset'] == '0')
+          .length;
+      Future<void> settle() async {
+        do {
+          await pumpEventQueue();
+        } while (controller.eduvidual.docsSyncing || controller.isSyncing);
+        await pumpEventQueue();
+      }
+
+      setUp(() async {
+        root = Directory.systemTemp.createTempSync('schulpult_docs_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        requests = [];
+        clock = mondayMorning;
+        gate = null;
+        broken = false;
+        downloading = false;
+        seedStorage(profiles: const [profile]);
+        await LocalCache().saveCredentials(
+          profile.id,
+          SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+        );
+        final server = _server(
+          requests,
+          contents: (id) => id == '7001' ? week([sheet(1, mondayMorning)]) : '[]',
+          answer: (call) => broken && call['wsfunction'] == EduvidualClient.fnCourses && call['classification'] == 'all'
+              ? http.Response('', 503)
+              : null,
+        );
+        controller = AppController(
+          cache: LocalCache(),
+          clock: () => clock,
+          clientFactory: () => DemoUntisClient(clock: () => clock),
+          eduvidualClientFactory: () => EduvidualClient(
+            httpClient: MockClient((r) async {
+              if (r.method == 'GET') {
+                downloading = true;
+                await gate?.future;
+              }
+              final copy = http.Request(r.method, r.url)
+                ..headers.addAll(r.headers)
+                ..bodyBytes = r.bodyBytes;
+              return http.Response.fromStream(await server.send(copy));
+            }),
+          ),
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+        await controller.activateProfile(profile.id);
+        await controller.eduvidual.connect(username: 'a', password: 'b');
+        await controller.eduvidual.prefetchContents();
+        await settle();
+        await controller.eduvidual.setDocsFolder(root.path); // never synced: due
+      });
+
+      test('a due folder sync runs once and fetches the contents once', () async {
+        final before = {for (final c in controller.eduvidual.currentCourses) c.id: contents(c.id)};
+        final lists = allYears();
+        await controller.clearCache();
+        await settle();
+        expect(controller.eduvidual.docsError, isNull);
+        expect(allYears() - lists, 1);
+        expect(
+          {for (final c in controller.eduvidual.currentCourses) c.id: contents(c.id) - before[c.id]!},
+          {for (final c in controller.eduvidual.currentCourses) c.id: 1},
+        );
+        expect(await saved(), isNotNull);
+
+        // Due again, failing before the contents: one attempt, contents saved.
+        clock = mondayMorning.add(const Duration(hours: 4));
+        broken = true;
+        final failing = allYears();
+        await controller.clearCache();
+        await settle();
+        expect(controller.eduvidual.docsError, isNotNull);
+        expect(allYears() - failing, 1, reason: 'one folder sync for one clear');
+        expect(await saved(), isNotNull);
+      });
+
+      test('while a folder sync downloads, the contents are saved again right away', () async {
+        gate = Completer<void>();
+        final sync = controller.eduvidual.syncDocuments(); // past its contents, then waits for a file
+        while (!downloading) {
+          await pumpEventQueue();
+        }
+        await controller.clearCache();
+        await pumpEventQueue();
+        expect(await saved(), isNotNull, reason: 'not only once the folder sync is done');
+        gate!.complete();
+        await sync;
+        await settle();
+        expect(File('${root.path}/Softwareentwicklung 4AHITN 2026 27/00 Woche 1/blatt1.pdf').existsSync(), isTrue);
+      });
+    });
+
     test('course files: downloaded once, a new version replaces the old, gone after disconnect', () async {
       final base = Directory.systemTemp.createTempSync('schulpult_files_');
       addTearDown(() => base.deleteSync(recursive: true));

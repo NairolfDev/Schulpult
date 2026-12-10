@@ -554,13 +554,14 @@ class EduvidualStore extends ChangeNotifier {
     await prefetchContents();
   }
 
-  /// The offline contents went with "clear cache": saved again now (by a
-  /// folder sync that is due, else the prefetch), or (offline) by the next
-  /// sync, not only 6 h after the last fetch. What "neu" counts from stays
-  /// that fetch.
+  /// The offline contents went with "clear cache": the extras of the sync
+  /// that follows save them again (offline: of the next one), not only 6 h
+  /// after the last fetch. A folder sync already running may be past its
+  /// contents: then they are fetched now. What "neu" counts from stays that
+  /// fetch.
   void forgetContentsSync() {
     _contentsCleared = true;
-    unawaited(foregroundExtras());
+    if (_docsFuture != null) unawaited(prefetchContents());
   }
 
   /// Keeps the contents of this year's courses for offline use: 4 at a time,
