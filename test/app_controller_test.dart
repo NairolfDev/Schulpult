@@ -68,11 +68,18 @@ class _NoExamsUntis extends _EmptyUntis {
 /// Runs [afterClear] once a profile's storage is cleared.
 class _HookedCache extends LocalCache {
   Future<void> Function()? afterClear;
+  Future<void> Function()? afterLastProfile;
 
   @override
   Future<void> clearScope(String scope) async {
     await super.clearScope(scope);
     await afterClear?.call();
+  }
+
+  @override
+  Future<void> saveLastProfileId(String? id) async {
+    await super.saveLastProfileId(id);
+    await afterLastProfile?.call();
   }
 }
 
@@ -108,6 +115,9 @@ class _SlowWeekUntis extends _EmptyUntis {
   DateTime? slow;
   final release = Completer<void>();
 
+  /// Every other week fails.
+  bool offline = false;
+
   @override
   Future<List<UntisLesson>> getTimetable({
     required int elementId,
@@ -115,7 +125,11 @@ class _SlowWeekUntis extends _EmptyUntis {
     required DateTime start,
     required DateTime end,
   }) async {
-    if (start == slow) await release.future;
+    if (start == slow) {
+      await release.future;
+    } else if (offline) {
+      throw const UntisNetworkException('no route to host');
+    }
     return super.getTimetable(elementId: elementId, elementType: elementType, start: start, end: end);
   }
 }
@@ -461,6 +475,41 @@ void main() {
     client.release.complete();
     await loading;
     expect(controller.isWeekCached(far), isTrue);
+  });
+
+  test('a week of an earlier activation of the profile never overwrites its stored month', () async {
+    seedStorage(profiles: const [_profile]);
+    final cache = _HookedCache();
+    await cache.saveCredentials(
+      _profile.id,
+      SavedCredentials(server: _profile.server, school: _profile.schoolLoginName, username: _profile.username, password: 'secret'),
+    );
+    final client = _SlowWeekUntis(clock: () => mondayMorning);
+    final controller = AppController(cache: cache, clock: () => mondayMorning, clientFactory: () => client);
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await controller.activateProfile(_profile.id);
+    await pumpEventQueue(); // the month is stored
+    final week = AppController.currentSchoolWeek(mondayMorning);
+    DateTime plus(int weeks) => DateTime(week.year, week.month, week.day + 7 * weeks);
+
+    final far = DateTime(2027, 2, 1);
+    client.slow = far;
+    final loading = controller.prefetchWeek(far);
+    await pumpEventQueue();
+    // Tapped again in the profile picker, offline: the old fetch ends while
+    // the profile is reset and its stored weeks are not read yet.
+    client.offline = true;
+    cache.afterLastProfile = () async {
+      cache.afterLastProfile = null;
+      client.release.complete();
+      await loading;
+    };
+    await controller.activateProfile(_profile.id);
+    await pumpEventQueue();
+    for (var w = -1; w <= 4; w++) {
+      expect(controller.isWeekCached(plus(w)), isTrue, reason: 'stored week $w');
+    }
   });
 
   test('on a weekend the stored month is the one around the coming school week', () async {
