@@ -47,6 +47,7 @@ class _TasksScreenState extends State<TasksScreen> {
   RouteInformation? _link;
   int _links = 0;
   TabController? _tabs;
+  String? _tabLink; // the last address naming a tab; a bare /tasks keeps the page
 
   /// A link here (go or push) that names a tab opens it, also one to the
   /// address already shown after another tab was picked by hand. A router
@@ -104,11 +105,12 @@ class _TasksScreenState extends State<TasksScreen> {
     final openTodos = controller.planner.openTodos.length;
     final requested = TasksScreen.tabFor(_requestedTab(context));
     final initial = math.max(0, tabs.indexOf(requested ?? 'mine'));
+    if (requested != null) _tabLink = _location(context);
 
     return DefaultTabController(
-      // Every new link opens its tab, also one to the tab the URL names
-      // already (a search hit after switching tabs by hand).
-      key: ValueKey('tasks-${_location(context)}-$_links'),
+      // Every new link naming a tab opens it, also one to the tab the URL
+      // names already (a search hit after switching tabs by hand).
+      key: ValueKey('tasks-$_tabLink-$_links'),
       length: tabs.length,
       initialIndex: initial,
       child: Builder(builder: (context) {

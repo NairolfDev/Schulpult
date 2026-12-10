@@ -1772,16 +1772,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3, reason: 'the same link again');
 
-    // The planner's nav item again keeps a tab picked by hand.
+    // The planner's nav item again keeps the tab, also one picked by hand
+    // after a link named another.
     router.go('/tasks');
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 0);
-    await tester.tap(find.descendant(of: find.byType(TabBar), matching: find.textContaining('Prüfungen')));
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3, reason: 'no tab in the link');
+    expect(find.text(nvs), findsOneWidget, reason: 'the subject list');
+    router.go('/tasks?tab=homework');
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 2);
+    final exams = find.descendant(of: find.byType(TabBar), matching: find.textContaining('Prüfungen'));
+    await tester.ensureVisible(exams);
+    await tester.pumpAndSettle();
+    await tester.tap(exams);
     await tester.pumpAndSettle();
     expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1);
     router.go('/tasks');
     await tester.pumpAndSettle();
     expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1, reason: 'no tab in the link');
+    router.go('/tasks');
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1);
   });
 
   testWidgets('materials tab without Eduvidual offers to connect', (tester) async {
