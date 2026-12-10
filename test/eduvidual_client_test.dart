@@ -1891,6 +1891,7 @@ void main() {
     router.go('/tasks?tab=homework');
     await tester.pumpAndSettle();
     expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 2);
+    final homework = router.routeInformationParser.restoreRouteInformation(router.routerDelegate.currentConfiguration)!;
     final exams = find.descendant(of: find.byType(TabBar), matching: find.textContaining('Prüfungen'));
     await tester.ensureVisible(exams);
     await tester.pumpAndSettle();
@@ -1903,6 +1904,11 @@ void main() {
     router.go('/tasks');
     await tester.pumpAndSettle();
     expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1);
+
+    // Browser back to the homework link opens its tab again.
+    await router.routeInformationProvider.didPushRouteInformation(homework);
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 2, reason: 'back to ?tab=homework');
   });
 
   testWidgets('materials tab without Eduvidual offers to connect', (tester) async {
