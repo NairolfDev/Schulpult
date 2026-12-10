@@ -1762,8 +1762,9 @@ class AppController extends ChangeNotifier {
 
   Future<void> _saveWeeks() async {
     if (!_persist) return;
-    final current = mondayOf(now);
-    // Keep the weeks closest to now; on a tie the coming week wins.
+    // Around the school week (on a weekend the coming one, like the prefetch).
+    final current = currentSchoolWeek(now);
+    // Keep the weeks closest to it; on a tie the coming week wins.
     // (Rounded: DST makes some weeks 167 or 169 hours long.)
     int rank(int key) {
       final weeks = (parseUntisDate(key).difference(current).inHours / (24 * 7)).round();

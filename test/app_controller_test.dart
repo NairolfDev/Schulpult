@@ -410,6 +410,35 @@ void main() {
     }
   });
 
+  test('on a weekend the stored month is the one around the coming school week', () async {
+    final saturday = DateTime(2026, 12, 5, 10);
+    seedStorage();
+    final client = _EmptyUntis(clock: () => saturday);
+    final online = AppController(cache: LocalCache(), clock: () => saturday, clientFactory: () => client);
+    await online.initialize();
+    expect(
+      await online.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    await online.refreshAll();
+    await pumpEventQueue();
+    final week = AppController.currentSchoolWeek(saturday); // Monday 7 December
+    DateTime plus(int weeks) => DateTime(week.year, week.month, week.day + 7 * weeks);
+    // Earlier weeks, as the snapshot of the week before holds them: nine in all.
+    for (final w in [-2, -3, -4]) {
+      await online.loadWeek(plus(w));
+    }
+    await pumpEventQueue();
+    online.dispose();
+
+    final offline = AppController(cache: LocalCache(), clock: () => saturday, clientFactory: _OfflineUntis.new);
+    addTearDown(offline.dispose);
+    await offline.initialize();
+    for (var w = -1; w <= 4; w++) {
+      expect(offline.isWeekCached(plus(w)), isTrue, reason: 'school week $w');
+    }
+  });
+
   test('a background sync stamps lastSyncedAt and keeps the school year', () async {
     seedStorage(profiles: const [_profile]);
     final cache = LocalCache();
