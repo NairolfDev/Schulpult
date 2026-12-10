@@ -239,6 +239,11 @@ jobs:
       BUILD: ${{ needs.meta.outputs.build }}
     steps:
       - uses: actions/checkout@v5
+      # Git 2.56 on the Windows image has no unzip any more; flutter-action
+      # needs it to unpack the SDK when its cache is cold.
+      - name: unzip for flutter-action
+        shell: bash
+        run: command -v unzip || choco install unzip --no-progress -y
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
