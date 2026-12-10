@@ -551,6 +551,10 @@ class EduvidualStore extends ChangeNotifier {
     }
   }
 
+  /// The offline contents went with "clear cache": the next sync saves them
+  /// again, also when this one is offline, not only 6 h after the last.
+  void forgetContentsSync() => _contentsSyncedAt = null;
+
   /// Keeps the contents of this year's courses for offline use: 4 at a time,
   /// at most every 6 h ([force]: now, pull to refresh). Offline or signed
   /// out: the cache stays as it is. Concurrent calls share one run.

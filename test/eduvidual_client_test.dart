@@ -612,6 +612,7 @@ void main() {
     });
 
     test('"clear cache" saves the offline course contents again right away', () async {
+      var offline = false;
       const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
       seedStorage(profiles: const [profile]);
       await LocalCache().saveCredentials(
@@ -622,7 +623,7 @@ void main() {
         cache: LocalCache(),
         clock: () => mondayMorning,
         clientFactory: () => DemoUntisClient(clock: () => mondayMorning),
-        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([], contents: (_) => '[]')),
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([], contents: (_) => '[]', offline: () => offline)),
       );
       addTearDown(controller.dispose);
       await controller.initialize();
@@ -635,6 +636,16 @@ void main() {
       await controller.clearCache();
       await pumpEventQueue();
       expect(await saved(), isNotNull, reason: 'for a cold start offline, not only after 6 h');
+
+      // Cleared offline: the next sync online saves them, not one 6 h later.
+      offline = true;
+      await controller.clearCache();
+      await pumpEventQueue();
+      expect(await saved(), isNull);
+      offline = false;
+      await controller.refreshAll();
+      await pumpEventQueue();
+      expect(await saved(), isNotNull);
     });
 
     test('course files: downloaded once, a new version replaces the old, gone after disconnect', () async {
