@@ -1461,6 +1461,8 @@ class AppController extends ChangeNotifier {
     if (_persist) {
       await _cache.clearDataSnapshots(_scope);
       await eduvidual.deleteDownloads();
+      // The offline course contents went too: save them again now, not in 6 h.
+      unawaited(eduvidual.prefetchContents(force: true));
     }
     _weekCache.clear();
     _weekFetchedAt.clear();

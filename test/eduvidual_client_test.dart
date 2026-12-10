@@ -569,9 +569,9 @@ void main() {
           ],
         },
       ]);
+      var served = contents;
       var clock = now;
-      EduvidualClient online() =>
-          EduvidualClient(httpClient: _server([], functions: {EduvidualClient.fnContents: contents}));
+      EduvidualClient online() => EduvidualClient(httpClient: _server([], contents: (_) => served));
       final cache = LocalCache();
       final store = EduvidualStore(cache: cache, clock: () => clock, clientFactory: online);
       addTearDown(store.dispose);
@@ -592,8 +592,12 @@ void main() {
       clock = now.add(const Duration(hours: 1));
       await store.foregroundExtras();
       expect(store.docsResult, same(first), reason: 'not again within 3 h');
+      // The teacher adds a link; the button asks Eduvidual, not this session's copy.
+      served = contents.replaceFirst('"modules":[', '"modules":[{"id":602,"name":"Neue Links","modname":"url","contents":[{"type":"url","fileurl":"https://example.org/neu"}]},');
+      expect(served, isNot(contents));
       await store.syncDocuments();
       expect(store.docsResult, isNot(same(first)), reason: 'the button always syncs');
+      expect(File('${root.path}/Mathematik 4AHITN 2026 27/00 Woche 1/Neue Links.md').existsSync(), isTrue, reason: 'what is new arrives');
 
       // A tick saves the prefs and keeps the sync time.
       await store.setDone(store.open.first, true);
@@ -605,6 +609,32 @@ void main() {
       clock = now.add(const Duration(hours: 4));
       await again.foregroundExtras();
       expect(again.docsResult, isNotNull);
+    });
+
+    test('"clear cache" saves the offline course contents again right away', () async {
+      const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+      seedStorage(profiles: const [profile]);
+      await LocalCache().saveCredentials(
+        profile.id,
+        SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+      );
+      final controller = AppController(
+        cache: LocalCache(),
+        clock: () => mondayMorning,
+        clientFactory: () => DemoUntisClient(clock: () => mondayMorning),
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([], contents: (_) => '[]')),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.activateProfile(profile.id);
+      await controller.eduvidual.connect(username: 'a', password: 'b');
+      await controller.eduvidual.prefetchContents();
+      Future<Object?> saved() => LocalCache().loadSnapshot(profile.id, EduvidualStore.contentsKey);
+      expect(await saved(), isNotNull);
+
+      await controller.clearCache();
+      await pumpEventQueue();
+      expect(await saved(), isNotNull, reason: 'for a cold start offline, not only after 6 h');
     });
 
     test('course files: downloaded once, a new version replaces the old, gone after disconnect', () async {

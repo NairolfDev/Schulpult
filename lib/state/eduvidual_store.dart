@@ -740,9 +740,9 @@ class EduvidualStore extends ChangeNotifier {
       if (client == null) return;
       final result = await EduvidualDocuments(
         target: folder.startsWith('content://') ? SafDocsTarget(folder) : IoDocsTarget(Directory(folder)),
-        // With texts for the notes, never the lean cache; old years are not
-        // kept in memory.
-        contents: (id) => _courses.any((c) => c.id == id) ? _full(id) : client.courseContents(id),
+        // Fresh, with texts for the notes (never the lean cache), and kept
+        // as this session's copy; old years are not kept in memory.
+        contents: (id) => _courses.any((c) => c.id == id) ? _fetchContents(id) : client.courseContents(id),
         download: client.downloadFile,
         fetch: (url, target) => client.downloadTo(url, target),
         maxBytes: _docsLimitMb * 1024 * 1024,
