@@ -773,6 +773,52 @@ void main() {
       await store.foregroundExtras();
       expect(store.docsError, isNotNull);
       expect(requests.skip(contents).where((r) => r.method == 'POST' && r.bodyFields['wsfunction'] == EduvidualClient.fnContents), isEmpty);
+
+      // Still failing early 6 h after the last fetch: the prefetch runs anyway.
+      clock = now.add(const Duration(hours: 13));
+      final earlier = {for (final c in store.currentCourses) c.id: calls(c.id)};
+      await store.foregroundExtras();
+      expect(store.docsError, isNotNull);
+      expect({for (final c in store.currentCourses) c.id: calls(c.id) - earlier[c.id]!}, {for (final c in store.currentCourses) c.id: 1});
+    });
+
+    test('"clear cache" with the folder sync due fetches the contents once; the next profile keeps its 6 h pause', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final requests = <http.Request>[];
+      var clock = now;
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => clock,
+        clientFactory: () => EduvidualClient(httpClient: _server(requests, contents: (id) => id == '7001' ? week([sheet(1, now)]) : '[]')),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.prefetchContents();
+      await store.setDocsFolder(root.path); // never synced: due
+      int calls(int course) => requests
+          .where((r) => r.method == 'POST' && r.bodyFields['wsfunction'] == EduvidualClient.fnContents && r.bodyFields['courseid'] == '$course')
+          .length;
+
+      // What clearCache does: forget, then the sync's extras.
+      clock = now.add(const Duration(hours: 1));
+      final before = {for (final c in store.currentCourses) c.id: calls(c.id)};
+      store.forgetContentsSync();
+      await store.foregroundExtras();
+      await pumpEventQueue();
+      expect(store.docsError, isNull);
+      expect({for (final c in store.currentCourses) c.id: calls(c.id) - before[c.id]!}, {for (final c in store.currentCourses) c.id: 1});
+
+      // Cleared in a profile without Eduvidual: the next profile's contents
+      // of an hour ago are still fresh.
+      await store.load('p2');
+      store.forgetContentsSync();
+      await pumpEventQueue();
+      await store.load('p1');
+      final contents = requests.length;
+      await store.prefetchContents();
+      expect(requests.skip(contents).where((r) => r.method == 'POST' && r.bodyFields['wsfunction'] == EduvidualClient.fnContents), isEmpty);
     });
 
     test('a course the folder sync cannot load fresh is listed, not taken from earlier', () async {

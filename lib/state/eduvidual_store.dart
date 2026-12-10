@@ -248,6 +248,7 @@ class EduvidualStore extends ChangeNotifier {
     _fullContents.clear();
     _cachedContents = {};
     _contentsSyncedAt = null;
+    _contentsCleared = false;
     if (notify) notifyListeners();
   }
 
@@ -553,12 +554,13 @@ class EduvidualStore extends ChangeNotifier {
     await prefetchContents();
   }
 
-  /// The offline contents went with "clear cache": saved again now, or
-  /// (offline) by the next sync, not only 6 h after the last fetch. What
-  /// "neu" counts from stays that fetch.
+  /// The offline contents went with "clear cache": saved again now (by a
+  /// folder sync that is due, else the prefetch), or (offline) by the next
+  /// sync, not only 6 h after the last fetch. What "neu" counts from stays
+  /// that fetch.
   void forgetContentsSync() {
     _contentsCleared = true;
-    unawaited(prefetchContents());
+    unawaited(foregroundExtras());
   }
 
   /// Keeps the contents of this year's courses for offline use: 4 at a time,
@@ -755,7 +757,9 @@ class EduvidualStore extends ChangeNotifier {
       // This year's contents fresh, once the folder could be read: also the
       // offline copy, and what "neu" counts from once a subject is opened.
       // A course that run did not refresh is asked for on its own, so its
-      // failure is listed.
+      // failure is listed. ponytail: one a prefetch already running stored
+      // before this sync joined it is fetched again; per-course fetch times
+      // if that ever costs.
       final before = <int, List<EduvidualSection>>{};
       Future<void>? fresh;
       Future<void> refreshContents() {
