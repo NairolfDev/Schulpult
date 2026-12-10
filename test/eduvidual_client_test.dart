@@ -1764,6 +1764,47 @@ void main() {
     expect(done(), isTrue, reason: 'did not finish');
   }
 
+  testWidgets('a link opens only a web page: the teacher\'s, else its page on Eduvidual', (tester) async {
+    final opened = <Uri>[];
+    final platformLaunch = MaterialTile.launch;
+    MaterialTile.launch = (url) async {
+      opened.add(url);
+      return true;
+    };
+    addTearDown(() => MaterialTile.launch = platformLaunch);
+    Map<String, dynamic> link(int id, String name, String target) => {
+          'id': id,
+          'name': name,
+          'modname': 'url',
+          'url': 'https://www.eduvidual.at/mod/url/view.php?id=$id',
+          'contents': [
+            {'type': 'url', 'fileurl': target},
+          ],
+        };
+    final controller = await signedInWithEduvidual(
+      tester,
+      (course) => jsonEncode(course != '7003'
+          ? []
+          : [
+              {'name': 'Woche 1', 'modules': [
+                link(53, 'Netzlaufwerk', 'file://203.0.113.5/share/setup.exe'),
+                link(54, 'Suche', 'search-ms:query=x&crumb=location:\\\\203.0.113.5\\share'),
+                link(55, 'Doku', 'https://example.org/doku'),
+              ]},
+            ]),
+    );
+    await showRoute(tester, controller, '/tasks?tab=docs&subject=NVS');
+    for (final name in ['Netzlaufwerk', 'Suche', 'Doku']) {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+    expect('$opened', '${[
+      Uri.parse('https://www.eduvidual.at/mod/url/view.php?id=53'),
+      Uri.parse('https://www.eduvidual.at/mod/url/view.php?id=54'),
+      Uri.parse('https://example.org/doku'),
+    ]}');
+  });
+
   testWidgets('desktop: a synced copy deleted since is loaded again when tapped', (tester) async {
     final base = Directory.systemTemp.createTempSync('schulpult_files_');
     final root = Directory.systemTemp.createTempSync('schulpult_docs_');

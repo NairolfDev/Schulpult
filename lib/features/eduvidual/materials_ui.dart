@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -267,6 +267,10 @@ class MaterialTile extends StatefulWidget {
   final CourseMaterial material;
   final bool isNew;
 
+  /// Opens a web page in the browser (tests replace it).
+  @visibleForTesting
+  static Future<bool> Function(Uri url) launch = (url) => launchUrl(url, mode: LaunchMode.externalApplication);
+
   @override
   State<MaterialTile> createState() => _MaterialTileState();
 }
@@ -279,7 +283,7 @@ class _MaterialTileState extends State<MaterialTile> {
   CourseMaterial get _m => widget.material;
 
   Future<void> _launch(Uri? url) async {
-    if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
+    if (url != null) await MaterialTile.launch(url);
   }
 
   Future<void> _open() async {
