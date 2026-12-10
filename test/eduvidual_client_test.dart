@@ -1677,6 +1677,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('aufzeichnung.mp4'), findsOneWidget);
     expect(find.text('neu'), findsNWidgets(2), reason: 'the marks stay for this visit');
+    // A link to the page shown (a search hit for one of its files) keeps it.
+    router.go(materialsLink(subject: 'NVS'));
+    await tester.pumpAndSettle();
+    expect(find.text('neu'), findsNWidgets(2), reason: 'the same page');
     expect(find.textContaining('Woche 1 · Videos'), findsOneWidget);
 
     // 60 MB: asks first; cancelling downloads nothing.
@@ -1721,6 +1725,17 @@ void main() {
     router.go('/tasks?tab=docs&subject=NVS');
     await tester.pumpAndSettle();
     expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3, reason: 'the same link again');
+
+    // The planner's nav item again keeps a tab picked by hand.
+    router.go('/tasks');
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 0);
+    await tester.tap(find.descendant(of: find.byType(TabBar), matching: find.textContaining('Prüfungen')));
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1);
+    router.go('/tasks');
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1, reason: 'no tab in the link');
   });
 
   testWidgets('materials tab without Eduvidual offers to connect', (tester) async {

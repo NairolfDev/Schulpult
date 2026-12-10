@@ -46,14 +46,19 @@ class _TasksScreenState extends State<TasksScreen> {
   GoRouteInformationProvider? _routes;
   RouteInformation? _link;
   int _links = 0;
+  TabController? _tabs;
 
-  /// Every link here (go or push) opens its tab, also one to the address
-  /// already shown after a tab was picked by hand. A router refresh (the
-  /// controller notifies) or the address the router reports back is none.
+  /// A link here (go or push) that names a tab opens it, also one to the
+  /// address already shown after another tab was picked by hand. A router
+  /// refresh (the controller notifies), the address the router reports back,
+  /// a bare /tasks (the nav item again) or the tab already shown is none:
+  /// the page stays as it is (a tab picked by hand, "neu" marks, a download).
   void _onRoute() {
     final info = _routes!.value;
-    if (identical(info, _link) || info.state is! RouteInformationState || info.uri.path != '/tasks') return;
+    final tab = TasksScreen.tabFor(info.uri.queryParameters['tab']);
+    if (identical(info, _link) || info.state is! RouteInformationState || info.uri.path != '/tasks' || tab == null) return;
     _link = info;
+    if (_tabs?.index == math.max(0, TasksScreen.tabs.indexOf(tab))) return;
     setState(() => _links++);
   }
 
@@ -106,38 +111,41 @@ class _TasksScreenState extends State<TasksScreen> {
       key: ValueKey('tasks-${_location(context)}-$_links'),
       length: tabs.length,
       initialIndex: initial,
-      child: Scaffold(
-        body: Column(
-          children: [
-            ContentWidth(child: PageHeader(title: l10n.tasksTitle)),
-            ContentWidth(
-              child: TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                tabs: [
-                  Tab(text: '${l10n.tasksTabMine} ($openTodos)'),
-                  Tab(text: '${l10n.tasksTabExams} ($exams)'),
-                  Tab(text: '${l10n.tasksTabHomework} ($openHomework)'),
-                  Tab(text: l10n.tasksTabDocs),
-                  Tab(text: l10n.tasksTabClassReg),
-                ],
+      child: Builder(builder: (context) {
+        _tabs = DefaultTabController.of(context);
+        return Scaffold(
+          body: Column(
+            children: [
+              ContentWidth(child: PageHeader(title: l10n.tasksTitle)),
+              ContentWidth(
+                child: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [
+                    Tab(text: '${l10n.tasksTabMine} ($openTodos)'),
+                    Tab(text: '${l10n.tasksTabExams} ($exams)'),
+                    Tab(text: '${l10n.tasksTabHomework} ($openHomework)'),
+                    Tab(text: l10n.tasksTabDocs),
+                    Tab(text: l10n.tasksTabClassReg),
+                  ],
+                ),
               ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  TodosTab(controller: controller),
-                  _ExamsTab(controller: controller),
-                  _HomeworkTab(controller: controller),
-                  MaterialsTab(controller: controller),
-                  _ClassRegTab(controller: controller),
-                ],
+              const Divider(height: 1),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    TodosTab(controller: controller),
+                    _ExamsTab(controller: controller),
+                    _HomeworkTab(controller: controller),
+                    MaterialsTab(controller: controller),
+                    _ClassRegTab(controller: controller),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      }),
     );
   }
 }
