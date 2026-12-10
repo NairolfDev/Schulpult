@@ -290,6 +290,32 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('the offline chip counts calendar days', (tester) async {
+    setWindowSize(tester, const Size(400, 800));
+    seedStorage();
+    var clock = DateTime(2026, 11, 30, 22); // Monday evening
+    final client = _FlakyDemoClient(clock: () => clock);
+    final controller = AppController(cache: LocalCache(), clock: () => clock, clientFactory: () => client);
+    await controller.initialize();
+    expect(
+      await controller.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    await controller.refreshAll();
+    clock = DateTime(2026, 12, 2, 21); // Wednesday, 47 h later
+    client.offline = true;
+    await controller.refreshAll();
+
+    final ticker = NowTicker(clock: () => clock);
+    await tester.pumpWidget(routerApp(controller, appRouter(controller)..go('/timetable'), ticker: ticker));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline · Stand vor 2 Tagen'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    ticker.dispose();
+    controller.dispose();
+  });
+
   testWidgets('main tabs fit at 200 % text size on a phone', (tester) async {
     setWindowSize(tester, const Size(360, 780));
     final controller = await demoController(mondayMorning);

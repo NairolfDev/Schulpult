@@ -816,11 +816,13 @@ class _OfflineChip extends StatelessWidget {
     final colors = context.colors;
     final synced = syncedAt;
     final stale = synced != null && now.difference(synced) >= const Duration(hours: 24);
+    // Calendar days (Monday 22:00 is two days before Wednesday 21:00).
+    int days(DateTime d) => DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
     final label = [
       l10n.commonOffline,
       if (synced != null)
         l10n.homeSynced(
-          stale ? l10n.commonDaysAgo(now.difference(synced).inDays) : Dates.of(context).relative(synced, now, l10n),
+          stale ? l10n.commonDaysAgo(days(synced)) : Dates.of(context).relative(synced, now, l10n),
         ),
     ].join(' · ');
     return Padding(
