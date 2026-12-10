@@ -1465,7 +1465,7 @@ class AppController extends ChangeNotifier {
     if (_persist) {
       await _cache.clearDataSnapshots(_scope);
       await eduvidual.deleteDownloads();
-      // The offline course contents went too: the sync below saves them again.
+      // The offline course contents went too.
       eduvidual.forgetContentsSync();
     }
     _weekCache.clear();

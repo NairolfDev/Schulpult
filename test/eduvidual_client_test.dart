@@ -94,6 +94,24 @@ class _OfflineUntis extends DemoUntisClient {
   }
 }
 
+/// WebUntis whose timetable waits for [gate] while one is set.
+class _GatedUntis extends DemoUntisClient {
+  _GatedUntis({super.clock});
+
+  Completer<void>? gate;
+
+  @override
+  Future<List<UntisLesson>> getTimetable({
+    required int elementId,
+    required int elementType,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    await gate?.future;
+    return super.getTimetable(elementId: elementId, elementType: elementType, start: start, end: end);
+  }
+}
+
 /// WebUntis that answers until [offline] is set.
 class _FlakyUntis extends DemoUntisClient {
   _FlakyUntis({super.clock});
@@ -690,6 +708,95 @@ void main() {
       await controller.refreshAll();
       await pumpEventQueue();
       expect(await saved(), isNotNull);
+    });
+
+    String sheet(int id, DateTime modified) => jsonEncode({
+          'id': id,
+          'name': 'Blatt $id',
+          'modname': 'resource',
+          'contents': [
+            {
+              'type': 'file',
+              'filename': 'blatt$id.pdf',
+              'fileurl': 'https://www.eduvidual.at/webservice/pluginfile.php/$id/blatt$id.pdf',
+              'filesize': 3,
+              'timemodified': modified.millisecondsSinceEpoch ~/ 1000,
+            },
+          ],
+        });
+    String week(List<String> sheets) => '[{"name":"Woche 1","summary":"","modules":[${sheets.join(',')}]}]';
+
+    test('"clear cache" offline: a file uploaded since the last fetch is still "neu"', () async {
+      var sheets = [sheet(1, now.subtract(const Duration(days: 1)))];
+      var clock = now;
+      var offline = false;
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => clock,
+        clientFactory: () => EduvidualClient(
+          httpClient: _server([], contents: (id) => id == '7001' ? week(sheets) : '[]', offline: () => offline),
+        ),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.prefetchContents();
+
+      // The teacher uploads a sheet; offline the cache is cleared and the
+      // subject opened; then a sync online brings the sheet.
+      sheets = [...sheets, sheet(2, now.add(const Duration(hours: 1)))];
+      clock = now.add(const Duration(hours: 2));
+      offline = true;
+      store.forgetContentsSync();
+      await store.prefetchContents();
+      await store.markMaterialsSeen('SEW');
+      offline = false;
+      clock = now.add(const Duration(hours: 3));
+      await store.prefetchContents();
+      final course = store.currentCourses.firstWhere((c) => c.id == 7001);
+      final added = materialsOf([course], store.contents, const [], siteUrl: store.siteUrl)
+          .firstWhere((m) => m.file?.name == 'blatt2.pdf');
+      expect(isNewMaterial(added, store.materialsSeen('SEW')), isTrue, reason: 'never shown before');
+    });
+
+    test('"clear cache" during a sync saves the offline course contents again too', () async {
+      const profile = SchoolProfile(id: 'p', server: 'demo.webuntis.com', schoolLoginName: 'demo', username: 'max', schoolDisplayName: 'Demo');
+      seedStorage(profiles: const [profile]);
+      await LocalCache().saveCredentials(
+        profile.id,
+        SavedCredentials(server: profile.server, school: profile.schoolLoginName, username: profile.username, password: 'secret'),
+      );
+      final untis = _GatedUntis(clock: () => mondayMorning);
+      final controller = AppController(
+        cache: LocalCache(),
+        clock: () => mondayMorning,
+        clientFactory: () => untis,
+        eduvidualClientFactory: () => EduvidualClient(httpClient: _server([], contents: (_) => '[]')),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.activateProfile(profile.id);
+      await controller.eduvidual.connect(username: 'a', password: 'b');
+      await controller.eduvidual.prefetchContents();
+      Future<Object?> saved() => LocalCache().loadSnapshot(profile.id, EduvidualStore.contentsKey);
+      expect(await saved(), isNotNull);
+
+      // WebUntis is slow; Eduvidual is done and found its contents fresh.
+      final gate = untis.gate = Completer<void>();
+      final sync = controller.refreshAll();
+      await pumpEventQueue();
+      while (controller.eduvidual.isSyncing) {
+        await pumpEventQueue();
+      }
+      await pumpEventQueue();
+      expect(controller.isSyncing, isTrue);
+      final clearing = controller.clearCache();
+      await pumpEventQueue();
+      gate.complete();
+      await clearing;
+      await sync;
+      await pumpEventQueue();
+      expect(await saved(), isNotNull, reason: 'the running sync does not save them again');
     });
 
     test('course files: downloaded once, a new version replaces the old, gone after disconnect', () async {

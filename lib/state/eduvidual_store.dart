@@ -75,6 +75,7 @@ class EduvidualStore extends ChangeNotifier {
   final Map<int, List<EduvidualSection>> _fullContents = {};
   Map<int, List<EduvidualSection>> _cachedContents = {};
   DateTime? _contentsSyncedAt;
+  bool _contentsCleared = false;
   Future<void>? _contentsFuture;
   Directory? _filesBase;
   Future<Directory?>? _filesBaseFuture;
@@ -551,9 +552,13 @@ class EduvidualStore extends ChangeNotifier {
     await prefetchContents();
   }
 
-  /// The offline contents went with "clear cache": the next sync saves them
-  /// again, also when this one is offline, not only 6 h after the last.
-  void forgetContentsSync() => _contentsSyncedAt = null;
+  /// The offline contents went with "clear cache": saved again now, or
+  /// (offline) by the next sync, not only 6 h after the last fetch. What
+  /// "neu" counts from stays that fetch.
+  void forgetContentsSync() {
+    _contentsCleared = true;
+    unawaited(prefetchContents());
+  }
 
   /// Keeps the contents of this year's courses for offline use: 4 at a time,
   /// at most every 6 h ([force]: now, pull to refresh). Offline or signed
@@ -565,7 +570,7 @@ class EduvidualStore extends ChangeNotifier {
     final scope = _scope;
     final last = _contentsSyncedAt;
     if (!_hasToken || scope == null) return;
-    if (!force && last != null && _clock().difference(last) < const Duration(hours: 6)) return;
+    if (!force && !_contentsCleared && last != null && _clock().difference(last) < const Duration(hours: 6)) return;
     final ids = [for (final c in currentCourses) c.id];
     try {
       for (var i = 0; i < ids.length; i += 4) {
@@ -578,6 +583,7 @@ class EduvidualStore extends ChangeNotifier {
     }
     if (scope != _scope) return;
     _contentsSyncedAt = _clock();
+    _contentsCleared = false;
     if (_materialsBaseline == null) {
       _materialsBaseline = _contentsSyncedAt;
       unawaited(_savePrefs());
