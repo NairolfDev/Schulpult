@@ -1409,7 +1409,9 @@ void main() {
     addTearDown(controller.dispose);
     final ticker = NowTicker(clock: () => now);
     addTearDown(ticker.dispose);
-    await tester.pumpWidget(routerApp(controller, appRouter(controller)..go('/tasks?tab=docs'), ticker: ticker));
+    final router = appRouter(controller)..go('/tasks?tab=docs');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
     await tester.pumpAndSettle();
     // The grade prompt sheet may open after the first sync; close it.
     if (find.byType(BottomSheet).evaluate().isNotEmpty) {
@@ -1457,6 +1459,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.descendant(of: row(nvs), matching: find.text('2 neu')), findsNothing, reason: 'seen');
     expect(controller.eduvidual.materialsSeen('NVS'), now);
+
+    // Another tab by hand, then a search hit: it opens the subject's list.
+    await tester.tap(find.textContaining('Hausübungen'));
+    await tester.pumpAndSettle();
+    router.go('/tasks?tab=docs&subject=NVS');
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(MaterialsTab))).index, 3);
+    expect(find.text('aufzeichnung.mp4'), findsOneWidget);
   });
 
   testWidgets('materials tab without Eduvidual offers to connect', (tester) async {

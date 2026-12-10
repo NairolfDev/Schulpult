@@ -76,7 +76,9 @@ class _TasksScreenState extends State<TasksScreen> {
     final initial = math.max(0, tabs.indexOf(requested ?? 'mine'));
 
     return DefaultTabController(
-      key: ValueKey('tasks-$requested'),
+      // Every new link opens its tab, also one to the tab the URL names
+      // already (a search hit after switching tabs by hand).
+      key: ValueKey('tasks-${_location(context)}'),
       length: tabs.length,
       initialIndex: initial,
       child: Scaffold(
@@ -115,11 +117,13 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 }
 
-String? _requestedTab(BuildContext context) {
+String? _requestedTab(BuildContext context) => Uri.parse(_location(context)).queryParameters['tab'];
+
+String _location(BuildContext context) {
   try {
-    return GoRouterState.of(context).uri.queryParameters['tab'];
+    return GoRouterState.of(context).uri.toString();
   } catch (_) {
-    return null; // not inside a GoRouter (tests)
+    return ''; // not inside a GoRouter (tests)
   }
 }
 
