@@ -1128,7 +1128,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _fetchWeek(DateTime monday) async {
-    final session = _session;
+    final session = _session, scope = _activeProfile?.id;
     if (session == null) return;
     final key = formatUntisDate(monday);
     _loadingWeeks.add(key);
@@ -1140,8 +1140,9 @@ class AppController extends ChangeNotifier {
         start: monday,
         end: DateTime(monday.year, monday.month, monday.day + 6),
       );
-      // The profile changed meanwhile: not this profile's week.
-      if (!identical(session, _session)) return;
+      // The profile changed meanwhile: not this profile's week. (A new
+      // session of the same profile, WebUntis signed in again, is fine.)
+      if (scope != _activeProfile?.id) return;
       _putWeek(key, lessons);
       final today = formatUntisDate(now);
       if (key == formatUntisDate(mondayOf(now))) {
@@ -1179,7 +1180,7 @@ class AppController extends ChangeNotifier {
     final normalized = mondayOf(monday);
     _selectedWeekStart = normalized;
     notifyListeners();
-    final session = _session;
+    final session = _session, scope = _activeProfile?.id;
     if (session == null) return;
 
     final key = formatUntisDate(normalized);
@@ -1189,7 +1190,7 @@ class AppController extends ChangeNotifier {
       _begin();
       try {
         await _module(AppModules.timetable, () => _fetchWeek(normalized));
-        if (identical(session, _session)) await _saveWeeks();
+        if (scope == _activeProfile?.id) await _saveWeeks();
       } finally {
         _end();
       }
@@ -1208,13 +1209,13 @@ class AppController extends ChangeNotifier {
   }) async {
     final normalized = mondayOf(monday);
     final key = formatUntisDate(normalized);
-    final session = _session;
+    final session = _session, scope = _activeProfile?.id;
     if (session == null || _loadingWeeks.contains(key)) return;
     final fetchedAt = _weekFetchedAt[key];
     if (fetchedAt != null && now.difference(fetchedAt) < maxAge) return;
     try {
       await _fetchWeek(normalized);
-      if (!save || !identical(session, _session)) return;
+      if (!save || scope != _activeProfile?.id) return;
       await _saveWeeks();
       notifyListeners();
     } catch (_) {
@@ -1226,7 +1227,7 @@ class AppController extends ChangeNotifier {
   /// week, plus the one after the selected week.
   /// ponytail: [_weekFetchedAt] is not stored, so a restart refetches them once.
   Future<void> _prefetchAround() async {
-    final session = _session;
+    final scope = _activeProfile?.id;
     final week = currentSchoolWeek(now);
     final selected = _selectedWeekStart;
     final mondays = {
@@ -1238,7 +1239,7 @@ class AppController extends ChangeNotifier {
       2,
       (monday) => prefetchWeek(monday, maxAge: const Duration(hours: 6), save: false),
     );
-    if (!identical(session, _session)) return;
+    if (scope != _activeProfile?.id) return;
     await _saveWeeks();
     notifyListeners();
   }

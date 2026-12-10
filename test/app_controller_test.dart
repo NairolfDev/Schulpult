@@ -101,6 +101,25 @@ class _EmptyUntis extends DemoUntisClient {
   }
 }
 
+/// [_EmptyUntis] whose [slow] week waits for [release].
+class _SlowWeekUntis extends _EmptyUntis {
+  _SlowWeekUntis({super.clock});
+
+  DateTime? slow;
+  final release = Completer<void>();
+
+  @override
+  Future<List<UntisLesson>> getTimetable({
+    required int elementId,
+    required int elementType,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    if (start == slow) await release.future;
+    return super.getTimetable(elementId: elementId, elementType: elementType, start: start, end: end);
+  }
+}
+
 /// WebUntis that is never reachable.
 class _OfflineUntis extends DemoUntisClient {
   @override
@@ -408,6 +427,40 @@ void main() {
     for (final w in [-1, 0, 1, 2, 3, 4, 6, 7]) {
       expect(offline.isWeekCached(plus(w)), isTrue, reason: 'stored week $w');
     }
+  });
+
+  test('a week loading while WebUntis signs in again is kept', () async {
+    seedStorage();
+    final client = _SlowWeekUntis(clock: () => mondayMorning);
+    final controller = AppController(cache: LocalCache(), clock: () => mondayMorning, clientFactory: () => client);
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    expect(
+      await controller.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    await controller.refreshAll();
+    await pumpEventQueue();
+
+    final far = DateTime(2027, 2, 1); // beyond the month the sync keeps
+    client.slow = far;
+    final loading = controller.prefetchWeek(far);
+    await pumpEventQueue();
+    // The session expired: the client signed in again, a sync takes the new one.
+    final old = client.session!;
+    client.session = UntisSession(
+      server: old.server,
+      school: old.school,
+      username: old.username,
+      sessionId: 'renewed',
+      personId: old.personId,
+      personType: old.personType,
+      klasseId: old.klasseId,
+    );
+    await controller.refreshAll();
+    client.release.complete();
+    await loading;
+    expect(controller.isWeekCached(far), isTrue);
   });
 
   test('on a weekend the stored month is the one around the coming school week', () async {
