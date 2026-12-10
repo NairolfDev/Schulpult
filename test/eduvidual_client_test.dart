@@ -46,7 +46,8 @@ http.Response _ok(String body) => http.Response.bytes(utf8.encode(body), 200, he
 /// Fake Eduvidual: answers token.php and the REST functions; records requests.
 /// [contents] answers `core_course_get_contents` per course id; while
 /// [offline] says so, nothing gets through. [allCourses] answers the course
-/// list with `classification: all`.
+/// list with `classification: all`. [answer] can answer a REST call first
+/// (a server error).
 MockClient _server(
   List<http.Request> requests, {
   String token = 'token_ok',
@@ -54,10 +55,13 @@ MockClient _server(
   String Function(String courseId)? contents,
   String? allCourses,
   bool Function()? offline,
+  http.Response? Function(Map<String, String> call)? answer,
 }) {
   return MockClient((request) async {
     if (offline?.call() ?? false) throw http.ClientException('no route to host', request.url);
     requests.add(request);
+    final special = request.method == 'POST' ? answer?.call(request.bodyFields) : null;
+    if (special != null) return special;
     if (request.method == 'GET') {
       return http.Response.bytes(utf8.encode('pdf'), 200, headers: {'content-type': 'application/pdf'});
     }
@@ -725,6 +729,83 @@ void main() {
           ],
         });
     String week(List<String> sheets) => '[{"name":"Woche 1","summary":"","modules":[${sheets.join(',')}]}]';
+
+    test('the folder sync and the contents: once when both are due, no fetch for a folder sync that fails first', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final requests = <http.Request>[];
+      var clock = now;
+      var broken = false;
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => clock,
+        clientFactory: () => EduvidualClient(
+          httpClient: _server(
+            requests,
+            contents: (id) => id == '7001' ? week([sheet(1, now)]) : '[]',
+            answer: (call) => broken && call['wsfunction'] == EduvidualClient.fnCourses && call['classification'] == 'all'
+                ? http.Response('', 503)
+                : null,
+          ),
+        ),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.prefetchContents();
+      await store.setDocsFolder(root.path);
+      int calls(int course) => requests
+          .where((r) => r.method == 'POST' && r.bodyFields['wsfunction'] == EduvidualClient.fnContents && r.bodyFields['courseid'] == '$course')
+          .length;
+
+      // 7 h later both are due: the folder sync's fetch is the prefetch too.
+      clock = now.add(const Duration(hours: 7));
+      final before = {for (final c in store.currentCourses) c.id: calls(c.id)};
+      await store.foregroundExtras();
+      expect(store.docsError, isNull);
+      expect({for (final c in store.currentCourses) c.id: calls(c.id) - before[c.id]!}, {for (final c in store.currentCourses) c.id: 1});
+
+      // The course list fails before the folder sync gets to the contents:
+      // the contents of 7 h ago are still fresh, nothing is fetched again.
+      broken = true;
+      clock = now.add(const Duration(hours: 11));
+      final contents = requests.length;
+      await store.foregroundExtras();
+      expect(store.docsError, isNotNull);
+      expect(requests.skip(contents).where((r) => r.method == 'POST' && r.bodyFields['wsfunction'] == EduvidualClient.fnContents), isEmpty);
+    });
+
+    test('a course the folder sync cannot load fresh is listed, not taken from earlier', () async {
+      final root = Directory.systemTemp.createTempSync('schulpult_docs_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      var sheets = [sheet(1, now.subtract(const Duration(days: 1)))];
+      var clock = now;
+      var down = false;
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => clock,
+        clientFactory: () => EduvidualClient(
+          httpClient: _server(
+            [],
+            contents: (id) => id == '7001' ? week(sheets) : '[]',
+            answer: (call) => down && call['wsfunction'] == EduvidualClient.fnContents && call['courseid'] == '7001'
+                ? http.Response('', 503)
+                : null,
+          ),
+        ),
+      );
+      addTearDown(store.dispose);
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.prefetchContents(); // this session's copy, without the new sheet
+      await store.setDocsFolder(root.path);
+
+      sheets = [...sheets, sheet(2, now.add(const Duration(hours: 1)))];
+      down = true;
+      clock = now.add(const Duration(hours: 4));
+      await store.syncDocuments();
+      expect(store.docsResult!.failed, contains('Softwareentwicklung 4AHITN 2026 27'));
+    });
 
     test('"clear cache" offline: a file uploaded since the last fetch is still "neu"', () async {
       var sheets = [sheet(1, now.subtract(const Duration(days: 1)))];

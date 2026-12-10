@@ -547,8 +547,9 @@ class EduvidualStore extends ChangeNotifier {
   Future<void> foregroundExtras() async {
     final last = _docsSyncedAt;
     final docsDue = canSyncDocs && _docsFolder != null && (last == null || _clock().difference(last) >= const Duration(hours: 3));
-    // The folder sync loads the contents itself, fresh.
-    if (docsDue) return syncDocuments();
+    // The folder sync loads the contents itself, fresh: then the prefetch has
+    // nothing left to do; after a failed sync it still runs every 6 h.
+    if (docsDue) await syncDocuments();
     await prefetchContents();
   }
 
@@ -751,14 +752,27 @@ class EduvidualStore extends ChangeNotifier {
     try {
       final client = await _ensureClient();
       if (client == null) return;
-      // This year's contents fresh: also the offline copy, and what "neu"
-      // counts from once a subject is opened.
-      await prefetchContents(force: true);
+      // This year's contents fresh, once the folder could be read: also the
+      // offline copy, and what "neu" counts from once a subject is opened.
+      // A course that run did not refresh is asked for on its own, so its
+      // failure is listed.
+      final before = <int, List<EduvidualSection>>{};
+      Future<void>? fresh;
+      Future<void> refreshContents() {
+        before.addAll(_fullContents);
+        return prefetchContents(force: true);
+      }
+
       final result = await EduvidualDocuments(
         target: folder.startsWith('content://') ? SafDocsTarget(folder) : IoDocsTarget(Directory(folder)),
         // With texts for the notes, never the lean cache; old years are not
         // kept in memory.
-        contents: (id) => currentCourses.any((c) => c.id == id) ? _full(id) : client.courseContents(id),
+        contents: (id) async {
+          if (!currentCourses.any((c) => c.id == id)) return client.courseContents(id);
+          await (fresh ??= refreshContents());
+          final sections = _fullContents[id];
+          return sections != null && !identical(sections, before[id]) ? sections : _fetchContents(id);
+        },
         download: client.downloadFile,
         fetch: (url, target) => client.downloadTo(url, target),
         maxBytes: _docsLimitMb * 1024 * 1024,
