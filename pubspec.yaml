@@ -30,6 +30,8 @@ dependencies:
   url_launcher: ^6.3.3
   in_app_update: ^5.0.0
   watch_connectivity: ^0.2.11
+  schulpult_school:
+    path: packages/schulpult_school
   units_watch_payload:
     path: packages/units_watch_payload
   file_picker: ^13.4.1

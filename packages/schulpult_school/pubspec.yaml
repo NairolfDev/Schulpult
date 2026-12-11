@@ -1,0 +1,9 @@
+name: schulpult_school
+description: Shared WebUntis and Eduvidual clients for Schulpult.
+publish_to: 'none'
+version: 0.1.0
+environment:
+  sdk: ^3.14.0
+dependencies:
+  crypto: ^3.0.8
+  http: ^1.6.0

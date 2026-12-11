@@ -1,0 +1,62 @@
+import unittest
+
+from sync_engine import normalize, reconcile
+
+
+def item(key="untis-homework:15", **changes):
+    return {"key": key, "category": "Hausaufgabe", "label": "Hausaufgabe: Mathematik",
+            "date": "2026-12-12", "detail": "", "done": False, "start": "", "end": "",
+            "target": "task", **changes}
+
+
+def task(ident="task1", **changes):
+    return {"id": ident, "title": "Hausaufgabe: Mathematik",
+            "due": "2026-12-12T00:00:00.000Z", **changes}
+
+
+class ReconciliationTest(unittest.TestCase):
+    def plan(self, items, tasks, state=None):
+        return reconcile(items, {"task": tasks, "event": []}, state or {})
+
+    def test_legacy_task_with_shifted_due_date_uses_source_identity(self):
+        old = task(title="Bearbeiten: Mathematik", due="2026-12-10T00:00:00Z",
+                   notes="schulsync-id: webuntis:homework:15")
+        plan = self.plan([item()], [old])
+        self.assertEqual((plan[0]["action"], plan[0]["id"]), ("adopt", "task1"))
+
+    def test_eduvidual_deadline_uses_vienna_day(self):
+        data = {"eduvidual": [{"key":"m2_0","name":"Experiment","courseName":"Physik","intro":"",
+                              "due":"2026-12-11T23:15:00Z","completed":False}]}
+        result = normalize(data)[0]
+        self.assertEqual(result["date"], "2026-12-12")
+        self.assertEqual(result["deadline"], "2026-12-12T00:15:00+01:00")
+
+    def test_existing_task_requires_first_adoption(self):
+        plan = self.plan([item()], [task()])
+        self.assertEqual((plan[0]["action"], plan[0]["id"]), ("adopt", "task1"))
+
+    def test_conflicting_existing_tasks_are_not_writable(self):
+        plan = self.plan([item()], [task(), task("task2")])
+        self.assertEqual(plan[0]["action"], "review")
+
+    def test_two_items_cannot_adopt_the_same_task(self):
+        plan = self.plan([item(), item("untis-homework:16")], [task()])
+        self.assertEqual([x["action"] for x in plan], ["review","review"])
+
+    def test_metadata_recovers_task_after_interrupted_write(self):
+        plan = self.plan([item()], [task(notes="Schulpult-ID: untis-homework:15")])
+        self.assertEqual(plan[0]["action"], "update")
+        state = {item()["key"]:{"id":"task1","fingerprint":plan[0]["fingerprint"]}}
+        self.assertEqual(self.plan([item()], [task()], state)[0]["action"], "unchanged")
+
+    def test_status_changes_preserve_google_id(self):
+        state = {item()["key"]: {"id": "task1", "fingerprint": "previous"}}
+        result = self.plan([item(done=True)], [task()], state)[0]
+        self.assertEqual((result["action"], result["id"]), ("update", "task1"))
+
+    def test_school_date_and_id_preserved(self):
+        data = {"webuntis":{"tasks":[{"id":15,"dueDate":20261212,"date":20261211,
+                                    "subject":"Mathematik","text":"<p>Text</p>","completed":True}]}}
+        result = normalize(data)[0]
+        self.assertEqual((result["key"],result["date"],result["detail"],result["done"]),
+                         ("untis-homework:15","2026-12-12","Text",True))
