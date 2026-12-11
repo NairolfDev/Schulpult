@@ -24,6 +24,13 @@ class ReconciliationTest(unittest.TestCase):
         plan = self.plan([item()], [old])
         self.assertEqual((plan[0]["action"], plan[0]["id"]), ("adopt", "task1"))
 
+    def test_eduvidual_deadline_uses_vienna_day(self):
+        data = {"eduvidual": [{"key":"m2_0","name":"Experiment","courseName":"Physik","intro":"",
+                              "due":"2026-12-11T23:15:00Z","completed":False}]}
+        result = normalize(data)[0]
+        self.assertEqual(result["date"], "2026-12-12")
+        self.assertEqual(result["deadline"], "2026-12-12T00:15:00+01:00")
+
     def test_existing_task_requires_first_adoption(self):
         plan = self.plan([item()], [task()])
         self.assertEqual((plan[0]["action"], plan[0]["id"]), ("adopt", "task1"))

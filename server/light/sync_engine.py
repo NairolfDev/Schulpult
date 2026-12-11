@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 VIENNA = ZoneInfo("Europe/Vienna")
-CATEGORIES = {"Hausaufgabe", "Abgabe", "PrÃ¼fung", "Stundenplan"}
+CATEGORIES = {"Hausaufgabe", "Abgabe", "PrÃƒÂ¼fung", "Stundenplan"}
 PRIORITIES = {"normal", "hoch", "niedrig"}
 CALENDAR = "https://www.googleapis.com/calendar/v3"
 TASKS = "https://tasks.googleapis.com/tasks/v1"
@@ -68,29 +68,35 @@ def normalize(data):
     items = {}
 
     def add(source, source_id, category, label, date, detail="", done=False, start=0, end=0):
-        if not source_id or not label or (not date and category in {"PrÃ¼fung", "Stundenplan"}):
+        if not source_id or not label or (not date and category in {"PrÃƒÂ¼fung", "Stundenplan"}):
             return
         key = f"{source}:{source_id}"
         items[key] = dict(key=key, category=category, label=school_text(label, 150), date=date,
                           detail=school_text(detail), done=done,
                           start=time_at(date, start), end=time_at(date, end),
-                          target="event" if category in {"PrÃ¼fung", "Stundenplan"} else "task")
+                          target="event" if category in {"PrÃƒÂ¼fung", "Stundenplan"} else "task")
 
     for item in untis.get("exams", []):
-        add("untis-exam", item["id"], "PrÃ¼fung", "PrÃ¼fung: " + (item["subject"] or item["name"]),
+        add("untis-exam", item["id"], "PrÃƒÂ¼fung", "PrÃƒÂ¼fung: " + (item["subject"] or item["name"]),
             day(item["date"]), item.get("text"), start=item["startTime"], end=item["endTime"])
     for item in untis.get("changes", []):
         names = ", ".join(x.get("name") or x.get("longName") or "" for x in item.get("su", item.get("subjects", [])))
         prefix = ("Entfall" if item["cancelled"] else "Vertretung" if item["teacherChanged"]
-                  else "RaumÃ¤nderung" if item["roomChanged"] else "StundenplanÃ¤nderung")
+                  else "RaumÃƒÂ¤nderung" if item["roomChanged"] else "StundenplanÃƒÂ¤nderung")
         add("untis-lesson", item["id"], "Stundenplan", f"{prefix}: {names or 'Unterricht'}",
             day(item["date"]), item.get("substText"), start=item["startTime"], end=item["endTime"])
     for item in untis.get("tasks", []):
         add("untis-homework", item["id"], "Hausaufgabe", f"Hausaufgabe: {item['subject'] or 'WebUntis'}",
             day(item["dueDate"] or item["date"]), item["text"], item["completed"])
     for item in data.get("eduvidual", []):
-        add("edu-assignment", item["key"], "Abgabe", item["name"], day(item["due"]),
+        deadline = (datetime.fromisoformat(item["due"]).astimezone(VIENNA)
+                    if item.get("due") else None)
+        add("edu-assignment", item["key"], "Abgabe", item["name"],
+            deadline.date().isoformat() if deadline else "",
             f"{item['courseName']}\n{item['intro']}", item["completed"])
+        key = f"edu-assignment:{item['key']}"
+        if key in items and deadline:
+            items[key]["deadline"] = deadline.isoformat()
     return list(items.values())
 
 
@@ -126,7 +132,7 @@ class Google:
                      if x.get("summary") == "Schule" and not x.get("primary")]
         tasklists = [x for x in self.pages(f"{TASKS}/users/@me/lists", "items") if x.get("title") == "Schule"]
         if len(calendars) != 1 or len(tasklists) > 1:
-            raise SyncError("Erwartet wird ein eigener beschreibbarer Kalender â€žSchuleâ€œ und hÃ¶chstens eine Aufgabenliste â€žSchuleâ€œ.")
+            raise SyncError("Erwartet wird ein eigener beschreibbarer Kalender Ã¢â‚¬Å¾SchuleÃ¢â‚¬Å“ und hÃƒÂ¶chstens eine Aufgabenliste Ã¢â‚¬Å¾SchuleÃ¢â‚¬Å“.")
         if not tasklists and create_tasks:
             tasklists = [self.call(f"{TASKS}/users/@me/lists", {"title": "Schule"})]
         return calendars[0]["id"], tasklists[0]["id"] if tasklists else None
@@ -149,7 +155,7 @@ class Google:
         label = item["label"]
         detail = item["detail"]
         if item.get("priority") or item.get("suggested_category"):
-            detail = f"{detail}\nPrioritÃ¤t: {item.get('priority', 'normal')} Â· Kategorie: {item.get('suggested_category', item['category'])}".strip()
+            detail = f"{detail}\nPrioritÃƒÂ¤t: {item.get('priority', 'normal')} Ã‚Â· Kategorie: {item.get('suggested_category', item['category'])}".strip()
         if target == "task":
             endpoint = f"{TASKS}/lists/{quote(targets[1], safe='')}/tasks"
             payload = {"title": label, "notes": detail + suffix,
