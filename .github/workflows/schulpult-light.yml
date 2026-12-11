@@ -1,0 +1,55 @@
+name: Schulpult Light
+on:
+  pull_request:
+    paths:
+      - 'server/light/**'
+      - 'packages/schulpult_school/**'
+      - '.github/workflows/schulpult-light.yml'
+  push:
+    branches: [main]
+    tags: ['schulpult-light-v*']
+    paths:
+      - 'server/light/**'
+      - 'packages/schulpult_school/**'
+      - '.github/workflows/schulpult-light.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s server/light -p 'test_*.py'
+      - run: docker build -f server/light/Dockerfile -t local/schulpult-light:verified .
+      - run: |
+          echo '{"today":"2026-12-11"}' |
+            docker run --rm --network none -i --entrypoint /app/school-fetch local/schulpult-light:verified |
+            python3 -c 'import json,sys; assert json.load(sys.stdin)=={"errors":[]}'
+          docker run --rm --network none --tmpfs /state:uid=1000,gid=1000 local/schulpult-light:verified init
+      - if: startsWith(github.ref, 'refs/tags/schulpult-light-v')
+        run: docker save local/schulpult-light:verified | gzip > schulpult-light-arm64.tar.gz
+      - if: startsWith(github.ref, 'refs/tags/schulpult-light-v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: light-arm64
+          path: schulpult-light-arm64.tar.gz
+  release:
+    if: startsWith(github.ref, 'refs/tags/schulpult-light-v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: light-arm64
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" schulpult-light-arm64.tar.gz \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "$GITHUB_REF_NAME" \
+            --notes "Tested Linux ARM64 image for Schulpult Light."
