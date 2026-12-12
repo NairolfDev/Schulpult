@@ -5,7 +5,7 @@ abstract final class WearColors {
   static const background = Color(0xFF000000);
   static const surface = Color(0xFF161A26);
   static const surfaceHigh = Color(0xFF222839);
-  static const accent = Color(0xFFA5B4FC);
+  static const accent = Color(0xFF93C5FD);
   static const brand = Color(0xFF2563EB);
   static const textPrimary = Color(0xFFF2F3F8);
   static const textSecondary = Color(0xFFA2A8BA);
@@ -13,7 +13,7 @@ abstract final class WearColors {
   static const cancelled = Color(0xFFF87171);
   static const changed = Color(0xFFFBBF24);
   static const exam = Color(0xFFF472B6);
-  static const extra = Color(0xFFA78BFA);
+  static const extra = Color(0xFFFACC15);
   static const ok = Color(0xFF4ADE80);
   static const warning = Color(0xFFFB923C);
 }

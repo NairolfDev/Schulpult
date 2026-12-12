@@ -91,7 +91,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(controller.hasMessages, shown);
         expect(find.text('Nachrichten'), shown ? findsWidgets : findsNothing);
-        expect(find.text('Hausaufgaben'), findsWidgets, reason: 'the other tabs stay');
+        expect(find.text('Aufgaben'), findsWidgets, reason: 'the other tabs stay');
         await tester.pumpWidget(const SizedBox());
       }
     });

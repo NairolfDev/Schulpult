@@ -204,7 +204,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get navFilter => 'Suche & Räume';
 
   @override
-  String get navTasks => 'Hausaufgaben';
+  String get navTasks => 'Aufgaben';
 
   @override
   String get navMessages => 'Nachrichten';
