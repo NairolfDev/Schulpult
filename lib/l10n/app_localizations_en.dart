@@ -2424,6 +2424,77 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsBackupImport => 'Import backup';
 
   @override
+  String get deviceSyncTitle => 'Sync devices';
+
+  @override
+  String get deviceSyncHint =>
+      'Keeps settings, home screen, grades, planner, notes and ticked homework the same on your devices (via Firebase). WebUntis and Eduvidual logins stay on the device.';
+
+  @override
+  String get deviceSyncSignIn => 'Sign in';
+
+  @override
+  String get deviceSyncSignOut => 'Sign out (data stays)';
+
+  @override
+  String get deviceSyncCreate => 'Create account';
+
+  @override
+  String get deviceSyncForgot => 'Forgot password?';
+
+  @override
+  String get deviceSyncLoginHint =>
+      'Sign in with the same e-mail on all devices. New here? Pick a password (at least 6 characters) and tap “Create account”.';
+
+  @override
+  String get deviceSyncEmail => 'E-mail';
+
+  @override
+  String get deviceSyncPassword => 'Password';
+
+  @override
+  String get deviceSyncRunning => 'Syncing …';
+
+  @override
+  String get deviceSyncNever => 'Not synced yet';
+
+  @override
+  String deviceSyncLast(String time) {
+    return 'Synced at $time';
+  }
+
+  @override
+  String get deviceSyncResetSent => 'Password reset e-mail sent.';
+
+  @override
+  String get deviceSyncErrorNetwork => 'No connection, will sync later.';
+
+  @override
+  String get deviceSyncErrorCredentials => 'Wrong e-mail or password.';
+
+  @override
+  String get deviceSyncErrorExists =>
+      'This e-mail already has an account: sign in.';
+
+  @override
+  String get deviceSyncErrorWeak => 'The password needs at least 6 characters.';
+
+  @override
+  String get deviceSyncErrorEmail => 'Invalid e-mail address.';
+
+  @override
+  String get deviceSyncErrorSignedOut => 'Signed out, please sign in again.';
+
+  @override
+  String get deviceSyncErrorKeyring =>
+      'No keyring available, the sign-in cannot be saved.';
+
+  @override
+  String deviceSyncErrorOther(String code) {
+    return 'Sync failed ($code).';
+  }
+
+  @override
   String get settingsStartTabTasks => 'Planner';
 
   @override

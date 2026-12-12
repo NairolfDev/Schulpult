@@ -655,6 +655,37 @@
   "settingsBackupHint": "Exports everything that is only stored on this device as a file.",
   "settingsBackupExport": "Export backup",
   "settingsBackupImport": "Import backup",
+  "deviceSyncTitle": "Sync devices",
+  "deviceSyncHint": "Keeps settings, home screen, grades, planner, notes and ticked homework the same on your devices (via Firebase). WebUntis and Eduvidual logins stay on the device.",
+  "deviceSyncSignIn": "Sign in",
+  "deviceSyncSignOut": "Sign out (data stays)",
+  "deviceSyncCreate": "Create account",
+  "deviceSyncForgot": "Forgot password?",
+  "deviceSyncLoginHint": "Sign in with the same e-mail on all devices. New here? Pick a password (at least 6 characters) and tap “Create account”.",
+  "deviceSyncEmail": "E-mail",
+  "deviceSyncPassword": "Password",
+  "deviceSyncRunning": "Syncing …",
+  "deviceSyncNever": "Not synced yet",
+  "deviceSyncLast": "Synced at {time}",
+  "@deviceSyncLast": {
+    "placeholders": {
+      "time": {"type": "String"}
+    }
+  },
+  "deviceSyncResetSent": "Password reset e-mail sent.",
+  "deviceSyncErrorNetwork": "No connection, will sync later.",
+  "deviceSyncErrorCredentials": "Wrong e-mail or password.",
+  "deviceSyncErrorExists": "This e-mail already has an account: sign in.",
+  "deviceSyncErrorWeak": "The password needs at least 6 characters.",
+  "deviceSyncErrorEmail": "Invalid e-mail address.",
+  "deviceSyncErrorSignedOut": "Signed out, please sign in again.",
+  "deviceSyncErrorKeyring": "No keyring available, the sign-in cannot be saved.",
+  "deviceSyncErrorOther": "Sync failed ({code}).",
+  "@deviceSyncErrorOther": {
+    "placeholders": {
+      "code": {"type": "String"}
+    }
+  },
   "settingsStartTabTasks": "Planner",
   "settingsStartTabMessages": "Messages",
   "settingsStartTabFilter": "Search & filter",

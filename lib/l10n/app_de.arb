@@ -1458,6 +1458,37 @@
   "settingsBackupHint": "Exportiert alles, was nur auf diesem Gerät liegt, als Datei.",
   "settingsBackupExport": "Sicherung exportieren",
   "settingsBackupImport": "Sicherung importieren",
+  "deviceSyncTitle": "Geräte synchronisieren",
+  "deviceSyncHint": "Gleicht Einstellungen, Startseite, Noten, Planer, Notizen und abgehakte Hausübungen zwischen deinen Geräten ab (über Firebase). Zugangsdaten zu WebUntis und Eduvidual bleiben auf dem Gerät.",
+  "deviceSyncSignIn": "Anmelden",
+  "deviceSyncSignOut": "Abmelden (Daten bleiben)",
+  "deviceSyncCreate": "Konto erstellen",
+  "deviceSyncForgot": "Passwort vergessen?",
+  "deviceSyncLoginHint": "Auf allen Geräten mit derselben E-Mail anmelden. Neu hier? Passwort wählen (mind. 6 Zeichen) und „Konto erstellen“.",
+  "deviceSyncEmail": "E-Mail",
+  "deviceSyncPassword": "Passwort",
+  "deviceSyncRunning": "Wird abgeglichen …",
+  "deviceSyncNever": "Noch nicht abgeglichen",
+  "deviceSyncLast": "Abgeglichen um {time}",
+  "@deviceSyncLast": {
+    "placeholders": {
+      "time": {"type": "String"}
+    }
+  },
+  "deviceSyncResetSent": "E-Mail zum Zurücksetzen verschickt.",
+  "deviceSyncErrorNetwork": "Keine Verbindung, wird später abgeglichen.",
+  "deviceSyncErrorCredentials": "E-Mail oder Passwort stimmt nicht.",
+  "deviceSyncErrorExists": "Für diese E-Mail gibt es schon ein Konto: Anmelden.",
+  "deviceSyncErrorWeak": "Das Passwort braucht mindestens 6 Zeichen.",
+  "deviceSyncErrorEmail": "Ungültige E-Mail-Adresse.",
+  "deviceSyncErrorSignedOut": "Abgemeldet, bitte neu anmelden.",
+  "deviceSyncErrorKeyring": "Kein Schlüsselbund verfügbar, die Anmeldung kann nicht gespeichert werden.",
+  "deviceSyncErrorOther": "Abgleich fehlgeschlagen ({code}).",
+  "@deviceSyncErrorOther": {
+    "placeholders": {
+      "code": {"type": "String"}
+    }
+  },
   "settingsStartTabTasks": "Planer",
   "settingsStartTabMessages": "Nachrichten",
   "settingsStartTabFilter": "Suche & Filter",

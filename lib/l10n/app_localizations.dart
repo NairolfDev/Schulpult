@@ -4028,6 +4028,132 @@ abstract class AppLocalizations {
   /// **'Sicherung importieren'**
   String get settingsBackupImport;
 
+  /// No description provided for @deviceSyncTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Geräte synchronisieren'**
+  String get deviceSyncTitle;
+
+  /// No description provided for @deviceSyncHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Gleicht Einstellungen, Startseite, Noten, Planer, Notizen und abgehakte Hausübungen zwischen deinen Geräten ab (über Firebase). Zugangsdaten zu WebUntis und Eduvidual bleiben auf dem Gerät.'**
+  String get deviceSyncHint;
+
+  /// No description provided for @deviceSyncSignIn.
+  ///
+  /// In de, this message translates to:
+  /// **'Anmelden'**
+  String get deviceSyncSignIn;
+
+  /// No description provided for @deviceSyncSignOut.
+  ///
+  /// In de, this message translates to:
+  /// **'Abmelden (Daten bleiben)'**
+  String get deviceSyncSignOut;
+
+  /// No description provided for @deviceSyncCreate.
+  ///
+  /// In de, this message translates to:
+  /// **'Konto erstellen'**
+  String get deviceSyncCreate;
+
+  /// No description provided for @deviceSyncForgot.
+  ///
+  /// In de, this message translates to:
+  /// **'Passwort vergessen?'**
+  String get deviceSyncForgot;
+
+  /// No description provided for @deviceSyncLoginHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Auf allen Geräten mit derselben E-Mail anmelden. Neu hier? Passwort wählen (mind. 6 Zeichen) und „Konto erstellen“.'**
+  String get deviceSyncLoginHint;
+
+  /// No description provided for @deviceSyncEmail.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Mail'**
+  String get deviceSyncEmail;
+
+  /// No description provided for @deviceSyncPassword.
+  ///
+  /// In de, this message translates to:
+  /// **'Passwort'**
+  String get deviceSyncPassword;
+
+  /// No description provided for @deviceSyncRunning.
+  ///
+  /// In de, this message translates to:
+  /// **'Wird abgeglichen …'**
+  String get deviceSyncRunning;
+
+  /// No description provided for @deviceSyncNever.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch nicht abgeglichen'**
+  String get deviceSyncNever;
+
+  /// No description provided for @deviceSyncLast.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgeglichen um {time}'**
+  String deviceSyncLast(String time);
+
+  /// No description provided for @deviceSyncResetSent.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Mail zum Zurücksetzen verschickt.'**
+  String get deviceSyncResetSent;
+
+  /// No description provided for @deviceSyncErrorNetwork.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Verbindung, wird später abgeglichen.'**
+  String get deviceSyncErrorNetwork;
+
+  /// No description provided for @deviceSyncErrorCredentials.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Mail oder Passwort stimmt nicht.'**
+  String get deviceSyncErrorCredentials;
+
+  /// No description provided for @deviceSyncErrorExists.
+  ///
+  /// In de, this message translates to:
+  /// **'Für diese E-Mail gibt es schon ein Konto: Anmelden.'**
+  String get deviceSyncErrorExists;
+
+  /// No description provided for @deviceSyncErrorWeak.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Passwort braucht mindestens 6 Zeichen.'**
+  String get deviceSyncErrorWeak;
+
+  /// No description provided for @deviceSyncErrorEmail.
+  ///
+  /// In de, this message translates to:
+  /// **'Ungültige E-Mail-Adresse.'**
+  String get deviceSyncErrorEmail;
+
+  /// No description provided for @deviceSyncErrorSignedOut.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgemeldet, bitte neu anmelden.'**
+  String get deviceSyncErrorSignedOut;
+
+  /// No description provided for @deviceSyncErrorKeyring.
+  ///
+  /// In de, this message translates to:
+  /// **'Kein Schlüsselbund verfügbar, die Anmeldung kann nicht gespeichert werden.'**
+  String get deviceSyncErrorKeyring;
+
+  /// No description provided for @deviceSyncErrorOther.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich fehlgeschlagen ({code}).'**
+  String deviceSyncErrorOther(String code);
+
   /// No description provided for @settingsStartTabTasks.
   ///
   /// In de, this message translates to:

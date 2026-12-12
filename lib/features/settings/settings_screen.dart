@@ -9,6 +9,8 @@ import 'package:units/core/models/school_profile.dart';
 import 'package:units/core/models/user_settings.dart';
 import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/backup_codec.dart';
+import 'package:units/core/storage/local_cache.dart';
+import 'package:units/core/sync/device_sync.dart';
 import 'package:units/core/services/csv_export.dart';
 import 'package:units/core/services/device_calendar.dart';
 import 'package:units/core/services/files_bridge.dart';
@@ -336,6 +338,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
+      _DeviceSyncSection(controller: controller),
       _Section(
         title: l10n.settingsSectionNotifications,
         icon: Icons.notifications_outlined,
@@ -1312,6 +1315,162 @@ class _ProfileSection extends StatelessWidget {
 // -----------------------------------------------------------------------------
 // Building blocks
 // -----------------------------------------------------------------------------
+
+/// "Geräte synchronisieren": Firebase login, status, sign out.
+class _DeviceSyncSection extends StatelessWidget {
+  const _DeviceSyncSection({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final sync = controller.sync;
+    return ListenableBuilder(
+      listenable: sync,
+      builder: (context, _) {
+        final last = sync.lastSyncedAt;
+        final status = sync.isSyncing
+            ? l10n.deviceSyncRunning
+            : sync.error != null
+                ? deviceSyncErrorText(l10n, sync.error!)
+                : last == null
+                    ? l10n.deviceSyncNever
+                    : l10n.deviceSyncLast(MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(last)));
+        return _Section(
+          title: l10n.deviceSyncTitle,
+          icon: Icons.devices_outlined,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(l10n.deviceSyncHint, style: Theme.of(context).textTheme.bodySmall),
+            ),
+            if (!sync.signedIn)
+              _Tile(
+                title: l10n.deviceSyncSignIn,
+                subtitle: sync.error == null ? null : status,
+                leading: Icons.login,
+                onTap: () => showDialog<void>(context: context, builder: (_) => _DeviceSyncLogin(sync: sync)),
+              )
+            else ...[
+              _Tile(
+                title: sync.email ?? '',
+                subtitle: status,
+                leading: Icons.sync,
+                trailing: sync.isSyncing ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)) : null,
+                onTap: sync.isSyncing ? null : () => sync.syncNow(),
+              ),
+              _Tile(title: l10n.deviceSyncSignOut, leading: Icons.logout, onTap: () => sync.signOut()),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+String deviceSyncErrorText(AppLocalizations l10n, String code) => switch (code) {
+      'network' => l10n.deviceSyncErrorNetwork,
+      'INVALID_LOGIN_CREDENTIALS' || 'INVALID_PASSWORD' || 'EMAIL_NOT_FOUND' => l10n.deviceSyncErrorCredentials,
+      'EMAIL_EXISTS' => l10n.deviceSyncErrorExists,
+      'WEAK_PASSWORD' => l10n.deviceSyncErrorWeak,
+      'INVALID_EMAIL' || 'MISSING_EMAIL' => l10n.deviceSyncErrorEmail,
+      'keyring' => l10n.deviceSyncErrorKeyring,
+      'TOKEN_EXPIRED' || 'USER_NOT_FOUND' || 'INVALID_REFRESH_TOKEN' || 'USER_DISABLED' => l10n.deviceSyncErrorSignedOut,
+      _ => l10n.deviceSyncErrorOther(code),
+    };
+
+class _DeviceSyncLogin extends StatefulWidget {
+  const _DeviceSyncLogin({required this.sync});
+
+  final DeviceSync sync;
+
+  @override
+  State<_DeviceSyncLogin> createState() => _DeviceSyncLoginState();
+}
+
+class _DeviceSyncLoginState extends State<_DeviceSyncLogin> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go({bool create = false, bool reset = false}) async {
+    final l10n = context.l10n;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      if (reset) {
+        await widget.sync.sendPasswordReset(_email.text);
+        if (mounted) setState(() => _message = l10n.deviceSyncResetSent);
+      } else {
+        await widget.sync.signIn(_email.text, _password.text, create: create);
+        if (mounted) Navigator.pop(context);
+        return;
+      }
+    } on SyncException catch (e) {
+      if (mounted) setState(() => _message = deviceSyncErrorText(l10n, e.code));
+    } catch (e) {
+      if (mounted) setState(() => _message = deviceSyncErrorText(l10n, e is SecretStoreUnavailableException ? 'keyring' : '$e'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.deviceSyncTitle),
+      content: SizedBox(
+        width: 380,
+        child: AutofillGroup(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.deviceSyncLoginHint, style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: InputDecoration(labelText: l10n.deviceSyncEmail),
+              ),
+              TextField(
+                controller: _password,
+                obscureText: true,
+                autofillHints: const [AutofillHints.password],
+                decoration: InputDecoration(labelText: l10n.deviceSyncPassword),
+                onSubmitted: (_) => _busy ? null : _go(),
+              ),
+              if (_message != null) ...[
+                const SizedBox(height: 12),
+                Text(_message!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+              const SizedBox(height: 8),
+              TextButton(onPressed: _busy ? null : () => _go(reset: true), child: Text(l10n.deviceSyncForgot)),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(l10n.commonCancel)),
+        TextButton(onPressed: _busy ? null : () => _go(create: true), child: Text(l10n.deviceSyncCreate)),
+        FilledButton(onPressed: _busy ? null : _go, child: Text(l10n.deviceSyncSignIn)),
+      ],
+    );
+  }
+}
 
 class _Section extends StatelessWidget {
   const _Section({

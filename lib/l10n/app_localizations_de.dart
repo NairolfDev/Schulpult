@@ -2439,6 +2439,79 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsBackupImport => 'Sicherung importieren';
 
   @override
+  String get deviceSyncTitle => 'Geräte synchronisieren';
+
+  @override
+  String get deviceSyncHint =>
+      'Gleicht Einstellungen, Startseite, Noten, Planer, Notizen und abgehakte Hausübungen zwischen deinen Geräten ab (über Firebase). Zugangsdaten zu WebUntis und Eduvidual bleiben auf dem Gerät.';
+
+  @override
+  String get deviceSyncSignIn => 'Anmelden';
+
+  @override
+  String get deviceSyncSignOut => 'Abmelden (Daten bleiben)';
+
+  @override
+  String get deviceSyncCreate => 'Konto erstellen';
+
+  @override
+  String get deviceSyncForgot => 'Passwort vergessen?';
+
+  @override
+  String get deviceSyncLoginHint =>
+      'Auf allen Geräten mit derselben E-Mail anmelden. Neu hier? Passwort wählen (mind. 6 Zeichen) und „Konto erstellen“.';
+
+  @override
+  String get deviceSyncEmail => 'E-Mail';
+
+  @override
+  String get deviceSyncPassword => 'Passwort';
+
+  @override
+  String get deviceSyncRunning => 'Wird abgeglichen …';
+
+  @override
+  String get deviceSyncNever => 'Noch nicht abgeglichen';
+
+  @override
+  String deviceSyncLast(String time) {
+    return 'Abgeglichen um $time';
+  }
+
+  @override
+  String get deviceSyncResetSent => 'E-Mail zum Zurücksetzen verschickt.';
+
+  @override
+  String get deviceSyncErrorNetwork =>
+      'Keine Verbindung, wird später abgeglichen.';
+
+  @override
+  String get deviceSyncErrorCredentials => 'E-Mail oder Passwort stimmt nicht.';
+
+  @override
+  String get deviceSyncErrorExists =>
+      'Für diese E-Mail gibt es schon ein Konto: Anmelden.';
+
+  @override
+  String get deviceSyncErrorWeak =>
+      'Das Passwort braucht mindestens 6 Zeichen.';
+
+  @override
+  String get deviceSyncErrorEmail => 'Ungültige E-Mail-Adresse.';
+
+  @override
+  String get deviceSyncErrorSignedOut => 'Abgemeldet, bitte neu anmelden.';
+
+  @override
+  String get deviceSyncErrorKeyring =>
+      'Kein Schlüsselbund verfügbar, die Anmeldung kann nicht gespeichert werden.';
+
+  @override
+  String deviceSyncErrorOther(String code) {
+    return 'Abgleich fehlgeschlagen ($code).';
+  }
+
+  @override
   String get settingsStartTabTasks => 'Planer';
 
   @override
