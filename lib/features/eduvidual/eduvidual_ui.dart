@@ -252,7 +252,13 @@ Future<void> showEduvidualAssignment(BuildContext context, AppController control
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  FilledButton.icon(
+                  if (a.assignId != null)
+                    FilledButton.icon(
+                      onPressed: () => unawaited(openEduvidualSubmission(context, controller, a)),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: Text(l10n.eduvidualSubmissionEdit),
+                    ),
+                  OutlinedButton.icon(
                     onPressed: () => _open(a.viewUri(store.siteUrl).toString()),
                     icon: const Icon(Icons.open_in_new, size: 18),
                     label: Text(l10n.eduvidualOpen),

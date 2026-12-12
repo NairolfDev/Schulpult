@@ -203,6 +203,8 @@ class EduvidualAssignment {
     this.intro = '',
     this.attachments = const [],
     this.submission,
+    this.drafts = false,
+    this.statement = false,
   });
 
   factory EduvidualAssignment.fromJson(Map<String, dynamic> j, {int? courseId, String? courseName}) => EduvidualAssignment(
@@ -222,6 +224,11 @@ class EduvidualAssignment {
         submission: j['submission'] is Map
             ? EduvidualSubmission.fromJson((j['submission'] as Map).cast<String, dynamic>())
             : null,
+        // Unknown (old cache) = off: then saving is always treated as handing in.
+        drafts: j.containsKey('submissiondrafts') ? _int(j['submissiondrafts']) == 1 : j['drafts'] == true,
+        statement: j.containsKey('requiresubmissionstatement')
+            ? _int(j['requiresubmissionstatement']) == 1
+            : j['statement'] == true,
       );
 
   /// Course module id: stable, used for links and done-state.
@@ -247,6 +254,12 @@ class EduvidualAssignment {
   final List<EduvidualFile> attachments;
   final EduvidualSubmission? submission;
 
+  /// "Submit" is a separate step after saving; off = saving hands it in.
+  final bool drafts;
+
+  /// Handing in needs the "my own work" statement.
+  final bool statement;
+
   /// Stable key for done-state and reminders: changes with a new attempt,
   /// so a returned assignment shows up as open again (SchulSync rule).
   String get key => 'm${cmid}_${submission?.attempt ?? 0}';
@@ -263,6 +276,8 @@ class EduvidualAssignment {
         intro: intro,
         attachments: attachments,
         submission: s,
+        drafts: drafts,
+        statement: statement,
       );
 
   Uri viewUri(String siteUrl) =>
@@ -280,7 +295,72 @@ class EduvidualAssignment {
         'intro': intro,
         'attachments': [for (final f in attachments) f.toJson()],
         'submission': submission?.toJson(),
+        'drafts': drafts,
+        'statement': statement,
       };
+}
+
+/// What an assignment's submission holds now, for editing it
+/// (`mod_assign_get_submission_status`).
+class EduvidualSubmissionEdit {
+  const EduvidualSubmissionEdit({
+    this.state = EduvidualSubmissionState.open,
+    this.textEnabled = false,
+    this.html = '',
+    this.filesEnabled = false,
+    this.files = const [],
+    this.canEdit = false,
+    this.canSubmit = false,
+  });
+
+  final EduvidualSubmissionState state;
+  final bool textEnabled;
+
+  /// The online text as saved (HTML).
+  final String html;
+  final bool filesEnabled;
+  final List<EduvidualFile> files;
+
+  /// Moodle lets the user change the submission now.
+  final bool canEdit;
+
+  /// Moodle lets the user hand in the saved draft now.
+  final bool canSubmit;
+
+  factory EduvidualSubmissionEdit.fromStatus(Object? body) {
+    final j = body is Map ? body.cast<String, dynamic>() : const <String, dynamic>{};
+    final last = j['lastattempt'] is Map ? (j['lastattempt'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
+    final sub = (last['submission'] ?? last['teamsubmission']) is Map
+        ? ((last['submission'] ?? last['teamsubmission']) as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    var textEnabled = false, filesEnabled = false, html = '';
+    final files = <EduvidualFile>[];
+    for (final p in (sub['plugins'] as List? ?? const [])) {
+      if (p is! Map) continue;
+      if (p['type'] == 'onlinetext') {
+        textEnabled = true;
+        for (final f in (p['editorfields'] as List? ?? const [])) {
+          if (f is Map && f['name'] == 'onlinetext') html = _str(f['text']);
+        }
+      } else if (p['type'] == 'file') {
+        filesEnabled = true;
+        for (final area in (p['fileareas'] as List? ?? const [])) {
+          for (final f in (area is Map ? area['files'] as List? ?? const [] : const [])) {
+            if (f is Map && _str(f['fileurl']).isNotEmpty) files.add(EduvidualFile.fromJson(f.cast<String, dynamic>()));
+          }
+        }
+      }
+    }
+    return EduvidualSubmissionEdit(
+      state: EduvidualSubmission.fromJson(j).state,
+      textEnabled: textEnabled,
+      html: html,
+      filesEnabled: filesEnabled,
+      files: files,
+      canEdit: last['canedit'] == true,
+      canSubmit: last['cansubmit'] == true,
+    );
+  }
 }
 
 /// A deadline from the Moodle timeline (any activity: quiz, assignment, …).

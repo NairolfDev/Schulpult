@@ -3402,4 +3402,62 @@ class AppLocalizationsEn extends AppLocalizations {
   String eduvidualQuizPoints(String points) {
     return '$points points';
   }
+
+  @override
+  String get eduvidualSubmissionEdit => 'Edit submission';
+
+  @override
+  String get eduvidualSubmissionText => 'Online text';
+
+  @override
+  String get eduvidualSubmissionFiles => 'Files';
+
+  @override
+  String get eduvidualAddFile => 'Add file';
+
+  @override
+  String get eduvidualSaveDraft => 'Save as draft';
+
+  @override
+  String get eduvidualHandIn => 'Hand in';
+
+  @override
+  String get eduvidualHandInConfirmTitle => 'Hand in now?';
+
+  @override
+  String get eduvidualHandInConfirm =>
+      'Your submission goes to your teacher. Usually you cannot change it afterwards.';
+
+  @override
+  String get eduvidualStatement =>
+      'I confirm that this submission is my own work.';
+
+  @override
+  String get eduvidualSubmissionLocked =>
+      'This submission cannot be changed right now.';
+
+  @override
+  String get eduvidualSaved => 'Saved';
+
+  @override
+  String get eduvidualHandedIn => 'Handed in';
+
+  @override
+  String get eduvidualOfflineDraft =>
+      'Saving to Eduvidual needs internet. Your text stays on this device until then.';
+
+  @override
+  String get eduvidualReply => 'Reply';
+
+  @override
+  String get eduvidualSend => 'Send';
+
+  @override
+  String get eduvidualNewDiscussion => 'New discussion';
+
+  @override
+  String get eduvidualSubject => 'Subject';
+
+  @override
+  String get eduvidualMessage => 'Message';
 }

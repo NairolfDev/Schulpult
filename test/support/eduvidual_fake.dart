@@ -8,6 +8,26 @@ import 'package:units/core/api/eduvidual_client.dart';
 // Synthetic answers shaped like the Moodle 4.5 return definitions (no real
 // Eduvidual response was recorded).
 const eduvidualAnswers = <String, Object>{
+  EduvidualClient.fnSubmission: {
+    'lastattempt': {
+      'submission': {
+        'status': 'new',
+        'plugins': [
+          {
+            'type': 'onlinetext',
+            'editorfields': [
+              {'name': 'onlinetext', 'text': '', 'format': 1},
+            ],
+          },
+        ],
+      },
+      'canedit': true,
+      'cansubmit': true,
+    },
+  },
+  EduvidualClient.fnSaveSubmission: <Object>[],
+  EduvidualClient.fnSubmitForGrading: <Object>[],
+  EduvidualClient.fnAddPost: {'postid': 950, 'warnings': <Object>[]},
   EduvidualClient.fnContents: [
     {
       'name': 'Woche 1',

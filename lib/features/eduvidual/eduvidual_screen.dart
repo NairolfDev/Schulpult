@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:units/core/api/eduvidual_client.dart';
 import 'package:units/core/models/course_materials.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/theme/app_theme.dart';
@@ -149,7 +151,7 @@ class _EduvidualScreenState extends State<EduvidualScreen> {
                 load: _store.notifications,
                 builder: (context, list) => list.isEmpty
                     ? EmptyState(icon: Icons.notifications_none, title: l10n.eduvidualNotificationsEmpty, compact: true)
-                    : Column(children: [for (final n in list.take(4)) _NotificationTile(n)]),
+                    : Column(children: [for (final n in list.take(4)) _NotificationTile(n, store: _store)]),
               ),
             ),
             const SizedBox(height: 12),
@@ -216,9 +218,10 @@ class _EduvidualScreenState extends State<EduvidualScreen> {
 }
 
 class _NotificationTile extends StatelessWidget {
-  const _NotificationTile(this.n);
+  const _NotificationTile(this.n, {required this.store});
 
   final EduvidualNotification n;
+  final EduvidualStore store;
 
   @override
   Widget build(BuildContext context) {
@@ -233,7 +236,11 @@ class _NotificationTile extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      onTap: n.url == null ? null : () => _open(n.url),
+      onTap: () {
+        // Best effort: offline it just stays unread.
+        unawaited(store.markRead(n).catchError((Object _) {}));
+        _open(n.url);
+      },
     );
   }
 }
@@ -254,7 +261,7 @@ class _NotificationsPage extends StatelessWidget {
           load: store.notifications,
           builder: (context, list) => list.isEmpty
               ? EmptyState(icon: Icons.notifications_none, title: l10n.eduvidualNotificationsEmpty)
-              : Column(children: [for (final n in list) _NotificationTile(n)]),
+              : Column(children: [for (final n in list) _NotificationTile(n, store: store)]),
         ),
       ],
     );
@@ -622,10 +629,26 @@ class EduvidualForumPage extends StatelessWidget {
     final colors = context.colors;
     final theme = Theme.of(context);
     final dates = Dates.of(context);
-    return _Page(
+    return _Reloadable(builder: (context, reload, gen) => _Page(
       title: forum.name,
+      actions: [
+        if (forum.canStart)
+          IconButton(
+            tooltip: l10n.eduvidualNewDiscussion,
+            icon: const Icon(Icons.add_comment_outlined),
+            onPressed: () => unawaited(_compose(
+              context,
+              store: store,
+              draftKey: 'forum:${forum.id}',
+              title: l10n.eduvidualNewDiscussion,
+              withSubject: true,
+              send: (subject, text) => store.startDiscussion(forum, subject, text),
+            ).then((_) => reload())),
+          ),
+      ],
       children: [
         _Detail<List<EduvidualDiscussion>>(
+          key: ValueKey(gen),
           cached: () => store.cachedDetail(EduvidualStore.discussionsKey(forum.id), EduvidualDiscussion.listFrom),
           load: () => store.discussions(forum.id),
           builder: (context, list) {
@@ -667,7 +690,7 @@ class EduvidualForumPage extends StatelessWidget {
           },
         ),
       ],
-    );
+    ));
   }
 }
 
@@ -683,10 +706,11 @@ class _DiscussionPage extends StatelessWidget {
     final store = controller.eduvidual;
     final theme = Theme.of(context);
     final dates = Dates.of(context);
-    return _Page(
+    return _Reloadable(builder: (context, reload, gen) => _Page(
       title: discussion.subject,
       children: [
         _Detail<List<EduvidualPost>>(
+          key: ValueKey(gen),
           cached: () => store.cachedDetail(EduvidualStore.postsKey(discussion.id), EduvidualPost.listFrom),
           load: () => store.posts(discussion.id),
           builder: (context, posts) => SelectionArea(
@@ -706,6 +730,21 @@ class _DiscussionPage extends StatelessWidget {
                           Text(p.subject, style: theme.textTheme.titleSmall),
                         const SizedBox(height: 6),
                         LinkifiedText(_plain(p.message)),
+                        if (p.canReply)
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: TextButton.icon(
+                              onPressed: () => unawaited(_compose(
+                                context,
+                                store: store,
+                                draftKey: 'reply:${p.id}',
+                                title: context.l10n.eduvidualReply,
+                                send: (_, text) => store.reply(discussion.id, p, text),
+                              ).then((_) => reload())),
+                              icon: const Icon(Icons.reply, size: 18),
+                              label: Text(context.l10n.eduvidualReply),
+                            ),
+                          ),
                         for (final f in p.attachments)
                           MaterialTile(
                             controller: controller,
@@ -726,6 +765,354 @@ class _DiscussionPage extends StatelessWidget {
           ),
         ),
       ],
+    ));
+  }
+}
+
+// ---------------------------------------------------------------- writing
+
+/// Edits and hands in an assignment. Loads the submission fresh (online);
+/// the typed text stays on the device until Eduvidual has it.
+Future<void> openEduvidualSubmission(BuildContext context, AppController controller, EduvidualAssignment a) =>
+    _push(context, _SubmissionPage(store: controller.eduvidual, assignment: a));
+
+class _SubmissionPage extends StatefulWidget {
+  const _SubmissionPage({required this.store, required this.assignment});
+
+  final EduvidualStore store;
+  final EduvidualAssignment assignment;
+
+  @override
+  State<_SubmissionPage> createState() => _SubmissionPageState();
+}
+
+class _SubmissionPageState extends State<_SubmissionPage> {
+  late final Future<EduvidualSubmissionEdit> _edit = widget.store.submissionEdit(widget.assignment);
+  final _text = TextEditingController();
+  String _originalText = '';
+  List<EduvidualFile> _kept = const [];
+  final _added = <({String name, List<int> bytes})>[];
+  bool _filesChanged = false;
+  bool _statement = false;
+  bool _busy = false;
+  Object? _error;
+  bool _ready = false;
+
+  String get _draftKey => 'assign:${widget.assignment.cmid}';
+
+  @override
+  void initState() {
+    super.initState();
+    _text.text = widget.store.textDraft(_draftKey) ?? '';
+    _text.addListener(() => unawaited(widget.store.setTextDraft(_draftKey, _text.text == _originalText ? null : _text.text)));
+    unawaited(_edit.then((e) {
+      if (!mounted) return;
+      setState(() {
+        _originalText = _plain(e.html);
+        if (widget.store.textDraft(_draftKey) == null) _text.text = _originalText;
+        _kept = e.files;
+        _ready = true;
+      });
+    }, onError: (_) {}));
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addFiles() async {
+    final picked = await FilePicker.pickFiles();
+    for (final f in picked) {
+      final bytes = await f.xFile.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _added.add((name: f.name, bytes: bytes));
+        _filesChanged = true;
+      });
+    }
+  }
+
+  Future<void> _save(EduvidualSubmissionEdit edit, {required bool handIn}) async {
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    if (handIn || !widget.assignment.drafts) {
+      // Without drafts, saving already hands it in: always ask first.
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l10n.eduvidualHandInConfirmTitle),
+          content: Text(l10n.eduvidualHandInConfirm),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.commonCancel)),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.eduvidualHandIn)),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final textChanged = _text.text.trim() != _originalText;
+      await widget.store.saveSubmission(
+        widget.assignment,
+        // Unchanged: the original HTML, so no formatting gets lost.
+        html: !edit.textEnabled ? null : (textChanged ? EduvidualClient.textToHtml(_text.text) : edit.html),
+        files: edit.filesEnabled && _filesChanged && (_kept.isNotEmpty || _added.isNotEmpty)
+            ? (kept: _kept, added: List.of(_added))
+            : null,
+        handIn: handIn || !widget.assignment.drafts,
+        acceptStatement: _statement,
+      );
+      messenger.showSnackBar(SnackBar(content: Text(handIn ? l10n.eduvidualHandedIn : l10n.eduvidualSaved)));
+      navigator.pop();
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final a = widget.assignment;
+    return _Page(
+      title: a.name,
+      children: [
+        FutureBuilder<EduvidualSubmissionEdit>(
+          future: _edit,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                ErrorNotice(error: snap.error!),
+                const SizedBox(height: 12),
+                Text(l10n.eduvidualOfflineDraft, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 12),
+                TextField(controller: _text, minLines: 6, maxLines: null, decoration: InputDecoration(labelText: l10n.eduvidualSubmissionText)),
+              ]);
+            }
+            final edit = snap.data;
+            if (edit == null || !_ready) {
+              return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+            }
+            if (!edit.canEdit) return EmptyState(icon: Icons.lock_outline, title: l10n.eduvidualSubmissionLocked);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (edit.textEnabled) ...[
+                  TextField(
+                    controller: _text,
+                    enabled: !_busy,
+                    minLines: 6,
+                    maxLines: null,
+                    keyboardType: TextInputType.multiline,
+                    decoration: InputDecoration(labelText: l10n.eduvidualSubmissionText, alignLabelWithHint: true),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (edit.filesEnabled) ...[
+                  Text(l10n.eduvidualSubmissionFiles, style: theme.textTheme.titleSmall),
+                  for (final f in _kept)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.insert_drive_file_outlined),
+                      title: Text(f.name),
+                      trailing: IconButton(
+                        tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                        icon: const Icon(Icons.close),
+                        onPressed: _busy || _kept.length + _added.length <= 1
+                            ? null
+                            : () => setState(() {
+                                  _kept = [for (final k in _kept) if (k != f) k];
+                                  _filesChanged = true;
+                                }),
+                      ),
+                    ),
+                  for (final f in _added)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.upload_file_outlined),
+                      title: Text(f.name),
+                      trailing: IconButton(
+                        tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                        icon: const Icon(Icons.close),
+                        onPressed: _busy ? null : () => setState(() => _added.remove(f)),
+                      ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: _busy ? null : () => unawaited(_addFiles()),
+                      icon: const Icon(Icons.attach_file),
+                      label: Text(l10n.eduvidualAddFile),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (a.statement)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _statement,
+                    onChanged: _busy ? null : (v) => setState(() => _statement = v ?? false),
+                    title: Text(l10n.eduvidualStatement),
+                    controlAffinity: ListTileControlAffinity.leading,
+                  ),
+                if (_error != null) ...[ErrorNotice(error: _error!), const SizedBox(height: 12)],
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    if (a.drafts)
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => unawaited(_save(edit, handIn: false)),
+                        child: Text(l10n.eduvidualSaveDraft),
+                      ),
+                    FilledButton.icon(
+                      onPressed: _busy || (a.statement && !_statement) ? null : () => unawaited(_save(edit, handIn: true)),
+                      icon: _busy
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.send, size: 18),
+                      label: Text(l10n.eduvidualHandIn),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
+}
+
+/// Text input for a reply or a new discussion; the text stays on the device
+/// (under [draftKey]) until Eduvidual took it.
+Future<void> _compose(
+  BuildContext context, {
+  required EduvidualStore store,
+  required String draftKey,
+  required String title,
+  bool withSubject = false,
+  required Future<void> Function(String subject, String text) send,
+}) {
+  return showAdaptiveSheet<void>(
+    context: context,
+    builder: (_) => _ComposeSheet(store: store, draftKey: draftKey, title: title, withSubject: withSubject, send: send),
+  );
+}
+
+class _ComposeSheet extends StatefulWidget {
+  const _ComposeSheet({required this.store, required this.draftKey, required this.title, required this.withSubject, required this.send});
+
+  final EduvidualStore store;
+  final String draftKey;
+  final String title;
+  final bool withSubject;
+  final Future<void> Function(String subject, String text) send;
+
+  @override
+  State<_ComposeSheet> createState() => _ComposeSheetState();
+}
+
+class _ComposeSheetState extends State<_ComposeSheet> {
+  final _subject = TextEditingController();
+  late final _text = TextEditingController(text: widget.store.textDraft(widget.draftKey) ?? '');
+  bool _busy = false;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _text.addListener(() => unawaited(widget.store.setTextDraft(widget.draftKey, _text.text)));
+  }
+
+  @override
+  void dispose() {
+    _subject.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_text.text.trim().isEmpty || (widget.withSubject && _subject.text.trim().isEmpty)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.send(_subject.text, _text.text);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          if (widget.withSubject) ...[
+            TextField(controller: _subject, enabled: !_busy, decoration: InputDecoration(labelText: l10n.eduvidualSubject)),
+            const SizedBox(height: 12),
+          ],
+          TextField(
+            controller: _text,
+            enabled: !_busy,
+            autofocus: true,
+            minLines: 4,
+            maxLines: 10,
+            keyboardType: TextInputType.multiline,
+            decoration: InputDecoration(labelText: l10n.eduvidualMessage, alignLabelWithHint: true),
+          ),
+          if (_error != null) ...[const SizedBox(height: 12), ErrorNotice(error: _error!)],
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _busy ? null : () => unawaited(_send()),
+            icon: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.send, size: 18),
+            label: Text(l10n.eduvidualSend),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rebuilds its child with a new generation on `reload()` (after sending:
+/// the lists keyed by it load again).
+class _Reloadable extends StatefulWidget {
+  const _Reloadable({required this.builder});
+
+  final Widget Function(BuildContext context, VoidCallback reload, int generation) builder;
+
+  @override
+  State<_Reloadable> createState() => _ReloadableState();
+}
+
+class _ReloadableState extends State<_Reloadable> {
+  int _generation = 0;
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, () {
+        if (mounted) setState(() => _generation++);
+      }, _generation);
 }

@@ -3427,4 +3427,62 @@ class AppLocalizationsDe extends AppLocalizations {
   String eduvidualQuizPoints(String points) {
     return '$points Punkte';
   }
+
+  @override
+  String get eduvidualSubmissionEdit => 'Abgabe bearbeiten';
+
+  @override
+  String get eduvidualSubmissionText => 'Online-Text';
+
+  @override
+  String get eduvidualSubmissionFiles => 'Dateien';
+
+  @override
+  String get eduvidualAddFile => 'Datei hinzufügen';
+
+  @override
+  String get eduvidualSaveDraft => 'Als Entwurf speichern';
+
+  @override
+  String get eduvidualHandIn => 'Abgeben';
+
+  @override
+  String get eduvidualHandInConfirmTitle => 'Wirklich abgeben?';
+
+  @override
+  String get eduvidualHandInConfirm =>
+      'Deine Abgabe geht an die Lehrkraft. Danach kannst du sie meist nicht mehr ändern.';
+
+  @override
+  String get eduvidualStatement =>
+      'Ich bestätige, dass diese Abgabe meine eigene Arbeit ist.';
+
+  @override
+  String get eduvidualSubmissionLocked =>
+      'Diese Abgabe kann gerade nicht geändert werden.';
+
+  @override
+  String get eduvidualSaved => 'Gespeichert';
+
+  @override
+  String get eduvidualHandedIn => 'Abgegeben';
+
+  @override
+  String get eduvidualOfflineDraft =>
+      'Zum Speichern in Eduvidual brauchst du Internet. Dein Text bleibt bis dahin auf dem Gerät.';
+
+  @override
+  String get eduvidualReply => 'Antworten';
+
+  @override
+  String get eduvidualSend => 'Senden';
+
+  @override
+  String get eduvidualNewDiscussion => 'Neues Thema';
+
+  @override
+  String get eduvidualSubject => 'Betreff';
+
+  @override
+  String get eduvidualMessage => 'Nachricht';
 }

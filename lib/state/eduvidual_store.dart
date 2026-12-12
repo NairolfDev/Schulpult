@@ -84,6 +84,9 @@ class EduvidualStore extends ChangeNotifier {
   Map<int, List<EduvidualSection>> _cachedContents = {};
   // Insertion order = age: a fresh answer moves to the end.
   final Map<String, Object?> _details = {};
+  // Typed texts not yet in Eduvidual (submission, post), kept offline and on
+  // "clear cache" (they live in the `_planner` snapshot).
+  Map<String, String> _textDrafts = {};
   bool _detailsSaveQueued = false;
   DateTime? _detailsSyncedAt;
   DateTime? _contentsSyncedAt;
@@ -219,6 +222,10 @@ class EduvidualStore extends ChangeNotifier {
         for (final e in ((done?['materialsSeen'] as Map?) ?? const {}).entries)
           '${e.key}': ?DateTime.tryParse('${e.value}'),
       };
+      _textDrafts = {
+        for (final e in ((done?['textDrafts'] as Map?) ?? const {}).entries)
+          if (e.value is String) '${e.key}': e.value as String,
+      };
       _readContents(await _cache.loadSnapshot(scope, contentsKey));
       final details = await _cache.loadSnapshot(scope, detailsKey);
       _detailsSyncedAt = DateTime.tryParse('${details?['syncedAt']}');
@@ -265,6 +272,7 @@ class EduvidualStore extends ChangeNotifier {
     _contentsCleared = false;
     _details.clear();
     _detailsSyncedAt = null;
+    _textDrafts = {};
     if (notify) notifyListeners();
   }
 
@@ -812,6 +820,100 @@ class EduvidualStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ------------------------------------------------------------------ writes
+  //
+  // Only on the user's action, only online, never queued: what is typed
+  // offline stays a local draft ([textDraft]).
+
+  /// A text typed but not yet in Eduvidual, by key (`assign:<cmid>`,
+  /// `reply:<postId>`, `forum:<forumId>`).
+  String? textDraft(String key) => _textDrafts[key];
+
+  Future<void> setTextDraft(String key, String? text) async {
+    if ((text ?? '').trim().isEmpty) {
+      if (_textDrafts.remove(key) == null) return;
+    } else {
+      if (_textDrafts[key] == text) return;
+      _textDrafts[key] = text!;
+    }
+    await _savePrefs();
+  }
+
+  Future<EduvidualClient> _online() async {
+    final client = await _ensureClient();
+    if (client == null) throw const EduvidualException(EduvidualErrorKind.auth, 'Nicht mit Eduvidual verbunden.');
+    return client;
+  }
+
+  /// What the submission of [a] holds now (always fresh: before a change).
+  Future<EduvidualSubmissionEdit> submissionEdit(EduvidualAssignment a) async =>
+      EduvidualSubmissionEdit.fromStatus(await (await _online()).submissionDetails(a.assignId!));
+
+  /// Changes the submission of [a]: [html] as online text, [files] as the
+  /// complete new file list (kept old files are loaded and sent again, so
+  /// none gets lost); null leaves a part unchanged. Everything is uploaded
+  /// before anything is saved. With [handIn] the saved draft is also handed
+  /// in (if Eduvidual did not already with saving).
+  Future<void> saveSubmission(
+    EduvidualAssignment a, {
+    String? html,
+    ({List<EduvidualFile> kept, List<({String name, List<int> bytes})> added})? files,
+    bool handIn = false,
+    bool acceptStatement = false,
+  }) async {
+    final client = await _online();
+    final id = a.assignId!;
+    int? itemId;
+    if (files != null && (files.kept.isNotEmpty || files.added.isNotEmpty)) {
+      itemId = await client.uploadDraft([
+        for (final f in files.kept) (name: f.name, bytes: await client.downloadFile(f.url)),
+        ...files.added,
+      ]);
+    }
+    // ponytail: removing every file is "unchanged" here (no empty draft area
+    // without an upload); Eduvidual's page can do that.
+    if (html != null || itemId != null) await client.saveSubmission(id, html: html, filesItemId: itemId);
+    if (handIn) {
+      final now = EduvidualSubmissionEdit.fromStatus(await client.submissionDetails(id));
+      if (now.state != EduvidualSubmissionState.submitted && now.canSubmit) {
+        await client.submitForGrading(id, acceptStatement: acceptStatement);
+      }
+    }
+    await setTextDraft('assign:${a.cmid}', null);
+    await refresh();
+  }
+
+  /// Answers [parent] in [discussionId]; the posts load again.
+  Future<void> reply(int discussionId, EduvidualPost parent, String text) async {
+    final client = await _online();
+    final subject = parent.subject.startsWith('Re: ') ? parent.subject : 'Re: ${parent.subject}';
+    await client.replyToPost(parent.id, subject: subject, html: EduvidualClient.textToHtml(text));
+    await setTextDraft('reply:${parent.id}', null);
+    await _optional(() => posts(discussionId), const <EduvidualPost>[]);
+  }
+
+  /// Starts a discussion in [forum]; the discussions load again.
+  Future<void> startDiscussion(EduvidualForum forum, String subject, String text) async {
+    final client = await _online();
+    await client.startDiscussion(forum.id, subject: subject.trim(), html: EduvidualClient.textToHtml(text));
+    await setTextDraft('forum:${forum.id}', null);
+    await _optional(() => discussions(forum.id), const <EduvidualDiscussion>[]);
+  }
+
+  /// Marks [n] as read in Eduvidual and in the cache.
+  Future<void> markRead(EduvidualNotification n) async {
+    if (n.read) return;
+    await (await _online()).markNotificationRead(n.id);
+    final scope = _scope;
+    final json = _details[notificationsKey];
+    if (scope == null || json is! Map) return;
+    for (final item in (json['notifications'] as List? ?? const [])) {
+      if (item is Map && '${item['id']}' == '${n.id}') item['read'] = true;
+    }
+    _saveDetails(scope);
+    notifyListeners();
+  }
+
   /// Download link of a course file (with token) for the browser.
   Future<Uri?> fileUri(String url) async => (await _ensureClient())?.fileUri(url);
 
@@ -825,6 +927,7 @@ class EduvidualStore extends ChangeNotifier {
         'docsOffered': _docsOffered,
         'materialsBaseline': ?_materialsBaseline?.toIso8601String(),
         'materialsSeen': {for (final e in _materialsSeen.entries) e.key: e.value.toIso8601String()},
+        'textDrafts': _textDrafts,
       });
     }
   }

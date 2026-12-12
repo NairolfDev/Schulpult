@@ -86,7 +86,24 @@ class EduvidualClient {
   static const fnCalendar = 'core_calendar_get_calendar_upcoming_view';
   static const fnNotifications = 'message_popup_get_popup_notifications';
 
-  /// Read-only guarantee: nothing outside this set is ever sent.
+  static const fnSaveSubmission = 'mod_assign_save_submission';
+  static const fnSubmitForGrading = 'mod_assign_submit_for_grading';
+  static const fnAddPost = 'mod_forum_add_discussion_post';
+  static const fnAddDiscussion = 'mod_forum_add_discussion';
+  static const fnMarkNotificationRead = 'core_message_mark_notification_read';
+
+  /// Functions that change something in Eduvidual. Only the named write
+  /// methods send them ([_write]), each started by the user.
+  static const writeFunctions = {
+    fnSaveSubmission,
+    fnSubmitForGrading,
+    fnAddPost,
+    fnAddDiscussion,
+    fnMarkNotificationRead,
+  };
+
+  /// Read-only guarantee for every sync: [_call] sends nothing outside this
+  /// set.
   static const readOnlyFunctions = {
     fnSiteInfo,
     fnCourses,
@@ -391,6 +408,76 @@ class EduvidualClient {
   Future<Object?> notifications(int userId, {int limit = 50}) =>
       _call(fnNotifications, {'useridto': userId, 'limit': limit, 'offset': 0, 'newestfirst': 1});
 
+  /// Submission status as Moodle sent it ([EduvidualSubmissionEdit.fromStatus]).
+  Future<Object?> submissionDetails(int assignId) => _call(fnSubmission, {'assignid': assignId});
+
+  // ---------------------------------------------------------------- writes
+
+  /// Uploads [files] into one new draft area and returns its item id (for
+  /// [saveSubmission]). Nothing is handed in by this.
+  Future<int> uploadDraft(List<({String name, List<int> bytes})> files) {
+    if (files.isEmpty) throw ArgumentError('no files');
+    return _withSession(() async {
+      final token = _token;
+      if (token == null || token.isEmpty) {
+        throw const EduvidualException(EduvidualErrorKind.auth, 'Nicht bei Eduvidual angemeldet.');
+      }
+      final request = http.MultipartRequest('POST', Uri.parse('$_base/webservice/upload.php'))
+        ..fields.addAll({'token': token, 'filearea': 'draft', 'itemid': '0'});
+      for (var i = 0; i < files.length; i++) {
+        request.files.add(http.MultipartFile.fromBytes('file_${i + 1}', files[i].bytes, filename: files[i].name));
+      }
+      final resp = await _send(
+        () async => http.Response.fromStream(await _http.send(request)),
+        timeout: const Duration(minutes: 5),
+      );
+      final body = _json(resp, 'Hochladen');
+      if (body is Map && (body.containsKey('error') || body.containsKey('errorcode'))) _throwMoodle(body['errorcode']);
+      final itemId = body is List && body.isNotEmpty && body.first is Map ? _int((body.first as Map)['itemid']) : null;
+      if (itemId == null || body is! List || body.length != files.length) {
+        throw const EduvidualException(EduvidualErrorKind.schema, 'Hochladen: unerwartete Antwort.');
+      }
+      return itemId;
+    });
+  }
+
+  /// Saves the submission of an assignment: [html] as online text, [filesItemId]
+  /// (from [uploadDraft]) as the complete new file list. Left out = unchanged.
+  /// With "drafts" off at the assignment this already hands it in.
+  Future<void> saveSubmission(int assignId, {String? html, int? filesItemId}) => _write(fnSaveSubmission, {
+        'assignmentid': assignId,
+        'plugindata': {
+          if (html != null) 'onlinetext_editor': {'text': html, 'format': 1, 'itemid': 0},
+          'files_filemanager': ?filesItemId,
+        },
+      });
+
+  /// Hands in the saved draft for grading.
+  Future<void> submitForGrading(int assignId, {bool acceptStatement = false}) =>
+      _write(fnSubmitForGrading, {'assignmentid': assignId, 'acceptsubmissionstatement': acceptStatement});
+
+  /// Answers a forum post; returns the new post id.
+  Future<int?> replyToPost(int postId, {required String subject, required String html}) async {
+    final body = await _write(fnAddPost, {'postid': postId, 'subject': subject, 'message': html, 'messageformat': 1});
+    return body is Map ? _int(body['postid']) : null;
+  }
+
+  /// Starts a discussion in a forum; returns its id.
+  Future<int?> startDiscussion(int forumId, {required String subject, required String html}) async {
+    final body = await _write(fnAddDiscussion, {'forumid': forumId, 'subject': subject, 'message': html, 'messageformat': 1});
+    return body is Map ? _int(body['discussionid']) : null;
+  }
+
+  Future<void> markNotificationRead(int notificationId) =>
+      _write(fnMarkNotificationRead, {'notificationid': notificationId});
+
+  /// Plain text typed in Schulpult as Moodle HTML.
+  static String textToHtml(String text) => text
+      .trim()
+      .split(RegExp(r'\r?\n'))
+      .map((l) => l.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
+      .join('<br>');
+
   /// Moodle file URLs need the token to download (`pluginfile.php` →
   /// `webservice/pluginfile.php?token=…`). Only for opening in the browser.
   Uri fileUri(String fileUrl) {
@@ -472,15 +559,40 @@ class EduvidualClient {
     if (!readOnlyFunctions.contains(function)) {
       throw EduvidualException(EduvidualErrorKind.other, 'Nicht erlaubte Funktion.', code: function);
     }
+    return _withSession(() => _callOnce(function, params));
+  }
+
+  /// A change in Eduvidual; Moodle's warnings (not saved, not allowed) are
+  /// errors.
+  Future<Object?> _write(String function, Map<String, Object?> params) async {
+    if (!writeFunctions.contains(function)) {
+      throw EduvidualException(EduvidualErrorKind.other, 'Nicht erlaubte Funktion.', code: function);
+    }
+    final body = await _withSession(() => _callOnce(function, params));
+    final warnings = body is List ? body : (body is Map ? body['warnings'] : null);
+    if (warnings is List && warnings.isNotEmpty) {
+      final w = warnings.first;
+      final code = w is Map ? '${w['warningcode'] ?? w['item'] ?? 'warning'}' : 'warning';
+      throw EduvidualException(
+        EduvidualErrorKind.denied,
+        'Eduvidual hat die Änderung nicht übernommen.',
+        code: code.length > 60 ? code.substring(0, 60) : code,
+      );
+    }
+    return body;
+  }
+
+  /// Runs [run]; after a rejected token once more with a renewed one. Only a
+  /// rejected token is retried (the call did not run), never a timeout,
+  /// which may have reached Eduvidual.
+  Future<T> _withSession<T>(Future<T> Function() run) async {
     final used = _token;
     try {
-      return await _callOnce(function, params);
+      return await run();
     } on EduvidualException catch (e) {
-      // Only a rejected token is retried (the call did not run); never a
-      // timeout, which may have reached Eduvidual.
       if (!_sessionCodes.contains(e.code) || _username == null || _password == null) rethrow;
       if (_token == used) await _renew();
-      return _callOnce(function, params);
+      return run();
     }
   }
 

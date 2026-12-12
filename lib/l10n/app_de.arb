@@ -2059,5 +2059,23 @@
         "type": "String"
       }
     }
-  }
+  },
+  "eduvidualSubmissionEdit": "Abgabe bearbeiten",
+  "eduvidualSubmissionText": "Online-Text",
+  "eduvidualSubmissionFiles": "Dateien",
+  "eduvidualAddFile": "Datei hinzufügen",
+  "eduvidualSaveDraft": "Als Entwurf speichern",
+  "eduvidualHandIn": "Abgeben",
+  "eduvidualHandInConfirmTitle": "Wirklich abgeben?",
+  "eduvidualHandInConfirm": "Deine Abgabe geht an die Lehrkraft. Danach kannst du sie meist nicht mehr ändern.",
+  "eduvidualStatement": "Ich bestätige, dass diese Abgabe meine eigene Arbeit ist.",
+  "eduvidualSubmissionLocked": "Diese Abgabe kann gerade nicht geändert werden.",
+  "eduvidualSaved": "Gespeichert",
+  "eduvidualHandedIn": "Abgegeben",
+  "eduvidualOfflineDraft": "Zum Speichern in Eduvidual brauchst du Internet. Dein Text bleibt bis dahin auf dem Gerät.",
+  "eduvidualReply": "Antworten",
+  "eduvidualSend": "Senden",
+  "eduvidualNewDiscussion": "Neues Thema",
+  "eduvidualSubject": "Betreff",
+  "eduvidualMessage": "Nachricht"
 }

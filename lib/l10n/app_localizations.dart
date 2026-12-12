@@ -5557,6 +5557,114 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'{points} Punkte'**
   String eduvidualQuizPoints(String points);
+
+  /// No description provided for @eduvidualSubmissionEdit.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgabe bearbeiten'**
+  String get eduvidualSubmissionEdit;
+
+  /// No description provided for @eduvidualSubmissionText.
+  ///
+  /// In de, this message translates to:
+  /// **'Online-Text'**
+  String get eduvidualSubmissionText;
+
+  /// No description provided for @eduvidualSubmissionFiles.
+  ///
+  /// In de, this message translates to:
+  /// **'Dateien'**
+  String get eduvidualSubmissionFiles;
+
+  /// No description provided for @eduvidualAddFile.
+  ///
+  /// In de, this message translates to:
+  /// **'Datei hinzufügen'**
+  String get eduvidualAddFile;
+
+  /// No description provided for @eduvidualSaveDraft.
+  ///
+  /// In de, this message translates to:
+  /// **'Als Entwurf speichern'**
+  String get eduvidualSaveDraft;
+
+  /// No description provided for @eduvidualHandIn.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgeben'**
+  String get eduvidualHandIn;
+
+  /// No description provided for @eduvidualHandInConfirmTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Wirklich abgeben?'**
+  String get eduvidualHandInConfirmTitle;
+
+  /// No description provided for @eduvidualHandInConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Abgabe geht an die Lehrkraft. Danach kannst du sie meist nicht mehr ändern.'**
+  String get eduvidualHandInConfirm;
+
+  /// No description provided for @eduvidualStatement.
+  ///
+  /// In de, this message translates to:
+  /// **'Ich bestätige, dass diese Abgabe meine eigene Arbeit ist.'**
+  String get eduvidualStatement;
+
+  /// No description provided for @eduvidualSubmissionLocked.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Abgabe kann gerade nicht geändert werden.'**
+  String get eduvidualSubmissionLocked;
+
+  /// No description provided for @eduvidualSaved.
+  ///
+  /// In de, this message translates to:
+  /// **'Gespeichert'**
+  String get eduvidualSaved;
+
+  /// No description provided for @eduvidualHandedIn.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgegeben'**
+  String get eduvidualHandedIn;
+
+  /// No description provided for @eduvidualOfflineDraft.
+  ///
+  /// In de, this message translates to:
+  /// **'Zum Speichern in Eduvidual brauchst du Internet. Dein Text bleibt bis dahin auf dem Gerät.'**
+  String get eduvidualOfflineDraft;
+
+  /// No description provided for @eduvidualReply.
+  ///
+  /// In de, this message translates to:
+  /// **'Antworten'**
+  String get eduvidualReply;
+
+  /// No description provided for @eduvidualSend.
+  ///
+  /// In de, this message translates to:
+  /// **'Senden'**
+  String get eduvidualSend;
+
+  /// No description provided for @eduvidualNewDiscussion.
+  ///
+  /// In de, this message translates to:
+  /// **'Neues Thema'**
+  String get eduvidualNewDiscussion;
+
+  /// No description provided for @eduvidualSubject.
+  ///
+  /// In de, this message translates to:
+  /// **'Betreff'**
+  String get eduvidualSubject;
+
+  /// No description provided for @eduvidualMessage.
+  ///
+  /// In de, this message translates to:
+  /// **'Nachricht'**
+  String get eduvidualMessage;
 }
 
 class _AppLocalizationsDelegate
