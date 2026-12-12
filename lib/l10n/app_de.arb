@@ -1801,6 +1801,7 @@
   "eduvidualErrorAuth": "Eduvidual hat die Anmeldung abgelehnt. Bitte neu verbinden.",
   "eduvidualErrorUnavailable": "Eduvidual erlaubt für dieses Konto keinen App-Zugriff.",
   "eduvidualErrorMaintenance": "Eduvidual wird gerade gewartet. Versuch es später noch einmal.",
+  "eduvidualErrorNetwork": "Keine Verbindung zu Eduvidual. Es werden gespeicherte Daten angezeigt.",
   "eduvidualStateOpen": "Offen",
   "eduvidualStateDraft": "Entwurf",
   "eduvidualStateSubmitted": "Abgegeben",

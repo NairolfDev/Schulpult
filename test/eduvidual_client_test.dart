@@ -486,6 +486,35 @@ void main() {
       expect(offline.open.length, store.open.length, reason: 'a failed sync keeps the cache');
     });
 
+    test('a broken extra (grades/events: HTTP 500) does not break the sync', () async {
+      final site = jsonDecode(_fixture('site_info')) as Map<String, dynamic>;
+      site['functions'] = [
+        ...site['functions'] as List,
+        {'name': EduvidualClient.fnCourseGrades, 'version': '1'},
+        {'name': EduvidualClient.fnActionEvents, 'version': '1'},
+      ];
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(
+          httpClient: _server(
+            [],
+            functions: {EduvidualClient.fnSiteInfo: jsonEncode(site)},
+            answer: (call) => {EduvidualClient.fnCourseGrades, EduvidualClient.fnActionEvents}.contains(call['wsfunction'])
+                ? http.Response('<h1>500</h1>', 500)
+                : null,
+          ),
+        ),
+      );
+      await store.load('p1');
+      await store.connect(username: 'max', password: 'geheim');
+      await store.refresh();
+
+      expect(store.error, isNull);
+      expect(store.courses.length, 4);
+      expect(store.open, isNotEmpty);
+    });
+
     test('course contents: lean cache offline, at most every 6 h, never from a plain refresh', () async {
       final contents = jsonEncode([
         {

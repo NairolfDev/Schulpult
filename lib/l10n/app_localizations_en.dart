@@ -2936,6 +2936,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Eduvidual is under maintenance. Try again later.';
 
   @override
+  String get eduvidualErrorNetwork =>
+      'Can\'t reach Eduvidual. Showing saved data.';
+
+  @override
   String get eduvidualStateOpen => 'Open';
 
   @override

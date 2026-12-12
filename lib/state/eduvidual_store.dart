@@ -332,12 +332,13 @@ class EduvidualStore extends ChangeNotifier {
       assignments = await _withSubmissions(client, account, assignments, known);
       final events = [
         for (final e in account.allows(EduvidualClient.fnActionEvents)
-            ? await _optional(() => client.upcomingEvents(from: now.subtract(const Duration(days: 1))), const <EduvidualEvent>[])
+            ? await _optional(() => client.upcomingEvents(from: now.subtract(const Duration(days: 1))), const <EduvidualEvent>[],
+                failOffline: false)
             : const <EduvidualEvent>[])
           if (!past.contains(e.courseId)) e,
       ];
       final grades = account.allows(EduvidualClient.fnCourseGrades)
-          ? await _optional(client.courseGrades, const <int, String>{})
+          ? await _optional(client.courseGrades, const <int, String>{}, failOffline: false)
           : const <int, String>{};
       if (scope != _scope) return; // profile switched meanwhile
       _account = account;
@@ -392,11 +393,15 @@ class EduvidualStore extends ChangeNotifier {
     return out;
   }
 
-  Future<T> _optional<T>(Future<T> Function() load, T fallback) async {
+  /// [fallback] unless the login is dead or (with [failOffline]) the network
+  /// is. Sync extras pass `failOffline: false`: real offline already failed at
+  /// the course list, and a 500 there (Eduvidual's grade overview does that)
+  /// must not hide courses and assignments.
+  Future<T> _optional<T>(Future<T> Function() load, T fallback, {bool failOffline = true}) async {
     try {
       return await load();
     } on EduvidualException catch (e) {
-      if (e.kind == EduvidualErrorKind.network || e.kind == EduvidualErrorKind.auth) rethrow;
+      if (e.kind == EduvidualErrorKind.auth || (failOffline && e.kind == EduvidualErrorKind.network)) rethrow;
       return fallback;
     }
   }

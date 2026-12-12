@@ -4796,6 +4796,12 @@ abstract class AppLocalizations {
   /// **'Eduvidual wird gerade gewartet. Versuch es später noch einmal.'**
   String get eduvidualErrorMaintenance;
 
+  /// No description provided for @eduvidualErrorNetwork.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Verbindung zu Eduvidual. Es werden gespeicherte Daten angezeigt.'**
+  String get eduvidualErrorNetwork;
+
   /// No description provided for @eduvidualStateOpen.
   ///
   /// In de, this message translates to:

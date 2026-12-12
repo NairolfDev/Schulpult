@@ -783,6 +783,7 @@
   "eduvidualErrorAuth": "Eduvidual rejected the sign-in. Please reconnect.",
   "eduvidualErrorUnavailable": "Eduvidual does not allow app access for this account.",
   "eduvidualErrorMaintenance": "Eduvidual is under maintenance. Try again later.",
+  "eduvidualErrorNetwork": "Can't reach Eduvidual. Showing saved data.",
   "eduvidualStateOpen": "Open",
   "eduvidualStateDraft": "Draft",
   "eduvidualStateSubmitted": "Submitted",

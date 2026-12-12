@@ -2956,6 +2956,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Eduvidual wird gerade gewartet. Versuch es später noch einmal.';
 
   @override
+  String get eduvidualErrorNetwork =>
+      'Keine Verbindung zu Eduvidual. Es werden gespeicherte Daten angezeigt.';
+
+  @override
   String get eduvidualStateOpen => 'Offen';
 
   @override
