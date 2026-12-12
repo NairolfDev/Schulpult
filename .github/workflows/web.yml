@@ -1,0 +1,75 @@
+name: Web-App
+
+# Baut die Web-App und deployt sie samt WebUntis-Proxy nach Firebase
+# (Projekt tradinggame-austria-prod, nur Hosting-Ziel „schulpult“ und
+# Functions-Codebase „schulpult“; andere Apps im Projekt bleiben unberührt).
+# Braucht das Secret FIREBASE_SERVICE_ACCOUNT (JSON-Schlüssel), sonst wird
+# nur gebaut.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "packages/**"
+      - "web/**"
+      - "assets/**"
+      - "pubspec.*"
+      - "firebase.json"
+      - ".firebaserc"
+      - "firebase/untis-proxy/**"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-deploy
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.50.1"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Web-App bauen
+        run: |
+          flutter pub get
+          flutter build web --release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Proxy testen
+        working-directory: firebase/untis-proxy
+        run: |
+          npm ci
+          npm test
+
+      - name: Deploy nach Firebase
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "::notice::FIREBASE_SERVICE_ACCOUNT fehlt, Deploy übersprungen."
+            exit 0
+          fi
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          printf '%s' "$SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx --yes firebase-tools@15 deploy \
+            --project tradinggame-austria-prod \
+            --only hosting:schulpult,functions:schulpult \
+            --non-interactive --force
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
