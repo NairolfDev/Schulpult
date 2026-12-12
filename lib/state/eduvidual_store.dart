@@ -252,12 +252,24 @@ class EduvidualStore extends ChangeNotifier {
 
   // ------------------------------------------------------------------ connect
 
-  /// Signs in with username/password. Only the resulting token is stored.
+  /// Signs in with username/password. Token and login go to secure storage,
+  /// so an expired token is renewed without asking again.
   Future<void> connect({required String username, required String password}) async {
     final client = _clientFactory();
     final account = await client.login(username: username, password: password);
+    final scope = _scope;
+    if (_persist && scope != null) await _cache.saveEduvidualLogin(scope, username.trim(), password);
     await _connected(client, account);
   }
+
+  /// Persists a silently renewed token; drops a login Eduvidual rejected.
+  EduvidualClient _wire(EduvidualClient client, String scope) => client
+    ..onTokenRenewed = (token) {
+      if (_persist && scope == _scope) unawaited(_cache.saveEduvidualToken(scope, token));
+    }
+    ..onCredentialsRejected = () {
+      if (_persist && scope == _scope) unawaited(_cache.clearEduvidualLogin(scope));
+    };
 
   /// Signs in with the token from the browser login.
   Future<void> connectWithToken(String token) async {
@@ -271,7 +283,7 @@ class EduvidualStore extends ChangeNotifier {
     if (scope == null) throw StateError('No active profile');
     if (_persist) await _cache.saveEduvidualToken(scope, client.token!);
     _client?.close();
-    _client = client;
+    _client = _wire(client, scope);
     _hasToken = true;
     _account = account;
     _error = null;
@@ -359,7 +371,9 @@ class EduvidualStore extends ChangeNotifier {
       _hasToken = false;
       return null;
     }
-    return _client = _clientFactory()..restore(token);
+    final login = await _cache.loadEduvidualLogin(scope!);
+    return _client = _wire(_clientFactory(), scope)
+      ..restore(token, username: login?.username, password: login?.password);
   }
 
   /// Submission state for assignments that matter (deadline in the last 60 or

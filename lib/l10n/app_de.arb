@@ -1813,7 +1813,7 @@
   },
   "eduvidualTitle": "Eduvidual",
   "eduvidualConnect": "Mit Eduvidual verbinden",
-  "eduvidualConnectHint": "Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Schulpult liest nur und speichert statt deines Passworts nur einen Zugangsschlüssel.",
+  "eduvidualConnectHint": "Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Dein Passwort bleibt verschlüsselt im Schlüsselbund des Geräts, damit du dich nie erneut anmelden musst.",
   "eduvidualUsername": "Benutzername oder E-Mail",
   "eduvidualPassword": "Eduvidual-Passwort",
   "eduvidualSsoHint": "Das klappt nur mit einem eigenen Eduvidual-Passwort. Meldest du dich ausschließlich über das Bildungsportal an, folgt die Anmeldung im Browser in einem späteren Update.",

@@ -809,7 +809,7 @@
   "eduvidualDueAt": "due {date}",
   "eduvidualTitle": "Eduvidual",
   "eduvidualConnect": "Connect Eduvidual",
-  "eduvidualConnectHint": "Assignments, deadlines, courses and grades from Eduvidual right in Schulpult, with reminders and offline access. Schulpult only reads and stores an access key instead of your password.",
+  "eduvidualConnectHint": "Assignments, deadlines, courses and grades from Eduvidual right in Schulpult, with reminders and offline access. Your password stays encrypted in the device keychain, so you never have to sign in again.",
   "eduvidualUsername": "Username or email",
   "eduvidualPassword": "Eduvidual password",
   "eduvidualSsoHint": "This needs your own Eduvidual password. If you only sign in through the Bildungsportal, browser sign-in follows in a later update.",

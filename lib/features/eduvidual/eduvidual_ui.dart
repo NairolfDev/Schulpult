@@ -403,7 +403,7 @@ IconData eduvidualModuleIcon(String module) => switch (module) {
 
 // ---------------------------------------------------------------- connect
 
-/// Sign-in sheet. The password goes straight to Eduvidual; only the token stays.
+/// Sign-in sheet. Token and password go to secure storage (silent renewal).
 Future<void> showEduvidualConnectSheet(BuildContext context, AppController controller) {
   return showModalBottomSheet<void>(
     context: context,

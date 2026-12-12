@@ -2972,7 +2972,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eduvidualConnectHint =>
-      'Assignments, deadlines, courses and grades from Eduvidual right in Schulpult, with reminders and offline access. Schulpult only reads and stores an access key instead of your password.';
+      'Assignments, deadlines, courses and grades from Eduvidual right in Schulpult, with reminders and offline access. Your password stays encrypted in the device keychain, so you never have to sign in again.';
 
   @override
   String get eduvidualUsername => 'Username or email';

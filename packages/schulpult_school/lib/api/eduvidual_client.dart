@@ -95,11 +95,27 @@ class EduvidualClient {
   String get _base => baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
 
   String? _token;
+  String? _username;
+  String? _password;
+  Future<void>? _renewing;
 
   /// The web service token of the current session (persist it securely).
   String? get token => _token;
 
-  void restore(String token) => _token = token;
+  /// A rejected token was replaced by a silent login (persist it).
+  void Function(String token)? onTokenRenewed;
+
+  /// The silent login failed for good (password changed): the stored
+  /// password is useless now and the user has to sign in again.
+  void Function()? onCredentialsRejected;
+
+  /// Restores a session; with [username] and [password] an expired token is
+  /// renewed silently (once per expiry, see [_call]).
+  void restore(String token, {String? username, String? password}) {
+    _token = token;
+    _username = username;
+    _password = password;
+  }
 
   // ---------------------------------------------------------------- login
 
@@ -109,9 +125,17 @@ class EduvidualClient {
     if (username.trim().isEmpty || password.isEmpty) {
       throw const EduvidualException(EduvidualErrorKind.auth, 'Benutzername und Passwort fehlen.');
     }
+    final token = await _fetchToken(username.trim(), password);
+    _token = token;
+    _username = username.trim();
+    _password = password;
+    return siteInfo();
+  }
+
+  Future<String> _fetchToken(String username, String password) async {
     final resp = await _send(() => _http.post(
           Uri.parse('$_base/login/token.php'),
-          body: {'username': username.trim(), 'password': password, 'service': mobileService},
+          body: {'username': username, 'password': password, 'service': mobileService},
         ));
     if (resp.statusCode == 404) {
       throw const EduvidualException(EduvidualErrorKind.unavailable, 'Token-Endpunkt nicht gefunden.');
@@ -124,9 +148,26 @@ class EduvidualClient {
     if (token is! String || token.isEmpty) {
       throw const EduvidualException(EduvidualErrorKind.schema, 'Antwort ohne Token.');
     }
-    _token = token;
-    return siteInfo();
+    return token;
   }
+
+  /// One silent login for all calls that hit the expired token. A rejected
+  /// password is dropped, so it is never tried again.
+  Future<void> _renew() => _renewing ??= () async {
+        try {
+          final token = await _fetchToken(_username!, _password!);
+          _token = token;
+          onTokenRenewed?.call(token);
+        } on EduvidualException catch (e) {
+          if (e.kind == EduvidualErrorKind.auth) {
+            _password = null;
+            onCredentialsRejected?.call();
+          }
+          rethrow;
+        } finally {
+          _renewing = null;
+        }
+      }();
 
   /// Random one-time id for the browser login ([ssoLaunchUri]).
   static String newPassport([Random? random]) {
@@ -381,6 +422,19 @@ class EduvidualClient {
     if (!readOnlyFunctions.contains(function)) {
       throw EduvidualException(EduvidualErrorKind.other, 'Nicht erlaubte Funktion.', code: function);
     }
+    final used = _token;
+    try {
+      return await _callOnce(function, params);
+    } on EduvidualException catch (e) {
+      // Only a rejected token is retried (the call did not run); never a
+      // timeout, which may have reached Eduvidual.
+      if (!_sessionCodes.contains(e.code) || _username == null || _password == null) rethrow;
+      if (_token == used) await _renew();
+      return _callOnce(function, params);
+    }
+  }
+
+  Future<Object?> _callOnce(String function, Map<String, Object?> params) async {
     final token = _token;
     if (token == null || token.isEmpty) {
       throw const EduvidualException(EduvidualErrorKind.auth, 'Nicht bei Eduvidual angemeldet.');

@@ -4871,7 +4871,7 @@ abstract class AppLocalizations {
   /// No description provided for @eduvidualConnectHint.
   ///
   /// In de, this message translates to:
-  /// **'Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Schulpult liest nur und speichert statt deines Passworts nur einen Zugangsschlüssel.'**
+  /// **'Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Dein Passwort bleibt verschlüsselt im Schlüsselbund des Geräts, damit du dich nie erneut anmelden musst.'**
   String get eduvidualConnectHint;
 
   /// No description provided for @eduvidualUsername.

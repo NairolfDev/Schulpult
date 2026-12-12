@@ -2994,7 +2994,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get eduvidualConnectHint =>
-      'Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Schulpult liest nur und speichert statt deines Passworts nur einen Zugangsschlüssel.';
+      'Abgaben, Fristen, Kurse und Bewertungen aus Eduvidual direkt in Schulpult, mit Erinnerungen und offline verfügbar. Dein Passwort bleibt verschlüsselt im Schlüsselbund des Geräts, damit du dich nie erneut anmelden musst.';
 
   @override
   String get eduvidualUsername => 'Benutzername oder E-Mail';

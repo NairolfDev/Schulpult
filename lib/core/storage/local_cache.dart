@@ -40,6 +40,7 @@ class LocalCache {
   static const lastProfileKey = 'units_last_profile';
   static const _credentialPrefix = 'units_cred_';
   static const _eduvidualTokenPrefix = 'units_edu_';
+  static const _eduvidualLoginPrefix = 'units_edulogin_';
 
   final FlutterSecureStorage _secureStorage;
   final Future<SharedPreferences> _prefsFuture;
@@ -211,13 +212,13 @@ class LocalCache {
     try {
       await _secureStorage.delete(key: '$_credentialPrefix$profileId');
       await _secureStorage.delete(key: '$_eduvidualTokenPrefix$profileId');
+      await _secureStorage.delete(key: '$_eduvidualLoginPrefix$profileId');
     } catch (_) {
       // Ignore platform storage errors on removal.
     }
   }
 
   /// Eduvidual (Moodle) web service token of a profile, in secure storage.
-  /// The password itself is never stored.
   Future<void> saveEduvidualToken(String profileId, String token) async {
     if (!await secretStoreAvailable()) throw const SecretStoreUnavailableException();
     await _secureStorage.write(key: '$_eduvidualTokenPrefix$profileId', value: token);
@@ -233,9 +234,41 @@ class LocalCache {
     }
   }
 
+  /// Eduvidual login for the silent renewal of an expired token, in secure
+  /// storage only (keychain; on the web encrypted by the browser).
+  Future<void> saveEduvidualLogin(String profileId, String username, String password) async {
+    if (!await secretStoreAvailable()) return;
+    await _secureStorage.write(
+      key: '$_eduvidualLoginPrefix$profileId',
+      value: jsonEncode({'u': username, 'p': password}),
+    );
+  }
+
+  Future<({String username, String password})?> loadEduvidualLogin(String profileId) async {
+    if (!await secretStoreAvailable()) return null;
+    try {
+      final raw = await _secureStorage.read(key: '$_eduvidualLoginPrefix$profileId');
+      final j = raw == null ? null : jsonDecode(raw);
+      if (j is! Map || j['u'] is! String || j['p'] is! String || (j['p'] as String).isEmpty) return null;
+      return (username: j['u'] as String, password: j['p'] as String);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearEduvidualLogin(String profileId) async {
+    if (!await secretStoreAvailable()) return;
+    try {
+      await _secureStorage.delete(key: '$_eduvidualLoginPrefix$profileId');
+    } catch (_) {
+      // Ignore platform storage errors on removal.
+    }
+  }
+
   Future<void> clearEduvidualToken(String profileId) async {
     if (!await secretStoreAvailable()) return;
     try {
+      await _secureStorage.delete(key: '$_eduvidualLoginPrefix$profileId');
       await _secureStorage.delete(key: '$_eduvidualTokenPrefix$profileId');
     } catch (_) {
       // Ignore platform storage errors on removal.
