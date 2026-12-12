@@ -4,7 +4,7 @@ class UserSettings {
   const UserSettings({
     this.themeMode = 'system',
     this.languageCode = 'system',
-    this.accentColor = 'indigo',
+    this.accentColor = 'blue',
     this.subjectColorSource = 'units',
     this.compactDensity = false,
     this.defaultTimetableView = 'week',
@@ -50,15 +50,14 @@ class UserSettings {
 
   static const themeModes = ['system', 'light', 'dark'];
   static const languages = ['system', 'de', 'en'];
+  /// No purple (and no free hue that could pick it), by request.
   static const accentColors = [
-    'indigo',
     'blue',
     'teal',
     'green',
     'orange',
     'pink',
     'system',
-    'custom',
   ];
   static const startTabs = [
     '/home',
@@ -103,7 +102,7 @@ class UserSettings {
   final String languageCode;
 
   /// One of [accentColors]: `system` follows the wallpaper (Android 12+) or
-  /// the desktop accent, `custom` uses [accentHue].
+  /// the desktop accent.
   final String accentColor;
 
   /// `units` (calm palette) or `webuntis` (colors configured by the school).
@@ -240,7 +239,7 @@ class UserSettings {
     return UserSettings(
       themeMode: pick('themeMode', themeModes, 'system'),
       languageCode: pick('languageCode', languages, 'system'),
-      accentColor: pick('accentColor', accentColors, 'indigo'),
+      accentColor: pick('accentColor', accentColors, 'blue'),
       subjectColorSource:
           pick('subjectColorSource', const ['units', 'webuntis'], 'units'),
       compactDensity: flag('compactDensity', false),

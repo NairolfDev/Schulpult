@@ -56,10 +56,10 @@ Widget _lockApp({
 
 void main() {
   group('accent and theme', () {
-    test('system accent falls back to indigo without a platform color', () {
+    test('system accent falls back to blue without a platform color', () {
       expect(
         AccentPalette.resolve('system', Brightness.light),
-        AccentPalette.of('indigo', Brightness.light),
+        AccentPalette.of('blue', Brightness.light),
       );
     });
 
@@ -73,11 +73,18 @@ void main() {
       expect(light.hue, closeTo(HSLColor.fromColor(pale).hue, 1));
     });
 
-    test('custom accent follows the chosen hue in both brightnesses', () {
+    test('no accent is purple; old indigo or custom settings fall back to blue', () {
       for (final brightness in Brightness.values) {
-        final color = AccentPalette.resolve('custom', brightness, hue: 140);
-        expect(HSLColor.fromColor(color).hue, closeTo(140, 1.5));
+        for (final key in UserSettings.accentColors) {
+          final hue = HSLColor.fromColor(AccentPalette.resolve(key, brightness)).hue;
+          expect(hue < 250 || hue > 310, isTrue, reason: '$key $brightness hue $hue');
+        }
+        expect(AccentPalette.resolve('indigo', brightness), AccentPalette.of('blue', brightness));
       }
+      expect(UserSettings.fromJson({'accentColor': 'indigo'}).accentColor, 'blue');
+      expect(UserSettings.fromJson({'accentColor': 'custom'}).accentColor, 'blue');
+      final hue = HSLColor.fromColor(BrandColors.blue).hue;
+      expect(hue < 250, isTrue, reason: 'brand hue $hue');
     });
 
     test('AMOLED turns the dark canvas pure black, light mode is unaffected', () {
@@ -98,7 +105,7 @@ void main() {
 
     test('new settings survive a JSON round trip and are clamped', () {
       const settings = UserSettings(
-        accentColor: 'custom',
+        accentColor: 'teal',
         accentHue: 33,
         amoledDark: true,
         appLock: true,
@@ -107,7 +114,7 @@ void main() {
         haptics: false,
       );
       final back = UserSettings.fromJson(settings.toJson());
-      expect(back.accentColor, 'custom');
+      expect(back.accentColor, 'teal');
       expect(back.accentHue, 33);
       expect(back.amoledDark, isTrue);
       expect(back.appLock, isTrue);
@@ -118,7 +125,7 @@ void main() {
       final clamped = UserSettings.fromJson({'accentHue': 999, 'appLockMinutes': -3, 'accentColor': 'rainbow'});
       expect(clamped.accentHue, 359);
       expect(clamped.appLockMinutes, 0);
-      expect(clamped.accentColor, 'indigo');
+      expect(clamped.accentColor, 'blue');
       expect(const UserSettings().haptics, isTrue);
       expect(const UserSettings().appLock, isFalse);
     });

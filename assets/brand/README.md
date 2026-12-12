@@ -1,7 +1,7 @@
 # Schulpult brand assets
 
 The Schulpult mark is a **raster monogram**: an "S" built from timetable tiles on a
-5×5 grid, on an indigo (`#4F46E5`) → violet (`#7C3AED`) plate. In the app it is
+5×5 grid, on an blue (`#2563EB`) → teal (`#0D9488`) plate. In the app it is
 drawn by `UnitsLogo` (`lib/core/widgets/units_logo.dart`); these files are the
 sources for launcher and web icons.
 

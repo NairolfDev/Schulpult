@@ -12,12 +12,12 @@ import 'package:units/state/app_controller.dart';
 
 /// Colors for profile avatars (by `SchoolProfile.colorIndex`).
 const List<Color> profileColors = [
-  Color(0xFF4F46E5),
+  Color(0xFF0D9488),
   Color(0xFF0891B2),
   Color(0xFF059669),
   Color(0xFFDB2777),
   Color(0xFFEA580C),
-  Color(0xFF7C3AED),
+  Color(0xFF0284C7),
   Color(0xFF2563EB),
   Color(0xFF65A30D),
 ];

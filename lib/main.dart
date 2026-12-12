@@ -342,7 +342,6 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
                   accent: settings.accentColor,
                   compact: settings.compactDensity,
                   systemAccent: SystemAccent.color.value,
-                  hue: settings.accentHue,
                   amoled: settings.amoledDark,
                   reduceMotion: settings.reduceMotion,
                 );

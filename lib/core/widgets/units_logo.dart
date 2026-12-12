@@ -11,7 +11,7 @@ const List<List<int>> unitsLogoPattern = [
   [1, 1, 1, 1, 0],
 ];
 
-/// The Schulpult app mark (rounded square with indigo → violet gradient).
+/// The Schulpult app mark (rounded square with blue → teal gradient).
 class UnitsLogo extends StatelessWidget {
   const UnitsLogo({
     super.key,

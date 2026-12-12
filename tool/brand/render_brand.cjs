@@ -4,7 +4,7 @@
 //   dart run flutter_launcher_icons
 //
 // The geometry mirrors lib/core/widgets/units_logo.dart (UnitsLogo painter):
-// an "S" built from timetable tiles on a 5×5 grid, indigo → violet plate.
+// an "S" built from timetable tiles on a 5×5 grid, blue → teal plate.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -13,8 +13,8 @@ const root = path.resolve(__dirname, '..', '..');
 const brandDir = path.join(root, 'assets', 'brand');
 const webDir = path.join(root, 'web');
 
-const INDIGO = '#4F46E5';
-const VIOLET = '#7C3AED';
+const BLUE = '#2563EB';
+const TEAL = '#0D9488';
 const PATTERN = [
   [0, 1, 1, 1, 1],
   [1, 0, 0, 0, 0],
@@ -28,8 +28,8 @@ const f = (n) => Number(n.toFixed(2));
 function defs() {
   return `<defs>
     <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="${INDIGO}"/>
-      <stop offset="1" stop-color="${VIOLET}"/>
+      <stop offset="0" stop-color="${BLUE}"/>
+      <stop offset="1" stop-color="${TEAL}"/>
     </linearGradient>
     <linearGradient id="shine" x1="0" y1="0" x2="0" y2="0.5">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>

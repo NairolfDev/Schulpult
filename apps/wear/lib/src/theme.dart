@@ -6,7 +6,7 @@ abstract final class WearColors {
   static const surface = Color(0xFF161A26);
   static const surfaceHigh = Color(0xFF222839);
   static const accent = Color(0xFFA5B4FC);
-  static const brand = Color(0xFF4F46E5);
+  static const brand = Color(0xFF2563EB);
   static const textPrimary = Color(0xFFF2F3F8);
   static const textSecondary = Color(0xFFA2A8BA);
   static const textTertiary = Color(0xFF6E7488);

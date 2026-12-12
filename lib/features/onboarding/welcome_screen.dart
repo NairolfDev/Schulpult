@@ -50,8 +50,8 @@ class WelcomeScreen extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    BrandColors.violet.withValues(alpha: 0.22),
-                    BrandColors.violet.withValues(alpha: 0),
+                    BrandColors.teal.withValues(alpha: 0.22),
+                    BrandColors.teal.withValues(alpha: 0),
                   ],
                 ),
               ),

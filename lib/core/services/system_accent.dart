@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 /// (Material You) or the desktop accent on macOS, Windows and Linux.
 ///
 /// `null` where the platform has none (older Android, iOS, web); the
-/// `system` accent then falls back to indigo.
+/// `system` accent then falls back to blue.
 abstract final class SystemAccent {
   static final ValueNotifier<Color?> color = ValueNotifier<Color?>(null);
 

@@ -318,9 +318,9 @@ void main() {
       final darkColors = AppTheme.dark.extension<AppColors>()!;
 
       expect(lightColors.canvas, const Color(0xFFF5F6FA));
-      expect(lightColors.accent, const Color(0xFF4F46E5));
+      expect(lightColors.accent, const Color(0xFF2563EB));
       expect(darkColors.canvas, const Color(0xFF0B0D14));
-      expect(darkColors.accent, const Color(0xFF818CF8));
+      expect(darkColors.accent, const Color(0xFF60A5FA));
 
       // Selectable accent colors.
       final teal = AppTheme.build(

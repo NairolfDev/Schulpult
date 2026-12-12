@@ -1,22 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Brand colors of the Schulpult logo (indigo → violet).
+/// Brand colors of the Schulpult logo (blue → teal). No purple, by request.
 abstract final class BrandColors {
-  static const indigo = Color(0xFF4F46E5);
-  static const violet = Color(0xFF7C3AED);
-  static const deepIndigo = Color(0xFF4338CA);
+  static const blue = Color(0xFF2563EB);
+  static const teal = Color(0xFF0D9488);
+  static const deepBlue = Color(0xFF1D4ED8);
 
   static const gradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [indigo, violet],
+    colors: [blue, teal],
   );
 }
 
 /// Selectable accent colors (`UserSettings.accentColor`).
 abstract final class AccentPalette {
   static const _light = <String, Color>{
-    'indigo': Color(0xFF4F46E5),
     'blue': Color(0xFF2563EB),
     'teal': Color(0xFF0D9488),
     'green': Color(0xFF16A34A),
@@ -24,7 +23,6 @@ abstract final class AccentPalette {
     'pink': Color(0xFFDB2777),
   };
   static const _dark = <String, Color>{
-    'indigo': Color(0xFF818CF8),
     'blue': Color(0xFF60A5FA),
     'teal': Color(0xFF2DD4BF),
     'green': Color(0xFF4ADE80),
@@ -34,17 +32,11 @@ abstract final class AccentPalette {
 
   static Color of(String key, Brightness brightness) {
     final map = brightness == Brightness.dark ? _dark : _light;
-    return map[key] ?? map['indigo']!;
+    return map[key] ?? map['blue']!;
   }
 
   /// Swatch shown in the settings picker.
-  static Color swatch(String key) => _light[key] ?? _light['indigo']!;
-
-  /// Accent for a free hue (0–359), tuned per brightness for contrast.
-  static Color fromHue(num hue, Brightness brightness) {
-    final dark = brightness == Brightness.dark;
-    return HSLColor.fromAHSL(1, hue.toDouble() % 360, dark ? 0.86 : 0.72, dark ? 0.72 : 0.47).toColor();
-  }
+  static Color swatch(String key) => _light[key] ?? _light['blue']!;
 
   /// Brings any system color (wallpaper or desktop accent) into the same
   /// lightness band as the built-in accents, so text on it stays readable.
@@ -57,16 +49,9 @@ abstract final class AccentPalette {
   }
 
   /// Resolves the accent of [key]: `system` uses [system] when available
-  /// (falls back to indigo), `custom` uses [hue].
-  static Color resolve(String key, Brightness brightness, {Color? system, int hue = 265}) {
-    switch (key) {
-      case 'system':
-        return system == null ? of('indigo', brightness) : adapt(system, brightness);
-      case 'custom':
-        return fromHue(hue, brightness);
-    }
-    return of(key, brightness);
-  }
+  /// (falls back to blue).
+  static Color resolve(String key, Brightness brightness, {Color? system}) =>
+      key == 'system' && system != null ? adapt(system, brightness) : of(key, brightness);
 }
 
 /// Semantic color tokens exposed via `Theme.of(context).extension<AppColors>()`.
@@ -137,7 +122,7 @@ class AppColors extends ThemeExtension<AppColors> {
         statusSubstitution: const Color(0xFFEA580C),
         statusRoomChange: const Color(0xFFD97706),
         statusExam: const Color(0xFFDB2777),
-        statusSpecial: const Color(0xFF7C3AED),
+        statusSpecial: const Color(0xFFCA8A04),
         statusHomework: const Color(0xFF0284C7),
         pastOpacity: 0.45,
       );
@@ -161,7 +146,7 @@ class AppColors extends ThemeExtension<AppColors> {
         statusSubstitution: const Color(0xFFFB923C),
         statusRoomChange: const Color(0xFFFBBF24),
         statusExam: const Color(0xFFF472B6),
-        statusSpecial: const Color(0xFFA78BFA),
+        statusSpecial: const Color(0xFFFACC15),
         statusHomework: const Color(0xFF38BDF8),
         pastOpacity: 0.42,
       );
@@ -234,7 +219,6 @@ class SubjectTint {
 const List<(Color, Color, Color, Color)> _subjectHues = [
   // light stripe, light text, dark stripe, dark text
   (Color(0xFF2563EB), Color(0xFF1E3A8A), Color(0xFF60A5FA), Color(0xFFBFDBFE)), // Blue
-  (Color(0xFF4F46E5), Color(0xFF312E81), Color(0xFF818CF8), Color(0xFFC7D2FE)), // Indigo
   (Color(0xFF0284C7), Color(0xFF0C4A6E), Color(0xFF38BDF8), Color(0xFFBAE6FD)), // Sky
   (Color(0xFF0891B2), Color(0xFF164E63), Color(0xFF22D3EE), Color(0xFFA5F3FC)), // Cyan
   (Color(0xFF0D9488), Color(0xFF134E4A), Color(0xFF2DD4BF), Color(0xFF99F6E4)), // Teal
@@ -286,7 +270,7 @@ SubjectTint subjectTintFor(
   }
   final normalized = subjectKey.trim().toUpperCase();
   final hue = normalized.isEmpty
-      ? _subjectHues[8]
+      ? _subjectHues[7] // Slate
       : _subjectHues[_fnv1a(normalized) % _subjectHues.length];
   return dark
       ? _tintFromStripe(hue.$3, hue.$4, brightness)
@@ -315,18 +299,17 @@ class AppTheme {
   static const radiusLarge = 20.0;
 
   /// [systemAccent] is the wallpaper/desktop color used for the `system`
-  /// accent, [hue] the one for `custom`; [amoled] only affects dark mode.
+  /// accent; [amoled] only affects dark mode.
   static ThemeData build(
     Brightness brightness, {
-    String accent = 'indigo',
+    String accent = 'blue',
     bool compact = false,
     Color? systemAccent,
-    int hue = 265,
     bool amoled = false,
     bool reduceMotion = false,
   }) {
     final isDark = brightness == Brightness.dark;
-    final accentColor = AccentPalette.resolve(accent, brightness, system: systemAccent, hue: hue);
+    final accentColor = AccentPalette.resolve(accent, brightness, system: systemAccent);
     final colors = isDark
         ? AppColors.dark(accentColor, amoled: amoled)
         : AppColors.light(accentColor);
