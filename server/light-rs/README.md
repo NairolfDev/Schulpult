@@ -1,0 +1,22 @@
+# Schulpult Light in Rust
+
+Der Rust-Port stellt das Adminpanel, den einmaligen Worker, Google OAuth und `school-fetch` für eine separate Testinstallation bereit. Die Python-Installation unter `server/light/` bleibt der bestehende Betriebsweg. Die Migration eines vorhandenen Zustandsverzeichnisses ist offen.
+
+## Einrichtung für eine Testinstallation
+
+1. Das Image vom Repository-Root mit `docker build -f server/light-rs/Dockerfile .` bauen. Es startet als UID/GID `1000:1000`. `SCHULPULT_STATE` zeigt standardmäßig auf `/state`.
+2. `init` mit einem eigenen beschreibbaren Zustandsverzeichnis ausführen. Die Datenbank `sync-rust.sqlite3` enthält Job- und Abgleichzustand. `init` läuft auch in einem Container ohne Netzwerk und Schlüsselbund.
+3. Für `web`, `oauth` und einen Abgleich mit Schulkonten einen entsperrten Secret Service bereitstellen. `DBUS_SESSION_BUS_ADDRESS` muss auf den erreichbaren Session-Bus zeigen. Der Containerbenutzer braucht Zugriff auf den Socket und den Schlüsselbund. Das Admin-Passwort über die verdeckte Eingabe von `secret-tool` im selben Schlüsselbund hinterlegen.
+
+   ```sh
+   secret-tool store --label='Schulpult Light' application schulpult-light profile admin
+   ```
+
+4. `oauth` mit der Google-Desktop-OAuth-Konfiguration über stdin starten. Über einen lokalen SSH-Tunnel den Anmeldelink öffnen und Google Kalender und Google Tasks freigeben. Der Callback lauscht auf `127.0.0.1:8765`. Die OAuth-Daten, Schulzugänge und das Admin-Passwort liegen im System-Schlüsselbund.
+5. `web` hinter einem HTTPS-Reverse-Proxy betreiben. Der Dienst lauscht auf `127.0.0.1:8790`. Schulzugänge im Panel speichern, Vorschau erstellen und die geprüfte Vorschau freigeben. `worker` verarbeitet die Warteschlange einmalig und plant nach der Freigabe den stündlichen Abgleich von 06:00 bis 20:00 Uhr Wiener Zeit. Der vorhandene Python-Dispatcher bleibt bei der Python-Installation. Eine Testinstallation kann `worker` separat aufrufen.
+
+Für die optionale Ollama-Klassifizierung gelten weiterhin `QWEN_MODEL_FILE` und `OLLAMA_URL`. Die Funktion übermittelt Kategorie, Titel, Beschreibung und Datum neuer Einträge an den konfigurierten Dienst über eine lokale oder private IP-Adresse. Der HTTP-Client folgt dabei keinem Proxy und keinen Weiterleitungen.
+
+## Prüfung
+
+`cargo test --manifest-path server/light-rs/Cargo.toml --locked` führt die Rust-Tests aus. Der ARM64-Workflow verwendet zusätzlich die unveränderten Python-Tests und prüft Docker-`init` und `/app/school-fetch` ohne Netzwerk. Die Ende-zu-Ende-Prüfung mit einem bereitgestellten Linux-Schlüsselbund und Testkonten steht aus.

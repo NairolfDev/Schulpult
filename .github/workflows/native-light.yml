@@ -1,0 +1,43 @@
+name: Schulpult Light (Rust)
+
+on:
+  pull_request:
+    paths:
+      - 'server/light-rs/**'
+      - 'server/light/**'
+      - 'crates/schulpult-core/**'
+      - 'spec/fixtures/**'
+      - '.github/workflows/native-light.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'server/light-rs/**'
+      - 'server/light/**'
+      - 'crates/schulpult-core/**'
+      - 'spec/fixtures/**'
+      - '.github/workflows/native-light.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      VERIFY_IMAGE: local/schulpult-light-rust:ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt
+      - run: cargo +stable fmt --manifest-path server/light-rs/Cargo.toml --check
+      - run: cargo +stable test --manifest-path server/light-rs/Cargo.toml --locked
+      - run: python3 -m unittest discover -s server/light -p 'test_*.py'
+      - run: docker build -f server/light-rs/Dockerfile -t "$VERIFY_IMAGE" .
+      - name: Container ohne Netzwerk prüfen
+        run: |
+          echo '{"today":"2026-12-11"}' |
+            docker run --rm --network none -i --entrypoint /app/school-fetch "$VERIFY_IMAGE" |
+            python3 -c 'import json,sys; assert json.load(sys.stdin)=={"errors":[]}'
+          docker run --rm --network none --tmpfs /state:uid=1000,gid=1000 "$VERIFY_IMAGE" init
