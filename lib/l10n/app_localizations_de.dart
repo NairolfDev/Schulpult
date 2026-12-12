@@ -792,6 +792,20 @@ class AppLocalizationsDe extends AppLocalizations {
   String get homeGradePromptsAction => 'Jetzt beantworten';
 
   @override
+  String get homeWatchTitle => 'Schulpult gibt es auch für deine Uhr';
+
+  @override
+  String get homeWatchText =>
+      'Stundenplan, nächste Stunde und Raum direkt am Handgelenk.';
+
+  @override
+  String get homeWatchInstall => 'Auf der Uhr installieren';
+
+  @override
+  String get homeWatchOpened =>
+      'Schau auf deine Uhr: dort ist der Play Store offen.';
+
+  @override
   String get homeOpenTimetable => 'Zum Stundenplan';
 
   @override

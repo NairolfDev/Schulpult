@@ -437,6 +437,10 @@
     }
   },
   "homeGradePromptsAction": "Jetzt beantworten",
+  "homeWatchTitle": "Schulpult gibt es auch für deine Uhr",
+  "homeWatchText": "Stundenplan, nächste Stunde und Raum direkt am Handgelenk.",
+  "homeWatchInstall": "Auf der Uhr installieren",
+  "homeWatchOpened": "Schau auf deine Uhr: dort ist der Play Store offen.",
   "homeOpenTimetable": "Zum Stundenplan",
   "homeSynced": "Stand {time}",
   "@homeSynced": {

@@ -80,4 +80,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // AppCompat launch theme: local_auth's biometric prompt needs it on Android 8 and older.
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // Watch install hint (WatchBridge.kt).
+    implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    implementation("androidx.wear:wear-remote-interactions:1.1.0")
 }

@@ -789,6 +789,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeGradePromptsAction => 'Answer now';
 
   @override
+  String get homeWatchTitle => 'Schulpult is also there for your watch';
+
+  @override
+  String get homeWatchText =>
+      'Timetable, next lesson and room right on your wrist.';
+
+  @override
+  String get homeWatchInstall => 'Install on watch';
+
+  @override
+  String get homeWatchOpened =>
+      'Check your watch: the Play Store is open there.';
+
+  @override
   String get homeOpenTimetable => 'Open timetable';
 
   @override

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/api/demo_untis_client.dart';
@@ -7,12 +8,14 @@ import 'package:units/features/absences/absences_screen.dart';
 import 'package:units/features/filter/filter_screen.dart';
 import 'package:units/features/grades/grades_screen.dart';
 import 'package:units/features/home/home_screen.dart';
+import 'package:units/features/home/watch_install_card.dart';
 import 'package:units/features/messages/messages_screen.dart';
 import 'package:units/features/onboarding/school_search_screen.dart';
 import 'package:units/features/settings/settings_screen.dart';
 import 'package:units/features/tasks/tasks_screen.dart';
 import 'package:units/features/timetable/timetable_screen.dart';
 import 'package:units/state/app_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/harness.dart';
 
@@ -52,6 +55,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(progress(), closeTo(0.6, 0.01));
       expect(find.text('noch 40 min'), findsOneWidget);
+    });
+
+    testWidgets('offers the watch app while a watch lacks it; closing hides it for good', (tester) async {
+      setWindowSize(tester, const Size(400, 2400));
+      const channel = MethodChannel('schulpult/watch');
+      final calls = <String>[];
+      var missing = 1;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return missing;
+      });
+      addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      final controller = await demoController(mondayMorning);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(screenApp(controller, const HomeScreen(), ticker: ticker));
+      await tester.pumpAndSettle();
+      expect(find.text('Schulpult gibt es auch für deine Uhr'), findsOneWidget);
+
+      await tester.tap(find.text('Auf der Uhr installieren'));
+      await tester.pumpAndSettle();
+      expect(calls, ['missing', 'install']);
+      expect(find.text('Schau auf deine Uhr: dort ist der Play Store offen.'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Schließen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Schulpult gibt es auch für deine Uhr'), findsNothing);
+      expect((await SharedPreferences.getInstance()).getBool(WatchInstallCard.dismissedKey), isTrue);
+
+      // Watch app installed (or nothing paired): no card at all.
+      (await SharedPreferences.getInstance()).remove(WatchInstallCard.dismissedKey);
+      missing = 0;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(screenApp(controller, const HomeScreen(), ticker: ticker));
+      await tester.pumpAndSettle();
+      expect(find.text('Schulpult gibt es auch für deine Uhr'), findsNothing);
     });
 
     testWidgets('offers to connect Eduvidual, but not in the demo', (tester) async {

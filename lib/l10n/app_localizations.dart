@@ -1382,6 +1382,30 @@ abstract class AppLocalizations {
   /// **'Jetzt beantworten'**
   String get homeGradePromptsAction;
 
+  /// No description provided for @homeWatchTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Schulpult gibt es auch für deine Uhr'**
+  String get homeWatchTitle;
+
+  /// No description provided for @homeWatchText.
+  ///
+  /// In de, this message translates to:
+  /// **'Stundenplan, nächste Stunde und Raum direkt am Handgelenk.'**
+  String get homeWatchText;
+
+  /// No description provided for @homeWatchInstall.
+  ///
+  /// In de, this message translates to:
+  /// **'Auf der Uhr installieren'**
+  String get homeWatchInstall;
+
+  /// No description provided for @homeWatchOpened.
+  ///
+  /// In de, this message translates to:
+  /// **'Schau auf deine Uhr: dort ist der Play Store offen.'**
+  String get homeWatchOpened;
+
   /// No description provided for @homeOpenTimetable.
   ///
   /// In de, this message translates to:

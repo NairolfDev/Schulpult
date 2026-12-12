@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/services/absence_stats.dart';
@@ -55,6 +56,25 @@ class WatchSyncService {
           defaultTargetPlatform == TargetPlatform.iOS);
 
   static String? _lastSent;
+
+  static const _channel = MethodChannel('schulpult/watch');
+
+  /// Connected Wear OS watches without the watch app (Android; else 0).
+  static Future<int> missingWatchApps() => _watch('missing');
+
+  /// Opens the watch app's Play Store page on those watches; how many.
+  static Future<int> installOnWatch() => _watch('install');
+
+  static Future<int> _watch(String method) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return 0;
+    try {
+      return await _channel.invokeMethod<int>(method) ?? 0;
+    } on MissingPluginException {
+      return 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
 
   /// Builds the payload from the active profile and sends it, if a watch is
   /// paired and the user has not switched watch sync off.

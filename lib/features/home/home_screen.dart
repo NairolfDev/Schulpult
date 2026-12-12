@@ -13,6 +13,7 @@ import 'package:units/features/absences/absence_gauge.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
 import 'package:units/features/home/home_customizer.dart';
 import 'package:units/features/home/planner_cards.dart';
+import 'package:units/features/home/watch_install_card.dart';
 import 'package:units/features/timetable/lesson_details.dart';
 import 'package:units/features/timetable/lesson_style.dart';
 import 'package:units/features/timetable/timetable_screen.dart';
@@ -93,6 +94,7 @@ class HomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                     ],
+                    const WatchInstallCard(),
                     if (twoColumns && mainCards.isNotEmpty)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
