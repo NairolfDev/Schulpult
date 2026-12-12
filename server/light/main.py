@@ -143,7 +143,7 @@ def run_job(conn, mode):
         if action == "review" or (action == "adopt" and mode != "approve"):
             continue
         item = entry["item"]
-        tags = suggest(item) if action == "create" else mappings.get(item["key"], {}).get("tags", {})
+        tags = suggest(item) if action == "create" and item["category"] != "Lernplan" else mappings.get(item["key"], {}).get("tags", {})
         result = google.write(targets, {**item, **tags}, entry["id"])
         value = {"id": result.get("id") or entry["id"], "fingerprint": entry["fingerprint"], "tags": tags}
         conn.execute("INSERT OR REPLACE INTO mappings VALUES (?, ?)", (item["key"], json.dumps(value)))

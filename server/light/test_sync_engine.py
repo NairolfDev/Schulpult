@@ -41,7 +41,7 @@ class ReconciliationTest(unittest.TestCase):
                    lesson(4, subjects=[{"name":"MAT","orgName":"ENG"}])]
         exams = [{"id":8,"name":"Test","subject":"MAT","date":20261212,"startTime":800,"endTime":850}]
         result = normalize({"webuntis":{"changes":changes,"exams":exams}})
-        self.assertEqual({row["key"] for row in result}, {"untis-exam:8","untis-lesson:4"})
+        self.assertEqual({(row["key"],row["target"]) for row in result}, {("untis-exam:8","event"),("untis-lesson:4","event")})
 
     def test_undated_old_courses_do_not_fill_tasks(self):
         def task(ident, course):
@@ -50,6 +50,16 @@ class ReconciliationTest(unittest.TestCase):
                                         task("current","SJ 26/27 DBI"),
                                         task("unknown","Physik")]}, today=date(2026,12,12))
         self.assertEqual({row["key"] for row in result}, {"edu-assignment:current","edu-assignment:unknown"})
+
+    def test_study_plan_schedules_five_tasks_before_exam(self):
+        data = {"webuntis":{"exams":[{"id":12,"subject":"Mathematik","name":"Prüfung",
+                                     "date":20270110,"startTime":800,"endTime":850}]}}
+        items = normalize(data, today=date(2027,1,1))
+        tasks = [x for x in items if x["target"]=="task"]
+        self.assertEqual([x["date"] for x in tasks], [f"2027-01-0{x}" for x in range(5,10)])
+        self.assertEqual([x["key"] for x in tasks], [f"untis-study:12:{x}" for x in range(5,0,-1)])
+        late = normalize(data, today=date(2027,1,8))
+        self.assertEqual([x["date"] for x in late if x["target"]=="task"], ["2027-01-08","2027-01-09"])
 
     def test_existing_task_requires_first_adoption(self):
         plan = self.plan([item()], [task()])

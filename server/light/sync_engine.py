@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 VIENNA = ZoneInfo("Europe/Vienna")
-CATEGORIES = {"Hausaufgabe", "Abgabe", "PrÃ¼fung", "Stundenplan"}
+CATEGORIES = {"Hausaufgabe", "Abgabe", "Prüfung", "Stundenplan"}
 PRIORITIES = {"normal", "hoch", "niedrig"}
 CALENDAR = "https://www.googleapis.com/calendar/v3"
 TASKS = "https://tasks.googleapis.com/tasks/v1"
@@ -70,17 +70,28 @@ def normalize(data, today=None):
     items = {}
 
     def add(source, source_id, category, label, date, detail="", done=False, start=0, end=0):
-        if not source_id or not label or (not date and category in {"PrÃ¼fung", "Stundenplan"}):
+        if not source_id or not label or (not date and category in {"Prüfung", "Stundenplan"}):
             return
         key = f"{source}:{source_id}"
         items[key] = dict(key=key, category=category, label=school_text(label, 150), date=date,
                           detail=school_text(detail), done=done,
                           start=time_at(date, start), end=time_at(date, end),
-                          target="event" if category in {"PrÃ¼fung", "Stundenplan"} else "task")
+                          target="event" if category in {"Prüfung", "Stundenplan"} else "task")
 
     for item in untis.get("exams", []):
-        add("untis-exam", item["id"], "PrÃ¼fung", "PrÃ¼fung: " + (item["subject"] or item["name"]),
-            day(item["date"]), item.get("text"), start=item["startTime"], end=item["endTime"])
+        date = day(item["date"])
+        subject = item["subject"] or item["name"]
+        add("untis-exam", item["id"], "Prüfung", "Prüfung: " + subject,
+            date, item.get("text"), start=item["startTime"], end=item["endTime"])
+        if not (date and item["id"] and subject):
+            continue
+        exam_day = datetime.fromisoformat(date).date()
+        for lead in range(5, 0, -1):
+            study_day = exam_day - timedelta(days=lead)
+            if study_day >= today:
+                add("untis-study", f"{item['id']}:{lead}", "Lernplan",
+                    f"Lernen: {subject}", study_day.isoformat(),
+                    f"Prüfung am {exam_day:%d.%m.%Y}. {lead} Tage vorher.")
     for item in untis.get("changes", []):
         if item.get("cancelled"):
             continue
@@ -144,7 +155,7 @@ class Google:
                      if x.get("summary") == "Schule" and not x.get("primary")]
         tasklists = [x for x in self.pages(f"{TASKS}/users/@me/lists", "items") if x.get("title") == "Schule"]
         if len(calendars) != 1 or len(tasklists) > 1:
-            raise SyncError("Erwartet wird ein eigener beschreibbarer Kalender â€žSchuleâ€œ und hÃ¶chstens eine Aufgabenliste â€žSchuleâ€œ.")
+            raise SyncError("Erwartet wird ein eigener beschreibbarer Kalender „Schule“ und höchstens eine Aufgabenliste „Schule“.")
         if not tasklists and create_tasks:
             tasklists = [self.call(f"{TASKS}/users/@me/lists", {"title": "Schule"})]
         return calendars[0]["id"], tasklists[0]["id"] if tasklists else None
@@ -167,7 +178,7 @@ class Google:
         label = item["label"]
         detail = item["detail"]
         if item.get("priority") or item.get("suggested_category"):
-            detail = f"{detail}\nPrioritÃ¤t: {item.get('priority', 'normal')} Â· Kategorie: {item.get('suggested_category', item['category'])}".strip()
+            detail = f"{detail}\nPriorität: {item.get('priority', 'normal')} · Kategorie: {item.get('suggested_category', item['category'])}".strip()
         if target == "task":
             endpoint = f"{TASKS}/lists/{quote(targets[1], safe='')}/tasks"
             payload = {"title": label, "notes": detail + suffix,
