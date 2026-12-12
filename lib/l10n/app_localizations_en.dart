@@ -3285,4 +3285,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get updateRestarting =>
       'Schulpult is being updated and will start again in a moment.';
+
+  @override
+  String get absencesColDate => 'Date';
+
+  @override
+  String get absencesColLessons => 'Lessons';
+
+  @override
+  String get absencesColTime => 'Time';
+
+  @override
+  String get absencesColReason => 'Reason';
+
+  @override
+  String get absencesColStatus => 'Status';
 }

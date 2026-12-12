@@ -669,7 +669,9 @@
   "deviceSyncLast": "Synced at {time}",
   "@deviceSyncLast": {
     "placeholders": {
-      "time": {"type": "String"}
+      "time": {
+        "type": "String"
+      }
     }
   },
   "deviceSyncResetSent": "Password reset e-mail sent.",
@@ -683,7 +685,9 @@
   "deviceSyncErrorOther": "Sync failed ({code}).",
   "@deviceSyncErrorOther": {
     "placeholders": {
-      "code": {"type": "String"}
+      "code": {
+        "type": "String"
+      }
     }
   },
   "settingsStartTabTasks": "Planner",
@@ -888,5 +892,10 @@
   "settingsAutostartHint": "Starts hidden in the notification area when you sign in, so reminders and syncing keep running.",
   "updateHintWindowsAuto": "Schulpult downloads the update, installs it and starts again.",
   "updateDownloading": "Downloading the update",
-  "updateRestarting": "Schulpult is being updated and will start again in a moment."
+  "updateRestarting": "Schulpult is being updated and will start again in a moment.",
+  "absencesColDate": "Date",
+  "absencesColLessons": "Lessons",
+  "absencesColTime": "Time",
+  "absencesColReason": "Reason",
+  "absencesColStatus": "Status"
 }

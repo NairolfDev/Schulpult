@@ -3310,4 +3310,19 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get updateRestarting =>
       'Schulpult wird aktualisiert und startet gleich neu.';
+
+  @override
+  String get absencesColDate => 'Datum';
+
+  @override
+  String get absencesColLessons => 'Stunden';
+
+  @override
+  String get absencesColTime => 'Zeit';
+
+  @override
+  String get absencesColReason => 'Grund';
+
+  @override
+  String get absencesColStatus => 'Status';
 }

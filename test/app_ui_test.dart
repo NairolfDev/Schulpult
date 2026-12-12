@@ -5,6 +5,7 @@ import 'package:units/core/api/demo_untis_client.dart';
 import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/time/now_ticker.dart';
+import 'package:units/core/widgets/common.dart';
 import 'package:units/features/absences/absences_screen.dart';
 import 'package:units/features/filter/filter_screen.dart';
 import 'package:units/features/grades/grades_screen.dart';
@@ -389,6 +390,36 @@ void main() {
     });
   });
 
+  group('Desktop', () {
+    testWidgets('absences become a table on big windows', (tester) async {
+      setWindowSize(tester, const Size(1920, 1080));
+      final controller = await demoController(mondayMorning);
+      addTearDown(controller.dispose);
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      await tester.pumpWidget(screenApp(controller, const AbsencesScreen(), ticker: ticker));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Grund'), findsOneWidget);
+      expect(find.byType(DateBadge), findsNothing, reason: 'rows, not cards');
+    });
+
+    testWidgets('absences stay cards on a laptop', (tester) async {
+      setWindowSize(tester, const Size(1440, 900));
+      final controller = await demoController(mondayMorning);
+      addTearDown(controller.dispose);
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      await tester.pumpWidget(screenApp(controller, const AbsencesScreen(), ticker: ticker));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Grund'), findsNothing);
+      expect(find.byType(DateBadge), findsWidgets);
+    });
+  });
+
   group('All screens', () {
     final screens = <String, Widget>{
       'home': const HomeScreen(),
@@ -400,7 +431,7 @@ void main() {
       'messages': const MessagesScreen(),
       'settings': const SettingsScreen(),
     };
-    const sizes = {'phone': Size(360, 780), 'googlebook': Size(1440, 900)};
+    const sizes = {'phone': Size(360, 780), 'googlebook': Size(1440, 900), 'desktop': Size(1920, 1080)};
 
     for (final size in sizes.entries) {
       for (final locale in const [Locale('de'), Locale('en')]) {

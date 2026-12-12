@@ -1472,7 +1472,9 @@
   "deviceSyncLast": "Abgeglichen um {time}",
   "@deviceSyncLast": {
     "placeholders": {
-      "time": {"type": "String"}
+      "time": {
+        "type": "String"
+      }
     }
   },
   "deviceSyncResetSent": "E-Mail zum Zurücksetzen verschickt.",
@@ -1486,7 +1488,9 @@
   "deviceSyncErrorOther": "Abgleich fehlgeschlagen ({code}).",
   "@deviceSyncErrorOther": {
     "placeholders": {
-      "code": {"type": "String"}
+      "code": {
+        "type": "String"
+      }
     }
   },
   "settingsStartTabTasks": "Planer",
@@ -1982,5 +1986,10 @@
   "settingsAutostartHint": "Startet nach der Anmeldung unsichtbar im Infobereich, damit Erinnerungen und Abgleich laufen.",
   "updateHintWindowsAuto": "Schulpult lädt das Update, installiert es und startet neu.",
   "updateDownloading": "Update wird geladen",
-  "updateRestarting": "Schulpult wird aktualisiert und startet gleich neu."
+  "updateRestarting": "Schulpult wird aktualisiert und startet gleich neu.",
+  "absencesColDate": "Datum",
+  "absencesColLessons": "Stunden",
+  "absencesColTime": "Zeit",
+  "absencesColReason": "Grund",
+  "absencesColStatus": "Status"
 }

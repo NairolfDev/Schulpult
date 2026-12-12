@@ -5371,6 +5371,36 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Schulpult wird aktualisiert und startet gleich neu.'**
   String get updateRestarting;
+
+  /// No description provided for @absencesColDate.
+  ///
+  /// In de, this message translates to:
+  /// **'Datum'**
+  String get absencesColDate;
+
+  /// No description provided for @absencesColLessons.
+  ///
+  /// In de, this message translates to:
+  /// **'Stunden'**
+  String get absencesColLessons;
+
+  /// No description provided for @absencesColTime.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeit'**
+  String get absencesColTime;
+
+  /// No description provided for @absencesColReason.
+  ///
+  /// In de, this message translates to:
+  /// **'Grund'**
+  String get absencesColReason;
+
+  /// No description provided for @absencesColStatus.
+  ///
+  /// In de, this message translates to:
+  /// **'Status'**
+  String get absencesColStatus;
 }
 
 class _AppLocalizationsDelegate

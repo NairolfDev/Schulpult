@@ -99,7 +99,10 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
       _Filter.all => inYear,
     };
     final groups = TimetableAnalyzer.groupAbsencesByDay(filtered).reversed.toList();
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 900;
+    // Big windows: one table instead of a card per day.
+    final table = width >= 1500;
     final profile = controller.activeProfile;
     final missingTeacher = profile != null && !profile.isDemo && profile.effectiveClassTeacher.isEmpty;
 
@@ -134,6 +137,33 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
             message: _filter == _Filter.open ? null : l10n.absencesEmptyHint,
             compact: true,
           )
+        else if (table)
+          SectionCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _TableHeader(),
+                for (final group in groups) ...[
+                  const Divider(height: 1),
+                  _DayTile(
+                    table: true,
+                    group: group,
+                    hours: grid.isEmpty
+                        ? group.schoolHours
+                        : group.items.fold<int>(0, (s, a) => s + AbsenceStats.lessonUnits(a, grid)),
+                    deadlineDays: controller.settings.excuseDeadlineDays,
+                    now: controller.now,
+                    onPrint: () => showQuickPrintExcuseSheet(
+                      context,
+                      absences: group.items,
+                      onPrintOverride: widget.onPrintOverride,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          )
         else
           for (final group in groups)
             Padding(
@@ -162,6 +192,7 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
           padding: const EdgeInsets.only(bottom: 32),
           children: [
             ContentWidth(
+              maxWidth: table ? 1500 : 1100,
               child: PageHeader(
                 title: l10n.absencesTitle,
                 subtitle: l10n.absencesSchoolYear(
@@ -187,6 +218,7 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
               ),
             ),
             ContentWidth(
+              maxWidth: table ? 1500 : 1100,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
@@ -350,8 +382,11 @@ class _DayTile extends StatelessWidget {
     required this.deadlineDays,
     required this.now,
     required this.onPrint,
+    this.table = false,
   });
 
+  /// A row of the wide-window table instead of a card.
+  final bool table;
   final DailyAbsenceGroup group;
   final int hours;
   final int deadlineDays;
@@ -374,6 +409,56 @@ class _DayTile extends StatelessWidget {
         .map((a) => '${formatUntisTime(a.startTime)}–${formatUntisTime(a.endTime)}')
         .toSet()
         .join(', ');
+
+    if (table) {
+      final deadlineText = !open
+          ? null
+          : overdue
+              ? l10n.absencesDeadlinePassed(dates.medium(deadline!))
+              : l10n.absencesDeadlineIn(daysLeft);
+      final reason = [
+        if (group.combinedReason.isNotEmpty) group.combinedReason,
+        if (group.excuseStatuses.isNotEmpty) group.excuseStatuses,
+      ].join(' · ');
+      return _TableRow(
+        date: Row(
+          children: [
+            Container(
+              width: 4,
+              height: 28,
+              decoration: BoxDecoration(color: statusColor, borderRadius: BorderRadius.circular(2)),
+            ),
+            const SizedBox(width: 10),
+            Flexible(child: Text(dates.medium(group.date), style: theme.textTheme.titleSmall)),
+          ],
+        ),
+        lessons: Text(l10n.absencesHoursUnit(hours), style: tabularStyle(theme.textTheme.bodyMedium!)),
+        time: Text(times, style: tabularStyle(theme.textTheme.bodyMedium!)),
+        reason: Text(reason, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium),
+        status: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Pill(
+              label: open ? l10n.absencesStatusOpen : l10n.absencesStatusExcused,
+              color: statusColor,
+              dense: true,
+            ),
+            if (deadlineText != null)
+              Text(
+                deadlineText,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: overdue ? colors.signalDanger : colors.textTertiary,
+                ),
+              ),
+          ],
+        ),
+        action: open
+            ? IconButton(tooltip: l10n.absencesPrintDay, onPressed: onPrint, icon: const Icon(Icons.print_outlined))
+            : null,
+      );
+    }
 
     return SectionCard(
       padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
@@ -436,6 +521,62 @@ class _DayTile extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Column layout shared by the table header and its rows.
+class _TableRow extends StatelessWidget {
+  const _TableRow({
+    required this.date,
+    required this.lessons,
+    required this.time,
+    required this.reason,
+    required this.status,
+    this.action,
+  });
+
+  final Widget date;
+  final Widget lessons;
+  final Widget time;
+  final Widget reason;
+  final Widget status;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      child: Row(
+        children: [
+          SizedBox(width: 170, child: date),
+          SizedBox(width: 80, child: lessons),
+          Expanded(flex: 2, child: time),
+          const SizedBox(width: 12),
+          Expanded(flex: 3, child: reason),
+          const SizedBox(width: 12),
+          SizedBox(width: 190, child: status),
+          SizedBox(width: 48, child: action),
+        ],
+      ),
+    );
+  }
+}
+
+class _TableHeader extends StatelessWidget {
+  const _TableHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(color: context.colors.textTertiary);
+    Widget label(String text) => Text(text, style: style);
+    return _TableRow(
+      date: Padding(padding: const EdgeInsets.only(left: 14), child: label(l10n.absencesColDate)),
+      lessons: label(l10n.absencesColLessons),
+      time: label(l10n.absencesColTime),
+      reason: label(l10n.absencesColReason),
+      status: label(l10n.absencesColStatus),
     );
   }
 }
