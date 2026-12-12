@@ -1,6 +1,10 @@
 # Releases veröffentlichen
 
-Ein Git-Tag `vX.Y.Z` reicht. Den Rest erledigt [`.github/workflows/release.yml`](../.github/workflows/release.yml):
+Die Version in `pubspec.yaml` und `apps/wear/pubspec.yaml` erhöhen (z. B. `4.0.1+40001`) und auf `main` pushen, das reicht.
+[`.github/workflows/auto-release.yml`](../.github/workflows/auto-release.yml) setzt dann das Tag `vX.Y.Z`. Gibt es das Tag schon, passiert nichts. Weichen die beiden Versionen voneinander ab, bricht der Job ab.
+Ein Tag von Hand (`git tag vX.Y.Z && git push origin vX.Y.Z`, z. B. für eine Vorabversion `vX.Y.Z-rc.1`) geht weiterhin.
+
+Den Rest erledigt [`.github/workflows/release.yml`](../.github/workflows/release.yml):
 1. Analyse und Tests (Handy-App und Wear-OS-App)
 2. Builds für alle Plattformen
 3. GitHub-Release mit allen Dateien, Prüfsummen und Notizen

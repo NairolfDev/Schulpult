@@ -1,0 +1,48 @@
+# Starts a release when the version in pubspec.yaml changes on main.
+#
+# Bump `version:` in pubspec.yaml and apps/wear/pubspec.yaml, push to main:
+# this job tags vX.Y.Z and runs release.yml on that tag (builds, GitHub
+# release, Google Play, winget). A tag pushed with GITHUB_TOKEN does not
+# trigger workflows by itself, so the release is started explicitly.
+
+name: Auto release
+
+on:
+  push:
+    branches: [main]
+    paths: [pubspec.yaml, apps/wear/pubspec.yaml]
+
+permissions:
+  contents: write # create the tag
+  actions: write # start release.yml
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Tag and release a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          app=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)
+          wear=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' apps/wear/pubspec.yaml)
+          if [[ "$app" != "$wear" ]]; then
+            echo "::error::pubspec.yaml ($app) and apps/wear/pubspec.yaml ($wear) differ"; exit 1
+          fi
+          tag="v$app"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag exists, nothing to release"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "Schulpult $app" "$GITHUB_SHA"
+          git push origin "$tag"
+          gh workflow run release.yml --ref "$tag"
+          echo "### Released $tag" >> "$GITHUB_STEP_SUMMARY"
