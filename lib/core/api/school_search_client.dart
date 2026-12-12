@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:units/core/models/school_profile.dart';
 
@@ -26,9 +27,14 @@ class SchoolSearchUnavailable implements Exception {
 class SchoolSearchClient {
   SchoolSearchClient({
     http.Client? httpClient,
-    this.endpoint = 'https://mobile.webuntis.com/ms/schoolquery2',
+    String? endpoint,
     this.timeout = const Duration(seconds: 15),
-  }) : _httpClient = httpClient ?? createHttpClient(withCredentials: false);
+  })  : endpoint = endpoint ??
+            // No CORS on the search either: the web app goes through its proxy.
+            (kIsWeb
+                ? '${Uri.base.origin}/untis/mobile.webuntis.com/ms/schoolquery2'
+                : 'https://mobile.webuntis.com/ms/schoolquery2'),
+        _httpClient = httpClient ?? createHttpClient(withCredentials: false);
 
   final http.Client _httpClient;
   final String endpoint;

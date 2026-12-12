@@ -92,12 +92,24 @@ class WebUntisClient {
   int _rpcCounter = 0;
   Future<UntisSession>? _reauthInFlight;
 
+  /// Browsers block WebUntis (no CORS) and hide cookies: the web app talks
+  /// to it through the Schulpult proxy on its own origin (`/untis/<host>`),
+  /// which passes cookies in the [webCookieHeader] headers.
+  static const isWeb = bool.fromEnvironment('dart.library.js_interop');
+  static const webCookieHeader = 'X-Untis-Cookie';
+  static const webSetCookieHeader = 'x-untis-set-cookie';
+
+  String get _cookieHeader => isWeb ? webCookieHeader : 'Cookie';
+
   String get _baseUrl {
     final proxy = (_corsProxyUrl ?? '').trim().replaceAll(RegExp(r'/+$'), '');
     if (proxy.isNotEmpty) {
       return proxy;
     }
     final srv = (_server ?? session?.server ?? '').trim().replaceAll(RegExp(r'/+$'), '');
+    if (isWeb) {
+      return '${Uri.base.origin}/untis/${srv.replaceFirst(RegExp('^https?://'), '')}';
+    }
     if (srv.startsWith('http://') || srv.startsWith('https://')) {
       return srv;
     }
@@ -184,7 +196,7 @@ class WebUntisClient {
       throw const UntisAuthException('Empty sessionId returned');
     }
 
-    final cookies = _parseSetCookies(response.headers['set-cookie']);
+    final cookies = _parseSetCookies(response.headers['set-cookie'] ?? response.headers[webSetCookieHeader]);
     cookies.putIfAbsent('JSESSIONID', () => sessionId);
 
     final jwtToken = await _fetchJwtToken(cookies);
@@ -289,7 +301,7 @@ class WebUntisClient {
         ? Map<String, dynamic>.from(result['userData'] as Map)
         : const <String, dynamic>{};
 
-    final cookies = _parseSetCookies(response.headers['set-cookie']);
+    final cookies = _parseSetCookies(response.headers['set-cookie'] ?? response.headers[webSetCookieHeader]);
     final sessionId = cookies['JSESSIONID'] ?? '';
     if (sessionId.isEmpty) {
       throw const UntisAuthException('No session returned');
@@ -306,7 +318,7 @@ class WebUntisClient {
           headers: {
             'Accept': 'application/json',
             'Authorization': 'Bearer $jwtToken',
-            'Cookie': _formatCookieHeader(cookies),
+            _cookieHeader: _formatCookieHeader(cookies),
           },
         );
         final user = _decodeJsonMap(appData.body)['user'];
@@ -1028,7 +1040,7 @@ class WebUntisClient {
       final headers = <String, String>{'Accept': 'text/plain, application/json'};
       final cookieValue = _formatCookieHeader(cookies);
       if (cookieValue.isNotEmpty) {
-        headers['Cookie'] = cookieValue;
+        headers[_cookieHeader] = cookieValue;
       }
 
       final response = await _httpClient.get(tokenUri, headers: headers);
@@ -1061,7 +1073,7 @@ class WebUntisClient {
     };
     final cookie = _formatCookieHeader(session?.cookies ?? const {});
     if (cookie.isNotEmpty) {
-      headers['Cookie'] = cookie;
+      headers[_cookieHeader] = cookie;
     }
     return headers;
   }
@@ -1070,7 +1082,7 @@ class WebUntisClient {
     final headers = <String, String>{'Accept': 'application/json'};
     final cookie = _formatCookieHeader(session?.cookies ?? const {});
     if (cookie.isNotEmpty) {
-      headers['Cookie'] = cookie;
+      headers[_cookieHeader] = cookie;
     }
     final jwt = session?.jwtToken;
     if (jwt != null && jwt.isNotEmpty) {
