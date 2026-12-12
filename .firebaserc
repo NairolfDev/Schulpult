@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "tradinggame-austria-prod"
+  },
+  "targets": {
+    "tradinggame-austria-prod": {
+      "hosting": {
+        "schulpult": [
+          "schulpult"
+        ]
+      }
+    }
+  }
+}

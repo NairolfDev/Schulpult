@@ -57,3 +57,8 @@ key.properties
 *.p12
 *.mobileprovision
 play-service-account*.json
+
+# Firebase (untis-proxy)
+node_modules/
+.firebase/
+firebase-debug.log

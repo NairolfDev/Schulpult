@@ -1,0 +1,11 @@
+{
+  "name": "schulpult-untis-proxy",
+  "private": true,
+  "description": "Schulpult web app: same-origin proxy to WebUntis (no CORS there).",
+  "main": "index.js",
+  "engines": { "node": "20" },
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "firebase-functions": "^6.0.0"
+  }
+}
