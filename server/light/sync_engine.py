@@ -63,7 +63,9 @@ def time_at(date, hhmm):
         return ""
 
 
-def normalize(data):
+def normalize(data, today=None):
+    today = today or datetime.now(VIENNA).date()
+    school_year = today.year - (today.month < 9)
     untis = data.get("webuntis", {})
     items = {}
 
@@ -77,20 +79,41 @@ def normalize(data):
                           target="event" if category in {"Prüfung", "Stundenplan"} else "task")
 
     for item in untis.get("exams", []):
-        add("untis-exam", item["id"], "Prüfung", "Prüfung: " + (item["subject"] or item["name"]),
-            day(item["date"]), item.get("text"), start=item["startTime"], end=item["endTime"])
+        date = day(item["date"])
+        subject = item["subject"] or item["name"]
+        add("untis-exam", item["id"], "Prüfung", "Prüfung: " + subject,
+            date, item.get("text"), start=item["startTime"], end=item["endTime"])
+        if not (date and item["id"] and subject):
+            continue
+        exam_day = datetime.fromisoformat(date).date()
+        for lead in range(5, 0, -1):
+            study_day = exam_day - timedelta(days=lead)
+            if study_day >= today:
+                add("untis-study", f"{item['id']}:{lead}", "Lernplan",
+                    f"Lernen: {subject}", study_day.isoformat(),
+                    f"Prüfung am {exam_day:%d.%m.%Y}. {lead} Tage vorher.")
     for item in untis.get("changes", []):
-        names = ", ".join(x.get("name") or x.get("longName") or "" for x in item.get("su", item.get("subjects", [])))
-        prefix = ("Entfall" if item["cancelled"] else "Vertretung" if item["teacherChanged"]
-                  else "Raumänderung" if item["roomChanged"] else "Stundenplanänderung")
-        add("untis-lesson", item["id"], "Stundenplan", f"{prefix}: {names or 'Unterricht'}",
-            day(item["date"]), item.get("substText"), start=item["startTime"], end=item["endTime"])
+        if item.get("cancelled"):
+            continue
+        swaps = []
+        for subject in item.get("subjects", []):
+            prior = (subject.get("orgName") or "").strip()
+            current = (subject.get("name") or "").strip()
+            if prior and current and prior.casefold() != current.casefold():
+                swaps.append(f"{prior} \u2192 {current}")
+        if swaps:
+            add("untis-lesson", item["id"], "Stundenplan", "Fachänderung: " + ", ".join(swaps),
+                day(item["date"]), item.get("substText"), start=item["startTime"], end=item["endTime"])
     for item in untis.get("tasks", []):
         add("untis-homework", item["id"], "Hausaufgabe", f"Hausaufgabe: {item['subject'] or 'WebUntis'}",
             day(item["dueDate"] or item["date"]), item["text"], item["completed"])
     for item in data.get("eduvidual", []):
         deadline = (datetime.fromisoformat(item["due"]).astimezone(VIENNA)
                     if item.get("due") else None)
+        course = item["courseName"]
+        year = re.match(r"^SJ\s+(20)?(\d{2})/(?:20)?\d{2}(?:\s|$)", course, re.I)
+        if deadline is None and year and 2000 + int(year[2]) < school_year:
+            continue
         add("edu-assignment", item["key"], "Abgabe", item["name"],
             deadline.date().isoformat() if deadline else "",
             f"{item['courseName']}\n{item['intro']}", item["completed"])
