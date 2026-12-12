@@ -374,6 +374,19 @@ class AppController extends ChangeNotifier {
         .toList(growable: false);
   }
 
+  /// Teachers for the filter: the master data, else (students often may not
+  /// list teachers) everyone seen in the cached timetable.
+  List<UntisEntity> get teachers {
+    if (_masterData.teachers.isNotEmpty) return _masterData.teachers;
+    final byId = <int, UntisEntity>{};
+    for (final l in knownLessons) {
+      for (final t in l.teachers) {
+        if (t.id > 0 && t.name.isNotEmpty) byId.putIfAbsent(t.id, () => t);
+      }
+    }
+    return byId.values.toList(growable: false);
+  }
+
   /// All lessons known locally (cached weeks + today), used for prompts.
   List<UntisLesson> get knownLessons {
     final seen = <String>{};

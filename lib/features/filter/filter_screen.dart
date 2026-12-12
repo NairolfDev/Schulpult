@@ -555,7 +555,7 @@ class _FilterScreenState extends State<FilterScreen> {
     final l10n = context.l10n;
     final colors = context.colors;
     final now = NowScope.of(context);
-    final teachers = controller.masterData.teachers.where(_matches).toList()
+    final teachers = controller.teachers.where(_matches).toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final loaded = controller.hasSchoolDayFor(now);
     final locations = [
@@ -582,7 +582,7 @@ class _FilterScreenState extends State<FilterScreen> {
               const SizedBox(height: 10),
               _searchField(l10n.filterSearchHint),
               const SizedBox(height: 12),
-              if (controller.masterData.teachers.isEmpty)
+              if (controller.teachers.isEmpty)
                 EmptyState(
                   icon: Icons.person_search_outlined,
                   title: l10n.filterNoMasterData,

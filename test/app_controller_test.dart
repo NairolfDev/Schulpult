@@ -135,6 +135,17 @@ class _SlowWeekUntis extends _EmptyUntis {
 }
 
 /// WebUntis that is never reachable.
+/// A school that does not let students list teachers (getTeachers: no right).
+class _NoTeachersUntis extends DemoUntisClient {
+  _NoTeachersUntis({super.clock});
+
+  @override
+  Future<MasterData> getMasterData() async {
+    final all = await super.getMasterData();
+    return MasterData(klassen: all.klassen, rooms: all.rooms, subjects: all.subjects, timegrid: all.timegrid);
+  }
+}
+
 class _OfflineUntis extends DemoUntisClient {
   @override
   Future<UntisSession> loginWithCredentials(SavedCredentials creds, {String? corsProxyUrl}) =>
@@ -633,5 +644,28 @@ void main() {
     expect(released, [other, tree], reason: 'no profile uses it any more');
     await controller.eduvidual.releaseDocsFolder('/home/max/Schule');
     expect(released, hasLength(2), reason: 'only Android folders have a permission');
+  });
+
+  test('teacher filter: without master data teachers, the ones from the timetable', () async {
+    seedStorage();
+    final controller = AppController(
+      cache: LocalCache(),
+      clock: () => mondayMorning,
+      clientFactory: () => _NoTeachersUntis(clock: () => mondayMorning),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    expect(
+      await controller.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+      isTrue,
+    );
+    await controller.refreshAll();
+    await pumpEventQueue();
+
+    expect(controller.masterData.teachers, isEmpty);
+    final seen = {for (final l in controller.knownLessons) for (final t in l.teachers) t.id};
+    expect(seen, isNotEmpty);
+    expect(controller.teachers.map((t) => t.id).toSet(), seen);
+    expect(controller.teachers.every((t) => t.name.isNotEmpty), isTrue);
   });
 }
