@@ -323,7 +323,7 @@ class UpdateService {
   }
 
   /// Used where package metadata is unavailable (tests).
-  static const fallbackVersion = '4.0.0';
+  static const fallbackVersion = '4.0.1';
 
   /// Release notes shortened for a dialog: Markdown markers removed.
   static String shortNotes(String notes, {int maxLength = 600}) {
