@@ -1,0 +1,430 @@
+<div class="app" [class.dark]="dark">
+  <aside
+    class="sidebar"
+    [class.open]="mobileNav"
+    [attr.aria-label]="t.navigation"
+  >
+    <div class="brand">
+      <img
+        class="brand-mark"
+        src="app_icon.png"
+        alt=""
+        width="37"
+        height="37"
+      /><strong>Schulpult</strong
+      ><button
+        class="mobile-close icon-button"
+        type="button"
+        (click)="mobileNav=false"
+        [attr.aria-label]="t.close"
+      >
+        ×
+      </button>
+    </div>
+    <ng-container *ngIf="connected">
+      <nav>
+        <button
+          *ngFor="let view of views"
+          type="button"
+          class="nav-item"
+          [class.selected]="active===view"
+          [attr.aria-current]="active===view ? 'page' : null"
+          (click)="navigate(view)"
+        >
+          <span class="nav-icon" aria-hidden="true">{{ icons[view] }}</span
+          ><span>{{ t[view] }}</span
+          ><span *ngIf="active===view" class="nav-indicator"></span>
+        </button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="account-badge">
+          <div class="avatar">
+            {{ login.username.slice(0,1).toUpperCase() }}
+          </div>
+          <div class="account-copy">
+            <strong>{{ login.username }}</strong
+            ><small>{{ login.school }}</small>
+          </div>
+          <button
+            class="icon-button"
+            type="button"
+            (click)="navigate('settings')"
+            [attr.aria-label]="t.settings"
+          >
+            ⚙
+          </button>
+        </div>
+      </div>
+    </ng-container>
+  </aside>
+  <div *ngIf="mobileNav" class="scrim" (click)="mobileNav=false"></div>
+  <main class="main">
+    <header class="topbar">
+      <button
+        *ngIf="connected"
+        class="mobile-menu icon-button"
+        type="button"
+        (click)="mobileNav=true"
+        [attr.aria-label]="t.menu"
+      >
+        ☰
+      </button>
+      <div class="top-label">{{ connected ? t[active] : t.signIn }}</div>
+      <div class="top-actions">
+        <span *ngIf="connected" class="top-date"
+          >{{ displayDate(start) }} – {{ displayDate(end, true) }}</span
+        ><button
+          *ngIf="connected && active!=='settings' && active!=='eduvidual'"
+          class="icon-button refresh"
+          type="button"
+          [disabled]="busy"
+          (click)="refresh()"
+          [attr.aria-label]="t.refresh"
+          [title]="t.refresh"
+        >
+          ↻
+        </button>
+      </div>
+    </header>
+    <div class="content">
+      <div *ngIf="error" class="alert" role="alert">{{ error }}</div>
+      <section *ngIf="!connected" class="login-layout">
+        <div class="login-intro">
+          <h1>{{ t.welcome }}</h1>
+          <div class="login-art" aria-hidden="true">
+            <div class="art-card">
+              <div class="art-line short"></div>
+              <div class="art-line"></div>
+              <div class="art-row">
+                <i></i>
+                <div>
+                  <div class="art-line"></div>
+                  <div class="art-line short"></div>
+                </div>
+              </div>
+              <div class="art-row teal">
+                <i></i>
+                <div>
+                  <div class="art-line"></div>
+                  <div class="art-line short"></div>
+                </div>
+              </div>
+              <div class="art-row">
+                <i></i>
+                <div>
+                  <div class="art-line"></div>
+                  <div class="art-line short"></div>
+                </div>
+              </div>
+            </div>
+            <div class="art-orbit"></div>
+          </div>
+        </div>
+        <form class="card login-card" (ngSubmit)="signIn()" #loginForm="ngForm">
+          <div class="card-icon">↗</div>
+          <h2>{{ t.loginTitle }}</h2>
+          <p class="muted">{{ t.loginIntro }}</p>
+          <label
+            >{{ t.server }}<input
+              name="server"
+              [(ngModel)]="login.server"
+              required
+              autocomplete="url"
+              [placeholder]="t.serverHint" /></label
+          ><label
+            >{{ t.school }}<input
+              name="school"
+              [(ngModel)]="login.school"
+              required
+              autocomplete="organization"
+              [placeholder]="t.schoolHint" /></label
+          ><label
+            >{{ t.username }}<input
+              name="username"
+              [(ngModel)]="login.username"
+              required
+              autocomplete="username" /></label
+          ><label
+            >{{ t.password }}<input
+              name="password"
+              [(ngModel)]="login.password"
+              required
+              type="password"
+              autocomplete="current-password" /></label
+          ><button
+            class="primary wide"
+            type="submit"
+            [disabled]="busy || loginForm.invalid"
+          >
+            {{ busy ? t.connecting : t.connect }} <span>→</span>
+          </button>
+          <div class="login-language">
+            <button
+              type="button"
+              (click)="setLanguage('de')"
+              [class.chosen]="language==='de'"
+            >
+              Deutsch</button
+            ><span>·</span
+            ><button
+              type="button"
+              (click)="setLanguage('en')"
+              [class.chosen]="language==='en'"
+            >
+              English
+            </button>
+          </div>
+        </form>
+      </section>
+      <ng-container *ngIf="connected">
+        <div
+          *ngIf="summary.unavailable?.length && (active==='home' || active==='exams' || active==='homeworks')"
+          class="notice"
+          role="status"
+        >
+          {{ t.unavailable }}
+          <span *ngFor="let module of summary.unavailable; let last = last"
+            >{{ t[module] }}<span *ngIf="!last">, </span></span
+          >
+        </div>
+        <section *ngIf="active==='home'" class="page">
+          <div class="page-heading">
+            <div><h1>{{ t.home }}</h1></div>
+            <div class="date-chip">◷ &nbsp;{{ weekLabel }}</div>
+          </div>
+
+          <div class="stats">
+            <button class="stat card" (click)="navigate('timetable')">
+              <span class="stat-icon blue">▦</span
+              ><span
+                ><small>{{ t.lessons }}</small
+                ><strong>{{ summary.lessons.length }}</strong></span
+              ><span class="arrow">↗</span></button
+            ><button class="stat card" (click)="navigate('exams')">
+              <span class="stat-icon amber">◷</span
+              ><span
+                ><small>{{ t.exams }}</small
+                ><strong>{{ summary.exams.length }}</strong></span
+              ><span class="arrow">↗</span></button
+            ><button class="stat card" (click)="navigate('homeworks')">
+              <span class="stat-icon teal">☑</span
+              ><span
+                ><small>{{ t.homeworks }}</small
+                ><strong>{{ summary.homeworks.length }}</strong></span
+              ><span class="arrow">↗</span>
+            </button>
+          </div>
+          <div class="section-title">
+            <div>
+              <h2>{{ t.weekOverview }}</h2>
+              <p>{{ t.weekHint }}</p>
+            </div>
+            <button class="text-button" (click)="navigate('timetable')">
+              {{ t.viewAll }} →
+            </button>
+          </div>
+          <div class="week-preview" [style.--days]="days.length">
+            <button
+              *ngFor="let day of days"
+              class="preview-day card"
+              (click)="navigate('timetable')"
+            >
+              <span>{{ dayName(day) }}</span
+              ><strong [class.today-number]="isToday(day)"
+                >{{ day.getDate() }}</strong
+              ><small>{{ lessonsFor(day).length }} {{ t.lessons }}</small>
+              <div class="mini-lines">
+                <i *ngFor="let lesson of lessonsFor(day).slice(0,3)"></i>
+              </div>
+            </button>
+          </div>
+        </section>
+        <section *ngIf="active==='timetable'" class="page">
+          <div class="page-heading">
+            <div>
+              <h1>{{ t.timetable }}</h1>
+              <p>{{ t.weekHint }}</p>
+            </div>
+          </div>
+          <ng-container *ngTemplateOutlet="weekControls"></ng-container>
+          <div class="timetable" [style.--days]="days.length">
+            <div *ngFor="let day of days" class="day-column">
+              <div class="day-header" [class.current]="isToday(day)">
+                <span>{{ dayName(day) }}</span
+                ><strong>{{ day.getDate() }}</strong>
+              </div>
+              <div
+                *ngFor="let lesson of lessonsFor(day)"
+                class="lesson"
+                [class.cancelled]="lesson.code==='cancelled'"
+              >
+                <span class="lesson-time"
+                  >{{ time(lesson.startTime) }} – {{ time(lesson.endTime)
+                  }}</span
+                ><strong>{{ lesson.subjects[0]?.name || '—' }}</strong
+                ><small *ngIf="lesson.code==='cancelled'">{{ t.cancel }}</small
+                ><small *ngIf="lesson.rooms.length"
+                  >{{ lesson.rooms[0].name }}</small
+                ><small *ngIf="lesson.teachers.length"
+                  >{{ lesson.teachers[0].name }}</small
+                >
+              </div>
+              <div *ngIf="!lessonsFor(day).length" class="empty-day">
+                {{ t.noDayLessons }}
+              </div>
+            </div>
+          </div>
+        </section>
+        <section
+          *ngIf="active==='exams'||active==='homeworks'||active==='absences'||active==='messages'"
+          class="page"
+        >
+          <div class="page-heading">
+            <div>
+              <h1>{{ t[active] }}</h1>
+              <p>
+                {{ active==='exams' ? t.examsHint : active==='homeworks' ?
+                t.homeworksHint : active==='absences' ? t.absencesHint :
+                t.messagesHint }}
+              </p>
+            </div>
+          </div>
+          <ng-container
+            *ngIf="active!=='messages'"
+            [ngTemplateOutlet]="weekControls"
+          ></ng-container
+          ><ng-container *ngTemplateOutlet="itemList"></ng-container>
+        </section>
+        <section *ngIf="active==='eduvidual'" class="page">
+          <div class="page-heading">
+            <div>
+              <h1>{{ t.eduvidual }}</h1>
+              <p>{{ t.eduHint }}</p>
+            </div>
+          </div>
+          <form
+            *ngIf="!eduLoaded"
+            class="card edu-form"
+            (ngSubmit)="connectEdu()"
+            #eduForm="ngForm"
+          >
+            <h2>{{ t.eduTitle }}</h2>
+            <label
+              >{{ t.username }}<input
+                name="eduUser"
+                [(ngModel)]="eduUser"
+                required
+                autocomplete="username" /></label
+            ><label
+              >{{ t.password }}<input
+                name="eduPassword"
+                [(ngModel)]="eduPassword"
+                required
+                type="password"
+                autocomplete="current-password" /></label
+            ><button
+              class="primary"
+              type="submit"
+              [disabled]="busy || eduForm.invalid"
+            >
+              {{ busy ? t.connecting : t.eduButton }} →
+            </button>
+          </form>
+          <ng-container
+            *ngIf="eduLoaded"
+            [ngTemplateOutlet]="itemList"
+          ></ng-container>
+        </section>
+        <section *ngIf="active==='settings'" class="page">
+          <div class="page-heading">
+            <div>
+              <h1>{{ t.settings }}</h1>
+              <p>{{ t.preferences }}</p>
+            </div>
+          </div>
+          <div class="settings-card card">
+            <div class="setting-row">
+              <div><strong>{{ t.language }}</strong></div>
+              <select
+                [ngModel]="language"
+                (ngModelChange)="setLanguage($event)"
+                [attr.aria-label]="t.language"
+              >
+                <option value="de">Deutsch</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div><strong>{{ t.appearance }}</strong></div>
+              <div class="segmented">
+                <button (click)="dark=false" [class.on]="!dark">
+                  {{ t.light }}</button
+                ><button (click)="dark=true" [class.on]="dark">
+                  {{ t.dark }}
+                </button>
+              </div>
+            </div>
+            <label class="setting-row" *ngIf="autoStart !== undefined"
+              ><strong>{{ t.autoStart }}</strong
+              ><input
+                type="checkbox"
+                [checked]="autoStart"
+                [disabled]="busy"
+                (change)="toggleAutoStart()"
+            /></label>
+            <div class="setting-row">
+              <div>
+                <strong>{{ t.account }}</strong>
+                <p>{{ t.accountHint }}</p>
+              </div>
+              <button class="secondary" (click)="signOut()" [disabled]="busy">
+                {{ t.logout }}
+              </button>
+            </div>
+          </div>
+        </section>
+      </ng-container>
+    </div>
+  </main>
+  <ng-template #weekControls
+    ><div class="week-controls">
+      <div><small>{{ t.period }}</small><strong>{{ weekLabel }}</strong></div>
+      <div class="control-buttons">
+        <button
+          type="button"
+          (click)="changeWeek(-1)"
+          [disabled]="busy"
+          [attr.aria-label]="t.previous"
+        >
+          ‹</button
+        ><button type="button" (click)="goToday()" [disabled]="busy">
+          {{ t.today }}</button
+        ><button
+          type="button"
+          (click)="changeWeek(1)"
+          [disabled]="busy"
+          [attr.aria-label]="t.next"
+        >
+          ›
+        </button>
+      </div>
+    </div></ng-template
+  >
+  <ng-template #itemList
+    ><div class="item-list card">
+      <div *ngIf="busy" class="empty-state">{{ t.loading }}</div>
+      <div *ngIf="!busy && !currentItems.length" class="empty-state">
+        <span>◇</span>
+        <p>{{ t.noItems }}</p>
+      </div>
+      <article *ngFor="let item of currentItems" class="item-row">
+        <div class="item-dot">•</div>
+        <div class="item-body">
+          <strong>{{ item.title || t.noTitle }}</strong>
+          <p *ngIf="item.description">{{ item.description }}</p>
+        </div>
+        <time>{{ itemDate(item.date) }}</time>
+      </article>
+    </div></ng-template
+  >
+</div>

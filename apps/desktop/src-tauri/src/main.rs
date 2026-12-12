@@ -1,0 +1,320 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use schulpult_core::{
+    eduvidual::EduvidualClient,
+    webuntis::{self, WebUntisClient},
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::sync::Arc;
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    Manager,
+};
+use tauri_plugin_autostart::ManagerExt;
+use tokio::sync::Mutex;
+
+#[derive(Default)]
+struct SchoolState {
+    untis: Mutex<Option<WebUntisClient>>,
+    eduvidual: Mutex<Option<Arc<EduvidualClient>>>,
+}
+#[derive(Deserialize)]
+struct UntisLogin {
+    server: String,
+    school: String,
+    username: String,
+    password: String,
+}
+fn safe_error<T>(_: T) -> String {
+    "Die Verbindung konnte nicht hergestellt oder aktualisiert werden.".into()
+}
+fn records<'a>(value: &'a Value, keys: &[&str]) -> Result<&'a Vec<Value>, String> {
+    let value = value.get("data").filter(|v| !v.is_null()).unwrap_or(value);
+    if let Some(array) = value.as_array() {
+        return Ok(array);
+    }
+    for key in keys {
+        if let Some(array) = value.get(key).and_then(Value::as_array) {
+            return Ok(array);
+        }
+    }
+    Err("Der Dienst hat ein unbekanntes Datenformat zurückgegeben.".into())
+}
+fn school_item(
+    value: &Value,
+    title_keys: &[&str],
+    date_keys: &[&str],
+    description_keys: &[&str],
+) -> Value {
+    let first = |keys: &[&str]| {
+        keys.iter()
+            .find_map(|k| value.get(k).filter(|v| !v.is_null() && *v != ""))
+    };
+    let title = first(title_keys).and_then(Value::as_str).unwrap_or("");
+    let desc = first(description_keys)
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    json!({"id": value.get("id").filter(|v|v.is_number() || v.is_string()).cloned().unwrap_or(json!(0)),"title":title,"date":first(date_keys).cloned().unwrap_or(Value::Null),"description":desc})
+}
+#[tauri::command]
+async fn connect(login: UntisLogin, state: tauri::State<'_, SchoolState>) -> Result<(), String> {
+    if login
+        .server
+        .trim()
+        .to_ascii_lowercase()
+        .starts_with("http://")
+    {
+        return Err("Für die Anmeldung ist eine HTTPS-Verbindung erforderlich.".into());
+    }
+    let mut client = WebUntisClient::new(&login.server, &login.school).map_err(safe_error)?;
+    client
+        .login_password(&login.username, &login.password)
+        .await
+        .map_err(safe_error)?;
+    let mut current = state.untis.lock().await;
+    if let Some(mut previous) = current.take() {
+        previous.logout().await;
+    }
+    *current = Some(client);
+    Ok(())
+}
+#[tauri::command]
+async fn disconnect(state: tauri::State<'_, SchoolState>) -> Result<(), String> {
+    let mut current = state.untis.lock().await;
+    if let Some(mut client) = current.take() {
+        client.logout().await;
+    }
+    *state.eduvidual.lock().await = None;
+    Ok(())
+}
+fn optional_school_data(
+    result: Result<Value, webuntis::Error>,
+    name: &'static str,
+    unavailable: &mut Vec<&'static str>,
+) -> Result<Value, String> {
+    match result {
+        Ok(data) => Ok(data),
+        Err(webuntis::Error::Permission | webuntis::Error::NotAvailable) => {
+            unavailable.push(name);
+            Ok(json!([]))
+        }
+        Err(error) => Err(safe_error(error)),
+    }
+}
+#[tauri::command]
+async fn week(start: i64, end: i64, state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
+    if start > end {
+        return Err("Ungültiger Zeitraum.".into());
+    }
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let session = client.session.clone().ok_or("Bitte zuerst anmelden.")?;
+    let person_type = if session.person_type == 0 {
+        5
+    } else {
+        session.person_type
+    };
+    let timetable = client
+        .timetable(session.person_id, person_type, start, end)
+        .await
+        .map_err(safe_error)?;
+    let mut unavailable = Vec::new();
+    let exams = optional_school_data(client.exams(start, end).await, "exams", &mut unavailable)?;
+    let homework = optional_school_data(
+        client.homework(start, end).await,
+        "homeworks",
+        &mut unavailable,
+    )?;
+    let exams: Vec<Value> = webuntis::normalize_exams(&exams)
+        .iter()
+        .map(|x| school_item(x, &["subject", "name"], &["date"], &["text"]))
+        .collect();
+    let homeworks: Vec<Value> = webuntis::normalize_homeworks(&homework)
+        .iter()
+        .map(|x| school_item(x, &["subject"], &["dueDate", "date"], &["text"]))
+        .collect();
+    Ok(
+        json!({"lessons": webuntis::normalize_timetable(&timetable), "exams": exams, "homeworks": homeworks, "unavailable": unavailable}),
+    )
+}
+#[tauri::command]
+async fn absences(
+    start: i64,
+    end: i64,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Vec<Value>, String> {
+    if start > end {
+        return Err("Ungültiger Zeitraum.".into());
+    }
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let data = client.absences(start, end).await.map_err(safe_error)?;
+    Ok(records(&data, &["absences", "items", "rows"])?
+        .iter()
+        .map(|x| {
+            school_item(
+                x,
+                &["reason", "reasonName", "text"],
+                &["startDate", "date"],
+                &["text", "excuseStatus"],
+            )
+        })
+        .collect())
+}
+#[tauri::command]
+async fn messages(state: tauri::State<'_, SchoolState>) -> Result<Vec<Value>, String> {
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let data = client.messages().await.map_err(safe_error)?;
+    Ok(
+        records(&data, &["incomingMessages", "messages", "items", "rows"])?
+            .iter()
+            .map(|x| {
+                school_item(
+                    x,
+                    &["subject", "title"],
+                    &["sentDateTime", "date", "sentDate"],
+                    &["content", "body", "contentPreview", "text"],
+                )
+            })
+            .collect(),
+    )
+}
+#[tauri::command]
+async fn connect_eduvidual(
+    username: String,
+    password: String,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Vec<Value>, String> {
+    let client = Arc::new(EduvidualClient::new("https://www.eduvidual.at").map_err(safe_error)?);
+    client
+        .login_password(&username, &password)
+        .await
+        .map_err(safe_error)?;
+    let courses = client.courses("inprogress").await.map_err(safe_error)?;
+    let items = courses
+        .iter()
+        .map(|x| {
+            school_item(
+                x,
+                &["fullname", "displayname", "shortname"],
+                &[],
+                &["summary"],
+            )
+        })
+        .collect();
+    *state.eduvidual.lock().await = Some(client);
+    Ok(items)
+}
+#[tauri::command]
+fn autostart_enabled(app: tauri::AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(safe_error)
+}
+#[tauri::command]
+fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    if enabled {
+        app.autolaunch().enable()
+    } else {
+        app.autolaunch().disable()
+    }
+    .map_err(safe_error)
+}
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .manage(SchoolState::default())
+        .setup(|app| {
+            let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png"))?;
+            TrayIconBuilder::new()
+                .icon(icon)
+                .tooltip("Schulpult Preview")
+                .menu(&menu)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "open" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            connect,
+            disconnect,
+            week,
+            absences,
+            messages,
+            connect_eduvidual,
+            autostart_enabled,
+            set_autostart
+        ])
+        .run(tauri::generate_context!())
+        .expect("Schulpult konnte nicht gestartet werden");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_school_items_without_exposing_other_fields() {
+        let source = json!({"id": 12, "subject": "Mathematik", "date": 20261212, "text": "Kapitel 3", "secret": "hidden"});
+        let result = school_item(&source, &["subject"], &["date"], &["text"]);
+        assert_eq!(
+            result,
+            json!({"id":12,"title":"Mathematik","date":20261212,"description":"Kapitel 3"})
+        );
+    }
+
+    #[test]
+    fn optional_permission_does_not_hide_auth_or_network_errors() {
+        let mut unavailable = Vec::new();
+        assert_eq!(
+            optional_school_data(Err(webuntis::Error::Permission), "exams", &mut unavailable)
+                .unwrap(),
+            json!([])
+        );
+        assert_eq!(unavailable, vec!["exams"]);
+        assert!(optional_school_data(
+            Err(webuntis::Error::Authentication),
+            "homeworks",
+            &mut unavailable
+        )
+        .is_err());
+        assert!(
+            optional_school_data(Err(webuntis::Error::Network), "homeworks", &mut unavailable)
+                .is_err()
+        );
+        assert_eq!(unavailable, vec!["exams"]);
+    }
+    #[test]
+    fn rejects_unknown_record_envelope() {
+        assert!(records(&json!({"unexpected":{}}), &["items"]).is_err());
+        assert_eq!(
+            records(&json!({"data":{"items":[]}}), &["items"])
+                .unwrap()
+                .len(),
+            0
+        );
+    }
+}

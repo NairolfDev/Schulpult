@@ -1,0 +1,61 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false, "cache": { "path": "apps/web/.angular" } },
+  "projects": {
+    "web": {
+      "projectType": "application",
+      "root": "apps/web",
+      "sourceRoot": "apps/web/src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "apps/web/src/main.ts",
+            "index": "apps/web/src/index.html",
+            "tsConfig": "apps/web/tsconfig.app.json",
+            "outputPath": "apps/web/dist",
+            "styles": ["libs/ui/src/global.css"],
+            "assets": [{ "glob": "app_icon.png", "input": "assets/brand", "output": "." }]
+          },
+          "configurations": {
+            "development": { "optimization": false, "sourceMap": true },
+            "production": { "outputHashing": "all" }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "web:build:development", "proxyConfig": "apps/web/proxy.conf.json" }
+        }
+      }
+    },
+    "desktop": {
+      "projectType": "application",
+      "root": "apps/desktop",
+      "sourceRoot": "apps/desktop/src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "apps/desktop/src/main.ts",
+            "index": "apps/desktop/src/index.html",
+            "tsConfig": "apps/desktop/tsconfig.app.json",
+            "outputPath": "apps/desktop/dist",
+            "styles": ["libs/ui/src/global.css"],
+            "assets": [{ "glob": "app_icon.png", "input": "assets/brand", "output": "." }]
+          },
+          "configurations": {
+            "development": { "optimization": false, "sourceMap": true },
+            "production": { "outputHashing": "all" }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "desktop:build:development" }
+        }
+      }
+    }
+  }
+}

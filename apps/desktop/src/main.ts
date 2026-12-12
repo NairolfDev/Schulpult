@@ -1,0 +1,30 @@
+import { bootstrapApplication } from "@angular/platform-browser";
+import { invoke } from "@tauri-apps/api/core";
+import { SCHOOL_GATEWAY, SchoolShell } from "@schulpult/ui";
+import type {
+  SchoolGateway,
+  UntisLogin,
+  SchoolSummary,
+  SchoolItem,
+} from "@schulpult/ui";
+
+const gateway: SchoolGateway = {
+  connect: (login: UntisLogin) => invoke<void>("connect", { login }),
+  disconnect: () => invoke<void>("disconnect"),
+  week: (start: number, end: number) =>
+    invoke<SchoolSummary>("week", { start, end }),
+  absences: (start: number, end: number) =>
+    invoke<SchoolItem[]>("absences", { start, end }),
+  messages: () => invoke<SchoolItem[]>("messages"),
+  getAutoStart: () => invoke<boolean>("autostart_enabled"),
+  setAutoStart: (value: boolean) =>
+    invoke<void>("set_autostart", { enabled: value }),
+  connectEduvidual: (username: string, password: string) =>
+    invoke<SchoolItem[]>("connect_eduvidual", { username, password }),
+};
+
+bootstrapApplication(SchoolShell, {
+  providers: [{ provide: SCHOOL_GATEWAY, useValue: gateway }],
+}).catch((error: unknown) =>
+  console.error("Desktop-Oberfläche konnte nicht starten:", error),
+);

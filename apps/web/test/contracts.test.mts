@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  BrowserSchoolGateway,
+  homeworks,
+  timetable,
+} from "../src/school-gateway.ts";
+
+const fixtures = new URL("../../../spec/fixtures/", import.meta.url);
+const untis = JSON.parse(
+  readFileSync(new URL("webuntis.json", fixtures), "utf8"),
+);
+const edu = JSON.parse(
+  readFileSync(new URL("eduvidual.json", fixtures), "utf8"),
+);
+
+test("parses the shared WebUntis lesson and homework reference", () => {
+  const [lesson] = timetable(untis.timetable_response.result);
+  assert.equal(lesson.date, 20261125);
+  assert.equal(lesson.subjects[0].name, "DBI");
+  const [homework] = homeworks(untis.homeworks_response);
+  assert.equal(homework.title, "DBI");
+  assert.equal(homework.date, 20261128);
+});
+
+test("sends WebUntis requests through the same-origin rewrite without copying optional failures", async () => {
+  const mock: typeof fetch = async (endpoint, init) => {
+    assert.equal(init?.credentials, "omit");
+    assert.equal(init?.redirect, "error");
+    assert.ok(String(endpoint).startsWith("/untis/fixture.webuntis.com/"));
+    const request = init?.body && JSON.parse(String(init.body));
+    if (request?.method === "authenticate") {
+      assert.equal(request.params.user, "fixture");
+      return Response.json({
+        result: { personId: 7, personType: 5, sessionId: "synthetic-cookie" },
+      });
+    }
+    assert.equal(
+      new Headers(init?.headers).get("X-Untis-Cookie"),
+      "JSESSIONID=synthetic-cookie",
+    );
+    if (String(endpoint).endsWith("/token/new"))
+      return Response.json({ token: "synthetic-token" });
+    assert.equal(
+      new Headers(init?.headers).get("Authorization"),
+      "Bearer synthetic-token",
+    );
+    if (request?.method === "getTimetable") {
+      assert.deepEqual(request.params.options.element, { id: 7, type: 5 });
+      return Response.json(untis.timetable_response);
+    }
+    if (String(endpoint).includes("/exams?"))
+      return new Response(null, { status: 403 });
+    if (String(endpoint).includes("/homeworks/lessons?"))
+      return Response.json(untis.homeworks_response);
+    return Response.json({ result: null });
+  };
+  const gateway = new BrowserSchoolGateway(mock);
+  await gateway.connect({
+    server: "fixture.webuntis.com",
+    school: "fixture",
+    username: "fixture",
+    password: "synthetic",
+  });
+  const week = await gateway.week(20261123, 20261129);
+  assert.deepEqual(week.unavailable, ["exams"]);
+  assert.equal(week.lessons[0].id, 101);
+  assert.equal(week.homeworks[0].id, 201);
+  await gateway.disconnect();
+  await assert.rejects(() => gateway.week(20261123, 20261129), {
+    message: "auth",
+  });
+});
+
+test("rejects a host outside the existing school proxy before sending login data", async () => {
+  const gateway = new BrowserSchoolGateway(async () => {
+    throw new Error("unexpected network request");
+  });
+  await assert.rejects(
+    () =>
+      gateway.connect({
+        server: "fixture.webuntis.com.example.invalid",
+        school: "fixture",
+        username: "fixture",
+        password: "synthetic",
+      }),
+    { message: "input" },
+  );
+});
+
+test("uses the shared Eduvidual fixtures for direct token login and offset paging", async () => {
+  const offsets: string[] = [];
+  const mock: typeof fetch = async (endpoint, init) => {
+    assert.ok(String(endpoint).startsWith("https://www.eduvidual.at/"));
+    assert.ok(init?.body instanceof URLSearchParams);
+    if (String(endpoint).endsWith("/login/token.php")) {
+      assert.equal(init.body.get("service"), "moodle_mobile_app");
+      return Response.json({ token: "synthetic" });
+    }
+    assert.equal(init.body.get("wstoken"), "synthetic");
+    if (init.body.get("wsfunction") === "core_webservice_get_site_info")
+      return Response.json(edu.site_info);
+    const offset = init.body.get("offset");
+    assert.ok(offset !== null);
+    offsets.push(offset);
+    return Response.json(offset === "0" ? edu.courses_page : edu.courses_end);
+  };
+  const gateway = new BrowserSchoolGateway(mock);
+  const courses = await gateway.connectEduvidual("fixture", "synthetic");
+  assert.deepEqual(offsets, ["0", "1"]);
+  assert.equal(courses[0].id, 701);
+});

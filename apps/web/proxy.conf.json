@@ -1,0 +1,7 @@
+{
+  "/untis/**": {
+    "target": "https://schulpult.web.app",
+    "changeOrigin": true,
+    "secure": true
+  }
+}

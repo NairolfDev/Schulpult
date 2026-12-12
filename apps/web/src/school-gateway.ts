@@ -1,0 +1,518 @@
+import type {
+  Lesson,
+  SchoolGateway,
+  SchoolItem,
+  SchoolSummary,
+  UntisLogin,
+} from "@schulpult/ui";
+
+type Fields = Record<string, unknown>;
+type Request = typeof fetch;
+type ErrorKind = "input" | "auth" | "permission" | "network" | "response";
+
+interface Session {
+  base: string;
+  school: string;
+  personId: number;
+  personType: number;
+  cookie: string;
+  bearer?: string;
+}
+
+export class SchoolRequestError extends Error {
+  readonly kind: ErrorKind;
+
+  constructor(kind: ErrorKind) {
+    super(kind);
+    this.kind = kind;
+  }
+}
+
+const EDUVIDUAL = "https://www.eduvidual.at";
+const TIMETABLE_FIELDS = ["id", "name", "longname"];
+
+export class BrowserSchoolGateway implements SchoolGateway {
+  private session?: Session;
+  private operations = new AbortController();
+  private requestId = 0;
+  private readonly request: Request;
+
+  constructor(request: Request = globalThis.fetch.bind(globalThis)) {
+    this.request = request;
+  }
+
+  async connect(login: UntisLogin): Promise<void> {
+    this.clear();
+    const operation = this.operations.signal;
+    const base = `/untis/${schoolHost(login.server)}/WebUntis`;
+    const school = login.school.trim();
+    const user = login.username.trim();
+    if (!school || !user || !login.password) {
+      throw new SchoolRequestError("input");
+    }
+    const response = await this.send(
+      `${base}/jsonrpc.do?${new URLSearchParams({ school })}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          this.rpcBody("authenticate", {
+            user,
+            password: login.password,
+            client: "Schulpult",
+          }),
+        ),
+      },
+      operation,
+    );
+    const result = record(await this.rpcResult(response));
+    const cookies = readCookies(response.headers.get("x-untis-set-cookie"));
+    const sessionId = string(result["sessionId"]);
+    if (!cookies.has("JSESSIONID") && sessionId) {
+      cookies.set("JSESSIONID", sessionId);
+    }
+    if (!cookies.has("JSESSIONID")) {
+      throw new SchoolRequestError("auth");
+    }
+    const session = {
+      base,
+      school,
+      personId: integer(result["personId"]),
+      personType: integer(result["personType"]) || 5,
+      cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join("; "),
+    } satisfies Session;
+    let bearer: string | undefined;
+    try {
+      const token = await this.send(
+        `${base}/api/token/new`,
+        {
+          headers: this.sessionHeaders(session),
+        },
+        operation,
+      );
+      const body = await token.text();
+      bearer = readToken(body);
+    } catch (error) {
+      if (operation.aborted) throw error;
+    }
+    if (operation.aborted) throw new SchoolRequestError("auth");
+    this.session = { ...session, bearer };
+  }
+
+  async disconnect(): Promise<void> {
+    const previous = this.session;
+    this.clear();
+    if (previous) {
+      await this.rpc(previous, "logout", {}).catch(() => undefined);
+    }
+  }
+
+  async week(start: number, end: number): Promise<SchoolSummary> {
+    const session = this.active();
+    const dates = { startDate: start, endDate: end };
+    const unavailable: NonNullable<SchoolSummary["unavailable"]> = [];
+    const optional = async (
+      module: "exams" | "homeworks",
+      request: Promise<unknown>,
+    ): Promise<unknown> => {
+      try {
+        return await request;
+      } catch (error) {
+        if (
+          !(error instanceof SchoolRequestError) ||
+          error.kind !== "permission"
+        )
+          throw error;
+        unavailable.push(module);
+        return [];
+      }
+    };
+    const summary = await Promise.all([
+      this.rpc(session, "getTimetable", {
+        options: {
+          element: { id: session.personId, type: session.personType },
+          ...dates,
+          showInfo: true,
+          showSubstText: true,
+          showLsText: true,
+          showLsNumber: true,
+          showStudentgroup: true,
+          klasseFields: TIMETABLE_FIELDS,
+          roomFields: TIMETABLE_FIELDS,
+          subjectFields: TIMETABLE_FIELDS,
+          teacherFields: TIMETABLE_FIELDS,
+        },
+      }),
+      optional(
+        "exams",
+        this.rest(session, "exams", {
+          ...dates,
+          ...(session.personId ? { studentId: session.personId } : {}),
+          klasseId: -1,
+          withGrades: "true",
+        }),
+      ),
+      optional("homeworks", this.rest(session, "homeworks/lessons", dates)),
+    ]);
+    return {
+      lessons: timetable(summary[0]),
+      exams: exams(summary[1]),
+      homeworks: homeworks(summary[2]),
+      unavailable,
+    };
+  }
+
+  async absences(start: number, end: number): Promise<SchoolItem[]> {
+    const session = this.active();
+    const result = await this.rest(session, "classreg/absences/students", {
+      startDate: start,
+      endDate: end,
+      studentId: session.personId,
+      excuseStatusId: -1,
+    });
+    return records(result, "absences", "items", "rows").map((item) => ({
+      id: integer(item["id"]),
+      title: string(item["reason"] ?? item["reasonName"]),
+      date: integer(item["startDate"]),
+      description: string(item["text"]),
+    }));
+  }
+
+  async messages(): Promise<SchoolItem[]> {
+    const session = this.active();
+    const result = await this.rest(session, "rest/view/v1/messages");
+    return records(result, "incomingMessages", "messages", "items", "rows").map(
+      (item) => ({
+        id: integer(item["id"]),
+        title: string(item["subject"]),
+        date: string(item["sentDateTime"]),
+        description: string(
+          item["content"] ?? item["body"] ?? item["contentPreview"],
+        ),
+      }),
+    );
+  }
+
+  async connectEduvidual(
+    username: string,
+    password: string,
+  ): Promise<SchoolItem[]> {
+    const operation = this.operations.signal;
+    const tokenBody = new URLSearchParams({
+      username: username.trim(),
+      password,
+      service: "moodle_mobile_app",
+    });
+    if (!username.trim() || !password) throw new SchoolRequestError("input");
+    const login = await this.send(
+      `${EDUVIDUAL}/login/token.php`,
+      { method: "POST", body: tokenBody },
+      operation,
+    );
+    const token = string(record(await this.json(login))["token"]);
+    if (!token) throw new SchoolRequestError("auth");
+
+    const info = await this.moodle(
+      token,
+      "core_webservice_get_site_info",
+      {},
+      operation,
+    );
+    const functions = record(info)["functions"];
+    const coursesFn =
+      "core_course_get_enrolled_courses_by_timeline_classification";
+    if (
+      Array.isArray(functions) &&
+      !functions.some((item) => record(item)["name"] === coursesFn)
+    ) {
+      throw new SchoolRequestError("permission");
+    }
+
+    const courses = new Map<number, SchoolItem>();
+    let offset = 0;
+    for (let page = 0; page < 40; page += 1) {
+      const result = record(
+        await this.moodle(
+          token,
+          coursesFn,
+          { classification: "inprogress", limit: 50, offset },
+          operation,
+        ),
+      );
+      if (!Array.isArray(result["courses"]))
+        throw new SchoolRequestError("response");
+      for (const raw of result["courses"]) {
+        const course = record(raw);
+        const id = integer(course["id"]);
+        if (id > 0) {
+          courses.set(id, {
+            id,
+            title: string(course["fullname"] ?? course["shortname"]),
+            description: string(course["summary"]),
+          });
+        }
+      }
+      const next = integer(result["nextoffset"]);
+      if (!result["courses"].length || next <= offset) break;
+      offset = next;
+    }
+    return [...courses.values()];
+  }
+
+  private clear(): void {
+    this.operations.abort();
+    this.operations = new AbortController();
+    this.session = undefined;
+  }
+
+  private active(): Session {
+    if (!this.session) throw new SchoolRequestError("auth");
+    return this.session;
+  }
+
+  private rpcBody(method: string, params: Fields): Fields {
+    return { jsonrpc: "2.0", id: String(++this.requestId), method, params };
+  }
+
+  private sessionHeaders(session: Session): Record<string, string> {
+    return {
+      "X-Untis-Cookie": session.cookie,
+      ...(session.bearer ? { Authorization: `Bearer ${session.bearer}` } : {}),
+    };
+  }
+
+  private async rpcResult(response: Response): Promise<unknown> {
+    const body = record(await this.json(response));
+    if (body["error"] != null) {
+      const code = integer(record(body["error"])["code"]);
+      throw new SchoolRequestError(
+        code === -8509
+          ? "permission"
+          : code === -8520 || code === -8504
+            ? "auth"
+            : "response",
+      );
+    }
+    return body["result"];
+  }
+
+  private async rpc(
+    session: Session,
+    method: string,
+    params: Fields,
+  ): Promise<unknown> {
+    const response = await this.send(
+      `${session.base}/jsonrpc.do?${new URLSearchParams({ school: session.school })}`,
+      {
+        method: "POST",
+        headers: {
+          ...this.sessionHeaders(session),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(this.rpcBody(method, params)),
+      },
+    );
+    return this.rpcResult(response);
+  }
+
+  private async rest(
+    session: Session,
+    path: string,
+    query: Record<string, string | number> = {},
+  ): Promise<unknown> {
+    const params = new URLSearchParams(
+      Object.entries(query).map(([key, value]) => [key, String(value)]),
+    );
+    const url = `${session.base}/api/${path}${params.size ? `?${params}` : ""}`;
+    const response = await this.send(url, {
+      headers: this.sessionHeaders(session),
+    });
+    return this.json(response);
+  }
+
+  private async moodle(
+    token: string,
+    functionName: string,
+    params: Record<string, string | number>,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    const body = new URLSearchParams({
+      wstoken: token,
+      wsfunction: functionName,
+      moodlewsrestformat: "json",
+    });
+    for (const [key, value] of Object.entries(params))
+      body.set(key, String(value));
+    const response = await this.send(
+      `${EDUVIDUAL}/webservice/rest/server.php`,
+      { method: "POST", body },
+      signal,
+    );
+    const result = await this.json(response);
+    const error = record(result)["errorcode"];
+    if (error || record(result)["exception"])
+      throw new SchoolRequestError(
+        error === "invalidtoken" ? "auth" : "response",
+      );
+    return result;
+  }
+
+  private async json(response: Response): Promise<unknown> {
+    try {
+      return await response.json();
+    } catch {
+      throw new SchoolRequestError("response");
+    }
+  }
+
+  private async send(
+    url: string,
+    options: RequestInit,
+    signal = this.operations.signal,
+  ): Promise<Response> {
+    let response: Response;
+    try {
+      const headers = new Headers(options.headers);
+      headers.set("Accept", "application/json");
+      response = await this.request(url, {
+        ...options,
+        headers,
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(27_000)]),
+      });
+    } catch {
+      throw new SchoolRequestError(signal.aborted ? "auth" : "network");
+    }
+    if (response.status === 401) throw new SchoolRequestError("auth");
+    if (response.status === 403 || response.status === 404)
+      throw new SchoolRequestError("permission");
+    if (!response.ok)
+      throw new SchoolRequestError(
+        response.status >= 500 ? "network" : "response",
+      );
+    return response;
+  }
+}
+
+function schoolHost(server: string): string {
+  const host = server
+    .trim()
+    .toLowerCase()
+    .replace(/^https:\/\//, "")
+    .replace(/\/$/, "");
+  if (!/^[a-z0-9-]+\.webuntis\.com$/.test(host))
+    throw new SchoolRequestError("input");
+  return host;
+}
+
+function readCookies(header: string | null): Map<string, string> {
+  const cookies = new Map<string, string>();
+  for (const cookie of header?.split(/,\s*(?=[^;,=\s]+=)/) ?? []) {
+    const [pair] = cookie.split(";", 1);
+    const equals = pair.indexOf("=");
+    if (equals > 0)
+      cookies.set(pair.slice(0, equals).trim(), pair.slice(equals + 1).trim());
+  }
+  return cookies;
+}
+
+function readToken(body: string): string | undefined {
+  const text = body.trim();
+  try {
+    const value: unknown = JSON.parse(text);
+    return (
+      string(typeof value === "string" ? value : record(value)["token"]) ||
+      undefined
+    );
+  } catch {
+    return /^[\w.-]+$/.test(text) ? text : undefined;
+  }
+}
+
+function record(value: unknown): Fields {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Fields)
+    : {};
+}
+
+function integer(value: unknown): number {
+  const number =
+    typeof value === "string" && value.trim() ? Number(value) : value;
+  return typeof number === "number" && Number.isFinite(number)
+    ? Math.trunc(number)
+    : 0;
+}
+
+function string(value: unknown): string {
+  return typeof value === "string"
+    ? value
+    : typeof value === "number"
+      ? String(value)
+      : "";
+}
+
+function records(value: unknown, ...keys: string[]): Fields[] {
+  const nested = record(value)["data"] ?? value;
+  const values = Array.isArray(nested)
+    ? nested
+    : (keys.map((key) => record(nested)[key]).find(Array.isArray) ?? []);
+  return values
+    .filter(
+      (item) =>
+        item !== null && typeof item === "object" && !Array.isArray(item),
+    )
+    .map(record);
+}
+
+function entityNames(value: unknown): { name: string }[] {
+  return records(value).map((entity) => ({
+    name: string(entity["name"] ?? entity["longName"] ?? entity["longname"]),
+  }));
+}
+
+export function timetable(value: unknown): Lesson[] {
+  return records(value).map((lesson) => ({
+    id: integer(lesson["id"]),
+    date: integer(lesson["date"]),
+    startTime: integer(lesson["startTime"]),
+    endTime: integer(lesson["endTime"]),
+    subjects: entityNames(lesson["su"] ?? lesson["subjects"]),
+    teachers: entityNames(lesson["te"] ?? lesson["teachers"]),
+    rooms: entityNames(lesson["ro"] ?? lesson["rooms"]),
+    code: string(lesson["code"]) || null,
+  }));
+}
+
+function exams(value: unknown): SchoolItem[] {
+  return records(value, "exams", "items", "rows").map((exam) => {
+    const subject = record(exam["subject"]);
+    return {
+      id: integer(exam["id"]),
+      title:
+        string(exam["name"]) ||
+        string(subject["name"] ?? subject["longName"] ?? exam["subject"]),
+      date: integer(exam["date"] ?? exam["examDate"]),
+      description: string(exam["text"]),
+    };
+  });
+}
+
+export function homeworks(value: unknown): SchoolItem[] {
+  const nested = record(record(value)["data"] ?? value);
+  const subjects = new Map(
+    records(nested["lessons"]).map((lesson) => [
+      integer(lesson["id"]),
+      string(lesson["subject"]),
+    ]),
+  );
+  return records(value, "homeworks", "items", "rows").map((item) => ({
+    id: integer(item["id"]),
+    title:
+      string(item["subject"]) || subjects.get(integer(item["lessonId"])) || "",
+    date: integer(item["dueDate"]) || integer(item["date"]),
+    description: string(item["text"]),
+  }));
+}

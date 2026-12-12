@@ -1,0 +1,7 @@
+# Schulpult Desktop Preview
+
+Diese Tauri-v2-Vorschau verwendet die gemeinsame Angular-Oberfläche und den Rust-Schulclient über lokale IPC-Befehle. Es werden nur die derzeit im Gateway enthaltenen Bereiche unterstützt. Die Eduvidual-Verbindung liefert derzeit laufende Kurse. Sie bildet noch nicht die vollständige Eduvidual-Integration ab.
+
+WebUntis- und Eduvidual-Anmeldedaten bleiben nur im Speicher des laufenden Prozesses. Nach dem Beenden ist eine erneute Anmeldung erforderlich. Ein System-Schlüsselbund und dauerhafte Anmeldung sind noch nicht angebunden. Die Verbindung zu WebUntis benötigt HTTPS. Die App besitzt einen Infobereich mit Öffnen und Beenden. Ein zweiter Start zeigt das vorhandene Fenster. Der Autostart ist über Gateway-Methoden verfügbar, sofern das Betriebssystem dies unterstützt.
+
+Für lokale Entwicklung werden die Abhängigkeiten des Root-Workspaces sowie die Tauri-Systemvoraussetzungen benötigt. `npm run start:desktop` startet die Angular-Oberfläche und `npm run build:desktop` erstellt sie. Tauri kann aus `apps/desktop` mit `npx tauri dev` beziehungsweise `npx tauri build` gestartet werden. Die App-ID ist ausdrücklich eine Vorschau. Paketierung und signierte Updates sind nicht eingerichtet und dürfen nicht als Release verwendet werden.
