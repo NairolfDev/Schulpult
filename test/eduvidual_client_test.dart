@@ -1731,6 +1731,8 @@ void main() {
     addTearDown(ticker.dispose);
     await tester.pumpWidget(screenApp(controller, const TasksScreen(), ticker: ticker));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Prüfungen (${controller.upcomingExams.length + 1})'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Prüfungen (${controller.upcomingExams.length + 1})'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Test 2'), 200, scrollable: find.byType(Scrollable).last);
@@ -1887,9 +1889,9 @@ void main() {
     const nvs = 'Netzwerktechnik & Verteilte Systeme (NVS)';
     expect(
       [for (final t in tester.widgetList<Tab>(find.byType(Tab))) t.text!.split(' (').first],
-      ['Meine', 'Prüfungen', 'Hausübungen', 'Unterlagen', 'Klassenbuch'],
+      ['Hausübungen', 'Unterlagen', 'Klassenbuch', 'Prüfungen'],
     );
-    expect(DefaultTabController.of(tester.element(find.byType(MaterialsTab))).index, 3, reason: '?tab=docs');
+    expect(DefaultTabController.of(tester.element(find.byType(MaterialsTab))).index, 1, reason: '?tab=docs');
     expect(find.descendant(of: row(nvs), matching: find.text('2 neu')), findsOneWidget);
     expect(find.descendant(of: row(nvs), matching: find.text('3 Unterlagen')), findsOneWidget);
     expect(find.text('Weitere Kurse'), findsOneWidget, reason: 'Softwareentwicklung has no subject');
@@ -1933,7 +1935,7 @@ void main() {
     await tester.pumpAndSettle();
     router.go('/tasks?tab=docs&subject=NVS');
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(MaterialsTab))).index, 3);
+    expect(DefaultTabController.of(tester.element(find.byType(MaterialsTab))).index, 1);
     expect(find.text('aufzeichnung.mp4'), findsOneWidget);
 
     // The same link once more after picking a tab by hand. A refresh of the
@@ -1942,38 +1944,38 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(() => controller.updateSettings(controller.settings));
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 2, reason: 'a refresh keeps the tab');
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 0, reason: 'a refresh keeps the tab');
     router.go('/tasks?tab=docs&subject=NVS');
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3, reason: 'the same link again');
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1, reason: 'the same link again');
 
     // The planner's nav item again keeps the tab, also one picked by hand
     // after a link named another.
     router.go('/tasks');
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3, reason: 'no tab in the link');
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1, reason: 'no tab in the link');
     expect(find.text(nvs), findsOneWidget, reason: 'the subject list');
     router.go('/tasks?tab=homework');
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 2);
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 0);
     final homework = router.routeInformationParser.restoreRouteInformation(router.routerDelegate.currentConfiguration)!;
     final exams = find.descendant(of: find.byType(TabBar), matching: find.textContaining('Prüfungen'));
     await tester.ensureVisible(exams);
     await tester.pumpAndSettle();
     await tester.tap(exams);
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1);
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3);
     router.go('/tasks');
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1, reason: 'no tab in the link');
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3, reason: 'no tab in the link');
     router.go('/tasks');
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1);
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3);
 
     // Browser back to the homework link opens its tab again.
     await router.routeInformationProvider.didPushRouteInformation(homework);
     await tester.pumpAndSettle();
-    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 2, reason: 'back to ?tab=homework');
+    expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 0, reason: 'back to ?tab=homework');
   });
 
   testWidgets('materials tab without Eduvidual offers to connect', (tester) async {
@@ -2037,7 +2039,7 @@ void main() {
     addTearDown(controller.dispose);
     final ticker = NowTicker(clock: () => mondayMorning);
     addTearDown(ticker.dispose);
-    final router = appRouter(controller)..go('/tasks?tab=mine');
+    final router = appRouter(controller)..go('/tasks');
     addTearDown(router.dispose);
     await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
     await tester.pumpAndSettle();
@@ -2522,7 +2524,7 @@ void main() {
   });
 
   test('planner tabs: materials between homework and class register', () {
-    expect(TasksScreen.tabs, ['mine', 'exams', 'homework', 'docs', 'classreg']);
+    expect(TasksScreen.tabs, ['homework', 'docs', 'classreg', 'exams']);
     expect(TasksScreen.tabFor('docs'), 'docs');
   });
 

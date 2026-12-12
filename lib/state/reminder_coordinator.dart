@@ -41,7 +41,6 @@ class ReminderCoordinator {
       exams: controller.exams,
       homeworks: controller.homeworks,
       homeworkDone: controller.planner.data.homeworkDone,
-      todos: controller.planner.todos,
       absences: controller.absences,
       subjectNames: controller.subjectLongNames,
       eduvidual: controller.eduvidual.open,
@@ -93,7 +92,6 @@ ReminderInput reminderInputFromCache({
     exams: exams,
     homeworks: homeworks,
     homeworkDone: planner?.homeworkDone ?? const {},
-    todos: planner?.todos ?? const [],
     absences: absences,
     subjectNames: {
       for (final s in master.subjects)

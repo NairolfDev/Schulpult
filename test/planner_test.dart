@@ -12,7 +12,6 @@ import 'package:units/core/services/absence_stats.dart';
 import 'package:units/core/services/planner_logic.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/core/time/now_ticker.dart';
-import 'package:units/features/planner/todos_tab.dart';
 import 'package:units/features/tasks/tasks_screen.dart';
 import 'package:units/state/planner_store.dart';
 
@@ -345,7 +344,7 @@ void main() {
   });
 
   group('planner UI', () {
-    testWidgets('adds a task, ticks it off and creates a study plan', (tester) async {
+    testWidgets('opens on homework; no own tasks; exams at the back without a study plan', (tester) async {
       setWindowSize(tester, const Size(420, 900));
       final controller = await tester.runAsync(() => demoController(mondayMorning));
       addTearDown(controller!.dispose);
@@ -354,31 +353,21 @@ void main() {
       await tester.pumpWidget(screenApp(controller, const TasksScreen(), ticker: ticker));
       await tester.pumpAndSettle();
 
-      expect(find.text('Meine (2)'), findsOneWidget);
-      await tester.tap(find.text('Neue Aufgabe').first);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Titel'), 'Mathe-Hefte kaufen');
-      await tester.ensureVisible(find.text('Speichern'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Speichern'));
-      await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsNothing);
-      expect(find.text('Mathe-Hefte kaufen'), findsOneWidget);
-      expect(find.text('Meine (3)'), findsOneWidget);
+      expect(
+        [for (final t in tester.widgetList<Tab>(find.byType(Tab))) t.text!.split(' (').first],
+        ['Hausübungen', 'Unterlagen', 'Klassenbuch', 'Prüfungen'],
+      );
+      expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 0, reason: 'homework first');
+      expect(find.textContaining('Meine'), findsNothing);
+      expect(find.text('Neue Aufgabe'), findsNothing);
 
-      final tile = find.ancestor(of: find.text('Mathe-Hefte kaufen'), matching: find.byType(TodoTile));
-      await tester.tap(find.descendant(of: tile, matching: find.byType(Checkbox)));
+      await tester.ensureVisible(find.textContaining('Prüfungen ('));
       await tester.pumpAndSettle();
-      expect(controller.planner.todos.firstWhere((t) => t.title == 'Mathe-Hefte kaufen').done, isTrue);
-
-      // Exams tab: study plan for the upcoming Schularbeit.
       await tester.tap(find.textContaining('Prüfungen ('));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Lernplan erstellen').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Lernplan erstellen'));
-      await tester.pumpAndSettle();
-      expect(controller.planner.data.todos.where((t) => t.examId != null), isNotEmpty);
+      expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 3);
+      expect(find.text('Lernplan erstellen'), findsNothing);
+      expect(find.byTooltip('Prüfung teilen'), findsWidgets);
     });
   });
 }

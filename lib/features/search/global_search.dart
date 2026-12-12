@@ -45,7 +45,6 @@ void _open(GoRouter? router, SearchHit hit) {
 
 /// The static entries (pages, actions, settings) the search can find.
 List<SearchShortcut> searchShortcuts(AppLocalizations l10n) => [
-      SearchShortcut(title: l10n.todoAdd, route: '/tasks?tab=mine&action=new', kind: SearchKind.action),
       SearchShortcut(title: l10n.searchActionPrint, route: '/absences?action=quickprint', kind: SearchKind.action),
       SearchShortcut(title: l10n.searchActionReport, route: '/absences?action=report', kind: SearchKind.action),
       SearchShortcut(title: l10n.navHome, route: '/home'),
@@ -70,7 +69,6 @@ SearchSources searchSourcesFor(AppController controller, AppLocalizations l10n) 
       assignments: controller.eduvidual.isConnected ? controller.eduvidual.assignments : const [],
       materials: controller.eduvidual.isConnected ? searchMaterials(controller) : const [],
       messages: controller.messages,
-      todos: controller.planner.data.todos,
       notes: controller.planner.data.notes,
       grades: controller.gradeBook.entries,
       shortcuts: searchShortcuts(l10n),

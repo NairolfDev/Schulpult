@@ -17,9 +17,6 @@ import 'package:units/core/widgets/common.dart';
 import 'package:units/features/eduvidual/eduvidual_ui.dart';
 import 'package:units/features/eduvidual/materials_ui.dart';
 import 'package:units/features/grades/grade_prompt_sheet.dart';
-import 'package:units/features/planner/study_plan.dart';
-import 'package:units/features/planner/todo_editor.dart';
-import 'package:units/features/planner/todos_tab.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/app_scope.dart';
@@ -27,11 +24,11 @@ import 'package:units/state/app_scope.dart';
 /// The planner: personal tasks, exams (with countdown and study plans, plus
 /// Eduvidual tests), homework (WebUntis and Eduvidual assignments together),
 /// Eduvidual course materials and class register entries.
-/// `?tab=mine|exams|homework|docs|classreg` selects the first tab.
+/// `?tab=homework|docs|classreg|exams` selects the first tab (homework).
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
 
-  static const tabs = ['mine', 'exams', 'homework', 'docs', 'classreg'];
+  static const tabs = ['homework', 'docs', 'classreg', 'exams'];
 
   /// The tab for a `?tab=` value. Eduvidual had its own tab up to 3.x;
   /// links and notifications scheduled back then land on the homework.
@@ -42,7 +39,6 @@ class TasksScreen extends StatefulWidget {
 }
 
 class _TasksScreenState extends State<TasksScreen> {
-  String? _handledAction;
   GoRouteInformationProvider? _routes;
   RouteInformation? _link;
   int _links = 0;
@@ -83,16 +79,6 @@ class _TasksScreenState extends State<TasksScreen> {
     try {
       action = GoRouterState.of(context).uri.queryParameters['action'];
     } catch (_) {}
-    if (action == 'new' && _handledAction != action) {
-      _handledAction = action;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        unawaited(showTodoEditor(context, AppScope.read(context)));
-        GoRouter.maybeOf(context)?.go('/tasks?tab=mine');
-      });
-    } else if (action == null) {
-      _handledAction = null;
-    }
   }
 
   @override
@@ -103,9 +89,8 @@ class _TasksScreenState extends State<TasksScreen> {
     final edu = controller.eduvidual;
     final openHomework = controller.openHomeworks.length + (edu.isConnected ? edu.open.length : 0);
     final exams = controller.upcomingExams.length + controller.eduvidualQuizzes.length;
-    final openTodos = controller.planner.openTodos.length;
     final requested = TasksScreen.tabFor(_requestedTab(context));
-    final initial = math.max(0, tabs.indexOf(requested ?? 'mine'));
+    final initial = math.max(0, tabs.indexOf(requested ?? 'homework'));
     final location = _location(context);
     // Back or forward (the browser's address, which _onRoute skips) to one
     // naming another tab opens it; a refresh (same address) does not.
@@ -130,11 +115,10 @@ class _TasksScreenState extends State<TasksScreen> {
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
                   tabs: [
-                    Tab(text: '${l10n.tasksTabMine} ($openTodos)'),
-                    Tab(text: '${l10n.tasksTabExams} ($exams)'),
                     Tab(text: '${l10n.tasksTabHomework} ($openHomework)'),
                     Tab(text: l10n.tasksTabDocs),
                     Tab(text: l10n.tasksTabClassReg),
+                    Tab(text: '${l10n.tasksTabExams} ($exams)'),
                   ],
                 ),
               ),
@@ -142,11 +126,10 @@ class _TasksScreenState extends State<TasksScreen> {
               Expanded(
                 child: TabBarView(
                   children: [
-                    TodosTab(controller: controller),
-                    _ExamsTab(controller: controller),
                     _HomeworkTab(controller: controller),
                     MaterialsTab(controller: controller),
                     _ClassRegTab(controller: controller),
+                    _ExamsTab(controller: controller),
                   ],
                 ),
               ),
@@ -347,7 +330,6 @@ class _ExamHero extends StatelessWidget {
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (days > 0) StudyPlanButton(exam: exam, controller: controller),
                     IconButton(
                       tooltip: l10n.shareExam,
                       icon: const Icon(Icons.ios_share, size: 20),
@@ -425,35 +407,11 @@ class _ExamTile extends StatelessWidget {
               ),
             ),
             if (!past) ...[
-              if (controller.planner.hasStudyPlan(exam.id))
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Tooltip(
-                    message: l10n.studyPlanActive,
-                    child: Icon(Icons.auto_awesome, size: 18, color: colors.statusExam),
-                  ),
-                ),
               if (!stacked) Pill(label: _countdown(l10n, days), color: colors.statusExam, dense: true),
-              PopupMenuButton<int>(
-                icon: Icon(Icons.more_vert, size: 20, color: colors.textTertiary),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 0,
-                    child: Text(controller.planner.hasStudyPlan(exam.id)
-                        ? l10n.studyPlanRemove
-                        : l10n.studyPlanCreate),
-                  ),
-                  PopupMenuItem(value: 1, child: Text(l10n.shareExam)),
-                ],
-                onSelected: (value) {
-                  if (value == 1) {
-                    _shareExam(context, controller, exam);
-                  } else if (controller.planner.hasStudyPlan(exam.id)) {
-                    controller.planner.deleteStudyPlan(exam.id);
-                  } else {
-                    showStudyPlanDialog(context, controller, exam);
-                  }
-                },
+              IconButton(
+                tooltip: l10n.shareExam,
+                icon: Icon(Icons.ios_share, size: 20, color: colors.textTertiary),
+                onPressed: () => _shareExam(context, controller, exam),
               ),
             ]
             else if (prompt != null)

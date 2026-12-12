@@ -389,7 +389,7 @@ abstract class AppLocalizations {
   /// No description provided for @navTasks.
   ///
   /// In de, this message translates to:
-  /// **'Planer'**
+  /// **'Hausaufgaben'**
   String get navTasks;
 
   /// No description provided for @navMessages.

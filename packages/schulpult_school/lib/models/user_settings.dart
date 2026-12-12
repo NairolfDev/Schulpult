@@ -74,7 +74,6 @@ class UserSettings {
   static const homeCardIds = [
     'now',
     'day',
-    'due',
     'news',
     'absences',
     'exams',

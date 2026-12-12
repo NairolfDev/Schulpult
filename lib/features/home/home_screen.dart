@@ -41,7 +41,6 @@ class HomeScreen extends StatelessWidget {
           'now' => _NowCard(controller: controller, now: now),
           'day' => _DayCard(controller: controller, now: now),
           'absences' => _AbsenceCard(summary: summary),
-          'due' => DueTodayCard(controller: controller, now: now),
           'news' => NewsCard(controller: controller),
           'exams' => _ExamCard(controller: controller, now: now),
           'changes' => _ChangesCard(controller: controller, now: now),

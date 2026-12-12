@@ -4,51 +4,8 @@ import 'package:units/core/services/planner_logic.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/core/widgets/linkified_text.dart';
-import 'package:units/features/planner/todo_editor.dart';
-import 'package:units/features/planner/todos_tab.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
-
-/// Personal tasks due today (and overdue ones). Hidden when nothing is due.
-class DueTodayCard extends StatelessWidget {
-  const DueTodayCard({super.key, required this.controller, required this.now});
-
-  final AppController controller;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colors = context.colors;
-    final planner = controller.planner;
-    final overdue = planner.overdueTodos(now);
-    final today = planner.todosDueOn(now);
-    final items = [...overdue, ...today];
-    if (items.isEmpty) return const SizedBox.shrink();
-    return SectionCard(
-      title: l10n.homeDueTitle,
-      icon: Icons.checklist_rounded,
-      trailing: overdue.isEmpty
-          ? null
-          : Pill(label: l10n.homeDueOverdue(overdue.length), color: colors.signalDanger, dense: true),
-      onTap: () => context.go('/tasks?tab=mine'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final todo in items.take(4)) TodoTile(todo: todo, controller: controller, compact: true),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: () => showTodoEditor(context, controller, due: now),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(l10n.todoAdd),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// "Today at school": the school's news of the day.
 class NewsCard extends StatelessWidget {

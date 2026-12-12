@@ -10,7 +10,6 @@ import 'package:units/state/app_controller.dart';
 String homeCardLabel(AppLocalizations l10n, String id) => switch (id) {
       'now' => l10n.homeCardNow,
       'day' => l10n.homeCardDay,
-      'due' => l10n.homeCardDue,
       'news' => l10n.homeCardNews,
       'absences' => l10n.homeCardAbsences,
       'exams' => l10n.homeCardExams,
@@ -24,7 +23,6 @@ String homeCardLabel(AppLocalizations l10n, String id) => switch (id) {
 IconData homeCardIcon(String id) => switch (id) {
       'now' => Icons.schedule_rounded,
       'day' => Icons.view_day_outlined,
-      'due' => Icons.checklist_rounded,
       'news' => Icons.campaign_outlined,
       'absences' => Icons.event_busy_outlined,
       'exams' => Icons.star_outline_rounded,

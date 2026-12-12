@@ -42,10 +42,10 @@ class _Destination {
 const _allDestinations = <_Destination>[
   _Destination('/home', Icons.space_dashboard_outlined, Icons.space_dashboard_rounded),
   _Destination('/timetable', Icons.calendar_view_week_outlined, Icons.calendar_view_week_rounded),
+  _Destination('/tasks', Icons.assignment_outlined, Icons.assignment_rounded),
   _Destination('/grades', Icons.school_outlined, Icons.school_rounded),
   _Destination('/absences', Icons.event_busy_outlined, Icons.event_busy_rounded),
   _Destination('/filter', Icons.travel_explore_outlined, Icons.travel_explore_rounded),
-  _Destination('/tasks', Icons.assignment_outlined, Icons.assignment_rounded),
   _Destination('/messages', Icons.mail_outline_rounded, Icons.mail_rounded),
 ];
 
