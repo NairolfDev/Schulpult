@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:units/core/models/eduvidual_models.dart';
-import 'package:units/core/services/haptics.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
@@ -81,7 +80,6 @@ class EduvidualAssignmentTile extends StatelessWidget {
     final dates = Dates.of(context);
     final now = NowScope.of(context);
     final done = store.isDone(a);
-    final submitted = a.submission?.isSubmitted == true;
     final overdue = !done && a.due != null && a.due!.isBefore(now);
     final state = _state(l10n, colors, store, a);
 
@@ -95,18 +93,13 @@ class EduvidualAssignmentTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconButton(
-                tooltip: done ? l10n.homeworkMarkOpen : l10n.homeworkMarkDone,
-                // Handed in on Eduvidual cannot be undone here.
-                onPressed: submitted
-                    ? null
-                    : () {
-                        Haptics.success();
-                        unawaited(store.setDone(a, !done));
-                      },
-                icon: Icon(
+              // No tick here: only a submission on Eduvidual makes it done.
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Icon(
                   done ? Icons.check_circle : Icons.radio_button_unchecked,
                   color: done ? colors.signalSuccess : colors.statusHomework,
+                  semanticLabel: done ? l10n.tasksDone : null,
                 ),
               ),
               Expanded(
@@ -215,7 +208,6 @@ Future<void> showEduvidualAssignment(BuildContext context, AppController control
         final colors = context.colors;
         final theme = Theme.of(context);
         final dates = Dates.of(context);
-        final done = store.isDone(a);
         final s = a.submission;
         final state = _state(l10n, colors, store, a);
         final intro = htmlToPlainText(a.intro).trim();
@@ -265,12 +257,6 @@ Future<void> showEduvidualAssignment(BuildContext context, AppController control
                     icon: const Icon(Icons.open_in_new, size: 18),
                     label: Text(l10n.eduvidualOpen),
                   ),
-                  if (s?.isSubmitted != true)
-                    OutlinedButton.icon(
-                      onPressed: () => unawaited(store.setDone(a, !done)),
-                      icon: Icon(done ? Icons.undo : Icons.check, size: 18),
-                      label: Text(done ? l10n.homeworkMarkOpen : l10n.homeworkMarkDone),
-                    ),
                 ],
               ),
               if (s?.isSubmitted != true) ...[

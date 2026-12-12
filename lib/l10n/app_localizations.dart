@@ -4925,7 +4925,7 @@ abstract class AppLocalizations {
   /// No description provided for @eduvidualDoneHint.
   ///
   /// In de, this message translates to:
-  /// **'Abgehakt wird nur in Schulpult, in Eduvidual ändert sich nichts.'**
+  /// **'Erledigt ist die Aufgabe erst, wenn deine Abgabe auf Eduvidual eingereicht ist.'**
   String get eduvidualDoneHint;
 
   /// No description provided for @homeCardEduvidual.

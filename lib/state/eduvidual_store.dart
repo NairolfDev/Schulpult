@@ -52,7 +52,6 @@ class EduvidualStore extends ChangeNotifier {
   List<EduvidualCourse> _courses = const [];
   List<EduvidualAssignment> _assignments = const [];
   List<EduvidualEvent> _events = const [];
-  Set<String> _manualDone = {};
   DateTime? _lastSyncedAt;
   EduvidualException? _error;
   String? _docsFolder;
@@ -124,8 +123,9 @@ class EduvidualStore extends ChangeNotifier {
   EduvidualException? get error => _error;
   String get siteUrl => _account?.siteUrl.isNotEmpty == true ? _account!.siteUrl : EduvidualClient.defaultBaseUrl;
 
-  /// Handed in on Eduvidual, or ticked off here.
-  bool isDone(EduvidualAssignment a) => a.submission?.isSubmitted == true || _manualDone.contains(a.key);
+  /// Done only once it is handed in on Eduvidual; it cannot be ticked off
+  /// here (the teacher needs the submission, not a tick).
+  bool isDone(EduvidualAssignment a) => a.submission?.isSubmitted == true;
 
   /// Open assignments with a deadline, soonest first; overdue ones are kept
   /// while they can still be handed in (cut-off not passed, max. 14 days).
@@ -196,7 +196,6 @@ class EduvidualStore extends ChangeNotifier {
       _hasToken = await _cache.loadEduvidualToken(scope) != null;
       _readSnapshot(await _cache.loadSnapshot(scope, snapshotKey));
       final done = await _cache.loadSnapshot(scope, doneKey);
-      _manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
       _docsFolder = done?['docsFolder'] as String?;
       _docsSyncedAt = DateTime.tryParse('${done?['docsSyncedAt']}');
       _docsLimitMb = (done?['docsLimitMb'] as num?)?.toInt() ?? defaultDocsLimitMb;
@@ -233,7 +232,6 @@ class EduvidualStore extends ChangeNotifier {
     _courses = const [];
     _assignments = const [];
     _events = const [];
-    _manualDone = {};
     _lastSyncedAt = null;
     _error = null;
     _docsFolder = null;
@@ -637,21 +635,10 @@ class EduvidualStore extends ChangeNotifier {
   /// Download link of a course file (with token) for the browser.
   Future<Uri?> fileUri(String url) async => (await _ensureClient())?.fileUri(url);
 
-  // ------------------------------------------------------------------ ticks
-
-  Future<void> setDone(EduvidualAssignment a, bool done) async {
-    final next = {..._manualDone};
-    done ? next.add(a.key) : next.remove(a.key);
-    _manualDone = next;
-    notifyListeners();
-    await _savePrefs();
-  }
-
   Future<void> _savePrefs() async {
     final scope = _scope;
     if (_persist && scope != null) {
       await _cache.saveSnapshot(scope, doneKey, {
-        'done': _manualDone.toList()..sort(),
         'docsFolder': ?_docsFolder,
         'docsSyncedAt': ?_docsSyncedAt?.toIso8601String(),
         'docsLimitMb': _docsLimitMb,
@@ -856,15 +843,6 @@ class EduvidualStore extends ChangeNotifier {
       // Already gone.
     }
   };
-
-  /// Reads the cached data of [scope] without a store (background job).
-  static Future<({List<EduvidualAssignment> open, Set<String> done})> cached(LocalCache cache, String scope, DateTime now) async {
-    final store = EduvidualStore(cache: cache, clock: () => now);
-    store._readSnapshot(await cache.loadSnapshot(scope, snapshotKey));
-    final done = await cache.loadSnapshot(scope, doneKey);
-    store._manualDone = {for (final k in (done?['done'] as List? ?? const [])) '$k'};
-    return (open: store.open, done: store._manualDone);
-  }
 
   bool _disposed = false;
 

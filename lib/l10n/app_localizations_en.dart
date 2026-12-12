@@ -3009,7 +3009,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eduvidualDoneHint =>
-      'Ticks stay in Schulpult; nothing changes on Eduvidual.';
+      'The task is only done once your submission is handed in on Eduvidual.';
 
   @override
   String get homeCardEduvidual => 'Eduvidual assignments';

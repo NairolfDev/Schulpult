@@ -1843,7 +1843,7 @@
     }
   },
   "eduvidualCourseEmpty": "Dieser Kurs hat keine sichtbaren Inhalte.",
-  "eduvidualDoneHint": "Abgehakt wird nur in Schulpult, in Eduvidual ändert sich nichts.",
+  "eduvidualDoneHint": "Erledigt ist die Aufgabe erst, wenn deine Abgabe auf Eduvidual eingereicht ist.",
   "homeCardEduvidual": "Eduvidual-Abgaben",
   "eduvidualDocsTitle": "Unterlagen-Ordner",
   "eduvidualDocsHint": "Lädt die Dateien aller Kurse in einen Ordner, sortiert nach Schuljahr, Kurs und Abschnitt (etwa 2026-27 › DBI › 01 Woche 1). Seiten, Texte und Links werden als .md gespeichert. Läuft bei offener App höchstens alle 3 Stunden nach einem Abgleich, löscht nie etwas.",

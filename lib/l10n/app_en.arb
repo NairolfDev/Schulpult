@@ -804,7 +804,7 @@
   "eduvidualCoursesEmpty": "No current courses",
   "eduvidualCourseProgress": "{percent}% complete",
   "eduvidualCourseEmpty": "This course has no visible content.",
-  "eduvidualDoneHint": "Ticks stay in Schulpult; nothing changes on Eduvidual.",
+  "eduvidualDoneHint": "The task is only done once your submission is handed in on Eduvidual.",
   "homeCardEduvidual": "Eduvidual assignments",
   "eduvidualDocsTitle": "Documents folder",
   "eduvidualDocsHint": "Downloads the files of all courses into a folder, sorted by school year, course and section (like 2026-27 › DBI › 01 Week 1). Pages, texts and links are saved as .md. Runs at most every 3 hours after a sync while Schulpult is open and never deletes anything.",

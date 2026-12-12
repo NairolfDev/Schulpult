@@ -3030,7 +3030,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get eduvidualDoneHint =>
-      'Abgehakt wird nur in Schulpult, in Eduvidual ändert sich nichts.';
+      'Erledigt ist die Aufgabe erst, wenn deine Abgabe auf Eduvidual eingereicht ist.';
 
   @override
   String get homeCardEduvidual => 'Eduvidual-Abgaben';

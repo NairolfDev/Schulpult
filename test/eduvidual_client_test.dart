@@ -650,8 +650,7 @@ void main() {
       expect(store.docsResult, isNot(same(first)), reason: 'the button always syncs');
       expect(File('${root.path}/Mathematik 4AHITN 2026 27/00 Woche 1/Neue Links.md').existsSync(), isTrue, reason: 'what is new arrives');
 
-      // A tick saves the prefs and keeps the sync time.
-      await store.setDone(store.open.first, true);
+      // A new start keeps the sync time.
       final again = EduvidualStore(cache: cache, clock: () => clock, clientFactory: online);
       addTearDown(again.dispose);
       await again.load('p1');
@@ -1561,25 +1560,39 @@ void main() {
       expect(store.otherDeadlines.map((e) => e.id), [4]);
     });
 
-    test('ticks survive "clear cache"; old overdue work drops out', () async {
-      final cache = LocalCache();
-      final store = EduvidualStore(cache: cache, clock: () => now, clientFactory: () => EduvidualClient(httpClient: _server([])));
+    test('only a submission on Eduvidual makes it done; old overdue work drops out', () async {
+      final site = jsonDecode(_fixture('site_info')) as Map<String, dynamic>;
+      site['functions'] = [...site['functions'] as List, {'name': EduvidualClient.fnSubmission, 'version': '1'}];
+      String? handedIn;
+      final store = EduvidualStore(
+        cache: LocalCache(),
+        clock: () => now,
+        clientFactory: () => EduvidualClient(
+          httpClient: _server(
+            [],
+            functions: {EduvidualClient.fnSiteInfo: jsonEncode(site)},
+            answer: (call) => call['wsfunction'] == EduvidualClient.fnSubmission
+                ? _ok(jsonEncode({
+                    'lastattempt': {
+                      'submission': {'status': call['assignid'] == handedIn ? 'submitted' : 'new'},
+                    },
+                  }))
+                : null,
+          ),
+        ),
+      );
       await store.load('p1');
       await store.connect(username: 'a', password: 'b');
       final first = store.open.first;
-      await store.setDone(first, true);
-      expect(store.open, isNot(contains(first)));
-      expect(store.dueWithin(3).map((a) => a.cmid), [4108, 4101]);
+      expect(store.isDone(first), isFalse, reason: 'nothing handed in yet');
 
-      await cache.clearDataSnapshots('p1');
-      final again = EduvidualStore(cache: cache, clock: () => now.add(const Duration(days: 30)));
-      await again.load('p1');
-      expect(again.assignments, isEmpty, reason: 'data snapshot cleared');
-      final cached = await EduvidualStore.cached(cache, 'p1', now);
-      expect(cached.done, contains(first.key));
+      handedIn = '${first.assignId}';
+      await store.refresh();
+      expect(store.isDone(store.assignments.firstWhere((a) => a.cmid == first.cmid)), isTrue);
+      expect(store.open.map((a) => a.cmid), isNot(contains(first.cmid)));
 
       final late = EduvidualStore(
-        cache: cache,
+        cache: LocalCache(),
         clock: () => DateTime(2026, 11, 1),
         clientFactory: () => EduvidualClient(httpClient: _server([])),
       );
@@ -1612,7 +1625,7 @@ void main() {
     });
   });
 
-  testWidgets('homework tab lists Eduvidual work with the WebUntis homework, ticks it off and opens the details', (tester) async {
+  testWidgets('homework tab lists Eduvidual work with the WebUntis homework, without a tick, and opens the details', (tester) async {
     // Demo week; of the fixtures only 4109 (15 Dec) is still open then.
     final now = mondayMorning;
     setWindowSize(tester, const Size(420, 900));
@@ -1650,20 +1663,19 @@ void main() {
     final untisTicks = find.byIcon(Icons.radio_button_unchecked).evaluate().where(
         (e) => find.descendant(of: find.byType(EduvidualAssignmentTile), matching: find.byWidget(e.widget)).evaluate().isEmpty);
     expect(untisTicks.length, greaterThanOrEqualTo(webUntis), reason: 'WebUntis homework is listed in the same tab');
-    await tester.tap(find.descendant(of: eduTile(), matching: find.byIcon(Icons.radio_button_unchecked)));
-    await tester.pumpAndSettle();
-    expect(find.text('Hausübungen ($webUntis)'), findsOneWidget);
-    expect(eduTile(), findsNothing, reason: 'done work leaves the open list');
+    // No tick for Eduvidual: only a submission on Eduvidual makes it done.
+    expect(find.descendant(of: eduTile(), matching: find.byType(IconButton)), findsNothing);
+    expect(find.descendant(of: eduTile(), matching: find.byIcon(Icons.radio_button_unchecked)), findsOneWidget);
+    expect(find.text(before), findsOneWidget);
 
     await tester.tap(find.text('Alle'));
     await tester.pumpAndSettle();
-    expect(eduTile(), findsOneWidget);
-    expect(find.descendant(of: eduTile(), matching: find.byIcon(Icons.check_circle)), findsOneWidget);
-
     await tester.ensureVisible(find.text('Übung 5: SQL-Abfragen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Übung 5: SQL-Abfragen'));
     await tester.pumpAndSettle();
+    expect(find.text('Als erledigt markieren'), findsNothing);
+    expect(find.text('Erledigt ist die Aufgabe erst, wenn deine Abgabe auf Eduvidual eingereicht ist.'), findsOneWidget);
     expect(find.text('In Eduvidual öffnen'), findsOneWidget);
   });
 
