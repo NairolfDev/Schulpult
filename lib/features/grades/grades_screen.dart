@@ -27,15 +27,19 @@ class GradesScreen extends StatelessWidget {
     final book = controller.gradeBook;
     final overall = GradeCalculator.overallAverage(book);
     final graded = book.entries.where((e) => e.hasResult).length;
+    // Desktop: the add button sits in the header, next to the content.
+    final wide = context.windowSize == WindowSize.expanded;
 
     return DefaultTabController(
       length: 3,
       child: Scaffold(
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => showGradeEntryEditor(context),
-          icon: const Icon(Icons.add),
-          label: Text(l10n.gradesAdd),
-        ),
+        floatingActionButton: wide
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => showGradeEntryEditor(context),
+                icon: const Icon(Icons.add),
+                label: Text(l10n.gradesAdd),
+              ),
         body: Column(
           children: [
             ContentWidth(
@@ -45,6 +49,15 @@ class GradesScreen extends StatelessWidget {
                     ? l10n.gradesCount(graded)
                     : '${l10n.gradesOverall} ${gradeText(context, overall)} · ${l10n.gradesCount(graded)}',
                 actions: [
+                  if (wide)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 4),
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => showGradeEntryEditor(context),
+                        icon: const Icon(Icons.add),
+                        label: Text(l10n.gradesAdd),
+                      ),
+                    ),
                   IconButton(
                     tooltip: l10n.gradesKey,
                     icon: const Icon(Icons.tune),

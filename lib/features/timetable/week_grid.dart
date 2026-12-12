@@ -77,7 +77,7 @@ class WeekGrid extends StatelessWidget {
     final now = NowScope.of(context);
     final compact = context.windowSize == WindowSize.compact;
     final axisWidth = compact ? 38.0 : 54.0;
-    final minuteHeight = compact ? 1.12 : 1.3;
+    final baseMinuteHeight = compact ? 1.12 : 1.3;
     final days = [
       for (var i = 0; i < _dayCount; i++)
         DateTime(monday.year, monday.month, monday.day + i),
@@ -108,7 +108,6 @@ class WeekGrid extends StatelessWidget {
     }
     startMin = (startMin ~/ 15) * 15;
     endMin = ((endMin + 14) ~/ 15) * 15;
-    final totalHeight = (endMin - startMin) * minuteHeight + 8;
 
     final byDay = <int, List<UntisLesson>>{};
     for (final lesson in lessons) {
@@ -125,7 +124,13 @@ class WeekGrid extends StatelessWidget {
           lessons: byDay,
         ),
         Expanded(
-          child: SingleChildScrollView(
+          child: LayoutBuilder(builder: (context, constraints) {
+          // Wide windows stretch the day to the window height (up to 2.2 px per minute).
+          final minuteHeight = compact || !constraints.hasBoundedHeight
+              ? baseMinuteHeight
+              : math.max(baseMinuteHeight, math.min(2.2, (constraints.maxHeight - 32) / (endMin - startMin)));
+          final totalHeight = (endMin - startMin) * minuteHeight + 8;
+          return SingleChildScrollView(
             controller: scrollController,
             padding: const EdgeInsets.only(bottom: 24),
             child: SizedBox(
@@ -171,7 +176,8 @@ class WeekGrid extends StatelessWidget {
                 ],
               ),
             ),
-          ),
+          );
+          }),
         ),
       ],
     );

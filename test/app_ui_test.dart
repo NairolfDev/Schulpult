@@ -7,6 +7,7 @@ import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/features/absences/absences_screen.dart';
+import 'package:units/features/timetable/week_grid.dart';
 import 'package:units/features/filter/filter_screen.dart';
 import 'package:units/features/grades/grades_screen.dart';
 import 'package:units/features/home/home_screen.dart';
@@ -443,6 +444,41 @@ void main() {
     testWidgets('side cards split into two columns on big windows', (tester) async {
       final (exam, changes) = await columnsOf(tester, const Size(1920, 1080));
       expect(exam, isNot(changes));
+    });
+  });
+
+  group('Desktop details', () {
+    Future<AppController> pumpScreen(WidgetTester tester, Size size, Widget screen) async {
+      setWindowSize(tester, size);
+      final controller = await demoController(mondayMorning);
+      addTearDown(controller.dispose);
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      await tester.pumpWidget(screenApp(controller, screen, ticker: ticker));
+      await tester.pumpAndSettle();
+      return controller;
+    }
+
+    testWidgets('grades: header button on desktop, FAB on phones', (tester) async {
+      await pumpScreen(tester, const Size(1440, 900), const GradesScreen());
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Note eintragen'), findsOneWidget);
+
+      await pumpScreen(tester, const Size(360, 780), const GradesScreen());
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('week grid grows with the window height', (tester) async {
+      double gridHeight() => tester
+          .getSize(find.descendant(
+            of: find.descendant(of: find.byType(WeekGrid), matching: find.byType(SingleChildScrollView)),
+            matching: find.byType(SizedBox),
+          ).first)
+          .height;
+      await pumpScreen(tester, const Size(1920, 800), const TimetableScreen());
+      final short = gridHeight();
+      await pumpScreen(tester, const Size(1920, 1200), const TimetableScreen());
+      expect(gridHeight(), greaterThan(short));
     });
   });
 
