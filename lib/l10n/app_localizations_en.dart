@@ -2985,10 +2985,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This needs your own Eduvidual password. If you only sign in through the Bildungsportal, browser sign-in follows in a later update.';
 
   @override
-  String get eduvidualWebHint =>
-      'Eduvidual does not allow app access from a browser. Use Schulpult for Android, iOS, Windows, macOS or Linux.';
-
-  @override
   String eduvidualConnected(String name) {
     return 'Connected as $name';
   }

@@ -1817,7 +1817,6 @@
   "eduvidualUsername": "Benutzername oder E-Mail",
   "eduvidualPassword": "Eduvidual-Passwort",
   "eduvidualSsoHint": "Das klappt nur mit einem eigenen Eduvidual-Passwort. Meldest du dich ausschließlich über das Bildungsportal an, folgt die Anmeldung im Browser in einem späteren Update.",
-  "eduvidualWebHint": "Im Browser lässt Eduvidual keinen App-Zugriff zu. Nutze Schulpult für Android, iOS, Windows, macOS oder Linux.",
   "eduvidualConnected": "Verbunden als {name}",
   "@eduvidualConnected": {
     "placeholders": {

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -620,7 +619,7 @@ class _HomeworkTabState extends State<_HomeworkTab> {
                   const SizedBox(height: 8),
                   for (final e in other.take(20)) EduvidualEventTile(controller: controller, event: e),
                 ],
-                if (!edu.isConnected && !kIsWeb && !controller.isDemo)
+                if (!edu.isConnected && !controller.isDemo)
                   Padding(
                     padding: const EdgeInsets.only(top: 16),
                     child: Align(

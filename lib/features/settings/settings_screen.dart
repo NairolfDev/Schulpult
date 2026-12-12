@@ -1034,13 +1034,11 @@ class _EduvidualSection extends StatelessWidget {
         if (!store.isConnected)
           ListTile(
             title: Text(l10n.eduvidualNotConnected),
-            subtitle: Text(kIsWeb ? l10n.eduvidualWebHint : l10n.eduvidualConnectHint),
-            trailing: kIsWeb
-                ? null
-                : FilledButton(
-                    onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),
-                    child: Text(l10n.eduvidualConnect),
-                  ),
+            subtitle: Text(l10n.eduvidualConnectHint),
+            trailing: FilledButton(
+              onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),
+              child: Text(l10n.eduvidualConnect),
+            ),
           )
         else ...[
           ListTile(

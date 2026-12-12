@@ -3007,10 +3007,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das klappt nur mit einem eigenen Eduvidual-Passwort. Meldest du dich ausschließlich über das Bildungsportal an, folgt die Anmeldung im Browser in einem späteren Update.';
 
   @override
-  String get eduvidualWebHint =>
-      'Im Browser lässt Eduvidual keinen App-Zugriff zu. Nutze Schulpult für Android, iOS, Windows, macOS oder Linux.';
-
-  @override
   String eduvidualConnected(String name) {
     return 'Verbunden als $name';
   }

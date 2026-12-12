@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -531,7 +530,7 @@ class EduvidualHomeCard extends StatelessWidget {
     if (!controller.eduvidual.isConnected) {
       // Without this the Eduvidual features are invisible until found in
       // the settings. Hideable like every home card.
-      if (kIsWeb || controller.isDemo) return const SizedBox.shrink();
+      if (controller.isDemo) return const SizedBox.shrink();
       return SectionCard(
         title: l10n.homeCardEduvidual,
         icon: Icons.school_outlined,

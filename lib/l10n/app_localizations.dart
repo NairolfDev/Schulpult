@@ -4892,12 +4892,6 @@ abstract class AppLocalizations {
   /// **'Das klappt nur mit einem eigenen Eduvidual-Passwort. Meldest du dich ausschließlich über das Bildungsportal an, folgt die Anmeldung im Browser in einem späteren Update.'**
   String get eduvidualSsoHint;
 
-  /// No description provided for @eduvidualWebHint.
-  ///
-  /// In de, this message translates to:
-  /// **'Im Browser lässt Eduvidual keinen App-Zugriff zu. Nutze Schulpult für Android, iOS, Windows, macOS oder Linux.'**
-  String get eduvidualWebHint;
-
   /// No description provided for @eduvidualConnected.
   ///
   /// In de, this message translates to:

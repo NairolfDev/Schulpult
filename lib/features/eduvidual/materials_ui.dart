@@ -127,12 +127,8 @@ class _SubjectList extends StatelessWidget {
                   EmptyState(
                     icon: Icons.folder_copy_outlined,
                     title: l10n.materialsConnectTitle,
-                    message: kIsWeb
-                        ? l10n.eduvidualWebHint
-                        : controller.isDemo
-                            ? null
-                            : l10n.materialsConnectHint,
-                    action: kIsWeb || controller.isDemo
+                    message: controller.isDemo ? null : l10n.materialsConnectHint,
+                    action: controller.isDemo
                         ? null
                         : FilledButton.icon(
                             onPressed: () => unawaited(showEduvidualConnectSheet(context, controller)),

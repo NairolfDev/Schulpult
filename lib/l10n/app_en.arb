@@ -813,7 +813,6 @@
   "eduvidualUsername": "Username or email",
   "eduvidualPassword": "Eduvidual password",
   "eduvidualSsoHint": "This needs your own Eduvidual password. If you only sign in through the Bildungsportal, browser sign-in follows in a later update.",
-  "eduvidualWebHint": "Eduvidual does not allow app access from a browser. Use Schulpult for Android, iOS, Windows, macOS or Linux.",
   "eduvidualConnected": "Connected as {name}",
   "eduvidualNotConnected": "Not connected",
   "eduvidualDisconnect": "Disconnect",
