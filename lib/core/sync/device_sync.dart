@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:http/http.dart' as http;
 import 'package:units/core/models/grades.dart';
 import 'package:units/core/models/planner.dart';
@@ -16,6 +17,13 @@ import 'package:units/state/app_controller.dart';
 abstract final class FirebaseConfig {
   static const projectId = 'tradinggame-austria-prod';
   static const apiKey = 'AIzaSyDyLJRt_s14KXhpGhBcDU9i035BXJTorrU';
+
+  /// Emulator tests point these at `http://127.0.0.1:9099` (auth, with the
+  /// service host as the first path part) and `http://127.0.0.1:8181`.
+  @visibleForTesting
+  static String authHost = 'https:/';
+  @visibleForTesting
+  static String firestoreHost = 'https://firestore.googleapis.com';
 }
 
 /// Firebase error code (`EMAIL_EXISTS`, `INVALID_LOGIN_CREDENTIALS`, …) or
@@ -32,7 +40,12 @@ class SyncException implements Exception {
 /// Keeps settings, grades, planner and homework ticks the same on all devices
 /// of one Firebase account (e-mail + password), over the Auth and Firestore
 /// REST APIs: no native plugins, so Windows and Linux work like the rest.
-/// Pulls on start, on resume, every 2 minutes and shortly after each change.
+/// Pulls on start, on resume, every 2 minutes in front and shortly after each
+/// change.
+///
+/// ponytail: an entry is one unit; when WebUntis updates an auto grade entry
+/// on a device before its first pull, that version can win over an estimate
+/// entered elsewhere meanwhile. Per-field merge inside entries if it bites.
 ///
 /// Firestore: `users/{uid}/schulpult/settings` and one `p_<hash>` document
 /// per school account (the local profile ids differ between devices).
@@ -72,7 +85,10 @@ class DeviceSync extends ChangeNotifier {
     _started = true;
     _account = await _cache.loadSyncAccount();
     _controller.addListener(_onLocalChange);
-    _periodic = Timer.periodic(const Duration(minutes: 2), (_) => unawaited(syncNow()));
+    _periodic = Timer.periodic(const Duration(minutes: 2), (_) {
+      // Not while minimized or in the tray (resume syncs): spares the quota.
+      if (SchedulerBinding.instance.lifecycleState == AppLifecycleState.resumed) unawaited(syncNow());
+    });
     notifyListeners();
     unawaited(syncNow());
   }
@@ -87,7 +103,7 @@ class DeviceSync extends ChangeNotifier {
 
   Future<void> signIn(String email, String password, {bool create = false}) async {
     final json = await _post(
-      'https://identitytoolkit.googleapis.com/v1/accounts:${create ? 'signUp' : 'signInWithPassword'}?key=${FirebaseConfig.apiKey}',
+      '${FirebaseConfig.authHost}/identitytoolkit.googleapis.com/v1/accounts:${create ? 'signUp' : 'signInWithPassword'}?key=${FirebaseConfig.apiKey}',
       {'email': email.trim(), 'password': password, 'returnSecureToken': true},
     );
     _idToken = json['idToken'] as String?;
@@ -102,7 +118,7 @@ class DeviceSync extends ChangeNotifier {
   }
 
   Future<void> sendPasswordReset(String email) => _post(
-        'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FirebaseConfig.apiKey}',
+        '${FirebaseConfig.authHost}/identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FirebaseConfig.apiKey}',
         {'requestType': 'PASSWORD_RESET', 'email': email.trim()},
       );
 
@@ -168,32 +184,46 @@ class DeviceSync extends ChangeNotifier {
 
   List<_Doc> _docs() {
     final profile = _controller.activeProfile;
+    // Only while that profile's data is loaded: a half-switched profile would
+    // look empty, and stamping it would delete everything elsewhere.
+    bool loaded() => profile != null && _controller.activeProfile?.id == profile.id && _controller.planner.loadedScope == profile.id;
     return [
       _Doc(
         'settings',
         local: () => SyncShape.settings(_controller.settings.toJson()),
-        apply: (values) => _controller.updateSettings(UserSettings.fromJson(SyncShape.applySettings(_controller.settings.toJson(), values))),
+        canDelete: (_) => false, // fields never go away; unknown ones are newer versions'
+        apply: (values) async {
+          final next = UserSettings.fromJson(SyncShape.applySettings(_controller.settings.toJson(), values));
+          if (jsonEncode(next.toJson()) != jsonEncode(_controller.settings.toJson())) await _controller.updateSettings(next);
+          return true;
+        },
       ),
       if (profile != null && !profile.isDemo)
         _Doc(
           profileDocId(profile),
+          ready: loaded,
           local: () => SyncShape.profile(_controller.gradeBook.toJson(), _controller.planner.data.toJson()),
           isAuto: SyncShape.isAuto,
+          canDelete: SyncShape.isProfileKey,
           apply: (values) async {
-            if (_controller.activeProfile?.id != profile.id) return; // switched meanwhile
+            if (!loaded()) return false; // switched meanwhile
             final next = SyncShape.applyProfile(values, _controller.gradeBook.toJson());
             final book = GradeBook.fromJson(next.gradeBook);
             final planner = PlannerData.fromJson(next.planner);
             if (jsonEncode(book.toJson()) != jsonEncode(_controller.gradeBook.toJson())) await _controller.updateGradeBook(book);
             if (jsonEncode(planner.toJson()) != jsonEncode(_controller.planner.data.toJson())) await _controller.planner.replace(planner);
+            return loaded();
           },
         ),
     ];
   }
 
   /// Same school account on every device: hash of server, school and user.
-  static String profileDocId(SchoolProfile p) =>
-      'p_${sha1.convert(utf8.encode('${p.server}|${p.schoolLoginName}|${p.username}'.toLowerCase())).toString().substring(0, 20)}';
+  static String profileDocId(SchoolProfile p) {
+    final server = p.server.trim().toLowerCase().replaceFirst(RegExp(r'^https?://'), '').split('/').first;
+    final key = '$server|${p.schoolLoginName.trim().toLowerCase()}|${p.username.trim().toLowerCase()}';
+    return 'p_${sha1.convert(utf8.encode(key)).toString().substring(0, 20)}';
+  }
 
   Future<Map<String, SyncEntry>?> _shadow(String id) async {
     final raw = await _cache.loadSyncState(id);
@@ -202,8 +232,9 @@ class DeviceSync extends ChangeNotifier {
 
   /// Records local edits with their time, also offline. True if any.
   Future<bool> _stamp(_Doc d) async {
+    if (!d.ready()) return false;
     final shadow = await _shadow(d.id);
-    final stamped = SyncMerge.stamp(local: d.local(), shadow: shadow, now: _clock().millisecondsSinceEpoch, isAuto: d.isAuto);
+    final stamped = SyncMerge.stamp(local: d.local(), shadow: shadow, now: _clock().millisecondsSinceEpoch, isAuto: d.isAuto, canDelete: d.canDelete);
     if (shadow != null && mapEquals(stamped, shadow)) return false;
     await _cache.saveSyncState(d.id, SyncEntry.encodeMap(stamped));
     return true;
@@ -224,9 +255,10 @@ class DeviceSync extends ChangeNotifier {
           rethrow;
         }
       }
+      // The shadow only moves once this device holds the merged data:
+      // otherwise remote keys missing here would turn into deletions.
+      if (!d.ready() || !await d.apply(SyncMerge.values(merged))) return;
       await _cache.saveSyncState(d.id, SyncEntry.encodeMap(merged));
-      final values = SyncMerge.values(merged);
-      if (!mapEquals(values, d.local())) await d.apply(values);
       return;
     }
   }
@@ -238,7 +270,7 @@ class DeviceSync extends ChangeNotifier {
   String _docName(String id) => '$_docsBase/users/${_account!['uid']}/schulpult/$id';
 
   Future<({Map<String, SyncEntry> fields, String? updateTime})> _get(String id) async {
-    final res = await _send(() async => http.Request('GET', Uri.parse('https://firestore.googleapis.com/v1/${_docName(id)}'))
+    final res = await _send(() async => http.Request('GET', Uri.parse('${FirebaseConfig.firestoreHost}/v1/${_docName(id)}'))
       ..headers['Authorization'] = 'Bearer ${await _token()}');
     if (res.statusCode == 404) return (fields: const <String, SyncEntry>{}, updateTime: null);
     final json = _decode(res);
@@ -273,7 +305,7 @@ class DeviceSync extends ChangeNotifier {
         },
       ],
     });
-    final res = await _send(() async => http.Request('POST', Uri.parse('https://firestore.googleapis.com/v1/$_docsBase:commit'))
+    final res = await _send(() async => http.Request('POST', Uri.parse('${FirebaseConfig.firestoreHost}/v1/$_docsBase:commit'))
       ..headers['Authorization'] = 'Bearer ${await _token()}'
       ..headers['Content-Type'] = 'application/json'
       ..body = body);
@@ -286,7 +318,7 @@ class DeviceSync extends ChangeNotifier {
   Future<String> _token() async {
     final expiry = _idTokenExpiry;
     if (_idToken != null && expiry != null && _clock().isBefore(expiry)) return _idToken!;
-    final res = await _send(() async => http.Request('POST', Uri.parse('https://securetoken.googleapis.com/v1/token?key=${FirebaseConfig.apiKey}'))
+    final res = await _send(() async => http.Request('POST', Uri.parse('${FirebaseConfig.authHost}/securetoken.googleapis.com/v1/token?key=${FirebaseConfig.apiKey}'))
       ..bodyFields = {'grant_type': 'refresh_token', 'refresh_token': '${_account?['refreshToken']}'});
     final json = _decode(res);
     _idToken = json['id_token'] as String?;
@@ -342,10 +374,14 @@ class DeviceSync extends ChangeNotifier {
 }
 
 class _Doc {
-  _Doc(this.id, {required this.local, required this.apply, this.isAuto});
+  _Doc(this.id, {required this.local, required this.apply, required this.canDelete, this.isAuto, bool Function()? ready}) : ready = ready ?? (() => true);
 
   final String id;
   final Map<String, String> Function() local;
-  final Future<void> Function(Map<String, String> values) apply;
+
+  /// Puts the values into the app; false if it could not (profile switched).
+  final Future<bool> Function(Map<String, String> values) apply;
+  final bool Function(String key) canDelete;
   final bool Function(String key, String value)? isAuto;
+  final bool Function() ready;
 }

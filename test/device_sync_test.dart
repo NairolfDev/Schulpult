@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -139,6 +140,24 @@ void main() {
       expect(applied['themeMode'], 'dark');
     });
 
+    test('keys of newer app versions are never deleted', () {
+      final stamped = SyncMerge.stamp(
+        local: {'t:a': '1'},
+        shadow: {'t:a': const SyncEntry(1, '1'), 'x:future': const SyncEntry(1, '2'), 't:b': const SyncEntry(1, '3')},
+        now: 9,
+        canDelete: SyncShape.isProfileKey,
+      );
+      expect(stamped['x:future'], const SyncEntry(1, '2'));
+      expect(stamped['t:b'], const SyncEntry(9, null));
+    });
+
+    test('the school account id ignores case, spaces and the URL scheme', () {
+      const a = SchoolProfile(id: '1', server: 'https://Mese.webuntis.com/', schoolLoginName: ' HTL ', username: 'Max');
+      const b = SchoolProfile(id: '2', server: 'mese.webuntis.com', schoolLoginName: 'htl', username: 'max ');
+      expect(DeviceSync.profileDocId(a), DeviceSync.profileDocId(b));
+      expect(DeviceSync.profileDocId(a), matches(RegExp(r'^p_[0-9a-f]{20}$')));
+    });
+
     test('field paths quote any key', () {
       expect(DeviceSync.fieldPath('n:S:POS'), '`n:S:POS`');
       expect(DeviceSync.fieldPath(r'a`b\c'), r'`a\`b\\c`');
@@ -235,6 +254,24 @@ void main() {
       });
     });
 
+    testWidgets('a profile that is still loading neither stamps nor deletes', (tester) async {
+      await tester.runAsync(() async {
+        final phone = await device('p-phone');
+        await phone.planner.upsertTodo(TodoItem(id: 'a', title: 'Alt', createdAt: now));
+        await sync(phone).signIn('a@b.at', 'pw');
+        final pc = await device('p-pc');
+        pc.planner.reset(); // mid-switch: looks empty
+        await sync(pc).signIn('a@b.at', 'pw');
+        await pc.sync.syncNow();
+        expect(pc.planner.data.todos, isEmpty);
+        await pc.activateProfile('p-pc');
+        await pc.sync.syncNow();
+        await phone.sync.syncNow();
+        expect(pc.planner.data.todos.single.id, 'a');
+        expect(phone.planner.data.todos.single.id, 'a');
+      });
+    });
+
     testWidgets('a new empty device takes the cloud data and wipes nothing', (tester) async {
       await tester.runAsync(() async {
         final phone = await device('p-phone');
@@ -247,5 +284,55 @@ void main() {
         expect(phone.planner.data.todos.single.id, 'a');
       });
     });
+  });
+
+  // Real wire format against the Auth + Firestore emulators with the deployed
+  // rules: SCHULPULT_EMULATOR=1 firebase emulators:exec --only auth,firestore
+  //   --project tradinggame-austria-prod "flutter test test/device_sync_test.dart"
+  group('DeviceSync against the emulators', () {
+    testWidgets('two devices sync through REST and the rules', (tester) async {
+      await tester.runAsync(() async {
+        HttpOverrides.global = null; // real sockets to localhost
+        FirebaseConfig.authHost = 'http://127.0.0.1:9099';
+        FirebaseConfig.firestoreHost = 'http://127.0.0.1:8181';
+        seedStorage(profiles: [
+          for (final id in ['p-phone', 'p-pc'])
+            SchoolProfile(id: id, server: _profile.server, schoolLoginName: _profile.schoolLoginName, username: _profile.username),
+        ]);
+        var now = DateTime.now();
+        Future<AppController> device(String id) async {
+          final c = AppController(cache: _DeviceCache(), clock: () => now, client: DemoUntisClient(clock: () => now));
+          await c.initialize();
+          await c.activateProfile(id);
+          return c;
+        }
+
+        final email = 'e2e${DateTime.now().microsecondsSinceEpoch}@example.com';
+        final phone = await device('p-phone');
+        final pc = await device('p-pc');
+        await phone.sync.signIn(email, 'secret123', create: true);
+        await pc.sync.signIn(email, 'secret123');
+        expect(phone.sync.error, isNull);
+
+        now = now.add(const Duration(seconds: 5));
+        await phone.saveGradeEntry(GradeEntry(id: 'g`1', subject: 'AM', title: 'SA', date: DateTime(2026, 12, 1), actualGrade: 2));
+        await phone.planner.setNote('S:POS', 'Gruppe');
+        await phone.updateSettings(phone.settings.copyWith(themeMode: 'dark'));
+        await phone.sync.syncNow();
+        await pc.sync.syncNow();
+        expect(phone.sync.error, isNull);
+        expect(pc.sync.error, isNull);
+        expect(pc.gradeBook.entries.single.actualGrade, 2);
+        expect(pc.planner.note('S:POS'), 'Gruppe');
+        expect(pc.settings.themeMode, 'dark');
+
+        now = now.add(const Duration(seconds: 5));
+        await pc.planner.setNote('S:POS', ''); // delete -> nullValue
+        await pc.sync.syncNow();
+        await phone.sync.syncNow();
+        expect(phone.planner.note('S:POS'), '');
+        expect(phone.sync.error, isNull);
+      });
+    }, skip: Platform.environment['SCHULPULT_EMULATOR'] == null);
   });
 }

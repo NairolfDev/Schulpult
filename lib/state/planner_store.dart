@@ -24,22 +24,29 @@ class PlannerStore extends ChangeNotifier {
 
   PlannerData get data => _data;
 
+  /// Profile whose data is fully loaded (empty while switching).
+  String get loadedScope => _loadedScope;
+  String _loadedScope = '';
+
   /// Loads the planner of [scope]. Without [persist] (demo) nothing is
   /// written and [seed] is used.
   Future<void> load(String scope, {required bool persist, PlannerData? seed}) async {
     _scope = scope;
     _persist = persist;
+    _loadedScope = '';
     if (persist) {
       final raw = await _cache.loadSnapshot(scope, snapshotKey);
       _data = raw == null ? const PlannerData() : PlannerData.fromJson(raw);
     } else {
       _data = seed ?? const PlannerData();
     }
+    _loadedScope = scope;
     notifyListeners();
   }
 
   void reset() {
     _scope = '';
+    _loadedScope = '';
     _persist = false;
     _data = const PlannerData();
     notifyListeners();

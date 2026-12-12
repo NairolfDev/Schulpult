@@ -39,6 +39,7 @@ abstract final class SyncMerge {
     required Map<String, SyncEntry>? shadow,
     required int now,
     bool Function(String key, String value)? isAuto,
+    bool Function(String key)? canDelete,
   }) {
     if (shadow == null) return {for (final e in local.entries) e.key: SyncEntry(0, e.value)};
     final next = {...shadow};
@@ -49,7 +50,8 @@ abstract final class SyncMerge {
       next[e.key] = SyncEntry(auto ? 0 : now, e.value);
     }
     for (final e in shadow.entries) {
-      if (e.value.v != null && !local.containsKey(e.key)) next[e.key] = SyncEntry(now, null);
+      // Keys this version does not know (newer app versions) are kept.
+      if (e.value.v != null && !local.containsKey(e.key) && (canDelete?.call(e.key) ?? true)) next[e.key] = SyncEntry(now, null);
     }
     return next;
   }
@@ -148,6 +150,11 @@ abstract final class SyncShape {
       },
     );
   }
+
+  static const _profilePrefixes = ['g:', 'gk:', 'gw:', 'gg:', 'gt:', 'gd:', 't:', 'n:', 'h:'];
+
+  /// Keys of the profile document this version reads and writes.
+  static bool isProfileKey(String key) => _profilePrefixes.any(key.startsWith);
 
   /// Grade entries the app adds by itself from WebUntis exams and grades.
   static bool isAuto(String key, String value) {
