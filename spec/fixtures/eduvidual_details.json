@@ -1,0 +1,112 @@
+{
+  "posts": {
+    "response": {
+      "posts": [
+        {
+          "id": 902,
+          "parentid": 900,
+          "subject": "Re",
+          "message": "Danke",
+          "author": {
+            "fullname": "Testperson"
+          },
+          "timecreated": 1791900200,
+          "capabilities": {
+            "reply": true
+          }
+        },
+        {
+          "id": 900,
+          "parentid": 0,
+          "subject": "Test",
+          "message": "Stoff",
+          "author": {
+            "fullname": "Lehrkraft"
+          },
+          "timecreated": 1791900000,
+          "capabilities": {
+            "reply": true
+          },
+          "attachments": [
+            {
+              "filename": "stoff.pdf",
+              "url": "https://school.example/pluginfile.php/1/stoff.pdf",
+              "filesize": 12,
+              "mimetype": "application/pdf"
+            }
+          ]
+        },
+        {
+          "id": 903,
+          "parentid": 900,
+          "isdeleted": true,
+          "timecreated": 1791900300
+        }
+      ]
+    },
+    "expected": {
+      "ids": [
+        900,
+        902
+      ],
+      "firstParentId": null,
+      "firstAttachment": "stoff.pdf",
+      "lastCanReply": true
+    }
+  },
+  "quiz": {
+    "response": {
+      "quizzes": [
+        {
+          "id": 30,
+          "coursemodule": 701,
+          "course": 101,
+          "name": "Wiederholung",
+          "timeopen": 1791900000,
+          "timeclose": 0,
+          "timelimit": 900,
+          "attempts": 2,
+          "grade": 10
+        }
+      ]
+    },
+    "expected": {
+      "cmid": 701,
+      "timeLimitSeconds": 900,
+      "maxAttempts": 2,
+      "maxGrade": 10.0,
+      "closes": null
+    }
+  },
+  "notifications": {
+    "response": {
+      "notifications": [
+        {
+          "id": 4,
+          "subject": "Bewertung",
+          "smallmessage": "Aufgabe bewertet",
+          "timecreated": 1791900000,
+          "read": false
+        },
+        {
+          "id": 3,
+          "subject": "Alt",
+          "fullmessage": "x",
+          "timecreated": 1791800000,
+          "read": true
+        }
+      ],
+      "unreadcount": 1
+    },
+    "expected": [
+      {
+        "text": "Aufgabe bewertet",
+        "read": false
+      },
+      {
+        "text": "x",
+        "read": true
+      }
+    ]
+  }
+}

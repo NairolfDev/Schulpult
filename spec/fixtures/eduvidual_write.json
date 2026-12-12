@@ -1,0 +1,46 @@
+{
+  "submission": {
+    "sequence": [
+      "GET alt.pdf",
+      "upload",
+      "mod_assign_save_submission",
+      "mod_assign_get_submission_status",
+      "mod_assign_submit_for_grading",
+      "mod_assign_get_submission_status"
+    ],
+    "saveFormSubset": {
+      "assignmentid": "41",
+      "plugindata[files_filemanager]": "777",
+      "plugindata[onlinetext_editor][text]": "Meine &lt;Lösung&gt;<br>Zeile 2"
+    },
+    "submitFormSubset": {
+      "acceptsubmissionstatement": "1"
+    },
+    "saveWarningMeansError": true,
+    "uploadFailurePreventsSave": true
+  },
+  "reply": {
+    "function": "mod_forum_add_discussion_post",
+    "formSubset": {
+      "postid": "900",
+      "subject": "Re: Test am Montag",
+      "message": "a &lt; b"
+    },
+    "response": {
+      "postid": 950,
+      "warnings": []
+    }
+  },
+  "discussion": {
+    "function": "mod_forum_add_discussion",
+    "formSubset": {
+      "forumid": "8",
+      "subject": "Frage",
+      "message": "Wie?"
+    },
+    "response": {
+      "discussionid": 91,
+      "warnings": []
+    }
+  }
+}

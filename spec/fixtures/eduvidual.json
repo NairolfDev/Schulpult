@@ -1,0 +1,84 @@
+{
+  "courses_page": {
+    "courses": [
+      {
+        "id": 701,
+        "fullname": "SJ 26/27 5B DBI",
+        "shortname": "DBI",
+        "visible": 1,
+        "progress": null,
+        "startdate": 1788732000,
+        "enddate": 0,
+        "viewurl": "https://school.example/course/view.php?id=701"
+      }
+    ],
+    "nextoffset": 1
+  },
+  "courses_end": {
+    "courses": [],
+    "nextoffset": 0
+  },
+  "assignments": {
+    "courses": [
+      {
+        "id": 701,
+        "fullname": "SJ 26/27 5B DBI",
+        "shortname": "DBI",
+        "assignments": [
+          {
+            "id": 301,
+            "cmid": 401,
+            "course": 701,
+            "name": "Übung",
+            "duedate": 1792187940,
+            "intro": "<p>Aufgabe</p>",
+            "introattachments": [
+              {
+                "filename": "angabe.pdf",
+                "filepath": "/",
+                "filesize": 4096,
+                "fileurl": "https://school.example/pluginfile.php/1/angabe.pdf",
+                "timemodified": 1789887600,
+                "mimetype": "application/pdf"
+              }
+            ]
+          },
+          {
+            "id": 302,
+            "cmid": 402,
+            "course": 701,
+            "name": "Ohne Frist",
+            "duedate": 0
+          }
+        ]
+      }
+    ],
+    "warnings": []
+  },
+  "invalid_token": {
+    "exception": "moodle_exception",
+    "errorcode": "invalidtoken",
+    "message": "Invalid token"
+  },
+  "site_info": {
+    "sitename": "Beispiel",
+    "username": "fixture",
+    "firstname": "Test",
+    "lastname": "Person",
+    "fullname": "Test Person",
+    "lang": "de",
+    "userid": 1,
+    "siteurl": "https://school.example",
+    "functions": [
+      {
+        "name": "core_webservice_get_site_info"
+      },
+      {
+        "name": "core_course_get_enrolled_courses_by_timeline_classification"
+      },
+      {
+        "name": "mod_assign_get_assignments"
+      }
+    ]
+  }
+}

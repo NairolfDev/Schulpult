@@ -1,0 +1,64 @@
+{
+  "mine": {
+    "themeMode": {
+      "t": 100,
+      "v": "\"dark\""
+    },
+    "n:lesson": {
+      "t": 200,
+      "v": null
+    },
+    "h:101": {
+      "t": 50,
+      "v": "true"
+    }
+  },
+  "remote": {
+    "themeMode": {
+      "t": 100,
+      "v": "\"light\""
+    },
+    "n:lesson": {
+      "t": 150,
+      "v": "\"old\""
+    },
+    "h:102": {
+      "t": 80,
+      "v": "true"
+    }
+  },
+  "expected": {
+    "themeMode": {
+      "t": 100,
+      "v": "\"light\""
+    },
+    "n:lesson": {
+      "t": 200,
+      "v": null
+    },
+    "h:101": {
+      "t": 50,
+      "v": "true"
+    },
+    "h:102": {
+      "t": 80,
+      "v": "true"
+    }
+  },
+  "expected_live_values": {
+    "themeMode": "\"light\"",
+    "h:101": "true",
+    "h:102": "true"
+  },
+  "first_sync": {
+    "local": {
+      "themeMode": "\"dark\""
+    },
+    "expected": {
+      "themeMode": {
+        "t": 0,
+        "v": "\"dark\""
+      }
+    }
+  }
+}
