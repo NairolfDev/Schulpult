@@ -39,7 +39,7 @@ class _Destination {
       };
 }
 
-const _destinations = <_Destination>[
+const _allDestinations = <_Destination>[
   _Destination('/home', Icons.space_dashboard_outlined, Icons.space_dashboard_rounded),
   _Destination('/timetable', Icons.calendar_view_week_outlined, Icons.calendar_view_week_rounded),
   _Destination('/grades', Icons.school_outlined, Icons.school_rounded),
@@ -169,10 +169,16 @@ class _AppShellState extends State<AppShell> {
     action();
   }
 
+  /// Without messages at the school, no Messages tab (it is the last one).
+  var _destinations = _allDestinations;
+
   @override
   Widget build(BuildContext context) {
     final controller = AppScope.of(context);
     final active = widget.currentLocation;
+    _destinations = controller.hasMessages
+        ? _allDestinations
+        : [for (final d in _allDestinations) if (d.path != '/messages') d];
 
     _bindings = <ShortcutActivator, VoidCallback>{
       for (var i = 0; i < _destinations.length; i++)

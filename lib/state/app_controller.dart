@@ -14,6 +14,7 @@ import 'package:units/core/services/profile_enricher.dart';
 import 'package:units/core/services/schedule_utils.dart';
 import 'package:units/core/services/timetable_analyzer.dart';
 import 'package:units/core/storage/local_cache.dart';
+import 'package:units/core/sync/device_sync.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/services/planner_logic.dart';
 import 'package:units/state/planner_store.dart';
@@ -114,6 +115,16 @@ class AppController extends ChangeNotifier {
 
   /// Personal to-dos, homework ticks and notes of the active profile.
   late final PlannerStore planner;
+
+  /// Same settings and own data on all devices (Firebase), once signed in.
+  late final DeviceSync sync = DeviceSync(controller: this, cache: _cache);
+  bool _syncStarted = false;
+
+  /// Starts [sync] (the app does, tests leave it off).
+  Future<void> startDeviceSync() {
+    _syncStarted = true;
+    return sync.start();
+  }
 
   static const _maxCachedWeeks = 12;
   static const _persistedWeeks = 8;
@@ -222,6 +233,13 @@ class AppController extends ChangeNotifier {
   List<UntisHomework> get homeworks => _homeworks;
   List<UntisClassRegEvent> get classRegEvents => _classRegEvents;
   List<UntisMessage> get messages => _messages;
+
+  /// False once WebUntis says this school or account has no messages: the
+  /// tab then disappears.
+  bool get hasMessages => switch (_moduleIssues[AppModules.messages]?.kind) {
+        ModuleIssueKind.forbidden || ModuleIssueKind.unavailable => false,
+        _ => true,
+      };
   List<UntisGrade> get untisGrades => _untisGrades;
   GradeBook get gradeBook => _gradeBook;
 
@@ -1842,6 +1860,7 @@ class AppController extends ChangeNotifier {
     planner.dispose();
     eduvidual.removeListener(notifyListeners);
     eduvidual.dispose();
+    if (_syncStarted) sync.dispose();
     _client.close();
     super.dispose();
   }

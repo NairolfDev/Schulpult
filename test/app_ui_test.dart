@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:units/core/api/demo_untis_client.dart';
+import 'package:units/core/api/webuntis_client.dart';
 import 'package:units/core/models/untis_models.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/features/absences/absences_screen.dart';
@@ -24,6 +25,14 @@ const _mondayAm = ValueKey('2026113000-20261130-800');
 const _mondayAmSecondPeriod = ValueKey('2026113001-20261130-850');
 const _mondayPos = ValueKey('2026113004-20261130-1145');
 const _fridaySyp = ValueKey('2026120400-20261204-800');
+
+/// A school whose students get no messages (WebUntis: no right).
+class _NoMessagesUntis extends DemoUntisClient {
+  _NoMessagesUntis({super.clock});
+
+  @override
+  Future<List<UntisMessage>> getMessages() async => throw const UntisPermissionException('no right for messages');
+}
 
 void main() {
   group('Home', () {
@@ -55,6 +64,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(progress(), closeTo(0.6, 0.01));
       expect(find.text('noch 40 min'), findsOneWidget);
+    });
+
+    testWidgets('no Messages tab when the school has no messages', (tester) async {
+      setWindowSize(tester, const Size(1300, 900));
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      for (final (client, shown) in [
+        (() => DemoUntisClient(clock: () => mondayMorning), true),
+        (() => _NoMessagesUntis(clock: () => mondayMorning), false),
+      ]) {
+        seedStorage();
+        final controller = controllerWith(client, now: mondayMorning);
+        addTearDown(controller.dispose);
+        await controller.initialize();
+        expect(
+          await controller.login(server: 'school.webuntis.com', school: 'demo', username: 'max', password: 'secret'),
+          isTrue,
+        );
+        await controller.refreshAll();
+        final router = appRouter(controller);
+        addTearDown(router.dispose);
+        await tester.pumpWidget(routerApp(controller, router, ticker: ticker));
+        await tester.pumpAndSettle();
+        expect(controller.hasMessages, shown);
+        expect(find.text('Nachrichten'), shown ? findsWidgets : findsNothing);
+        expect(find.text('Planer'), findsWidgets, reason: 'the other tabs stay');
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('offers the watch app while a watch lacks it; closing hides it for good', (tester) async {
