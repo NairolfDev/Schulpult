@@ -1,4 +1,4 @@
-"""Push the Play store listing (texts, icon, feature graphic, phone screenshots).
+"""Push the Play store listing (texts, icon, feature graphic, phone and watch screenshots).
 
 Used by .github/workflows/play-listing.yml. Needs PLAY_SERVICE_ACCOUNT_JSON.
 Texts: distribution/play/listings/<lang>/{title,short,full}.txt
@@ -54,7 +54,9 @@ def main():
         images = {
             'icon': ['distribution/play/icon-512.png'],
             'featureGraphic': ['distribution/play/feature-graphic.png'],
-            'phoneScreenshots': sorted(glob.glob(f'docs/screenshots/store/{short}-*.png')),
+            # `de-1-home.png` etc.; `de-wear-*` are the watch shots.
+            'phoneScreenshots': sorted(glob.glob(f'docs/screenshots/store/{short}-[0-9]-*.png')),
+            'wearScreenshots': sorted(glob.glob(f'docs/screenshots/store/{short}-wear-*.png')),
         }
         for kind, files in images.items():
             edits.images().deleteall(language=lang, imageType=kind, **kw).execute()

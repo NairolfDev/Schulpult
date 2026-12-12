@@ -8,9 +8,8 @@ STUNDENPLAN
 • Ferien im Plan, Woche als Bild teilen, offline verfügbar
 
 PLANER
-• Eigene Aufgaben mit Erinnerung und Checkliste
-• „Lernplan erstellen“ verteilt das Lernen bis zur Prüfung
-• Hausübungen abhaken, Prüfungen mit Countdown
+• Startet bei den Hausaufgaben: WebUntis-Hausübungen und Eduvidual-Abgaben in einer Liste
+• Unterlagen pro Fach, Klassenbuch, Prüfungen mit Countdown
 
 EDUVIDUAL (OPTIONAL)
 • Offene Abgaben mit Frist und Abgabestatus im Planer und auf der Startseite
@@ -32,12 +31,13 @@ NOTEN UND NOTENRECHNER
 • Gewichtete Kategorien, „Was brauche ich?“, Statistik zur Selbsteinschätzung, CSV-Export
 
 UND MEHR
-• Suche über alles: Fächer, Lehrkräfte, Räume, Prüfungen, Nachrichten, Aufgaben
+• Suche über alles: Fächer, Lehrkräfte, Räume, Prüfungen, Nachrichten, Hausübungen
 • Login per QR-Code – auch an Schulen mit Microsoft-Login
 • Startseite nach deinem Geschmack, Material You, AMOLED-Schwarz, App-Sperre mit Fingerabdruck
 • Widgets (Tagesplan, Wochenplan, Jetzt & Nächste, Prüfungen & HÜ, Fehlstunden), Schnelleinstellungs-Kachel und Shortcuts
 • Prüfungen, Entfälle und Fristen auf Wunsch im eigenen Gerätekalender
 • Wear-OS-App mit Tile und Komplikation: aktuelle und nächste Stunde, nächste Prüfung und Abgabe am Handgelenk
+• Geräte synchronisieren: Einstellungen, Noten und Notizen gleich auf Handy und Computer
 • Mehrere Schulen/Profile, Deutsch und Englisch
 
 Schulpult ist quelloffen, ohne Werbung und ohne Tracking. Deine Zugangsdaten bleiben verschlüsselt auf dem Gerät und gehen nur an den WebUntis-Server deiner Schule bzw. an Eduvidual.

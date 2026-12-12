@@ -52,9 +52,8 @@ STUNDENPLAN
 • Ferien im Plan, Woche als Bild teilen, offline verfügbar
 
 PLANER
-• Eigene Aufgaben mit Erinnerung und Checkliste
-• „Lernplan erstellen“ verteilt das Lernen bis zur Prüfung
-• Hausübungen abhaken, Prüfungen mit Countdown
+• Startet bei den Hausaufgaben: WebUntis-Hausübungen und Eduvidual-Abgaben in einer Liste
+• Unterlagen pro Fach, Klassenbuch, Prüfungen mit Countdown
 
 ERINNERUNGEN
 • Morgen-Briefing: dein Tag auf einen Blick

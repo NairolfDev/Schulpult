@@ -155,7 +155,7 @@ Nicht jedes Signier-Werkzeug nimmt die Uhr-App mit. Erscheint sie nicht, nimm Va
 6. Wähle oben dein iPhone und das Schema **Runner** und klicke auf ▶︎. Die Uhr-App installierst du danach über die *Watch*-App auf dem iPhone (siehe oben) oder direkt mit dem Schema **UnitsWatch**.
 7. Nach 7 Tagen klickst du einfach wieder auf ▶︎.
 
-**Unterschiede zu Android:** Unter iOS gibt es keine Hintergrund-Synchronisierung, keine Home-Widgets und keine Live-Stunde. Der Stundenplan aktualisiert sich beim Öffnen der App. Erinnerungen (Morgen-Briefing, Prüfungen, Hausübungen, eigene Aufgaben) plant die App dabei für die nächsten Tage im Voraus.
+**Unterschiede zu Android:** Unter iOS gibt es keine Hintergrund-Synchronisierung, keine Home-Widgets und keine Live-Stunde. Der Stundenplan aktualisiert sich beim Öffnen der App. Erinnerungen (Morgen-Briefing, Prüfungen, Hausübungen) plant die App dabei für die nächsten Tage im Voraus.
 Die Update-Prüfung führt unter iOS zur Release-Seite. Die neue IPA signierst du dann wie oben.
 
 ---

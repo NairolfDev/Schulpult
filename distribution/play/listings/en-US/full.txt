@@ -8,9 +8,8 @@ TIMETABLE
 • Holidays in the timetable, share the week as an image, available offline
 
 PLANNER
-• Your own tasks with reminders and checklists
-• "Create study plan" spreads your revision until the exam
-• Tick off homework, exams with a countdown
+• Opens on homework: WebUntis homework and Eduvidual assignments in one list
+• Course materials per subject, class register, exams with a countdown
 
 EDUVIDUAL (OPTIONAL)
 • Open assignments with deadline and submission status in the planner and on the home screen
@@ -32,12 +31,13 @@ GRADES AND GRADE CALCULATOR
 • Weighted categories, "What do I need?", self-assessment statistics, CSV export
 
 AND MORE
-• Search across everything: subjects, teachers, rooms, exams, messages, tasks
+• Search across everything: subjects, teachers, rooms, exams, messages, homework
 • Log in with a QR code – also at schools with Microsoft login
 • Customisable home screen, Material You, AMOLED black, app lock with fingerprint
 • Widgets (day, week, now & next, exams & homework, absences), Quick Settings tile and shortcuts
 • Exams, cancellations and deadlines in an own device calendar, if you like
 • Wear OS app with tile and complication: current and next lesson, next exam and deadline on your wrist
+• Sync devices: settings, grades and notes the same on phone and computer
 • Several schools/profiles, German and English
 
 Schulpult is open source, with no ads and no tracking. Your login details stay encrypted on your device and only go to your school's WebUntis server or to Eduvidual.

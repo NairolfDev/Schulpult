@@ -39,12 +39,11 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
 **Start**
 - Eine „Jetzt“-Karte mit live laufender Fortschrittsleiste.
-- Dazu: die heutigen Stunden, die nächste Prüfung, Änderungen, „Heute fällig“, der Fehlstunden-Stand, ein Ferien-Countdown und „Heute an der Schule“ (Tagesnachrichten).
+- Dazu: die heutigen Stunden, die nächste Prüfung, Änderungen, der Fehlstunden-Stand, ein Ferien-Countdown und „Heute an der Schule“ (Tagesnachrichten).
 - Die Karten lassen sich umsortieren und ausblenden.
 
 **Planer**
-- **Meine Aufgaben** mit Fach, Fälligkeit, Erinnerung, Checkliste und Notiz.
-- Bei einer Prüfung erstellt „Lernplan erstellen“ verteilte Lernaufgaben bis zum Termin.
+- Startet bei den **Hausaufgaben**: WebUntis-Hausübungen und Eduvidual-Abgaben in einer Liste.
 - Hausübungen von WebUntis lassen sich abhaken und nach offen/erledigt filtern. Lehrkraft, Bemerkung und Anhänge werden angezeigt.
 - Prüfungen mit Countdown. Noten aus WebUntis landen im Notenbuch.
 
@@ -58,12 +57,12 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Login mit Benutzername und Passwort. Schulen, die nur über das Bildungsportal (SSO) anmelden, werden noch nicht unterstützt.
 
 **Suche**
-- Eine Suche für alles: Fächer, Lehrkräfte, Räume, Klassen, Prüfungen, Hausübungen, Nachrichten, Aufgaben, Notizen, Noten und Einstellungen.
+- Eine Suche für alles: Fächer, Lehrkräfte, Räume, Klassen, Prüfungen, Hausübungen, Nachrichten, Notizen, Noten und Einstellungen.
 - Öffnet über die Lupe, mit `Strg`/`⌘` + `K` oder `/`. Ein Treffer springt direkt an die richtige Stelle.
 
 **Erinnerungen und Benachrichtigungen**
 - **Morgen-Briefing** zur gewählten Uhrzeit: Stunden heute, erste Stunde mit Raum, Entfälle, fällige Hausübungen, Prüfungen.
-- Erinnerungen vor der nächsten Stunde, vor Prüfungen, für fällige Hausübungen, eigene Aufgaben und die Entschuldigungsfrist.
+- Erinnerungen vor der nächsten Stunde, vor Prüfungen, für fällige Hausübungen und die Entschuldigungsfrist.
 - Benachrichtigungen bei Entfall, Vertretung, Raumänderung oder neuer Prüfung.
 - **Live-Stunde** (Android, optional): eine laufende Benachrichtigung mit Countdown bis zum Stundenende.
 - Jede Art ist einzeln schaltbar. Ein Tipp öffnet die passende Seite.
