@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from sync_engine import normalize, reconcile
 
@@ -30,6 +31,25 @@ class ReconciliationTest(unittest.TestCase):
         result = normalize(data)[0]
         self.assertEqual(result["date"], "2026-12-12")
         self.assertEqual(result["deadline"], "2026-12-12T00:15:00+01:00")
+
+    def test_calendar_keeps_subject_swaps_and_exams_only(self):
+        def lesson(ident, **kwargs):
+            return {"id":ident,"date":20261212,"startTime":800,"endTime":850,
+                    "subjects":[{"name":"MAT"}],**kwargs}
+        changes = [lesson(1, roomChanged=True), lesson(2, teacherChanged=True),
+                   lesson(3, cancelled=True, subjects=[{"name":"MAT","orgName":"ENG"}]),
+                   lesson(4, subjects=[{"name":"MAT","orgName":"ENG"}])]
+        exams = [{"id":8,"name":"Test","subject":"MAT","date":20261212,"startTime":800,"endTime":850}]
+        result = normalize({"webuntis":{"changes":changes,"exams":exams}})
+        self.assertEqual({row["key"] for row in result}, {"untis-exam:8","untis-lesson:4"})
+
+    def test_undated_old_courses_do_not_fill_tasks(self):
+        def task(ident, course):
+            return {"key":ident,"name":"Aufgabe","courseName":course,"intro":"","due":None,"completed":False}
+        result = normalize({"eduvidual":[task("old","SJ 25/26 DBI"),
+                                        task("current","SJ 26/27 DBI"),
+                                        task("unknown","Physik")]}, today=date(2026,12,12))
+        self.assertEqual({row["key"] for row in result}, {"edu-assignment:current","edu-assignment:unknown"})
 
     def test_existing_task_requires_first_adoption(self):
         plan = self.plan([item()], [task()])

@@ -31,11 +31,10 @@ Future<void> main() async {
         tasks.addAll((await client.getHomeworks(start, stop)).map((item) => item.toJson()));
         final lessons = await client.getTimetable(elementId: session.personId,
             elementType: session.personType == 0 ? 5 : session.personType, start: start, end: stop);
-        changes.addAll(lessons.where((item) =>
-            item.isCancelled || item.isIrregular || item.isRoomChanged || item.isTeacherSubstituted)
-            .map((item) => {...item.toJson(), 'cancelled': item.isCancelled,
-              'irregular': item.isIrregular, 'roomChanged': item.isRoomChanged,
-              'teacherChanged': item.isTeacherSubstituted}));
+        changes.addAll(lessons
+            .where((lesson) => !lesson.isCancelled &&
+                lesson.subjects.any((subject) => subject.isReplaced && subject.name.trim().isNotEmpty))
+            .map((lesson) => {...lesson.toJson(), 'cancelled': lesson.isCancelled}));
       }
       result['webuntis'] = {'exams': exams.map((item) => item.toJson()).toList(), 'tasks': tasks, 'changes': changes};
     } catch (error) {
