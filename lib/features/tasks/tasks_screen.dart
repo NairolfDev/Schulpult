@@ -199,18 +199,18 @@ class _ExamsTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          ContentWidth(
-            maxWidth: 760,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _issue(controller, AppModules.exams),
-                if (upcoming.isEmpty && past.isEmpty && quizzes.isEmpty)
-                  EmptyState(
-                    icon: Icons.event_available_outlined,
-                    title: l10n.tasksExamsEmpty,
-                    message: l10n.tasksExamsEmptyHint,
-                  ),
+          WideColumns(
+            gap: 16,
+            header: [
+              _issue(controller, AppModules.exams),
+              if (upcoming.isEmpty && past.isEmpty && quizzes.isEmpty)
+                EmptyState(
+                  icon: Icons.event_available_outlined,
+                  title: l10n.tasksExamsEmpty,
+                  message: l10n.tasksExamsEmptyHint,
+                ),
+            ],
+            start: [
                 if (upcoming.isNotEmpty) ...[
                   _ExamHero(exam: upcoming.first, now: now, controller: controller),
                   const SizedBox(height: 12),
@@ -223,8 +223,9 @@ class _ExamsTab extends StatelessWidget {
                   const SizedBox(height: 8),
                   for (final q in quizzes) EduvidualEventTile(controller: controller, event: q),
                 ],
+            ],
+            end: [
                 if (past.isNotEmpty) ...[
-                  const SizedBox(height: 16),
                   Text(l10n.tasksPast, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   for (final exam in past.take(20))
@@ -236,8 +237,7 @@ class _ExamsTab extends StatelessWidget {
                       prompt: prompts.where((p) => p.entry.examId == exam.id).firstOrNull,
                     ),
                 ],
-              ],
-            ),
+            ],
           ),
         ],
       ),
@@ -614,11 +614,8 @@ class _HomeworkTabState extends State<_HomeworkTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
-          ContentWidth(
-            maxWidth: 760,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+          WideColumns(
+            header: [
                 _issue(controller, AppModules.homeworks),
                 EduvidualStatusRow(controller: controller),
                 if (hasAny)
@@ -649,19 +646,22 @@ class _HomeworkTabState extends State<_HomeworkTab> {
                     title: l10n.homeworkAllDone,
                     message: l10n.homeworkAllDoneHint,
                   ),
+            ],
+            start: [
                 if (upcoming.isNotEmpty) ...[
                   Text(l10n.tasksUpcoming, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   ...upcoming,
                 ],
+            ],
+            end: [
                 if (past.isNotEmpty) ...[
-                  const SizedBox(height: 12),
                   Text(l10n.tasksPast, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   ...past.take(30),
                 ],
                 if (other.isNotEmpty) ...[
-                  const SizedBox(height: 12),
+                  if (past.isNotEmpty) const SizedBox(height: 12),
                   Text(l10n.eduvidualOtherDeadlines, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   for (final e in other.take(20)) EduvidualEventTile(controller: controller, event: e),
@@ -678,8 +678,7 @@ class _HomeworkTabState extends State<_HomeworkTab> {
                       ),
                     ),
                   ),
-              ],
-            ),
+            ],
           ),
         ],
       ),

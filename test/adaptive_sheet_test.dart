@@ -31,4 +31,26 @@ void main() {
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
   });
+
+  Future<void> columns(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: WideColumns(start: [Text('links')], end: [Text('rechts')])),
+    ));
+  }
+
+  testWidgets('WideColumns sits side by side on wide windows', (tester) async {
+    await columns(tester, const Size(1400, 900));
+    final start = tester.getTopLeft(find.text('links'));
+    final end = tester.getTopLeft(find.text('rechts'));
+    expect(end.dy, start.dy);
+    expect(end.dx, greaterThan(start.dx));
+  });
+
+  testWidgets('WideColumns stacks on narrow windows', (tester) async {
+    await columns(tester, const Size(800, 900));
+    expect(tester.getTopLeft(find.text('rechts')).dy, greaterThan(tester.getTopLeft(find.text('links')).dy));
+  });
 }

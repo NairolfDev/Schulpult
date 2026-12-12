@@ -27,11 +27,8 @@ class TodosTab extends StatelessWidget {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
-            ContentWidth(
-              maxWidth: 760,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+            WideColumns(
+              header: [
                   if (todos.isEmpty)
                     EmptyState(
                       icon: Icons.checklist_rounded,
@@ -43,13 +40,16 @@ class TodosTab extends StatelessWidget {
                         label: Text(l10n.todoAdd),
                       ),
                     ),
+              ],
+              start: [
                   if (open.isNotEmpty) ...[
                     Text(l10n.todoSectionOpen, style: theme.textTheme.titleSmall),
                     const SizedBox(height: 8),
                     for (final todo in open) TodoTile(todo: todo, controller: controller),
                   ],
+              ],
+              end: [
                   if (done.isNotEmpty) ...[
-                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(child: Text(l10n.todoSectionDone, style: theme.textTheme.titleSmall)),
@@ -61,8 +61,7 @@ class TodosTab extends StatelessWidget {
                     ),
                     for (final todo in done.take(30)) TodoTile(todo: todo, controller: controller),
                   ],
-                ],
-              ),
+              ],
             ),
           ],
         ),

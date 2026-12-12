@@ -685,6 +685,62 @@ class ContentWidth extends StatelessWidget {
   }
 }
 
+/// A page section that shows [start] and [end] side by side on wide windows
+/// and stacked (in a narrow [ContentWidth]) otherwise. [header] spans both.
+class WideColumns extends StatelessWidget {
+  const WideColumns({
+    super.key,
+    this.header = const [],
+    required this.start,
+    this.end = const [],
+    this.breakpoint = 1200,
+    this.gap = 12,
+  });
+
+  final List<Widget> header;
+  final List<Widget> start;
+  final List<Widget> end;
+
+  /// Window width from which the columns sit side by side.
+  final double breakpoint;
+
+  /// Space between [start] and [end] when stacked.
+  final double gap;
+
+  static Widget _column(List<Widget> children) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= breakpoint && start.isNotEmpty && end.isNotEmpty;
+    if (!wide) {
+      return ContentWidth(
+        maxWidth: 760,
+        child: _column([
+          ...header,
+          ...start,
+          if (start.isNotEmpty && end.isNotEmpty) SizedBox(height: gap),
+          ...end,
+        ]),
+      );
+    }
+    return ContentWidth(
+      maxWidth: 1400,
+      child: _column([
+        ...header,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _column(start)),
+            const SizedBox(width: 24),
+            Expanded(child: _column(end)),
+          ],
+        ),
+      ]),
+    );
+  }
+}
+
 /// Formats `UntisLesson` entity lists as "M, D" (short or long names).
 String formatEntities(List<UntisEntity> entities, {bool long = false}) {
   return entities
