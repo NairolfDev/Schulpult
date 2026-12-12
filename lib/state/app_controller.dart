@@ -375,11 +375,12 @@ class AppController extends ChangeNotifier {
   }
 
   /// Teachers for the filter: the master data, else (students often may not
-  /// list teachers) everyone seen in the cached timetable.
+  /// list teachers) everyone in the school-wide day of all classes and in the
+  /// own cached timetable.
   List<UntisEntity> get teachers {
     if (_masterData.teachers.isNotEmpty) return _masterData.teachers;
     final byId = <int, UntisEntity>{};
-    for (final l in knownLessons) {
+    for (final l in [..._schoolDayLessons, ...knownLessons]) {
       for (final t in l.teachers) {
         if (t.id > 0 && t.name.isNotEmpty) byId.putIfAbsent(t.id, () => t);
       }

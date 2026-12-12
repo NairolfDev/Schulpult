@@ -144,6 +144,26 @@ class _NoTeachersUntis extends DemoUntisClient {
     final all = await super.getMasterData();
     return MasterData(klassen: all.klassen, rooms: all.rooms, subjects: all.subjects, timegrid: all.timegrid);
   }
+
+  /// Class timetables get a guest teacher the own timetable never has.
+  @override
+  Future<List<UntisLesson>> getTimetable({
+    required int elementId,
+    required int elementType,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final lessons = await super.getTimetable(elementId: elementId, elementType: elementType, start: start, end: end);
+    if (elementType != 1) return lessons;
+    return [
+      for (final l in lessons)
+        UntisLesson.fromJson({
+          ...l.toJson(),
+          'id': l.id + 100000,
+          'teachers': [const UntisEntity(id: 9999, name: 'GASTX', type: 2).toJson()],
+        }),
+    ];
+  }
 }
 
 class _OfflineUntis extends DemoUntisClient {
@@ -667,5 +687,11 @@ void main() {
     expect(seen, isNotEmpty);
     expect(controller.teachers.map((t) => t.id).toSet(), seen);
     expect(controller.teachers.every((t) => t.name.isNotEmpty), isTrue);
+
+    // The filter loads the day of all classes: their teachers join the list.
+    await controller.loadSchoolDaySnapshot(mondayMorning);
+    final school = {for (final l in controller.schoolDayLessons) for (final t in l.teachers) t.id};
+    expect(school.difference(seen), isNotEmpty, reason: 'other classes have other teachers');
+    expect(controller.teachers.map((t) => t.id).toSet(), {...seen, ...school});
   });
 }
