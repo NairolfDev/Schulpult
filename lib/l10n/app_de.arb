@@ -1993,5 +1993,71 @@
   "absencesColLessons": "Stunden",
   "absencesColTime": "Zeit",
   "absencesColReason": "Grund",
-  "absencesColStatus": "Status"
+  "absencesColStatus": "Status",
+  "eduvidualNotifications": "Mitteilungen",
+  "eduvidualNotificationsEmpty": "Keine Mitteilungen",
+  "eduvidualUpcoming": "Termine",
+  "eduvidualUpcomingEmpty": "Keine anstehenden Termine",
+  "eduvidualShowAll": "Alle",
+  "eduvidualTabContent": "Inhalt",
+  "eduvidualTabForums": "Foren",
+  "eduvidualTabGrades": "Noten",
+  "eduvidualForumsEmpty": "Dieser Kurs hat keine Foren.",
+  "eduvidualDiscussionsEmpty": "Noch keine Beiträge",
+  "eduvidualPinned": "Angeheftet",
+  "eduvidualGradesEmpty": "Noch keine Bewertungen",
+  "eduvidualGradeTotal": "Kursgesamt",
+  "eduvidualQuizOpen": "Test im Browser öffnen",
+  "eduvidualQuizAttempts": "Deine Versuche",
+  "eduvidualQuizNoAttempts": "Noch kein Versuch",
+  "eduvidualQuizInProgress": "Läuft noch",
+  "eduvidualNotFound": "Nicht gefunden. Offline ist es vielleicht noch nicht geladen.",
+  "eduvidualReplies": "{count, plural, =1{1 Antwort} other{{count} Antworten}}",
+  "@eduvidualReplies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "eduvidualQuizAttempt": "Versuch {number}",
+  "@eduvidualQuizAttempt": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "eduvidualQuizTimeLimit": "Zeitlimit {minutes} min",
+  "@eduvidualQuizTimeLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "eduvidualQuizAllowed": "{count, plural, =1{1 Versuch erlaubt} other{{count} Versuche erlaubt}}",
+  "@eduvidualQuizAllowed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "eduvidualQuizCloses": "Schließt {date}",
+  "@eduvidualQuizCloses": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "eduvidualQuizPoints": "{points} Punkte",
+  "@eduvidualQuizPoints": {
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  }
 }

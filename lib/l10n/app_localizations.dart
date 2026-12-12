@@ -5413,6 +5413,150 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Status'**
   String get absencesColStatus;
+
+  /// No description provided for @eduvidualNotifications.
+  ///
+  /// In de, this message translates to:
+  /// **'Mitteilungen'**
+  String get eduvidualNotifications;
+
+  /// No description provided for @eduvidualNotificationsEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Mitteilungen'**
+  String get eduvidualNotificationsEmpty;
+
+  /// No description provided for @eduvidualUpcoming.
+  ///
+  /// In de, this message translates to:
+  /// **'Termine'**
+  String get eduvidualUpcoming;
+
+  /// No description provided for @eduvidualUpcomingEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine anstehenden Termine'**
+  String get eduvidualUpcomingEmpty;
+
+  /// No description provided for @eduvidualShowAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle'**
+  String get eduvidualShowAll;
+
+  /// No description provided for @eduvidualTabContent.
+  ///
+  /// In de, this message translates to:
+  /// **'Inhalt'**
+  String get eduvidualTabContent;
+
+  /// No description provided for @eduvidualTabForums.
+  ///
+  /// In de, this message translates to:
+  /// **'Foren'**
+  String get eduvidualTabForums;
+
+  /// No description provided for @eduvidualTabGrades.
+  ///
+  /// In de, this message translates to:
+  /// **'Noten'**
+  String get eduvidualTabGrades;
+
+  /// No description provided for @eduvidualForumsEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieser Kurs hat keine Foren.'**
+  String get eduvidualForumsEmpty;
+
+  /// No description provided for @eduvidualDiscussionsEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Beiträge'**
+  String get eduvidualDiscussionsEmpty;
+
+  /// No description provided for @eduvidualPinned.
+  ///
+  /// In de, this message translates to:
+  /// **'Angeheftet'**
+  String get eduvidualPinned;
+
+  /// No description provided for @eduvidualGradesEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Bewertungen'**
+  String get eduvidualGradesEmpty;
+
+  /// No description provided for @eduvidualGradeTotal.
+  ///
+  /// In de, this message translates to:
+  /// **'Kursgesamt'**
+  String get eduvidualGradeTotal;
+
+  /// No description provided for @eduvidualQuizOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Test im Browser öffnen'**
+  String get eduvidualQuizOpen;
+
+  /// No description provided for @eduvidualQuizAttempts.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Versuche'**
+  String get eduvidualQuizAttempts;
+
+  /// No description provided for @eduvidualQuizNoAttempts.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch kein Versuch'**
+  String get eduvidualQuizNoAttempts;
+
+  /// No description provided for @eduvidualQuizInProgress.
+  ///
+  /// In de, this message translates to:
+  /// **'Läuft noch'**
+  String get eduvidualQuizInProgress;
+
+  /// No description provided for @eduvidualNotFound.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht gefunden. Offline ist es vielleicht noch nicht geladen.'**
+  String get eduvidualNotFound;
+
+  /// No description provided for @eduvidualReplies.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Antwort} other{{count} Antworten}}'**
+  String eduvidualReplies(int count);
+
+  /// No description provided for @eduvidualQuizAttempt.
+  ///
+  /// In de, this message translates to:
+  /// **'Versuch {number}'**
+  String eduvidualQuizAttempt(int number);
+
+  /// No description provided for @eduvidualQuizTimeLimit.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeitlimit {minutes} min'**
+  String eduvidualQuizTimeLimit(int minutes);
+
+  /// No description provided for @eduvidualQuizAllowed.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Versuch erlaubt} other{{count} Versuche erlaubt}}'**
+  String eduvidualQuizAllowed(int count);
+
+  /// No description provided for @eduvidualQuizCloses.
+  ///
+  /// In de, this message translates to:
+  /// **'Schließt {date}'**
+  String eduvidualQuizCloses(String date);
+
+  /// No description provided for @eduvidualQuizPoints.
+  ///
+  /// In de, this message translates to:
+  /// **'{points} Punkte'**
+  String eduvidualQuizPoints(String points);
 }
 
 class _AppLocalizationsDelegate

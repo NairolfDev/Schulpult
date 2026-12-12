@@ -11,6 +11,7 @@ import 'package:units/core/theme/app_theme.dart';
 import 'package:units/core/time/now_ticker.dart';
 import 'package:units/core/widgets/common.dart';
 import 'package:units/core/widgets/linkified_text.dart';
+import 'package:units/features/eduvidual/eduvidual_screen.dart';
 import 'package:units/l10n/l10n.dart';
 import 'package:units/state/app_controller.dart';
 import 'package:units/state/eduvidual_store.dart';
@@ -272,122 +273,8 @@ Future<void> showEduvidualAssignment(BuildContext context, AppController control
 
 // ---------------------------------------------------------------- courses
 
-Future<void> showEduvidualCourses(BuildContext context, AppController controller) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (context) {
-      final store = controller.eduvidual;
-      final l10n = context.l10n;
-      final colors = context.colors;
-      final theme = Theme.of(context);
-      final courses = store.currentCourses;
-      return DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        maxChildSize: 0.95,
-        builder: (context, scroll) => ListView(
-          controller: scroll,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          children: [
-            Text(l10n.eduvidualCourses, style: theme.textTheme.titleLarge),
-            const SizedBox(height: 8),
-            if (courses.isEmpty) EmptyState(icon: Icons.class_outlined, title: l10n.eduvidualCoursesEmpty, compact: true),
-            for (final c in courses)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(c.fullName),
-                subtitle: c.progress == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Row(children: [
-                          Expanded(child: LinearProgressIndicator(value: c.progress! / 100)),
-                          const SizedBox(width: 8),
-                          Text(l10n.eduvidualCourseProgress(c.progress!), style: theme.textTheme.bodySmall),
-                        ]),
-                      ),
-                trailing: c.grade == null || c.grade!.isEmpty || c.grade == '-'
-                    ? Icon(Icons.chevron_right, color: colors.textTertiary)
-                    : Pill(label: htmlToPlainText(c.grade!), color: colors.accent, dense: true),
-                onTap: () => unawaited(_showCourse(context, store, c)),
-              ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-Future<void> _showCourse(BuildContext context, EduvidualStore store, EduvidualCourse course) {
-  final contents = store.courseContents(course.id);
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (context) {
-      final l10n = context.l10n;
-      final colors = context.colors;
-      final theme = Theme.of(context);
-      return DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.8,
-        maxChildSize: 0.95,
-        builder: (context, scroll) => FutureBuilder<List<EduvidualSection>>(
-          future: contents,
-          builder: (context, snap) {
-            final sections = (snap.data ?? const <EduvidualSection>[])
-                .where((s) => s.modules.isNotEmpty || s.summary.trim().isNotEmpty)
-                .toList();
-            return ListView(
-              controller: scroll,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              children: [
-                Text(course.fullName, style: theme.textTheme.titleLarge),
-                if (course.viewUrl != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      onPressed: () => _open(course.viewUrl),
-                      icon: const Icon(Icons.open_in_new, size: 18),
-                      label: Text(l10n.eduvidualOpen),
-                    ),
-                  ),
-                if (snap.connectionState != ConnectionState.done)
-                  const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
-                else if (snap.hasError)
-                  ErrorNotice(error: snap.error!)
-                else if (sections.isEmpty)
-                  EmptyState(icon: Icons.folder_open_outlined, title: l10n.eduvidualCourseEmpty, compact: true),
-                for (final s in sections) ...[
-                  const SizedBox(height: 12),
-                  if (s.name.isNotEmpty) Text(s.name, style: theme.textTheme.titleSmall),
-                  if (htmlToPlainText(s.summary).trim().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: LinkifiedText(htmlToPlainText(s.summary).trim(), style: theme.textTheme.bodySmall),
-                    ),
-                  for (final m in s.modules)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(eduvidualModuleIcon(m.module), color: colors.accent),
-                      title: Text(m.name),
-                      subtitle: m.files.isEmpty ? null : Text(m.files.map((f) => f.name).join(', '), maxLines: 2),
-                      onTap: m.url == null ? null : () => _open(m.url),
-                    ),
-                ],
-              ],
-            );
-          },
-        ),
-      );
-    },
-  );
-}
+/// The Eduvidual overview (courses, notifications, upcoming).
+Future<void> showEduvidualCourses(BuildContext context, AppController controller) => openEduvidual(context, controller);
 
 IconData eduvidualModuleIcon(String module) => switch (module) {
       'assign' => Icons.assignment_outlined,
@@ -555,6 +442,10 @@ class EduvidualHomeCard extends StatelessWidget {
     final dueCard = SectionCard(
       title: l10n.homeCardEduvidual,
       icon: Icons.school_outlined,
+      trailing: TextButton(
+        onPressed: () => unawaited(openEduvidual(context, controller)),
+        child: Text(l10n.eduvidualCourses),
+      ),
       onTap: () => context.go('/tasks?tab=homework'),
       child: Column(
         children: [

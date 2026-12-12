@@ -3330,4 +3330,101 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get absencesColStatus => 'Status';
+
+  @override
+  String get eduvidualNotifications => 'Mitteilungen';
+
+  @override
+  String get eduvidualNotificationsEmpty => 'Keine Mitteilungen';
+
+  @override
+  String get eduvidualUpcoming => 'Termine';
+
+  @override
+  String get eduvidualUpcomingEmpty => 'Keine anstehenden Termine';
+
+  @override
+  String get eduvidualShowAll => 'Alle';
+
+  @override
+  String get eduvidualTabContent => 'Inhalt';
+
+  @override
+  String get eduvidualTabForums => 'Foren';
+
+  @override
+  String get eduvidualTabGrades => 'Noten';
+
+  @override
+  String get eduvidualForumsEmpty => 'Dieser Kurs hat keine Foren.';
+
+  @override
+  String get eduvidualDiscussionsEmpty => 'Noch keine Beiträge';
+
+  @override
+  String get eduvidualPinned => 'Angeheftet';
+
+  @override
+  String get eduvidualGradesEmpty => 'Noch keine Bewertungen';
+
+  @override
+  String get eduvidualGradeTotal => 'Kursgesamt';
+
+  @override
+  String get eduvidualQuizOpen => 'Test im Browser öffnen';
+
+  @override
+  String get eduvidualQuizAttempts => 'Deine Versuche';
+
+  @override
+  String get eduvidualQuizNoAttempts => 'Noch kein Versuch';
+
+  @override
+  String get eduvidualQuizInProgress => 'Läuft noch';
+
+  @override
+  String get eduvidualNotFound =>
+      'Nicht gefunden. Offline ist es vielleicht noch nicht geladen.';
+
+  @override
+  String eduvidualReplies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Antworten',
+      one: '1 Antwort',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eduvidualQuizAttempt(int number) {
+    return 'Versuch $number';
+  }
+
+  @override
+  String eduvidualQuizTimeLimit(int minutes) {
+    return 'Zeitlimit $minutes min';
+  }
+
+  @override
+  String eduvidualQuizAllowed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Versuche erlaubt',
+      one: '1 Versuch erlaubt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String eduvidualQuizCloses(String date) {
+    return 'Schließt $date';
+  }
+
+  @override
+  String eduvidualQuizPoints(String points) {
+    return '$points Punkte';
+  }
 }

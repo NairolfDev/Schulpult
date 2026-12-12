@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,94 +10,13 @@ import 'package:units/core/models/eduvidual_models.dart';
 import 'package:units/core/storage/local_cache.dart';
 import 'package:units/state/eduvidual_store.dart';
 
-// Synthetic answers shaped like the Moodle 4.5 return definitions (no real
-// Eduvidual response was recorded).
-const _answers = <String, Object>{
-  EduvidualClient.fnPages: {
-    'pages': [
-      {'id': 1, 'coursemodule': 501, 'course': 101, 'name': 'Skriptum', 'intro': '', 'content': '<p>Hallo</p><img src="data:image/png;base64,AAAA">'},
-    ],
-  },
-  EduvidualClient.fnForums: [
-    {'id': 7, 'course': 101, 'type': 'news', 'name': 'Ankündigungen', 'cmid': 601, 'cancreatediscussions': false},
-    {'id': 8, 'course': 101, 'type': 'general', 'name': 'Fragen', 'cmid': 602, 'cancreatediscussions': true},
-  ],
-  EduvidualClient.fnDiscussions: {
-    'discussions': [
-      {'id': 900, 'discussion': 90, 'name': 'Test am Montag', 'subject': 'Test am Montag', 'message': '<p>Stoff: Kapitel 3</p>', 'userfullname': 'Prof. Muster', 'created': 1791900000, 'timemodified': 1791900000, 'numreplies': 2, 'pinned': true},
-    ],
-  },
-  EduvidualClient.fnPosts: {
-    'posts': [
-      {'id': 902, 'parentid': 900, 'subject': 'Re', 'message': 'Danke', 'author': {'fullname': 'Max'}, 'timecreated': 1791900200, 'capabilities': {'reply': true}},
-      {'id': 900, 'parentid': 0, 'subject': 'Test am Montag', 'message': 'Stoff', 'author': {'fullname': 'Prof. Muster'}, 'timecreated': 1791900000, 'capabilities': {'reply': true},
-        'attachments': [{'filename': 'stoff.pdf', 'url': 'https://www.eduvidual.at/pluginfile.php/1/mod_forum/attachment/900/stoff.pdf', 'filesize': 12, 'mimetype': 'application/pdf'}]},
-      {'id': 903, 'parentid': 900, 'isdeleted': true, 'timecreated': 1791900300},
-    ],
-  },
-  EduvidualClient.fnQuizzes: {
-    'quizzes': [
-      {'id': 30, 'coursemodule': 701, 'course': 101, 'name': 'Wiederholung', 'timeopen': 1791900000, 'timeclose': 0, 'timelimit': 900, 'attempts': 2, 'grade': 10},
-    ],
-  },
-  EduvidualClient.fnQuizAttempts: {
-    'attempts': [
-      {'attempt': 1, 'state': 'finished', 'timestart': 1791900000, 'timefinish': 1791900600, 'sumgrades': 7.5},
-    ],
-  },
-  EduvidualClient.fnGradeItems: {
-    'usergrades': [
-      {
-        'courseid': 101,
-        'gradeitems': [
-          {'itemname': 'Test 1', 'itemtype': 'mod', 'itemmodule': 'quiz', 'cmid': 701, 'gradeformatted': '7,50', 'percentageformatted': '75,00 %', 'rangeformatted': '0–10', 'feedback': ''},
-          {'itemname': null, 'itemtype': 'course', 'gradeformatted': '-', 'percentageformatted': '-', 'rangeformatted': '0–100'},
-        ],
-      },
-    ],
-  },
-  EduvidualClient.fnCalendar: {
-    'events': [
-      {'id': 55, 'name': 'Schularbeit', 'modulename': '', 'eventtype': 'course', 'timestart': 1792000000, 'course': {'id': 101, 'fullname': 'SJ 26/27 5B AM'}},
-    ],
-  },
-  EduvidualClient.fnNotifications: {
-    'notifications': [
-      {'id': 4, 'subject': 'Neue Bewertung', 'smallmessage': 'Aufgabe 1 bewertet', 'contexturl': 'https://www.eduvidual.at/mod/assign/view.php?id=1', 'timecreated': 1791900000, 'read': false},
-      {'id': 3, 'subject': 'Alt', 'fullmessage': 'x', 'timecreated': 1791800000, 'read': true},
-    ],
-    'unreadcount': 1,
-  },
-};
-
-http.Response _ok(Object body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
-
-/// Fake Eduvidual for the details; [offline] cuts it off, [functions] is the
-/// site info's function list (null: the fixture's).
-MockClient _site(List<Map<String, String>> calls, {bool Function()? offline, List<String>? functions}) {
-  return MockClient((request) async {
-    if (offline?.call() ?? false) throw http.ClientException('offline', request.url);
-    if (request.url.path.endsWith('/login/token.php')) return _ok({'token': 'tok'});
-    final f = request.bodyFields;
-    calls.add(f);
-    final fn = f['wsfunction']!;
-    if (fn == EduvidualClient.fnSiteInfo) {
-      final info = jsonDecode(File('test/fixtures/eduvidual/site_info.json').readAsStringSync()) as Map<String, dynamic>;
-      if (functions != null) info['functions'] = [for (final n in functions) {'name': n}];
-      return _ok(info);
-    }
-    if (fn == EduvidualClient.fnCourses) {
-      return http.Response.bytes(File('test/fixtures/eduvidual/courses_page1.json').readAsBytesSync(), 200);
-    }
-    return _ok(_answers[fn] ?? {'courses': [], 'events': [], 'grades': []});
-  });
-}
+import 'support/eduvidual_fake.dart';
 
 void main() {
   group('details: client and models', () {
     test('sends only read functions with the documented parameters', () async {
       final calls = <Map<String, String>>[];
-      final c = EduvidualClient(httpClient: _site(calls))..restore('tok');
+      final c = EduvidualClient(httpClient: eduvidualSite(calls))..restore('tok');
       await c.forums([101, 102]);
       await c.discussions(7);
       await c.posts(90);
@@ -115,33 +33,33 @@ void main() {
     });
 
     test('models parse the Moodle answers', () {
-      final page = EduvidualPage.listFrom(_answers[EduvidualClient.fnPages]).single;
+      final page = EduvidualPage.listFrom(eduvidualAnswers[EduvidualClient.fnPages]).single;
       expect((page.cmid, page.name), (501, 'Skriptum'));
 
-      final forums = EduvidualForum.listFrom(_answers[EduvidualClient.fnForums]);
+      final forums = EduvidualForum.listFrom(eduvidualAnswers[EduvidualClient.fnForums]);
       expect(forums.map((f) => (f.id, f.isNews, f.canStart)), [(7, true, false), (8, false, true)]);
 
-      final d = EduvidualDiscussion.listFrom(_answers[EduvidualClient.fnDiscussions]).single;
+      final d = EduvidualDiscussion.listFrom(eduvidualAnswers[EduvidualClient.fnDiscussions]).single;
       expect((d.id, d.author, d.replies, d.pinned), (90, 'Prof. Muster', 2, true));
 
-      final posts = EduvidualPost.listFrom(_answers[EduvidualClient.fnPosts]);
+      final posts = EduvidualPost.listFrom(eduvidualAnswers[EduvidualClient.fnPosts]);
       expect(posts.map((p) => p.id), [900, 902], reason: 'oldest first, deleted ones dropped');
       expect(posts.first.parentId, isNull);
       expect(posts.first.attachments.single.name, 'stoff.pdf');
       expect(posts.last.canReply, isTrue);
 
-      final q = EduvidualQuiz.listFrom(_answers[EduvidualClient.fnQuizzes]).single;
+      final q = EduvidualQuiz.listFrom(eduvidualAnswers[EduvidualClient.fnQuizzes]).single;
       expect((q.cmid, q.timeLimit, q.maxAttempts, q.maxGrade, q.closes), (701, const Duration(minutes: 15), 2, 10.0, null));
-      expect(EduvidualQuizAttempt.listFrom(_answers[EduvidualClient.fnQuizAttempts]).single.sumGrades, 7.5);
+      expect(EduvidualQuizAttempt.listFrom(eduvidualAnswers[EduvidualClient.fnQuizAttempts]).single.sumGrades, 7.5);
 
-      final grades = EduvidualGradeItem.listFrom(_answers[EduvidualClient.fnGradeItems]);
+      final grades = EduvidualGradeItem.listFrom(eduvidualAnswers[EduvidualClient.fnGradeItems]);
       expect(grades.first.hasGrade, isTrue);
       expect((grades.last.isTotal, grades.last.hasGrade), (true, false));
 
-      final n = EduvidualNotification.listFrom(_answers[EduvidualClient.fnNotifications]);
+      final n = EduvidualNotification.listFrom(eduvidualAnswers[EduvidualClient.fnNotifications]);
       expect(n.map((x) => (x.text, x.read)), [('Aufgabe 1 bewertet', false), ('x', true)]);
 
-      final e = eduvidualCalendarFrom(_answers[EduvidualClient.fnCalendar]).single;
+      final e = eduvidualCalendarFrom(eduvidualAnswers[EduvidualClient.fnCalendar]).single;
       expect((e.name, e.courseId), ('Schularbeit', 101));
     });
 
@@ -172,7 +90,7 @@ void main() {
 
     test('what was loaded online opens offline after a restart, without inline images', () async {
       final cache = LocalCache();
-      final store = await connected(cache, _site([]));
+      final store = await connected(cache, eduvidualSite([]));
       final page = (await store.pages()).single;
       expect(page.content, isNot(contains('base64')));
       expect(page.content, contains('Hallo'));
@@ -181,7 +99,7 @@ void main() {
 
       final offline = EduvidualStore(
         cache: cache,
-        clientFactory: () => EduvidualClient(httpClient: _site([], offline: () => true)),
+        clientFactory: () => EduvidualClient(httpClient: eduvidualSite([], offline: () => true)),
       );
       await offline.load('p1');
       expect(offline.cachedDetail(EduvidualStore.postsKey(90), EduvidualPost.listFrom), hasLength(2));
@@ -191,12 +109,12 @@ void main() {
 
     test('a dead login is not hidden by the cache', () async {
       final cache = LocalCache();
-      final store = await connected(cache, _site([]));
+      final store = await connected(cache, eduvidualSite([]));
       await store.pages();
       final dead = EduvidualStore(
         cache: cache,
         clientFactory: () => EduvidualClient(
-          httpClient: MockClient((_) async => _ok({'exception': 'x', 'errorcode': 'invalidtoken'})),
+          httpClient: MockClient((_) async => eduvidualOk({'exception': 'x', 'errorcode': 'invalidtoken'})),
         ),
       );
       await dead.load('p1');
@@ -210,7 +128,7 @@ void main() {
       final saved = EduvidualStore.detailsLimit;
       addTearDown(() => EduvidualStore.detailsLimit = saved);
       final cache = LocalCache();
-      final store = await connected(cache, _site([]));
+      final store = await connected(cache, eduvidualSite([]));
       await store.posts(1);
       await store.posts(2);
       await Future<void>.delayed(Duration.zero);
@@ -225,7 +143,7 @@ void main() {
 
     test('"clear cache" and disconnect drop the details', () async {
       final cache = LocalCache();
-      final store = await connected(cache, _site([]));
+      final store = await connected(cache, eduvidualSite([]));
       await store.notifications();
       expect(store.unreadNotifications, 1);
       store.forgetContentsSync();
@@ -239,7 +157,7 @@ void main() {
     test('the prefetch loads everything the course pages show, once per 6 h', () async {
       final calls = <Map<String, String>>[];
       final cache = LocalCache();
-      final store = await connected(cache, _site(calls, functions: EduvidualClient.readOnlyFunctions.toList())); // the sign-in starts it
+      final store = await connected(cache, eduvidualSite(calls, functions: EduvidualClient.readOnlyFunctions.toList())); // the sign-in starts it
       await pumpEventQueue(times: 1000);
       final fns = calls.map((f) => f['wsfunction']).toSet();
       expect(fns, containsAll([
@@ -261,7 +179,7 @@ void main() {
       final calls = <Map<String, String>>[];
       final store = await connected(
         LocalCache(),
-        _site(calls, functions: [EduvidualClient.fnCourses, EduvidualClient.fnAssignments, EduvidualClient.fnPages]),
+        eduvidualSite(calls, functions: [EduvidualClient.fnCourses, EduvidualClient.fnAssignments, EduvidualClient.fnPages]),
       );
       await pumpEventQueue(times: 1000);
       calls.clear();
