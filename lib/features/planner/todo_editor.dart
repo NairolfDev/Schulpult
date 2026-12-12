@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/widgets/common.dart';
 import 'package:units/core/models/planner.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/l10n/l10n.dart';
@@ -12,11 +13,8 @@ Future<void> showTodoEditor(
   String subject = '',
   DateTime? due,
 }) {
-  return showModalBottomSheet<void>(
+  return showAdaptiveSheet<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
     builder: (_) => _TodoEditor(
       controller: controller,
       todo: todo,

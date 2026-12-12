@@ -457,22 +457,10 @@ Future<void> showQuickPrintExcuseSheet(
     onPrintOverride: onPrintOverride,
     presetReason: presetReason,
   );
-  if (MediaQuery.sizeOf(context).width >= 700) {
-    return showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: content),
-        ),
-      ),
-    );
-  }
-  return showModalBottomSheet<void>(
+  return showAdaptiveSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
+    breakpoint: 700,
+    maxWidth: 480,
     builder: (context) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(

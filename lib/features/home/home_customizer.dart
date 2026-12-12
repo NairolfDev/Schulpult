@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/widgets/common.dart';
 import 'package:units/core/models/user_settings.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/l10n/l10n.dart';
@@ -36,12 +37,8 @@ IconData homeCardIcon(String id) => switch (id) {
 
 /// Reorder and hide home cards (saved immediately).
 Future<void> showHomeCustomizer(BuildContext context, AppController controller) {
-  return showModalBottomSheet<void>(
+  return showAdaptiveSheet<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: 560),
     builder: (_) => _HomeCustomizer(controller: controller),
   );
 }

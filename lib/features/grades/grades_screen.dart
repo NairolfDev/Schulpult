@@ -302,12 +302,9 @@ class _SubjectCard extends StatelessWidget {
 
 /// Details for one subject: averages, calculator, weights and entries.
 Future<void> showSubjectGradesSheet(BuildContext context, String subject) {
-  return showModalBottomSheet<void>(
+  return showAdaptiveSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 640),
+    maxWidth: 640,
     builder: (context) => DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.85,

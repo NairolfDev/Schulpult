@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:units/core/widgets/common.dart';
 import 'package:units/core/models/grades.dart';
 import 'package:units/core/theme/app_theme.dart';
 import 'package:units/features/grades/grade_widgets.dart';
@@ -22,12 +23,8 @@ Future<void> showGradeEntryEditor(
   GradeEntry? entry,
   String? subject,
 }) {
-  return showModalBottomSheet<void>(
+  return showAdaptiveSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 560),
     builder: (context) => _GradeEntryEditor(entry: entry, subject: subject),
   );
 }

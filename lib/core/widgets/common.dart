@@ -495,6 +495,37 @@ class ErrorNotice extends StatelessWidget {
   }
 }
 
+/// A bottom sheet on phones, a centred dialog on wide windows (desktop).
+/// The dialog adds the top padding the sheet's drag handle would give.
+Future<T?> showAdaptiveSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  double maxWidth = 560,
+  double breakpoint = 900,
+}) {
+  final size = MediaQuery.sizeOf(context);
+  if (size.width >= breakpoint) {
+    return showDialog<T>(
+      context: context,
+      builder: (context) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: size.height * 0.85),
+          child: Padding(padding: const EdgeInsets.only(top: 20), child: Builder(builder: builder)),
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    constraints: BoxConstraints(maxWidth: maxWidth),
+    builder: builder,
+  );
+}
+
 Future<void> showErrorDetails(BuildContext context, String detail) {
   final l10n = context.l10n;
   return showDialog<void>(
