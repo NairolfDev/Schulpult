@@ -129,4 +129,3 @@ MockClient eduvidualSite(List<Map<String, String>> calls, {bool Function()? offl
     return eduvidualOk(eduvidualAnswers[fn] ?? {'courses': [], 'events': [], 'grades': []});
   });
 }
-
