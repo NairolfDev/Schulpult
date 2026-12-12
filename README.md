@@ -51,7 +51,9 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Verbinde dein Eduvidual-Konto unter *Einstellungen → Eduvidual*. Ohne Konto läuft die App wie gewohnt.
 - Offene Abgaben mit Kurs, Frist und Abgabestatus erscheinen bei den Hausaufgaben und Prüfungen im Planer und auf der Startseite. Abgegebenes wird automatisch erledigt.
 - Erinnerungen vor jeder Frist, die nächsten Fristen auch im Widget „Prüfungen & HÜ“.
-- Kurse, Noten und Kursinhalte bleiben offline im Cache.
+- **Volles Eduvidual:** Übersicht mit Mitteilungen, Terminen und Kursen. Jeder Kurs hat Inhalt, Foren und Noten. Seiten, Foren-Beiträge, Tests mit deinen Versuchen und Einzelnoten öffnen direkt in Schulpult. Tests selbst laufen im Browser.
+- Abgeben (Text und Dateien, mit Rückfrage), im Forum antworten und neue Themen starten. Getippte Texte bleiben bis zum Senden auf dem Gerät.
+- Alles Gelesene bleibt offline im Cache. Eine abgelaufene Anmeldung erneuert Schulpult still, du meldest dich nur einmal an.
 - **Unterlagen pro Fach:** im Planer-Tab *Unterlagen*, in den Stundendetails, im Noten-Fach und in der Suche, neueste zuerst mit „neu“-Marke. Eine Datei wird beim Öffnen geladen und bleibt offline verfügbar.
 - **Unterlagen-Ordner** (Windows, macOS, Linux, Chromebook/Googlebook und Android-Handy am Monitor): spiegelt alle Kursdateien in einen Ordner deiner Wahl, `Schuljahr/Kurs/Abschnitt/Datei`. Seiten und Links werden zu kleinen Notizen. Zu große Dateien (Limit einstellbar) bekommen einen Platzhalter mit Link. Gelöscht wird nie etwas, und Ordner aus 3.0 werden übernommen.
 - Login mit Benutzername und Passwort. Schulen, die nur über das Bildungsportal (SSO) anmelden, werden noch nicht unterstützt.
