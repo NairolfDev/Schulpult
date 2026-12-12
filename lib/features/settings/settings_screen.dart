@@ -49,12 +49,20 @@ bool get _watchSupported =>
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
 
-/// All preferences, grouped. Global settings plus the active profile's data.
+/// Whether "Advanced settings" are open (kept while the app runs).
+final _advancedOpen = ValueNotifier(false);
+
+/// The everyday settings; everything else sits behind "Advanced settings".
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: _advancedOpen,
+        builder: (context, advanced, _) => _build(context, advanced),
+      );
+
+  Widget _build(BuildContext context, bool advanced) {
     final controller = AppScope.of(context);
     final l10n = context.l10n;
     final settings = controller.settings;
@@ -62,7 +70,7 @@ class SettingsScreen extends StatelessWidget {
         unawaited(controller.updateSettings(next));
     final wide = MediaQuery.sizeOf(context).width >= 1000;
 
-    final left = <Widget>[
+    final basicLeft = <Widget>[
       _ProfileSection(controller: controller),
       if (controller.activeProfile != null && !controller.isDemo) _EduvidualSection(controller: controller),
       _Section(
@@ -90,6 +98,214 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (v) => update(settings.copyWith(themeMode: v)),
           ),
           _AccentPicker(settings: settings, onChanged: update),
+        ],
+      ),
+    ];
+
+    final basicRight = <Widget>[
+      _DeviceSyncSection(controller: controller),
+      _Section(
+        title: l10n.settingsSectionNotifications,
+        icon: Icons.notifications_outlined,
+        children: [
+          if (kIsWeb || !const {TargetPlatform.android, TargetPlatform.windows}.contains(defaultTargetPlatform))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                l10n.settingsNotifyAndroidOnly,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: context.colors.textTertiary,
+                ),
+              ),
+            ),
+          if (Tray.canAutostart)
+            ValueListenableBuilder<bool?>(
+              valueListenable: Tray.autostart,
+              builder: (context, on, _) => _Switch(
+                title: l10n.trayAutostart,
+                subtitle: l10n.settingsAutostartHint,
+                value: on ?? false,
+                onChanged: (v) => unawaited(Tray.setAutostart(v)),
+              ),
+            ),
+          _Switch(
+            title: l10n.settingsBackgroundSync,
+            subtitle: l10n.settingsBackgroundSyncHint,
+            value: settings.backgroundSyncEnabled,
+            onChanged: (v) =>
+                update(settings.copyWith(backgroundSyncEnabled: v)),
+          ),
+          if (advanced && settings.backgroundSyncEnabled) ...[
+            _Tile(
+              title: l10n.settingsInterval,
+              trailing: DropdownButton<int>(
+                isExpanded: context.largeText,
+                value:
+                    const [
+                      15,
+                      30,
+                      60,
+                      120,
+                      240,
+                    ].contains(settings.syncIntervalMinutes)
+                    ? settings.syncIntervalMinutes
+                    : 30,
+                underline: const SizedBox.shrink(),
+                items: [
+                  for (final m in const [15, 30, 60, 120, 240])
+                    DropdownMenuItem(
+                      value: m,
+                      child: Text(l10n.settingsIntervalValue(m)),
+                    ),
+                ],
+                onChanged: (v) =>
+                    update(settings.copyWith(syncIntervalMinutes: v)),
+              ),
+            ),
+            _Switch(
+              title: l10n.settingsNotifyCancellations,
+              value: settings.notifyCancellations,
+              onChanged: (v) =>
+                  update(settings.copyWith(notifyCancellations: v)),
+            ),
+            _Switch(
+              title: l10n.settingsNotifySubstitutions,
+              value: settings.notifySubstitutions,
+              onChanged: (v) =>
+                  update(settings.copyWith(notifySubstitutions: v)),
+            ),
+            _Switch(
+              title: l10n.settingsNotifyRooms,
+              value: settings.notifyRoomChanges,
+              onChanged: (v) => update(settings.copyWith(notifyRoomChanges: v)),
+            ),
+            _Switch(
+              title: l10n.settingsNotifyExams,
+              value: settings.notifyNewExams,
+              onChanged: (v) => update(settings.copyWith(notifyNewExams: v)),
+            ),
+          ],
+          if (_watchSupported)
+            _Switch(
+              title: l10n.settingsSyncWatch,
+              subtitle: l10n.settingsSyncWatchHint,
+              value: settings.syncToWatch,
+              onChanged: (v) => update(settings.copyWith(syncToWatch: v)),
+            ),
+          if (DeviceCalendar.isSupported)
+            _Switch(
+              title: l10n.settingsCalendarSync,
+              subtitle: l10n.settingsCalendarSyncHint,
+              value: settings.calendarSync,
+              onChanged: (v) async {
+                if (v && !await DeviceCalendar.requestAccess()) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.settingsCalendarDenied)));
+                  }
+                  return;
+                }
+                update(settings.copyWith(calendarSync: v));
+              },
+            ),
+        ],
+      ),
+      _Section(
+        title: l10n.settingsSectionAbout,
+        icon: Icons.info_outline,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Row(
+              children: [
+                const UnitsLogo(size: 44),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Schulpult',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      FutureBuilder<String>(
+                        future: _installedVersion,
+                        builder: (context, snapshot) => Text(
+                          l10n.settingsVersion(
+                            snapshot.data ?? UpdateService.fallbackVersion,
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.settingsAboutText,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!kIsWeb) ...[
+            if (advanced)
+            _Switch(
+              title: l10n.settingsCheckUpdates,
+              subtitle: l10n.settingsCheckUpdatesHint,
+              value: settings.checkForUpdates,
+              onChanged: (v) => update(settings.copyWith(checkForUpdates: v)),
+            ),
+            _Tile(
+              title: l10n.settingsCheckNow,
+              leading: Icons.system_update_outlined,
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final version = await _installedVersion;
+                if (!context.mounted) return;
+                final outcome = await UpdatePrompter(
+                  busy: () => controller.isSyncing || controller.eduvidual.docsSyncing,
+                ).checkNow(() => context);
+                final message = switch (outcome) {
+                  UpdateCheckOutcome.upToDate => l10n.updateUpToDate(version),
+                  UpdateCheckOutcome.failed => l10n.updateCheckFailed,
+                  _ => null,
+                };
+                if (message != null) {
+                  messenger.showSnackBar(SnackBar(content: Text(message)));
+                }
+              },
+            ),
+          ],
+          if (advanced)
+          _Tile(
+            title: l10n.settingsShortcuts,
+            leading: Icons.keyboard_outlined,
+            onTap: () => showShortcutsHelp(context),
+          ),
+          if (advanced)
+          _Tile(
+            title: MaterialLocalizations.of(context).licensesPageTitle,
+            leading: Icons.description_outlined,
+            onTap: () async {
+              final version = await _installedVersion;
+              if (!context.mounted) return;
+              showLicensePage(
+                context: context,
+                applicationName: 'Schulpult',
+                applicationVersion: version,
+              );
+            },
+          ),
+        ],
+      ),
+    ];
+
+    final advancedLeft = <Widget>[
+      _Section(
+        title: l10n.settingsSectionDisplay,
+        icon: Icons.tune_outlined,
+        children: [
           if (settings.themeMode != 'light')
             _Switch(
               title: l10n.settingsAmoled,
@@ -127,37 +343,6 @@ class SettingsScreen extends StatelessWidget {
             ),
         ],
       ),
-      if (AppLockService.isSupported)
-        _Section(
-          title: l10n.settingsSectionSecurity,
-          icon: Icons.lock_outline_rounded,
-          children: [
-            _Switch(
-              title: l10n.settingsAppLock,
-              subtitle: l10n.settingsAppLockHint,
-              value: settings.appLock,
-              onChanged: (v) => _toggleAppLock(context, settings, v, update),
-            ),
-            if (settings.appLock)
-              _Tile(
-                title: l10n.settingsAppLockAfter,
-                trailing: DropdownButton<int>(
-                  isExpanded: context.largeText,
-                  value: const [0, 1, 5, 15].contains(settings.appLockMinutes) ? settings.appLockMinutes : 0,
-                  underline: const SizedBox.shrink(),
-                  borderRadius: BorderRadius.circular(AppTheme.radius),
-                  items: [
-                    for (final minutes in const [0, 1, 5, 15])
-                      DropdownMenuItem(
-                        value: minutes,
-                        child: Text(minutes == 0 ? l10n.settingsAppLockImmediately : l10n.settingsAppLockMinutes(minutes)),
-                      ),
-                  ],
-                  onChanged: (v) => update(settings.copyWith(appLockMinutes: v ?? 0)),
-                ),
-              ),
-          ],
-        ),
       _Section(
         title: l10n.settingsSectionTimetable,
         icon: Icons.calendar_view_week_outlined,
@@ -237,9 +422,155 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
+      if (AppLockService.isSupported)
+        _Section(
+          title: l10n.settingsSectionSecurity,
+          icon: Icons.lock_outline_rounded,
+          children: [
+            _Switch(
+              title: l10n.settingsAppLock,
+              subtitle: l10n.settingsAppLockHint,
+              value: settings.appLock,
+              onChanged: (v) => _toggleAppLock(context, settings, v, update),
+            ),
+            if (settings.appLock)
+              _Tile(
+                title: l10n.settingsAppLockAfter,
+                trailing: DropdownButton<int>(
+                  isExpanded: context.largeText,
+                  value: const [0, 1, 5, 15].contains(settings.appLockMinutes) ? settings.appLockMinutes : 0,
+                  underline: const SizedBox.shrink(),
+                  borderRadius: BorderRadius.circular(AppTheme.radius),
+                  items: [
+                    for (final minutes in const [0, 1, 5, 15])
+                      DropdownMenuItem(
+                        value: minutes,
+                        child: Text(minutes == 0 ? l10n.settingsAppLockImmediately : l10n.settingsAppLockMinutes(minutes)),
+                      ),
+                  ],
+                  onChanged: (v) => update(settings.copyWith(appLockMinutes: v ?? 0)),
+                ),
+              ),
+          ],
+        ),
     ];
 
-    final right = <Widget>[
+    final advancedRight = <Widget>[
+      if (NotificationService.isSupported)
+        _Section(
+          title: l10n.settingsSectionReminders,
+          icon: Icons.alarm_outlined,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                NotificationService.canSchedule
+                    ? l10n.settingsRemindersHint
+                    : '${l10n.settingsRemindersHint} ${l10n.settingsRemindersLinuxHint}',
+                style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
+              ),
+            ),
+            _Switch(
+              title: l10n.settingsRemindBriefing,
+              subtitle: l10n.settingsRemindBriefingHint,
+              value: settings.remindBriefing,
+              onChanged: (v) => update(settings.copyWith(remindBriefing: v)),
+            ),
+            if (settings.remindBriefing)
+              _TimeTile(
+                title: l10n.settingsRemindAt(_hhmm(settings.remindBriefingMinutes)),
+                minutes: settings.remindBriefingMinutes,
+                onChanged: (m) => update(settings.copyWith(remindBriefingMinutes: m)),
+              ),
+            _Switch(
+              title: l10n.settingsRemindNextLesson,
+              subtitle: l10n.settingsRemindNextLessonHint(settings.remindNextLessonLead),
+              value: settings.remindNextLesson,
+              onChanged: (v) => update(settings.copyWith(remindNextLesson: v)),
+            ),
+            if (settings.remindNextLesson)
+              _Tile(
+                title: l10n.settingsRemindNextLessonHint(settings.remindNextLessonLead),
+                trailing: DropdownButton<int>(
+                  isExpanded: context.largeText,
+                  value: const [2, 5, 10, 15].contains(settings.remindNextLessonLead)
+                      ? settings.remindNextLessonLead
+                      : 5,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final m in const [2, 5, 10, 15])
+                      DropdownMenuItem(value: m, child: Text('$m min')),
+                  ],
+                  onChanged: (v) => update(settings.copyWith(remindNextLessonLead: v)),
+                ),
+              ),
+            if (NotificationService.isAndroid)
+              _Switch(
+                title: l10n.settingsLiveLesson,
+                subtitle: l10n.settingsLiveLessonHint,
+                value: settings.liveLesson,
+                onChanged: (v) => update(settings.copyWith(liveLesson: v)),
+              ),
+            _Switch(
+              title: l10n.settingsRemindExams,
+              subtitle: l10n.settingsRemindExamDays(settings.remindExamDays),
+              value: settings.remindExams,
+              onChanged: (v) => update(settings.copyWith(remindExams: v)),
+            ),
+            if (settings.remindExams)
+              _Tile(
+                title: l10n.settingsRemindExamDays(settings.remindExamDays),
+                trailing: DropdownButton<int>(
+                  isExpanded: context.largeText,
+                  value: const [1, 2, 3, 5, 7].contains(settings.remindExamDays) ? settings.remindExamDays : 1,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final d in const [1, 2, 3, 5, 7])
+                      DropdownMenuItem(value: d, child: Text(l10n.settingsRemindDaysShort(d))),
+                  ],
+                  onChanged: (v) => update(settings.copyWith(remindExamDays: v)),
+                ),
+              ),
+            _Switch(
+              title: l10n.settingsRemindHomework,
+              value: settings.remindHomework,
+              onChanged: (v) => update(settings.copyWith(remindHomework: v)),
+            ),
+            _Switch(
+              title: l10n.settingsRemindExcuse,
+              subtitle: l10n.settingsRemindExcuseHint,
+              value: settings.remindExcuse,
+              onChanged: (v) => update(settings.copyWith(remindExcuse: v)),
+            ),
+            if (settings.remindExams || settings.remindHomework || settings.remindExcuse)
+              _TimeTile(
+                title: l10n.settingsRemindEvening,
+                minutes: settings.remindEveningMinutes,
+                onChanged: (m) => update(settings.copyWith(remindEveningMinutes: m)),
+              ),
+            _Tile(
+              title: l10n.settingsRemindTest,
+              subtitle: l10n.settingsRemindPlanned(
+                ReminderPlanner.plan(ReminderCoordinator.inputFor(controller), l10n).length,
+              ),
+              leading: Icons.notifications_active_outlined,
+              onTap: () async {
+                await NotificationService.requestPermission();
+                await ReminderScheduler.showNow(
+                  PlannedReminder(
+                    id: ReminderPlanner.idFor(ReminderKind.briefing, 'test'),
+                    kind: ReminderKind.briefing,
+                    at: controller.now,
+                    title: 'Schulpult',
+                    body: l10n.settingsRemindTestBody,
+                    payload: 'units://home',
+                  ),
+                  l10n,
+                );
+              },
+            ),
+          ],
+        ),
       _Section(
         title: l10n.settingsSectionAbsences,
         icon: Icons.event_busy_outlined,
@@ -338,234 +669,6 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
-      _DeviceSyncSection(controller: controller),
-      _Section(
-        title: l10n.settingsSectionNotifications,
-        icon: Icons.notifications_outlined,
-        children: [
-          if (kIsWeb || !const {TargetPlatform.android, TargetPlatform.windows}.contains(defaultTargetPlatform))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text(
-                l10n.settingsNotifyAndroidOnly,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: context.colors.textTertiary,
-                ),
-              ),
-            ),
-          if (Tray.canAutostart)
-            ValueListenableBuilder<bool?>(
-              valueListenable: Tray.autostart,
-              builder: (context, on, _) => _Switch(
-                title: l10n.trayAutostart,
-                subtitle: l10n.settingsAutostartHint,
-                value: on ?? false,
-                onChanged: (v) => unawaited(Tray.setAutostart(v)),
-              ),
-            ),
-          _Switch(
-            title: l10n.settingsBackgroundSync,
-            subtitle: l10n.settingsBackgroundSyncHint,
-            value: settings.backgroundSyncEnabled,
-            onChanged: (v) =>
-                update(settings.copyWith(backgroundSyncEnabled: v)),
-          ),
-          if (settings.backgroundSyncEnabled) ...[
-            _Tile(
-              title: l10n.settingsInterval,
-              trailing: DropdownButton<int>(
-                isExpanded: context.largeText,
-                value:
-                    const [
-                      15,
-                      30,
-                      60,
-                      120,
-                      240,
-                    ].contains(settings.syncIntervalMinutes)
-                    ? settings.syncIntervalMinutes
-                    : 30,
-                underline: const SizedBox.shrink(),
-                items: [
-                  for (final m in const [15, 30, 60, 120, 240])
-                    DropdownMenuItem(
-                      value: m,
-                      child: Text(l10n.settingsIntervalValue(m)),
-                    ),
-                ],
-                onChanged: (v) =>
-                    update(settings.copyWith(syncIntervalMinutes: v)),
-              ),
-            ),
-            _Switch(
-              title: l10n.settingsNotifyCancellations,
-              value: settings.notifyCancellations,
-              onChanged: (v) =>
-                  update(settings.copyWith(notifyCancellations: v)),
-            ),
-            _Switch(
-              title: l10n.settingsNotifySubstitutions,
-              value: settings.notifySubstitutions,
-              onChanged: (v) =>
-                  update(settings.copyWith(notifySubstitutions: v)),
-            ),
-            _Switch(
-              title: l10n.settingsNotifyRooms,
-              value: settings.notifyRoomChanges,
-              onChanged: (v) => update(settings.copyWith(notifyRoomChanges: v)),
-            ),
-            _Switch(
-              title: l10n.settingsNotifyExams,
-              value: settings.notifyNewExams,
-              onChanged: (v) => update(settings.copyWith(notifyNewExams: v)),
-            ),
-          ],
-          if (_watchSupported)
-            _Switch(
-              title: l10n.settingsSyncWatch,
-              subtitle: l10n.settingsSyncWatchHint,
-              value: settings.syncToWatch,
-              onChanged: (v) => update(settings.copyWith(syncToWatch: v)),
-            ),
-          if (DeviceCalendar.isSupported)
-            _Switch(
-              title: l10n.settingsCalendarSync,
-              subtitle: l10n.settingsCalendarSyncHint,
-              value: settings.calendarSync,
-              onChanged: (v) async {
-                if (v && !await DeviceCalendar.requestAccess()) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.settingsCalendarDenied)));
-                  }
-                  return;
-                }
-                update(settings.copyWith(calendarSync: v));
-              },
-            ),
-        ],
-      ),
-      if (NotificationService.isSupported)
-        _Section(
-          title: l10n.settingsSectionReminders,
-          icon: Icons.alarm_outlined,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text(
-                NotificationService.canSchedule
-                    ? l10n.settingsRemindersHint
-                    : '${l10n.settingsRemindersHint} ${l10n.settingsRemindersLinuxHint}',
-                style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
-              ),
-            ),
-            _Switch(
-              title: l10n.settingsRemindBriefing,
-              subtitle: l10n.settingsRemindBriefingHint,
-              value: settings.remindBriefing,
-              onChanged: (v) => update(settings.copyWith(remindBriefing: v)),
-            ),
-            if (settings.remindBriefing)
-              _TimeTile(
-                title: l10n.settingsRemindAt(_hhmm(settings.remindBriefingMinutes)),
-                minutes: settings.remindBriefingMinutes,
-                onChanged: (m) => update(settings.copyWith(remindBriefingMinutes: m)),
-              ),
-            _Switch(
-              title: l10n.settingsRemindNextLesson,
-              subtitle: l10n.settingsRemindNextLessonHint(settings.remindNextLessonLead),
-              value: settings.remindNextLesson,
-              onChanged: (v) => update(settings.copyWith(remindNextLesson: v)),
-            ),
-            if (settings.remindNextLesson)
-              _Tile(
-                title: l10n.settingsRemindNextLessonHint(settings.remindNextLessonLead),
-                trailing: DropdownButton<int>(
-                  isExpanded: context.largeText,
-                  value: const [2, 5, 10, 15].contains(settings.remindNextLessonLead)
-                      ? settings.remindNextLessonLead
-                      : 5,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    for (final m in const [2, 5, 10, 15])
-                      DropdownMenuItem(value: m, child: Text('$m min')),
-                  ],
-                  onChanged: (v) => update(settings.copyWith(remindNextLessonLead: v)),
-                ),
-              ),
-            if (NotificationService.isAndroid)
-              _Switch(
-                title: l10n.settingsLiveLesson,
-                subtitle: l10n.settingsLiveLessonHint,
-                value: settings.liveLesson,
-                onChanged: (v) => update(settings.copyWith(liveLesson: v)),
-              ),
-            _Switch(
-              title: l10n.settingsRemindExams,
-              subtitle: l10n.settingsRemindExamDays(settings.remindExamDays),
-              value: settings.remindExams,
-              onChanged: (v) => update(settings.copyWith(remindExams: v)),
-            ),
-            if (settings.remindExams)
-              _Tile(
-                title: l10n.settingsRemindExamDays(settings.remindExamDays),
-                trailing: DropdownButton<int>(
-                  isExpanded: context.largeText,
-                  value: const [1, 2, 3, 5, 7].contains(settings.remindExamDays) ? settings.remindExamDays : 1,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    for (final d in const [1, 2, 3, 5, 7])
-                      DropdownMenuItem(value: d, child: Text(l10n.settingsRemindDaysShort(d))),
-                  ],
-                  onChanged: (v) => update(settings.copyWith(remindExamDays: v)),
-                ),
-              ),
-            _Switch(
-              title: l10n.settingsRemindHomework,
-              value: settings.remindHomework,
-              onChanged: (v) => update(settings.copyWith(remindHomework: v)),
-            ),
-            _Switch(
-              title: l10n.settingsRemindTodos,
-              subtitle: l10n.settingsRemindTodosHint,
-              value: settings.remindTodos,
-              onChanged: (v) => update(settings.copyWith(remindTodos: v)),
-            ),
-            _Switch(
-              title: l10n.settingsRemindExcuse,
-              subtitle: l10n.settingsRemindExcuseHint,
-              value: settings.remindExcuse,
-              onChanged: (v) => update(settings.copyWith(remindExcuse: v)),
-            ),
-            if (settings.remindExams || settings.remindHomework || settings.remindExcuse)
-              _TimeTile(
-                title: l10n.settingsRemindEvening,
-                minutes: settings.remindEveningMinutes,
-                onChanged: (m) => update(settings.copyWith(remindEveningMinutes: m)),
-              ),
-            _Tile(
-              title: l10n.settingsRemindTest,
-              subtitle: l10n.settingsRemindPlanned(
-                ReminderPlanner.plan(ReminderCoordinator.inputFor(controller), l10n).length,
-              ),
-              leading: Icons.notifications_active_outlined,
-              onTap: () async {
-                await NotificationService.requestPermission();
-                await ReminderScheduler.showNow(
-                  PlannedReminder(
-                    id: ReminderPlanner.idFor(ReminderKind.briefing, 'test'),
-                    kind: ReminderKind.briefing,
-                    at: controller.now,
-                    title: 'Schulpult',
-                    body: l10n.settingsRemindTestBody,
-                    payload: 'units://home',
-                  ),
-                  l10n,
-                );
-              },
-            ),
-          ],
-        ),
       _Section(
         title: l10n.settingsSectionData,
         icon: Icons.storage_outlined,
@@ -597,93 +700,18 @@ class SettingsScreen extends StatelessWidget {
             ),
         ],
       ),
-      _Section(
-        title: l10n.settingsSectionAbout,
-        icon: Icons.info_outline,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Row(
-              children: [
-                const UnitsLogo(size: 44),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Schulpult',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      FutureBuilder<String>(
-                        future: _installedVersion,
-                        builder: (context, snapshot) => Text(
-                          l10n.settingsVersion(
-                            snapshot.data ?? UpdateService.fallbackVersion,
-                          ),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.settingsAboutText,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (!kIsWeb) ...[
-            _Switch(
-              title: l10n.settingsCheckUpdates,
-              subtitle: l10n.settingsCheckUpdatesHint,
-              value: settings.checkForUpdates,
-              onChanged: (v) => update(settings.copyWith(checkForUpdates: v)),
-            ),
-            _Tile(
-              title: l10n.settingsCheckNow,
-              leading: Icons.system_update_outlined,
-              onTap: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                final version = await _installedVersion;
-                if (!context.mounted) return;
-                final outcome = await UpdatePrompter(
-                  busy: () => controller.isSyncing || controller.eduvidual.docsSyncing,
-                ).checkNow(() => context);
-                final message = switch (outcome) {
-                  UpdateCheckOutcome.upToDate => l10n.updateUpToDate(version),
-                  UpdateCheckOutcome.failed => l10n.updateCheckFailed,
-                  _ => null,
-                };
-                if (message != null) {
-                  messenger.showSnackBar(SnackBar(content: Text(message)));
-                }
-              },
-            ),
-          ],
-          _Tile(
-            title: l10n.settingsShortcuts,
-            leading: Icons.keyboard_outlined,
-            onTap: () => showShortcutsHelp(context),
-          ),
-          _Tile(
-            title: MaterialLocalizations.of(context).licensesPageTitle,
-            leading: Icons.description_outlined,
-            onTap: () async {
-              final version = await _installedVersion;
-              if (!context.mounted) return;
-              showLicensePage(
-                context: context,
-                applicationName: 'Schulpult',
-                applicationVersion: version,
-              );
-            },
-          ),
-        ],
-      ),
     ];
+
+    Widget columns(List<Widget> left, List<Widget> right) => wide
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Column(children: left)),
+              const SizedBox(width: 16),
+              Expanded(child: Column(children: right)),
+            ],
+          )
+        : Column(children: [...left, ...right]);
 
     return Scaffold(
       body: ListView(
@@ -697,16 +725,23 @@ class SettingsScreen extends StatelessWidget {
             maxWidth: 1200,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: wide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: Column(children: left)),
-                        const SizedBox(width: 16),
-                        Expanded(child: Column(children: right)),
-                      ],
-                    )
-                  : Column(children: [...left, ...right]),
+              child: Column(
+                children: [
+                  columns(basicLeft, basicRight),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _advancedOpen.value = !advanced,
+                        icon: Icon(advanced ? Icons.expand_less_rounded : Icons.tune_rounded),
+                        label: Text(advanced ? l10n.settingsAdvancedHide : l10n.settingsAdvanced),
+                      ),
+                    ),
+                  ),
+                  if (advanced) columns(advancedLeft, advancedRight),
+                ],
+              ),
             ),
           ),
         ],
@@ -1610,8 +1645,8 @@ Future<void> _toggleAppLock(
   }
 }
 
-/// Accent swatches: six presets, the system color (wallpaper / desktop
-/// accent, where available) and a custom hue with a slider.
+/// Accent swatches: five presets and the system color (wallpaper / desktop
+/// accent, where available). No purple.
 class _AccentPicker extends StatelessWidget {
   const _AccentPicker({required this.settings, required this.onChanged});
 
@@ -1624,16 +1659,13 @@ class _AccentPicker extends StatelessWidget {
         'green' => l10n.accentGreen,
         'orange' => l10n.accentOrange,
         'pink' => l10n.accentPink,
-        'system' => l10n.accentSystem,
-        'custom' => l10n.accentCustom,
-        _ => l10n.accentIndigo,
+        _ => l10n.accentSystem,
       };
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final brightness = theme.brightness;
     return ValueListenableBuilder<Color?>(
       valueListenable: SystemAccent.color,
       builder: (context, system, _) {
@@ -1657,15 +1689,8 @@ class _AccentPicker extends StatelessWidget {
                     _Swatch(
                       color: switch (key) {
                         'system' => AccentPalette.resolve('system', Brightness.light, system: system),
-                        'custom' => AccentPalette.fromHue(settings.accentHue, Brightness.light),
                         _ => AccentPalette.swatch(key),
                       },
-                      gradient: key == 'custom'
-                          ? const SweepGradient(colors: [
-                              Color(0xFFEF4444), Color(0xFFF59E0B), Color(0xFF22C55E),
-                              Color(0xFF06B6D4), Color(0xFF6366F1), Color(0xFFD946EF), Color(0xFFEF4444),
-                            ])
-                          : null,
                       icon: key == 'system' ? Icons.wallpaper_rounded : null,
                       selected: selected == key,
                       label: _name(l10n, key),
@@ -1676,25 +1701,6 @@ class _AccentPicker extends StatelessWidget {
               if (selected == 'system') ...[
                 const SizedBox(height: 8),
                 Text(l10n.accentSystemHint, style: theme.textTheme.bodySmall),
-              ],
-              if (selected == 'custom') ...[
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Text(l10n.accentHue, style: theme.textTheme.bodySmall),
-                    Expanded(
-                      child: Slider(
-                        value: settings.accentHue.toDouble(),
-                        max: 359,
-                        divisions: 72,
-                        activeColor: AccentPalette.fromHue(settings.accentHue, brightness),
-                        label: '${settings.accentHue}°',
-                        semanticFormatterCallback: (v) => '${l10n.accentHue} ${v.round()}°',
-                        onChanged: (v) => onChanged(settings.copyWith(accentHue: v.round())),
-                      ),
-                    ),
-                  ],
-                ),
               ],
             ],
           ),
@@ -1778,7 +1784,6 @@ class _Swatch extends StatelessWidget {
     required this.selected,
     required this.label,
     required this.onTap,
-    this.gradient,
     this.icon,
   });
 
@@ -1786,7 +1791,6 @@ class _Swatch extends StatelessWidget {
   final bool selected;
   final String label;
   final VoidCallback onTap;
-  final Gradient? gradient;
   final IconData? icon;
 
   @override
@@ -1809,8 +1813,7 @@ class _Swatch extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: gradient == null ? color : null,
-              gradient: gradient,
+              color: color,
               shape: BoxShape.circle,
               border: Border.all(
                 color: selected ? context.colors.textPrimary : Colors.transparent,

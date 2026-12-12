@@ -75,10 +75,6 @@ class _TasksScreenState extends State<TasksScreen> {
       _routes = routes?..addListener(_onRoute);
       _link = routes?.value; // opened this screen: the first build handles it
     }
-    String? action;
-    try {
-      action = GoRouterState.of(context).uri.queryParameters['action'];
-    } catch (_) {}
   }
 
   @override

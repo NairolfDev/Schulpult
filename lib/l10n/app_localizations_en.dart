@@ -1701,6 +1701,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionAbout => 'About Schulpult';
 
   @override
+  String get settingsSectionDisplay => 'Display and controls';
+
+  @override
+  String get settingsAdvanced => 'Advanced settings';
+
+  @override
+  String get settingsAdvancedHide => 'Hide advanced settings';
+
+  @override
   String get settingsOtherProfiles => 'Other profiles';
 
   @override

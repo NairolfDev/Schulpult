@@ -2780,6 +2780,24 @@ abstract class AppLocalizations {
   /// **'Über Schulpult'**
   String get settingsSectionAbout;
 
+  /// No description provided for @settingsSectionDisplay.
+  ///
+  /// In de, this message translates to:
+  /// **'Anzeige und Bedienung'**
+  String get settingsSectionDisplay;
+
+  /// No description provided for @settingsAdvanced.
+  ///
+  /// In de, this message translates to:
+  /// **'Erweiterte Einstellungen'**
+  String get settingsAdvanced;
+
+  /// No description provided for @settingsAdvancedHide.
+  ///
+  /// In de, this message translates to:
+  /// **'Erweiterte Einstellungen ausblenden'**
+  String get settingsAdvancedHide;
+
   /// No description provided for @settingsOtherProfiles.
   ///
   /// In de, this message translates to:

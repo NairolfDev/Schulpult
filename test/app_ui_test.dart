@@ -372,6 +372,40 @@ void main() {
   });
 
   group('Settings', () {
+    testWidgets('settings show the basics; the rest only under advanced settings', (tester) async {
+      setWindowSize(tester, const Size(420, 900));
+      final controller = await demoController(mondayMorning);
+      addTearDown(controller.dispose);
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      await tester.pumpWidget(screenApp(controller, const SettingsScreen(), ticker: ticker));
+      await tester.pumpAndSettle();
+
+      for (final basic in ['Darstellung', 'Design', 'Akzentfarbe']) {
+        expect(find.text(basic), findsOneWidget, reason: basic);
+      }
+      expect(find.text('Lila'), findsNothing);
+      expect(find.text('Indigo'), findsNothing);
+      for (final advanced in ['Anzeige und Bedienung', 'Notenschlüssel', 'Reines Schwarz']) {
+        expect(find.text(advanced, skipOffstage: false), findsNothing, reason: advanced);
+      }
+
+      final open = find.text('Erweiterte Einstellungen');
+      await tester.ensureVisible(open);
+      await tester.pumpAndSettle();
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(find.text('Erweiterte Einstellungen ausblenden'), findsOneWidget);
+      for (final advanced in ['Anzeige und Bedienung', 'Notenschlüssel']) {
+        expect(find.text(advanced, skipOffstage: false), findsOneWidget, reason: advanced);
+      }
+      await tester.ensureVisible(find.text('Erweiterte Einstellungen ausblenden'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Erweiterte Einstellungen ausblenden'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notenschlüssel', skipOffstage: false), findsNothing);
+    });
+
     testWidgets('switch the app language', (tester) async {
       setWindowSize(tester, const Size(1440, 900));
       final controller = await demoController(mondayMorning);
