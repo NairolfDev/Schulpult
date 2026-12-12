@@ -33,6 +33,8 @@ class HomeScreen extends StatelessWidget {
     final now = NowScope.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final twoColumns = width >= 900;
+    // Big desktop windows: the side cards split into two columns.
+    final threeColumns = width >= 1600;
     final summary = controller.absenceSummary;
 
     Widget? card(String id) => switch (id) {
@@ -80,7 +82,7 @@ class HomeScreen extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             ContentWidth(
-              maxWidth: 1200,
+              maxWidth: threeColumns ? 1680 : 1200,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
@@ -95,7 +97,19 @@ class HomeScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                     ],
                     const WatchInstallCard(),
-                    if (twoColumns && mainCards.isNotEmpty)
+                    if (threeColumns && mainCards.isNotEmpty && sideCards.length > 1)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 3, child: column(mainCards)),
+                          const SizedBox(width: 12),
+                          // ponytail: alternate cards; balance by height if one column runs long.
+                          Expanded(flex: 2, child: column([for (var i = 0; i < sideCards.length; i += 2) sideCards[i]])),
+                          const SizedBox(width: 12),
+                          Expanded(flex: 2, child: column([for (var i = 1; i < sideCards.length; i += 2) sideCards[i]])),
+                        ],
+                      )
+                    else if (twoColumns && mainCards.isNotEmpty)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

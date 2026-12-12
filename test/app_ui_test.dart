@@ -420,6 +420,32 @@ void main() {
     });
   });
 
+  group('Desktop home', () {
+    Future<(double, double)> columnsOf(WidgetTester tester, Size size) async {
+      setWindowSize(tester, size);
+      final controller = await demoController(mondayMorning);
+      addTearDown(controller.dispose);
+      final ticker = NowTicker(clock: () => mondayMorning);
+      addTearDown(ticker.dispose);
+      await tester.pumpWidget(screenApp(controller, const HomeScreen(), ticker: ticker));
+      await tester.pumpAndSettle();
+      return (
+        tester.getTopLeft(find.text('Nächste Prüfung')).dx,
+        tester.getTopLeft(find.text('Änderungen').first).dx,
+      );
+    }
+
+    testWidgets('side cards share one column on a laptop', (tester) async {
+      final (exam, changes) = await columnsOf(tester, const Size(1440, 900));
+      expect(exam, changes);
+    });
+
+    testWidgets('side cards split into two columns on big windows', (tester) async {
+      final (exam, changes) = await columnsOf(tester, const Size(1920, 1080));
+      expect(exam, isNot(changes));
+    });
+  });
+
   group('All screens', () {
     final screens = <String, Widget>{
       'home': const HomeScreen(),
