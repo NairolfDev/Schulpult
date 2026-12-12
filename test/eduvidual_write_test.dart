@@ -129,7 +129,7 @@ void main() {
   });
 
   test('handing in uploads kept and new files first, then saves, then submits with the statement', () async {
-    final site = _Site(statuses: [_status('draft', files: [_oldFile])]);
+    final site = _Site(statuses: [_status('draft', files: [_oldFile]), _status('draft'), _status('submitted')]);
     final store = await connected(site);
     final edit = await store.submissionEdit(_task);
     expect((edit.textEnabled, edit.html, edit.filesEnabled, edit.files.single.name, edit.canSubmit), (true, '<p>alt</p>', true, 'alt.pdf', true));
@@ -149,6 +149,7 @@ void main() {
       EduvidualClient.fnSaveSubmission,
       EduvidualClient.fnSubmission,
       EduvidualClient.fnSubmitForGrading,
+      EduvidualClient.fnSubmission, // checked, never assumed
     ]);
     expect(site.fields['upload'], {'token': 'tok', 'files': 'alt.pdf,neu.pdf'});
     final save = site.fields[EduvidualClient.fnSaveSubmission]!;
@@ -173,6 +174,40 @@ void main() {
     final store = await connected(site);
     await store.saveSubmission(_task, html: 'x', handIn: true);
     expect(site.log, [EduvidualClient.fnSaveSubmission, EduvidualClient.fnSubmission]);
+  });
+
+  test('"handed in" only when Eduvidual says so', () async {
+    final site = _Site(statuses: [_status('draft', canSubmit: false)]);
+    final store = await connected(site);
+    await expectLater(
+      store.saveSubmission(_task, html: 'x', handIn: true),
+      throwsA(isA<EduvidualException>().having((e) => e.code, 'code', 'notsubmitted')),
+    );
+    expect(site.log.where((l) => l == EduvidualClient.fnSubmitForGrading), isEmpty);
+  });
+
+  test('before the first save the assignment settings tell what can be handed in', () async {
+    final site = _Site(statuses: [
+      {
+        'lastattempt': {'canedit': true, 'cansubmit': false},
+      },
+    ]);
+    final store = await connected(site);
+    const task = EduvidualAssignment(cmid: 1, courseId: 1, courseName: '', name: '', assignId: 1, fileSubmission: true);
+    final edit = await store.submissionEdit(task);
+    expect((edit.started, edit.textEnabled, edit.filesEnabled, edit.canEdit), (false, false, true, true));
+    final parsed = EduvidualAssignment.fromJson({
+      'cmid': 1,
+      'id': 2,
+      'configs': [
+        {'plugin': 'onlinetext', 'subtype': 'assignsubmission', 'name': 'enabled', 'value': '1'},
+        {'plugin': 'file', 'subtype': 'assignsubmission', 'name': 'enabled', 'value': '0'},
+        {'plugin': 'file', 'subtype': 'assignfeedback', 'name': 'enabled', 'value': '1'},
+      ],
+    });
+    expect((parsed.textSubmission, parsed.fileSubmission), (true, false));
+    final cached = EduvidualAssignment.fromJson(parsed.toJson());
+    expect((cached.textSubmission, cached.fileSubmission), (true, false));
   });
 
   test('a draft save never hands in, and unchanged files are left out', () async {

@@ -5665,6 +5665,18 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Nachricht'**
   String get eduvidualMessage;
+
+  /// No description provided for @eduvidualUnread.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =0{Keine neuen Mitteilungen} =1{1 neue Mitteilung} other{{count} neue Mitteilungen}}'**
+  String eduvidualUnread(int count);
+
+  /// No description provided for @eduvidualOverviewHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Kurse, Foren und Noten'**
+  String get eduvidualOverviewHint;
 }
 
 class _AppLocalizationsDelegate

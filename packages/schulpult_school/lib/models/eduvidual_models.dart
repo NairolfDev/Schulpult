@@ -205,6 +205,8 @@ class EduvidualAssignment {
     this.submission,
     this.drafts = false,
     this.statement = false,
+    this.textSubmission = false,
+    this.fileSubmission = false,
   });
 
   factory EduvidualAssignment.fromJson(Map<String, dynamic> j, {int? courseId, String? courseName}) => EduvidualAssignment(
@@ -229,7 +231,15 @@ class EduvidualAssignment {
         statement: j.containsKey('requiresubmissionstatement')
             ? _int(j['requiresubmissionstatement']) == 1
             : j['statement'] == true,
+        textSubmission: j.containsKey('configs') ? _submissionPlugin(j['configs'], 'onlinetext') : j['textSubmission'] == true,
+        fileSubmission: j.containsKey('configs') ? _submissionPlugin(j['configs'], 'file') : j['fileSubmission'] == true,
       );
+
+  /// `configs` of `mod_assign_get_assignments`: is the submission plugin on?
+  static bool _submissionPlugin(Object? configs, String plugin) => [
+        for (final c in (configs is List ? configs : const []))
+          if (c is Map && c['subtype'] == 'assignsubmission' && c['plugin'] == plugin && c['name'] == 'enabled') '${c['value']}',
+      ].contains('1');
 
   /// Course module id: stable, used for links and done-state.
   final int cmid;
@@ -260,6 +270,10 @@ class EduvidualAssignment {
   /// Handing in needs the "my own work" statement.
   final bool statement;
 
+  /// Online text / file submissions are switched on.
+  final bool textSubmission;
+  final bool fileSubmission;
+
   /// Stable key for done-state and reminders: changes with a new attempt,
   /// so a returned assignment shows up as open again (SchulSync rule).
   String get key => 'm${cmid}_${submission?.attempt ?? 0}';
@@ -278,6 +292,8 @@ class EduvidualAssignment {
         submission: s,
         drafts: drafts,
         statement: statement,
+        textSubmission: textSubmission,
+        fileSubmission: fileSubmission,
       );
 
   Uri viewUri(String siteUrl) =>
@@ -297,6 +313,8 @@ class EduvidualAssignment {
         'submission': submission?.toJson(),
         'drafts': drafts,
         'statement': statement,
+        'textSubmission': textSubmission,
+        'fileSubmission': fileSubmission,
       };
 }
 
@@ -311,9 +329,14 @@ class EduvidualSubmissionEdit {
     this.files = const [],
     this.canEdit = false,
     this.canSubmit = false,
+    this.started = true,
   });
 
   final EduvidualSubmissionState state;
+
+  /// Moodle has a submission record; before the first save it has none and
+  /// tells nothing about the enabled plugins (see [orFrom]).
+  final bool started;
   final bool textEnabled;
 
   /// The online text as saved (HTML).
@@ -359,8 +382,21 @@ class EduvidualSubmissionEdit {
       files: files,
       canEdit: last['canedit'] == true,
       canSubmit: last['cansubmit'] == true,
+      started: sub.isNotEmpty,
     );
   }
+
+  /// Before the first save: which parts [a] allows, from its settings.
+  EduvidualSubmissionEdit orFrom(EduvidualAssignment a) => started
+      ? this
+      : EduvidualSubmissionEdit(
+          state: state,
+          textEnabled: a.textSubmission,
+          filesEnabled: a.fileSubmission,
+          canEdit: canEdit,
+          canSubmit: canSubmit,
+          started: false,
+        );
 }
 
 /// A deadline from the Moodle timeline (any activity: quiz, assignment, …).

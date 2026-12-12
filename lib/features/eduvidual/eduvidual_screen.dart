@@ -748,13 +748,15 @@ class _DiscussionPage extends StatelessWidget {
                         for (final f in p.attachments)
                           MaterialTile(
                             controller: controller,
+                            // Post id, not the forum: two posts may attach the same name.
                             material: CourseMaterial(
                               courseId: forum.courseId,
-                              moduleId: forum.cmid,
+                              moduleId: p.id,
                               module: 'forum',
                               name: f.name,
                               subtitle: discussion.subject,
                               file: f,
+                              moduleUrl: '${store.siteUrl}/mod/forum/discuss.php?d=${discussion.id}',
                             ),
                           ),
                       ],

@@ -2077,5 +2077,14 @@
   "eduvidualSend": "Senden",
   "eduvidualNewDiscussion": "Neues Thema",
   "eduvidualSubject": "Betreff",
-  "eduvidualMessage": "Nachricht"
+  "eduvidualMessage": "Nachricht",
+  "eduvidualUnread": "{count, plural, =0{Keine neuen Mitteilungen} =1{1 neue Mitteilung} other{{count} neue Mitteilungen}}",
+  "@eduvidualUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "eduvidualOverviewHint": "Kurse, Foren und Noten"
 }

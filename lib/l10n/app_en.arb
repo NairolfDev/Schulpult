@@ -941,5 +941,7 @@
   "eduvidualSend": "Send",
   "eduvidualNewDiscussion": "New discussion",
   "eduvidualSubject": "Subject",
-  "eduvidualMessage": "Message"
+  "eduvidualMessage": "Message",
+  "eduvidualUnread": "{count, plural, =0{No new notifications} =1{1 new notification} other{{count} new notifications}}",
+  "eduvidualOverviewHint": "Courses, forums and grades"
 }

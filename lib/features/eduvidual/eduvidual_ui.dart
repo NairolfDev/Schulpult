@@ -444,7 +444,7 @@ class EduvidualHomeCard extends StatelessWidget {
     // Once, where the folder sync runs (on a phone: at a monitor).
     final offer = store.docsFolder == null && !store.docsOffered && EduvidualStore.canSyncDocs && !controller.isDemo;
     final due = store.dueWithin(14);
-    if (due.isEmpty) return offer ? _DocsOfferCard(store: store) : const SizedBox.shrink();
+    final unread = store.unreadNotifications;
     final dueCard = SectionCard(
       title: l10n.homeCardEduvidual,
       icon: Icons.school_outlined,
@@ -452,9 +452,20 @@ class EduvidualHomeCard extends StatelessWidget {
         onPressed: () => unawaited(openEduvidual(context, controller)),
         child: Text(l10n.eduvidualCourses),
       ),
-      onTap: () => context.go('/tasks?tab=homework'),
+      onTap: due.isEmpty ? () => unawaited(openEduvidual(context, controller)) : () => context.go('/tasks?tab=homework'),
       child: Column(
         children: [
+          if (due.isEmpty || unread > 0)
+            Row(children: [
+              Icon(unread > 0 ? Icons.notifications_active : Icons.notifications_none, size: 18, color: colors.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  due.isEmpty && unread == 0 ? l10n.eduvidualOverviewHint : l10n.eduvidualUnread(unread),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ]),
           for (final a in due.take(4))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),

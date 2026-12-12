@@ -117,6 +117,15 @@ MockClient eduvidualSite(List<Map<String, String>> calls, {bool Function()? offl
       final page = f['offset'] == '0' ? 'courses_page1' : 'courses_last_empty';
       return http.Response.bytes(File('test/fixtures/eduvidual/$page.json').readAsBytesSync(), 200);
     }
+    if (fn == EduvidualClient.fnSubmission && calls.any((c) => c['wsfunction'] == EduvidualClient.fnSubmitForGrading)) {
+      return eduvidualOk({
+        'lastattempt': {
+          'submission': {'status': 'submitted', 'plugins': <Object>[]},
+          'canedit': false,
+          'cansubmit': false,
+        },
+      });
+    }
     return eduvidualOk(eduvidualAnswers[fn] ?? {'courses': [], 'events': [], 'grades': []});
   });
 }

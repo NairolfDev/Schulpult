@@ -49,12 +49,12 @@ class EduvidualException implements Exception {
   String toString() => 'EduvidualException(${kind.name}${code == null ? '' : ', $code'}): $message';
 }
 
-/// Read-only client for Eduvidual (https://www.eduvidual.at), a Moodle site.
+/// Client for Eduvidual (https://www.eduvidual.at), a Moodle site.
 ///
 /// Port of SchulSync's `adapters/eduvidual.py` (web service route) plus the
-/// browser (SSO) login of the official Moodle app. It only calls the
-/// functions in [readOnlyFunctions]: it never submits, completes or changes
-/// anything in Eduvidual.
+/// browser (SSO) login of the official Moodle app. Reading calls only the
+/// functions in [readOnlyFunctions]; the few in [writeFunctions] (hand in,
+/// post, mark read) only go out through their named methods.
 class EduvidualClient {
   EduvidualClient({
     http.Client? httpClient,

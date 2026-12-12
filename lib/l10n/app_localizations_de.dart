@@ -3485,4 +3485,19 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get eduvidualMessage => 'Nachricht';
+
+  @override
+  String eduvidualUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count neue Mitteilungen',
+      one: '1 neue Mitteilung',
+      zero: 'Keine neuen Mitteilungen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get eduvidualOverviewHint => 'Kurse, Foren und Noten';
 }

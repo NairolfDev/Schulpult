@@ -92,6 +92,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Test 1'), findsOneWidget);
     expect(find.text('7,50 (75,00 %)'), findsOneWidget);
+
+    // Desktop width: same pages, no overflow.
+    setWindowSize(tester, const Size(1600, 1000));
+    await tester.pumpAndSettle();
+    await back();
+    await tester.pumpAndSettle();
+    expect(find.text('Mitteilungen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('handing in asks first and only then sends', (tester) async {

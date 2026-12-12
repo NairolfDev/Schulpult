@@ -48,3 +48,17 @@ Der Nutzer will Eduvidual komplett in Schulpult, auch in der Web-App: „das ori
 5. Schreiben: Abgabe, Forum, gelesen markieren. Jeweils Client, Store, UI und Tests.
 6. Datenschutz/README, `flutter analyze`, `flutter test`, Wear-Test.
 Version 4.2.0 erst nach Freigabe durch den Nutzer.
+
+## Stand nach der Umsetzung (12.12.2026)
+- Abweichungen vom Plan:
+  - `readOnlyFunctions` bleibt unverändert. Daneben gibt es die eigene Liste `writeFunctions`, die nur `_write` sendet.
+  - Kalender über `core_calendar_get_calendar_upcoming_view`.
+  - Die Detail-Modelle parsen die Moodle-Antwort direkt (`listFrom`). Der Store cacht die rohe Antwort.
+- Auto-Login für Tests ist **nicht** gebaut. `tool_mobile_get_autologin_key` braucht den `privatetoken` und den User-Agent der Moodle-App, und es ist ratenbegrenzt. Tests und „In Eduvidual öffnen“ öffnen den normalen Link, der Browser kann dabei nach der Anmeldung fragen.
+- Inhalte (Seiten, Beiträge, Labels) werden als Text dargestellt, ohne Bilder, Tabellen und Einbettungen.
+- Abgabe:
+  - Vor der ersten Speicherung kommen die erlaubten Teile aus den `configs` der Aufgabe.
+  - Nach „Abgeben“ wird der Status neu gelesen. Nur „submitted“ gilt als abgegeben.
+  - Alle Dateien zu entfernen geht in Schulpult nicht (ponytail), das geht nur über Eduvidual.
+- Web: Laut `curl` mit `Origin` sendet eduvidual.at CORS `*` auch für `upload.php` und `pluginfile.php`.
+- Nicht gegen das echte Eduvidual getestet. Das Schreiben prüft der Nutzer zuerst an einer harmlosen Aufgabe.

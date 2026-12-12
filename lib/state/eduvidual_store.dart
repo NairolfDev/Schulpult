@@ -16,7 +16,8 @@ import 'package:units/core/storage/local_cache.dart';
 /// Eduvidual (Moodle) linked to the active school profile: account, courses,
 /// assignments with submission/grade, timeline deadlines and the local
 /// "done" ticks. Offline first: everything is cached per profile and shown
-/// before the next sync. Only reads from Eduvidual.
+/// before the next sync. The sync only reads; changes (submissions, posts)
+/// happen only on the user's action (see "writes").
 class EduvidualStore extends ChangeNotifier {
   EduvidualStore({
     required this._cache,
@@ -847,7 +848,7 @@ class EduvidualStore extends ChangeNotifier {
 
   /// What the submission of [a] holds now (always fresh: before a change).
   Future<EduvidualSubmissionEdit> submissionEdit(EduvidualAssignment a) async =>
-      EduvidualSubmissionEdit.fromStatus(await (await _online()).submissionDetails(a.assignId!));
+      EduvidualSubmissionEdit.fromStatus(await (await _online()).submissionDetails(a.assignId!)).orFrom(a);
 
   /// Changes the submission of [a]: [html] as online text, [files] as the
   /// complete new file list (kept old files are loaded and sent again, so
@@ -874,9 +875,20 @@ class EduvidualStore extends ChangeNotifier {
     // without an upload); Eduvidual's page can do that.
     if (html != null || itemId != null) await client.saveSubmission(id, html: html, filesItemId: itemId);
     if (handIn) {
+      Future<EduvidualSubmissionState> state() async =>
+          EduvidualSubmissionEdit.fromStatus(await client.submissionDetails(id)).state;
       final now = EduvidualSubmissionEdit.fromStatus(await client.submissionDetails(id));
       if (now.state != EduvidualSubmissionState.submitted && now.canSubmit) {
         await client.submitForGrading(id, acceptStatement: acceptStatement);
+      }
+      // Never "handed in" on Schulpult's word alone.
+      if (now.state != EduvidualSubmissionState.submitted && await state() != EduvidualSubmissionState.submitted) {
+        await refresh();
+        throw const EduvidualException(
+          EduvidualErrorKind.denied,
+          'Eduvidual hat die Abgabe gespeichert, aber nicht eingereicht. Prüfe sie in Eduvidual.',
+          code: 'notsubmitted',
+        );
       }
     }
     await setTextDraft('assign:${a.cmid}', null);
