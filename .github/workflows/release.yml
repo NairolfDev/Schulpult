@@ -45,7 +45,7 @@ env:
 jobs:
   meta:
     name: Version
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, ARM64, raspberry-pi]
     outputs:
       version: ${{ steps.v.outputs.version }}
       build: ${{ steps.v.outputs.build }}
@@ -334,7 +334,7 @@ jobs:
 
   release:
     name: Publish GitHub release
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, ARM64, raspberry-pi]
     needs: [meta, android, linux, windows, macos, ios]
     if: needs.meta.outputs.publish == 'true'
     permissions:

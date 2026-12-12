@@ -17,30 +17,39 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    runs-on: ${{ fromJSON(github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/schulpult-light-v')) && '["self-hosted","linux","ARM64","raspberry-pi"]' || '["ubuntu-24.04-arm"]') }}
+    timeout-minutes: 40
+    env:
+      VERIFY_IMAGE: local/schulpult-light:ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s server/light -p 'test_*.py'
-      - run: docker build -f server/light/Dockerfile -t local/schulpult-light:verified .
+      - run: docker build -f server/light/Dockerfile -t "$VERIFY_IMAGE" .
       - run: |
           echo '{"today":"2026-12-11"}' |
-            docker run --rm --network none -i --entrypoint /app/school-fetch local/schulpult-light:verified |
+            docker run --rm --network none -i --entrypoint /app/school-fetch "$VERIFY_IMAGE" |
             python3 -c 'import json,sys; assert json.load(sys.stdin)=={"errors":[]}'
-          docker run --rm --network none --tmpfs /state:uid=1000,gid=1000 local/schulpult-light:verified init
+          docker run --rm --network none --tmpfs /state:uid=1000,gid=1000 "$VERIFY_IMAGE" init
       - if: startsWith(github.ref, 'refs/tags/schulpult-light-v')
-        run: docker save local/schulpult-light:verified | gzip > schulpult-light-arm64.tar.gz
+        shell: bash
+        run: |
+          printf 'FROM %s\n' "$VERIFY_IMAGE" |
+            docker buildx build --tag local/schulpult-light:verified \
+            --output type=docker,dest=- - | gzip > schulpult-light-arm64.tar.gz
       - if: startsWith(github.ref, 'refs/tags/schulpult-light-v')
         uses: actions/upload-artifact@v4
         with:
           name: light-arm64
           path: schulpult-light-arm64.tar.gz
+      - name: Remove test image
+        if: always()
+        run: docker image rm "$VERIFY_IMAGE" || true
   release:
     if: startsWith(github.ref, 'refs/tags/schulpult-light-v')
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, ARM64, raspberry-pi]
     permissions:
       contents: write
     steps:
