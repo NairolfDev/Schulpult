@@ -509,3 +509,325 @@ String? subjectCodeFor(String courseName, Map<String, String> longNames) {
   }
   return null;
 }
+
+// ------------------------------------------------------------ activities
+//
+// Parsed straight from the Moodle answers, which the store caches as they
+// are (offline): no own JSON format to keep in step.
+
+List<Map<String, dynamic>> _maps(Object? list) => [
+      for (final e in (list is List ? list : const []))
+        if (e is Map) e.cast<String, dynamic>(),
+    ];
+
+Map<String, dynamic> _map(Object? v) => v is Map ? v.cast<String, dynamic>() : const {};
+
+/// A `page` activity (`mod_page_get_pages_by_courses`).
+class EduvidualPage {
+  const EduvidualPage({required this.cmid, required this.name, this.intro = '', this.content = ''});
+
+  final int cmid;
+  final String name;
+  final String intro;
+
+  /// HTML.
+  final String content;
+
+  static List<EduvidualPage> listFrom(Object? body) => [
+        for (final p in _maps(_map(body)['pages']))
+          if (_int(p['coursemodule']) != null)
+            EduvidualPage(
+              cmid: _int(p['coursemodule'])!,
+              name: _str(p['name']),
+              intro: _str(p['intro']),
+              content: _str(p['content']),
+            ),
+      ];
+}
+
+/// A forum (`mod_forum_get_forums_by_courses`); `type == 'news'` is the
+/// announcements forum of a course.
+class EduvidualForum {
+  const EduvidualForum({
+    required this.id,
+    required this.cmid,
+    required this.courseId,
+    required this.name,
+    this.type = 'general',
+    this.intro = '',
+    this.canStart = false,
+  });
+
+  final int id;
+  final int cmid;
+  final int courseId;
+  final String name;
+  final String type;
+  final String intro;
+
+  /// The user may start a discussion.
+  final bool canStart;
+
+  bool get isNews => type == 'news';
+
+  static List<EduvidualForum> listFrom(Object? body) => [
+        for (final f in _maps(body))
+          if (_int(f['id']) != null)
+            EduvidualForum(
+              id: _int(f['id'])!,
+              cmid: _int(f['cmid']) ?? 0,
+              courseId: _int(f['course']) ?? 0,
+              name: _str(f['name']),
+              type: _str(f['type']).isEmpty ? 'general' : _str(f['type']),
+              intro: _str(f['intro']),
+              canStart: f['cancreatediscussions'] == true,
+            ),
+      ];
+}
+
+/// A discussion in a forum list (`mod_forum_get_forum_discussions`).
+class EduvidualDiscussion {
+  const EduvidualDiscussion({
+    required this.id,
+    required this.subject,
+    this.message = '',
+    this.author = '',
+    this.created,
+    this.modified,
+    this.replies = 0,
+    this.pinned = false,
+  });
+
+  /// Discussion id (not the first post's id).
+  final int id;
+  final String subject;
+
+  /// HTML of the first post.
+  final String message;
+  final String author;
+  final DateTime? created;
+  final DateTime? modified;
+  final int replies;
+  final bool pinned;
+
+  static List<EduvidualDiscussion> listFrom(Object? body) => [
+        for (final d in _maps(_map(body)['discussions']))
+          if (_int(d['discussion']) != null)
+            EduvidualDiscussion(
+              id: _int(d['discussion'])!,
+              subject: _str(d['subject']).isNotEmpty ? _str(d['subject']) : _str(d['name']),
+              message: _str(d['message']),
+              author: _str(d['userfullname']),
+              created: _ts(d['created']),
+              modified: _ts(d['timemodified']) ?? _ts(d['modified']),
+              replies: _int(d['numreplies']) ?? 0,
+              pinned: d['pinned'] == true,
+            ),
+      ];
+}
+
+/// A post of a discussion (`mod_forum_get_discussion_posts`).
+class EduvidualPost {
+  const EduvidualPost({
+    required this.id,
+    this.parentId,
+    this.subject = '',
+    this.message = '',
+    this.author = '',
+    this.at,
+    this.canReply = false,
+    this.attachments = const [],
+  });
+
+  final int id;
+  final int? parentId;
+  final String subject;
+
+  /// HTML.
+  final String message;
+  final String author;
+  final DateTime? at;
+  final bool canReply;
+  final List<EduvidualFile> attachments;
+
+  static List<EduvidualPost> listFrom(Object? body) {
+    final posts = [
+      for (final p in _maps(_map(body)['posts']))
+        if (_int(p['id']) != null && p['isdeleted'] != true)
+          EduvidualPost(
+            id: _int(p['id'])!,
+            parentId: (_int(p['parentid']) ?? 0) > 0 ? _int(p['parentid']) : null,
+            subject: _str(p['subject']),
+            message: _str(p['message']),
+            author: _str(_map(p['author'])['fullname']),
+            at: _ts(p['timecreated']),
+            canReply: _map(p['capabilities'])['reply'] == true,
+            attachments: [
+              for (final a in _maps(p['attachments']))
+                if (_str(a['url']).isNotEmpty)
+                  EduvidualFile(
+                    name: _str(a['filename']),
+                    url: _str(a['url']),
+                    size: _int(a['filesize']) ?? 0,
+                    mimeType: _str(a['mimetype']),
+                  ),
+            ],
+          ),
+    ];
+    // Oldest first, like a conversation.
+    posts.sort((a, b) => (a.at ?? DateTime(0)).compareTo(b.at ?? DateTime(0)));
+    return posts;
+  }
+}
+
+/// A quiz (`mod_quiz_get_quizzes_by_courses`).
+class EduvidualQuiz {
+  const EduvidualQuiz({
+    required this.id,
+    required this.cmid,
+    required this.courseId,
+    required this.name,
+    this.intro = '',
+    this.opens,
+    this.closes,
+    this.timeLimit,
+    this.maxAttempts = 0,
+    this.maxGrade,
+  });
+
+  final int id;
+  final int cmid;
+  final int courseId;
+  final String name;
+  final String intro;
+  final DateTime? opens;
+  final DateTime? closes;
+  final Duration? timeLimit;
+
+  /// 0 = unlimited.
+  final int maxAttempts;
+  final double? maxGrade;
+
+  static List<EduvidualQuiz> listFrom(Object? body) => [
+        for (final q in _maps(_map(body)['quizzes']))
+          if (_int(q['id']) != null)
+            EduvidualQuiz(
+              id: _int(q['id'])!,
+              cmid: _int(q['coursemodule']) ?? 0,
+              courseId: _int(q['course']) ?? 0,
+              name: _str(q['name']),
+              intro: _str(q['intro']),
+              opens: _ts(q['timeopen']),
+              closes: _ts(q['timeclose']),
+              timeLimit: (_int(q['timelimit']) ?? 0) > 0 ? Duration(seconds: _int(q['timelimit'])!) : null,
+              maxAttempts: _int(q['attempts']) ?? 0,
+              maxGrade: (q['grade'] as num?)?.toDouble(),
+            ),
+      ];
+}
+
+/// One attempt of a quiz (`mod_quiz_get_user_attempts`).
+class EduvidualQuizAttempt {
+  const EduvidualQuizAttempt({required this.number, required this.state, this.started, this.finished, this.sumGrades});
+
+  final int number;
+
+  /// `inprogress`, `overdue`, `finished`, `abandoned`.
+  final String state;
+  final DateTime? started;
+  final DateTime? finished;
+
+  /// Raw points (scaled to the quiz grade only by the best grade).
+  final double? sumGrades;
+
+  static List<EduvidualQuizAttempt> listFrom(Object? body) => [
+        for (final a in _maps(_map(body)['attempts']))
+          EduvidualQuizAttempt(
+            number: _int(a['attempt']) ?? 0,
+            state: _str(a['state']),
+            started: _ts(a['timestart']),
+            finished: _ts(a['timefinish']),
+            sumGrades: (a['sumgrades'] as num?)?.toDouble(),
+          ),
+      ];
+}
+
+/// A row of the user's grade report of one course
+/// (`gradereport_user_get_grade_items`).
+class EduvidualGradeItem {
+  const EduvidualGradeItem({
+    required this.name,
+    this.type = 'mod',
+    this.module = '',
+    this.cmid,
+    this.grade = '',
+    this.percent = '',
+    this.range = '',
+    this.feedback = '',
+  });
+
+  final String name;
+
+  /// `course` (total), `category`, `mod`, `manual`.
+  final String type;
+  final String module;
+  final int? cmid;
+  final String grade;
+  final String percent;
+  final String range;
+
+  /// HTML.
+  final String feedback;
+
+  bool get isTotal => type == 'course';
+  bool get hasGrade => grade.isNotEmpty && grade != '-';
+
+  static List<EduvidualGradeItem> listFrom(Object? body) => [
+        for (final u in _maps(_map(body)['usergrades']).take(1))
+          for (final g in _maps(u['gradeitems']))
+            EduvidualGradeItem(
+              name: _str(g['itemname']),
+              type: _str(g['itemtype']).isEmpty ? 'mod' : _str(g['itemtype']),
+              module: _str(g['itemmodule']),
+              cmid: _int(g['cmid']),
+              grade: _str(g['gradeformatted']),
+              percent: _str(g['percentageformatted']),
+              range: _str(g['rangeformatted']),
+              feedback: _str(g['feedback']),
+            ),
+      ];
+}
+
+/// A notification (`message_popup_get_popup_notifications`).
+class EduvidualNotification {
+  const EduvidualNotification({required this.id, required this.subject, this.text = '', this.url, this.at, this.read = false});
+
+  final int id;
+  final String subject;
+  final String text;
+  final String? url;
+  final DateTime? at;
+  final bool read;
+
+  EduvidualNotification asRead() => EduvidualNotification(id: id, subject: subject, text: text, url: url, at: at, read: true);
+
+  static List<EduvidualNotification> listFrom(Object? body) => [
+        for (final n in _maps(_map(body)['notifications']))
+          if (_int(n['id']) != null)
+            EduvidualNotification(
+              id: _int(n['id'])!,
+              subject: _str(n['subject']),
+              text: _str(n['smallmessage']).isNotEmpty ? _str(n['smallmessage']) : _str(n['fullmessage']),
+              url: _str(n['contexturl']).isEmpty ? null : _str(n['contexturl']),
+              at: _ts(n['timecreated']),
+              read: n['read'] == true,
+            ),
+      ];
+}
+
+/// Calendar events (`core_calendar_get_calendar_upcoming_view`): lessons,
+/// exams entered by teachers, deadlines.
+List<EduvidualEvent> eduvidualCalendarFrom(Object? body) => [
+      for (final e in _maps(_map(body)['events']))
+        if (_int(e['id']) != null) EduvidualEvent.fromJson(e),
+    ];

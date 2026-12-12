@@ -76,6 +76,15 @@ class EduvidualClient {
   static const fnActionEvents = 'core_calendar_get_action_events_by_timesort';
   static const fnContents = 'core_course_get_contents';
   static const fnCourseGrades = 'gradereport_overview_get_course_grades';
+  static const fnPages = 'mod_page_get_pages_by_courses';
+  static const fnForums = 'mod_forum_get_forums_by_courses';
+  static const fnDiscussions = 'mod_forum_get_forum_discussions';
+  static const fnPosts = 'mod_forum_get_discussion_posts';
+  static const fnQuizzes = 'mod_quiz_get_quizzes_by_courses';
+  static const fnQuizAttempts = 'mod_quiz_get_user_attempts';
+  static const fnGradeItems = 'gradereport_user_get_grade_items';
+  static const fnCalendar = 'core_calendar_get_calendar_upcoming_view';
+  static const fnNotifications = 'message_popup_get_popup_notifications';
 
   /// Read-only guarantee: nothing outside this set is ever sent.
   static const readOnlyFunctions = {
@@ -86,6 +95,15 @@ class EduvidualClient {
     fnActionEvents,
     fnContents,
     fnCourseGrades,
+    fnPages,
+    fnForums,
+    fnDiscussions,
+    fnPosts,
+    fnQuizzes,
+    fnQuizAttempts,
+    fnGradeItems,
+    fnCalendar,
+    fnNotifications,
   };
 
   final http.Client _http;
@@ -340,6 +358,38 @@ class EduvidualClient {
       return const {};
     }
   }
+
+  // Activity details: the raw Moodle answer (the store caches it as it is,
+  // the models parse it with `listFrom`).
+
+  /// Pages of [courseIds] ([EduvidualPage.listFrom]).
+  Future<Object?> pages(List<int> courseIds) => _call(fnPages, {'courseids': courseIds});
+
+  /// Forums of [courseIds] ([EduvidualForum.listFrom]).
+  Future<Object?> forums(List<int> courseIds) => _call(fnForums, {'courseids': courseIds});
+
+  /// Discussions of a forum, newest first ([EduvidualDiscussion.listFrom]).
+  Future<Object?> discussions(int forumId, {int perPage = 50}) =>
+      _call(fnDiscussions, {'forumid': forumId, 'sortorder': -1, 'page': 0, 'perpage': perPage});
+
+  /// Posts of a discussion ([EduvidualPost.listFrom]).
+  Future<Object?> posts(int discussionId) => _call(fnPosts, {'discussionid': discussionId});
+
+  /// Quizzes of [courseIds] ([EduvidualQuiz.listFrom]).
+  Future<Object?> quizzes(List<int> courseIds) => _call(fnQuizzes, {'courseids': courseIds});
+
+  /// The user's attempts of a quiz ([EduvidualQuizAttempt.listFrom]).
+  Future<Object?> quizAttempts(int quizId) => _call(fnQuizAttempts, {'quizid': quizId, 'status': 'all'});
+
+  /// The user's grade report of a course ([EduvidualGradeItem.listFrom]).
+  Future<Object?> gradeItems(int courseId, int userId) => _call(fnGradeItems, {'courseid': courseId, 'userid': userId});
+
+  /// Upcoming calendar events ([eduvidualCalendarFrom]).
+  Future<Object?> calendar() => _call(fnCalendar, const {});
+
+  /// Latest notifications ([EduvidualNotification.listFrom]).
+  Future<Object?> notifications(int userId, {int limit = 50}) =>
+      _call(fnNotifications, {'useridto': userId, 'limit': limit, 'offset': 0, 'newestfirst': 1});
 
   /// Moodle file URLs need the token to download (`pluginfile.php` →
   /// `webservice/pluginfile.php?token=…`). Only for opening in the browser.

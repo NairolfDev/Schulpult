@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:android_file_picker/android_file_picker.dart';
@@ -34,6 +35,14 @@ class EduvidualStore extends ChangeNotifier {
 
   /// Lean course contents for offline use (dropped by "clear cache").
   static const contentsKey = 'eduvidual_contents';
+
+  /// Activity details (pages, forums, grades, …) as Moodle sent them, for
+  /// offline use (dropped by "clear cache").
+  static const detailsKey = 'eduvidual_details';
+
+  /// Cap of the details cache (JSON characters): on the web the cache lives
+  /// in localStorage (about 5 MB for everything); the oldest go first.
+  static int detailsLimit = 1500000;
 
   final LocalCache _cache;
   final EduvidualClient Function() _clientFactory;
@@ -73,6 +82,10 @@ class EduvidualStore extends ChangeNotifier {
   // would put MBs into the preferences).
   final Map<int, List<EduvidualSection>> _fullContents = {};
   Map<int, List<EduvidualSection>> _cachedContents = {};
+  // Insertion order = age: a fresh answer moves to the end.
+  final Map<String, Object?> _details = {};
+  bool _detailsSaveQueued = false;
+  DateTime? _detailsSyncedAt;
   DateTime? _contentsSyncedAt;
   bool _contentsCleared = false;
   Future<void>? _contentsFuture;
@@ -207,6 +220,9 @@ class EduvidualStore extends ChangeNotifier {
           '${e.key}': ?DateTime.tryParse('${e.value}'),
       };
       _readContents(await _cache.loadSnapshot(scope, contentsKey));
+      final details = await _cache.loadSnapshot(scope, detailsKey);
+      _detailsSyncedAt = DateTime.tryParse('${details?['syncedAt']}');
+      if (details?['items'] case final Map items) _details.addAll(items.cast<String, Object?>());
     }
     notifyListeners();
   }
@@ -247,6 +263,8 @@ class EduvidualStore extends ChangeNotifier {
     _cachedContents = {};
     _contentsSyncedAt = null;
     _contentsCleared = false;
+    _details.clear();
+    _detailsSyncedAt = null;
     if (notify) notifyListeners();
   }
 
@@ -299,6 +317,7 @@ class EduvidualStore extends ChangeNotifier {
       await _cache.clearEduvidualToken(scope);
       await _cache.saveSnapshot(scope, snapshotKey, const {});
       await _cache.saveSnapshot(scope, contentsKey, const {});
+      await _cache.saveSnapshot(scope, detailsKey, const {});
       await MaterialFiles.deleteAll(scope);
     }
     _client?.close();
@@ -313,6 +332,8 @@ class EduvidualStore extends ChangeNotifier {
     _fullContents.clear();
     _cachedContents = {};
     _contentsSyncedAt = null;
+    _details.clear();
+    _detailsSyncedAt = null;
     notifyListeners();
   }
 
@@ -569,6 +590,7 @@ class EduvidualStore extends ChangeNotifier {
     // nothing left to do; after a failed sync it still runs every 6 h.
     if (docsDue) await syncDocuments();
     await prefetchContents();
+    await prefetchDetails();
   }
 
   /// The offline contents went with "clear cache": the extras of the sync
@@ -578,6 +600,8 @@ class EduvidualStore extends ChangeNotifier {
   /// fetch.
   void forgetContentsSync() {
     _contentsCleared = true;
+    _details.clear(); // the snapshot went with "clear cache"
+    _detailsSyncedAt = null;
     if (_docsFuture != null) unawaited(prefetchContents());
   }
 
@@ -644,6 +668,148 @@ class EduvidualStore extends ChangeNotifier {
       _contentsSyncedAt = null; // broken cache: the next sync rebuilds it
       _cachedContents = {};
     }
+  }
+
+  // ------------------------------------------------------------------ details
+
+  /// What the cache holds for [key], parsed; null if nothing. For a first
+  /// paint before [detail] answers.
+  T? cachedDetail<T>(String key, T Function(Object? json) parse) {
+    if (!_details.containsKey(key)) return null;
+    try {
+      return parse(_details[key]);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Network first, else (offline, Eduvidual down) the cached answer. A dead
+  /// login always fails, so "sign in again" shows.
+  Future<T> detail<T>(String key, Future<Object?> Function(EduvidualClient c) fetch, T Function(Object? json) parse) async {
+    final scope = _scope;
+    final client = await _ensureClient();
+    if (client == null) {
+      final cached = cachedDetail(key, parse);
+      if (cached != null) return cached;
+      throw const EduvidualException(EduvidualErrorKind.auth, 'Nicht mit Eduvidual verbunden.');
+    }
+    try {
+      final json = leanJson(await fetch(client));
+      final value = parse(json);
+      if (scope == _scope && scope != null) {
+        _details
+          ..remove(key)
+          ..[key] = json;
+        _saveDetails(scope);
+      }
+      return value;
+    } on EduvidualException catch (e) {
+      if (e.kind == EduvidualErrorKind.auth) rethrow;
+      return cachedDetail(key, parse) ?? (throw e);
+    }
+  }
+
+  /// Drops inline images (base64 `data:` URLs) from Moodle HTML: they would
+  /// fill the cache; the text stays.
+  static Object? leanJson(Object? json) => switch (json) {
+        String s => s.contains('data:') ? s.replaceAll(RegExp(r'data:[a-z]+/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+'), '') : s,
+        List l => [for (final e in l) leanJson(e)],
+        Map m => {for (final e in m.entries) '${e.key}': leanJson(e.value)},
+        _ => json,
+      };
+
+  void _saveDetails(String scope) {
+    if (!_persist || _detailsSaveQueued) return;
+    _detailsSaveQueued = true;
+    // One write for all answers of this turn of the event loop.
+    Timer.run(() async {
+      _detailsSaveQueued = false;
+      if (scope != _scope) return;
+      var size = jsonEncode(_details).length;
+      while (size > detailsLimit && _details.isNotEmpty) {
+        final oldest = _details.keys.first;
+        size -= jsonEncode({oldest: _details.remove(oldest)}).length;
+      }
+      await _cache.saveSnapshot(scope, detailsKey, {
+        'syncedAt': _detailsSyncedAt?.toIso8601String(),
+        'items': _details,
+      });
+    });
+  }
+
+  int get _userId => _account?.userId ?? 0;
+  List<int> get _courseIds => [for (final c in currentCourses) c.id];
+
+  bool _allows(String fn) => _account?.allows(fn) ?? true;
+
+  // Keys of the detail cache, one per Moodle answer.
+  static const pagesKey = 'pages';
+  static const forumsKey = 'forums';
+  static const quizzesKey = 'quizzes';
+  static const calendarKey = 'calendar';
+  static const notificationsKey = 'notifications';
+  static String discussionsKey(int forumId) => 'discussions:$forumId';
+  static String postsKey(int discussionId) => 'posts:$discussionId';
+  static String attemptsKey(int quizId) => 'attempts:$quizId';
+  static String gradeItemsKey(int courseId) => 'grades:$courseId';
+
+  Future<List<EduvidualPage>> pages() => detail(pagesKey, (c) => c.pages(_courseIds), EduvidualPage.listFrom);
+  Future<List<EduvidualForum>> forums() => detail(forumsKey, (c) => c.forums(_courseIds), EduvidualForum.listFrom);
+  Future<List<EduvidualDiscussion>> discussions(int forumId) =>
+      detail(discussionsKey(forumId), (c) => c.discussions(forumId), EduvidualDiscussion.listFrom);
+  Future<List<EduvidualPost>> posts(int discussionId) =>
+      detail(postsKey(discussionId), (c) => c.posts(discussionId), EduvidualPost.listFrom);
+  Future<List<EduvidualQuiz>> quizList() => detail(quizzesKey, (c) => c.quizzes(_courseIds), EduvidualQuiz.listFrom);
+  Future<List<EduvidualQuizAttempt>> quizAttempts(int quizId) =>
+      detail(attemptsKey(quizId), (c) => c.quizAttempts(quizId), EduvidualQuizAttempt.listFrom);
+  Future<List<EduvidualGradeItem>> gradeItems(int courseId) =>
+      detail(gradeItemsKey(courseId), (c) => c.gradeItems(courseId, _userId), EduvidualGradeItem.listFrom);
+  Future<List<EduvidualEvent>> calendar() => detail(calendarKey, (c) => c.calendar(), eduvidualCalendarFrom);
+  Future<List<EduvidualNotification>> notifications() =>
+      detail(notificationsKey, (c) => c.notifications(_userId), EduvidualNotification.listFrom);
+
+  /// Unread notifications from the cache (badge).
+  int get unreadNotifications =>
+      (cachedDetail(notificationsKey, EduvidualNotification.listFrom) ?? const []).where((n) => !n.read).length;
+
+  /// Loads what the course pages show, for offline use: at most every 6 h
+  /// ([force]: now). Each part on its own: a function Eduvidual does not
+  /// allow just stays empty. Offline: the cache stays as it is.
+  Future<void> prefetchDetails({bool force = false}) async {
+    final scope = _scope;
+    final last = _detailsSyncedAt;
+    if (!_hasToken || scope == null) return;
+    if (!force && last != null && _clock().difference(last) < const Duration(hours: 6)) return;
+    Future<void> part(String fn, Future<void> Function() load) async {
+      if (_allows(fn)) await _optional(load, null);
+    }
+
+    try {
+      await part(EduvidualClient.fnNotifications, notifications);
+      await part(EduvidualClient.fnCalendar, calendar);
+      await part(EduvidualClient.fnPages, pages);
+      await part(EduvidualClient.fnQuizzes, quizList);
+      await part(EduvidualClient.fnForums, () async {
+        // Announcements of every course; other forums when opened.
+        final news = (await forums()).where((f) => f.isNews).toList();
+        if (!_allows(EduvidualClient.fnDiscussions)) return;
+        for (var i = 0; i < news.length; i += 4) {
+          await Future.wait([for (final f in news.skip(i).take(4)) _optional(() => discussions(f.id), null)]);
+        }
+      });
+      if (_allows(EduvidualClient.fnGradeItems)) {
+        final ids = _courseIds;
+        for (var i = 0; i < ids.length; i += 4) {
+          await Future.wait([for (final id in ids.skip(i).take(4)) _optional(() => gradeItems(id), null)]);
+        }
+      }
+    } on EduvidualException {
+      return; // offline or signed out: try again with the next sync
+    }
+    if (scope != _scope) return;
+    _detailsSyncedAt = _clock();
+    _saveDetails(scope);
+    notifyListeners();
   }
 
   /// Download link of a course file (with token) for the browser.
