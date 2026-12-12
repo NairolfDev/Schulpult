@@ -141,6 +141,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     _pausedAt = null;
     unawaited(SystemAccent.refresh());
     unawaited(FilesBridge.refresh());
+    unawaited(_controller.sync.syncNow());
     // Back from the background: catch up when offline or after a while away.
     if (_controller.phase == AppPhase.ready &&
         !_controller.isDemo &&
@@ -228,6 +229,7 @@ class _UnitsAppState extends State<UnitsApp> with WidgetsBindingObserver {
     unawaited(FilesBridge.refresh());
     await _controller.initialize();
     if (!mounted) return;
+    unawaited(_controller.startDeviceSync());
 
     final initialUri = await WidgetSyncService.initiallyLaunchedFromHomeWidget();
     if (mounted && initialUri != null) _handleWidgetUri(initialUri);

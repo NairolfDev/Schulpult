@@ -100,6 +100,45 @@ class LocalCache {
   }
 
   // ---------------------------------------------------------------------------
+  // Device sync (Firebase): login in secure storage, sync state in prefs
+  // ---------------------------------------------------------------------------
+
+  static const _syncAccountKey = 'units_firebase_sync';
+
+  Future<Map<String, dynamic>?> loadSyncAccount() async {
+    if (!await secretStoreAvailable()) return null;
+    try {
+      final raw = await _secureStorage.read(key: _syncAccountKey);
+      final decoded = raw == null ? null : jsonDecode(raw);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveSyncAccount(Map<String, dynamic>? account) async {
+    if (!await secretStoreAvailable()) throw const SecretStoreUnavailableException();
+    account == null
+        ? await _secureStorage.delete(key: _syncAccountKey)
+        : await _secureStorage.write(key: _syncAccountKey, value: jsonEncode(account));
+  }
+
+  /// Sync state (last merged documents) under `units_sync_<key>`.
+  Future<Map<String, dynamic>?> loadSyncState(String key) => _loadJsonMap('units_sync_$key');
+
+  Future<void> saveSyncState(String key, Map<String, dynamic>? data) async {
+    final prefs = await _prefsFuture;
+    data == null ? await prefs.remove('units_sync_$key') : await prefs.setString('units_sync_$key', jsonEncode(data));
+  }
+
+  Future<void> clearSyncStates() async {
+    final prefs = await _prefsFuture;
+    for (final key in prefs.getKeys().where((k) => k.startsWith('units_sync_')).toList()) {
+      await prefs.remove(key);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Profiles
   // ---------------------------------------------------------------------------
 
