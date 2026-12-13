@@ -13,6 +13,7 @@ import {
   SchoolGateway,
   SchoolItem,
   CourseSection,
+  EduDetail,
   DocumentSyncReport,
   SchoolSummary,
   Lesson,
@@ -99,6 +100,18 @@ const words = {
       "Verbinde deinen Eduvidual-Account, um verfügbare Einträge abzurufen.",
     eduTitle: "Eduvidual verbinden",
     eduConnected: "Eduvidual-Einträge",
+    eduDetails: "Kursaktivitäten",
+    eduAssignments: "Aufgaben",
+    eduForums: "Foren",
+    eduQuizzes: "Tests",
+    eduGrades: "Bewertungen",
+    eduUnavailable:
+      "Dieser Bereich konnte nicht geladen werden oder ist nicht freigegeben.",
+    eduShow: "Anzeigen",
+    eduStatus: "Abgabestatus",
+    eduPosts: "Beiträge",
+    eduAttempts: "Versuche",
+    eduEmpty: "Keine Einträge vorhanden.",
     courseBack: "Zurück zu den Kursen",
     courseContents: "Kursinhalte",
     courseEmpty: "Keine Kursinhalte vorhanden.",
@@ -212,6 +225,18 @@ const words = {
     eduHint: "Connect your Eduvidual account to retrieve your courses.",
     eduTitle: "Connect Eduvidual",
     eduConnected: "Eduvidual courses",
+    eduDetails: "Course activities",
+    eduAssignments: "Assignments",
+    eduForums: "Forums",
+    eduQuizzes: "Quizzes",
+    eduGrades: "Grades",
+    eduUnavailable:
+      "This section could not be loaded or is not available to you.",
+    eduShow: "Show",
+    eduStatus: "Submission status",
+    eduPosts: "Posts",
+    eduAttempts: "Attempts",
+    eduEmpty: "No entries available.",
     courseBack: "Back to courses",
     courseContents: "Course contents",
     courseEmpty: "No course contents available.",
@@ -330,6 +355,19 @@ export class SchoolShell {
   eduItems: SchoolItem[] = [];
   selectedCourse: SchoolItem | null = null;
   courseSections: CourseSection[] = [];
+  eduGroups: {
+    kind: EduDetail;
+    title: string;
+    rows: { id: number; title: string; detail: string }[];
+    error: boolean;
+    loading: boolean;
+  }[] = [];
+  eduDetailRows: { id: number; title: string; detail: string }[] = [];
+  eduDetailError = false;
+  eduDetailBusy = false;
+  eduDetailOpened = false;
+  private eduDetailRequest = 0;
+
   courseBusy = false;
   courseError = false;
   private courseRequest = 0;
@@ -756,6 +794,7 @@ export class SchoolShell {
     this.courseSections = [];
     this.courseError = false;
     this.courseBusy = true;
+    this.loadEduGroups(Number(course.id), request);
     try {
       const sections = await this.gateway.courseContents(Number(course.id));
       if (request === this.courseRequest) {
@@ -779,9 +818,164 @@ export class SchoolShell {
     ++this.courseRequest;
     this.selectedCourse = null;
     this.courseSections = [];
+    this.eduGroups = [];
+    ++this.eduDetailRequest;
+    this.eduDetailRows = [];
+    this.eduDetailBusy = false;
+    this.eduDetailOpened = false;
     this.courseBusy = false;
     this.courseError = false;
   }
+
+  private eduRecord(value: unknown): Record<string, unknown> {
+    return value !== null && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  }
+  private eduList(value: unknown): Record<string, unknown>[] {
+    return Array.isArray(value) ? value.map((x) => this.eduRecord(x)) : [];
+  }
+  private eduText(value: unknown): string {
+    return this.descriptionText(
+      typeof value === "string" || typeof value === "number"
+        ? String(value)
+        : "",
+    );
+  }
+  private async loadEduGroups(id: number, request: number) {
+    ++this.eduDetailRequest;
+    this.eduDetailRows = [];
+    this.eduDetailOpened = false;
+    this.eduDetailError = false;
+    const groups: {
+      kind: EduDetail;
+      title: string;
+      rows: { id: number; title: string; detail: string }[];
+      error: boolean;
+      loading: boolean;
+    }[] = [
+      {
+        kind: "assignments",
+        title: this.t.eduAssignments,
+        rows: [],
+        error: false,
+        loading: true,
+      },
+      {
+        kind: "forums",
+        title: this.t.eduForums,
+        rows: [],
+        error: false,
+        loading: true,
+      },
+      {
+        kind: "quizzes",
+        title: this.t.eduQuizzes,
+        rows: [],
+        error: false,
+        loading: true,
+      },
+      {
+        kind: "grades",
+        title: this.t.eduGrades,
+        rows: [],
+        error: false,
+        loading: true,
+      },
+    ];
+    this.eduGroups = groups;
+    await Promise.all(
+      groups.map(async (group) => {
+        try {
+          const data = await this.gateway.eduDetail(group.kind, id);
+          const obj = this.eduRecord(data);
+          const valid =
+            group.kind === "forums"
+              ? Array.isArray(data)
+              : group.kind === "assignments"
+                ? Array.isArray(obj["courses"])
+                : group.kind === "quizzes"
+                  ? Array.isArray(obj["quizzes"])
+                  : Array.isArray(obj["usergrades"]);
+          if (!valid) throw new Error("response");
+          let rows: Record<string, unknown>[] = [];
+          if (group.kind === "assignments")
+            rows = this.eduList(obj["courses"]).flatMap((c) =>
+              this.eduList(c["assignments"]),
+            );
+          if (group.kind === "forums") rows = this.eduList(data);
+          if (group.kind === "quizzes") rows = this.eduList(obj["quizzes"]);
+          if (group.kind === "grades")
+            rows = this.eduList(
+              this.eduList(obj["usergrades"])[0]?.["gradeitems"],
+            );
+          group.rows = rows.map((row) => ({
+            id: Number(row["id"]) || 0,
+            title: this.eduText(row["name"] ?? row["itemname"]),
+            detail: this.eduText(row["intro"] ?? row["gradeformatted"]),
+          }));
+        } catch {
+          group.error = true;
+        } finally {
+          group.loading = false;
+          if (request === this.courseRequest)
+            this.changeDetector.markForCheck();
+        }
+      }),
+    );
+  }
+  async openEduDetail(kind: EduDetail, id: number) {
+    const request = ++this.eduDetailRequest;
+    this.eduDetailRows = [];
+    this.eduDetailError = false;
+    this.eduDetailBusy = true;
+    this.eduDetailOpened = true;
+    this.eduDetailKind = kind;
+    try {
+      const data = await this.gateway.eduDetail(kind, id);
+      if (request !== this.eduDetailRequest) return;
+      const obj = this.eduRecord(data);
+      let rows: Record<string, unknown>[] = [];
+      if (kind === "discussions") rows = this.eduList(obj["discussions"]);
+      if (kind === "posts")
+        rows = this.eduList(obj["posts"]).filter(
+          (p) => p["isdeleted"] !== true,
+        );
+      if (kind === "attempts") rows = this.eduList(obj["attempts"]);
+      if (kind === "submission") {
+        const last = this.eduRecord(obj["lastattempt"]);
+        const submission = this.eduRecord(
+          last["submission"] ?? last["teamsubmission"],
+        );
+        rows = [
+          {
+            subject: submission["status"] ?? "-",
+            message: this.eduRecord(obj["feedback"])["gradefordisplay"],
+          },
+        ];
+      }
+      this.eduDetailRows = rows.map((row) => ({
+        id: Number(row["discussion"]) || 0,
+        title: this.eduText(row["subject"] ?? row["name"] ?? row["state"]),
+        detail: [
+          this.eduText(
+            this.eduRecord(row["author"])["fullname"] ?? row["userfullname"],
+          ),
+          this.eduText(row["message"] ?? row["sumgrades"]),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      }));
+    } catch {
+      if (request === this.eduDetailRequest) this.eduDetailError = true;
+    } finally {
+      if (request === this.eduDetailRequest) {
+        this.eduDetailBusy = false;
+        this.changeDetector.markForCheck();
+      }
+    }
+  }
+  eduDetailKind: EduDetail = "submission";
 
   private descriptionText(html: string): string {
     if (!html) return "";

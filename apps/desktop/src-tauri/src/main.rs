@@ -361,6 +361,43 @@ async fn course_contents(
 }
 
 #[tauri::command]
+async fn edu_detail(
+    kind: String,
+    id: i64,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Value, String> {
+    if id <= 0 {
+        return Err("Ungueltige Kennung.".into());
+    }
+    let client = state
+        .eduvidual
+        .lock()
+        .await
+        .clone()
+        .ok_or("Bitte zuerst Eduvidual verbinden.")?;
+    let result = match kind.as_str() {
+        "assignments" => client.assignments(&[id]).await,
+        "submission" => client.submission_status(id).await,
+        "forums" => client.forums(&[id]).await,
+        "discussions" => client.discussions(id, 50).await,
+        "posts" => client.posts(id).await,
+        "quizzes" => client.quizzes(&[id]).await,
+        "attempts" => client.quiz_attempts(id).await,
+        "grades" => {
+            let info = client.site_info().await.map_err(safe_error)?;
+            let user = info
+                .get("userid")
+                .and_then(Value::as_i64)
+                .filter(|x| *x > 0)
+                .ok_or("Benutzerkennung fehlt.")?;
+            client.grade_items(id, user).await
+        }
+        _ => return Err("Unbekannter Bereich.".into()),
+    };
+    result.map_err(safe_error)
+}
+
+#[tauri::command]
 async fn sync_documents(
     app: tauri::AppHandle,
     state: tauri::State<'_, SchoolState>,
@@ -447,6 +484,7 @@ fn main() {
             messages,
             connect_eduvidual,
             course_contents,
+            edu_detail,
             sync_documents,
             autostart_enabled,
             set_autostart

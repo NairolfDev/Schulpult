@@ -215,3 +215,38 @@ test("reports an absence once with session student ID and handles empty success 
   });
   assert.equal(posts, 4);
 });
+
+test("uses only read-only Moodle functions and the correct activity identifiers", async () => {
+  const calls: string[] = [];
+  const mock: typeof fetch = async (endpoint, init) => {
+    assert.ok(init?.body instanceof URLSearchParams);
+    if (String(endpoint).endsWith("/login/token.php"))
+      return Response.json({ token: "synthetic" });
+    const fn = init.body.get("wsfunction")!;
+    if (fn === "core_webservice_get_site_info")
+      return Response.json({ ...edu.site_info, userid: 42 });
+    if (fn === "core_course_get_enrolled_courses_by_timeline_classification")
+      return Response.json(edu.courses_end);
+    calls.push(fn);
+    if (fn === "mod_assign_get_assignments")
+      assert.equal(init.body.get("courseids[0]"), "701");
+    if (fn === "mod_forum_get_forum_discussions")
+      assert.equal(init.body.get("forumid"), "12");
+    if (fn === "gradereport_user_get_grade_items")
+      assert.equal(init.body.get("userid"), "42");
+    return Response.json({});
+  };
+  const gateway = new BrowserSchoolGateway(mock);
+  await gateway.connectEduvidual("fixture", "synthetic");
+  await gateway.eduDetail("assignments", 701);
+  await gateway.eduDetail("discussions", 12);
+  await gateway.eduDetail("grades", 701);
+  assert.deepEqual(calls, [
+    "mod_assign_get_assignments",
+    "mod_forum_get_forum_discussions",
+    "gradereport_user_get_grade_items",
+  ]);
+  await assert.rejects(gateway.eduDetail("posts", 0));
+  await gateway.disconnect();
+  await assert.rejects(gateway.eduDetail("assignments", 701));
+});

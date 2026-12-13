@@ -3,6 +3,7 @@ import type {
   AbsenceReport,
   Lesson,
   CourseSection,
+  EduDetail,
   SchoolGateway,
   SchoolItem,
   SchoolSummary,
@@ -37,6 +38,7 @@ const TIMETABLE_FIELDS = ["id", "name", "longname"];
 export class BrowserSchoolGateway implements SchoolGateway {
   private session?: Session;
   private eduToken?: string;
+  private eduUserId = 0;
   private operations = new AbortController();
   private requestId = 0;
   private readonly request: Request;
@@ -290,6 +292,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
       offset = next;
     }
     if (operation.aborted) throw new SchoolRequestError("auth");
+    this.eduUserId = integer(record(info)["userid"]);
     this.eduToken = token;
     return [...courses.values()];
   }
@@ -321,8 +324,36 @@ export class BrowserSchoolGateway implements SchoolGateway {
     });
   }
 
+  async eduDetail(kind: EduDetail, id: number): Promise<unknown> {
+    if (!this.eduToken) throw new SchoolRequestError("auth");
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new SchoolRequestError("input");
+    const calls: Record<EduDetail, [string, Record<string, string | number>]> =
+      {
+        assignments: ["mod_assign_get_assignments", { "courseids[0]": id }],
+        submission: ["mod_assign_get_submission_status", { assignid: id }],
+        forums: ["mod_forum_get_forums_by_courses", { "courseids[0]": id }],
+        discussions: [
+          "mod_forum_get_forum_discussions",
+          { forumid: id, sortorder: -1, page: 0, perpage: 50 },
+        ],
+        posts: ["mod_forum_get_discussion_posts", { discussionid: id }],
+        quizzes: ["mod_quiz_get_quizzes_by_courses", { "courseids[0]": id }],
+        attempts: ["mod_quiz_get_user_attempts", { quizid: id, status: "all" }],
+        grades: [
+          "gradereport_user_get_grade_items",
+          { courseid: id, userid: this.eduUserId },
+        ],
+      };
+    const call = calls[kind];
+    if (!call || (kind === "grades" && !this.eduUserId))
+      throw new SchoolRequestError("input");
+    return this.moodle(this.eduToken, call[0], call[1], this.operations.signal);
+  }
+
   private clear(): void {
     this.eduToken = undefined;
+    this.eduUserId = 0;
     this.operations.abort();
     this.operations = new AbortController();
     this.session = undefined;

@@ -9,6 +9,7 @@ import type {
   SchoolItem,
   DocumentSyncReport,
   CourseSection,
+  EduDetail,
 } from "@schulpult/ui";
 
 const gateway: SchoolGateway = {
@@ -30,6 +31,8 @@ const gateway: SchoolGateway = {
     invoke<SchoolItem[]>("connect_eduvidual", { username, password }),
   courseContents: (id: number) =>
     invoke<CourseSection[]>("course_contents", { id }),
+  eduDetail: (kind: EduDetail, id: number) =>
+    invoke<unknown>("edu_detail", { kind, id }),
   syncDocuments: () => invoke<DocumentSyncReport | null>("sync_documents"),
 };
 

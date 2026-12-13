@@ -56,6 +56,16 @@ export interface AbsenceReport {
   note: string;
 }
 
+export type EduDetail =
+  | "assignments"
+  | "submission"
+  | "forums"
+  | "discussions"
+  | "posts"
+  | "quizzes"
+  | "attempts"
+  | "grades";
+
 export interface SchoolGateway {
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
   connectSaved?(): Promise<boolean>;
@@ -66,6 +76,7 @@ export interface SchoolGateway {
   messages(): Promise<SchoolItem[]>;
   connectEduvidual(username: string, password: string): Promise<SchoolItem[]>;
   courseContents(id: number): Promise<CourseSection[]>;
+  eduDetail(kind: EduDetail, id: number): Promise<unknown>;
   getAutoStart?(): Promise<boolean>;
   setAutoStart?(value: boolean): Promise<void>;
   syncDocuments?(): Promise<DocumentSyncReport | null>;

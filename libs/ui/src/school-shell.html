@@ -445,6 +445,55 @@
               <p *ngIf="selectedCourse.description">
                 {{ selectedCourse.description }}
               </p>
+              <h3>{{ t.eduDetails }}</h3>
+              <section *ngFor="let group of eduGroups">
+                <h3>{{ group.title }}</h3>
+                <p *ngIf="group.loading">{{ t.loading }}</p>
+                <p *ngIf="group.error" role="alert">{{ t.eduUnavailable }}</p>
+                <p *ngIf="!group.loading && !group.error && !group.rows.length">
+                  {{ t.eduEmpty }}
+                </p>
+                <article *ngFor="let row of group.rows">
+                  <strong>{{ row.title || t.noTitle }}</strong>
+                  <p *ngIf="row.detail">{{ row.detail }}</p>
+                  <button
+                    *ngIf="row.id && group.kind !== 'grades'"
+                    type="button"
+                    class="text-button"
+                    (click)="openEduDetail(group.kind === 'assignments' ? 'submission' : group.kind === 'forums' ? 'discussions' : 'attempts', row.id)"
+                  >
+                    {{ t.eduShow }}
+                  </button>
+                </article>
+              </section>
+              <section aria-live="polite" *ngIf="eduDetailOpened">
+                <h3>
+                  {{ eduDetailKind === 'submission' ? t.eduStatus :
+                  eduDetailKind === 'attempts' ? t.eduAttempts : eduDetailKind
+                  === 'discussions' ? t.eduForums : t.eduPosts }}
+                </h3>
+                <p
+                  *ngIf="!eduDetailBusy && !eduDetailError && !eduDetailRows.length"
+                >
+                  {{ t.eduEmpty }}
+                </p>
+                <p *ngIf="eduDetailBusy">{{ t.loading }}</p>
+                <p *ngIf="eduDetailError" role="alert">
+                  {{ t.eduUnavailable }}
+                </p>
+                <article *ngFor="let row of eduDetailRows">
+                  <strong>{{ row.title || t.noTitle }}</strong>
+                  <p *ngIf="row.detail">{{ row.detail }}</p>
+                  <button
+                    *ngIf="eduDetailKind === 'discussions' && row.id"
+                    type="button"
+                    class="text-button"
+                    (click)="openEduDetail('posts', row.id)"
+                  >
+                    {{ t.eduPosts }}
+                  </button>
+                </article>
+              </section>
               <h3>{{ t.courseContents }}</h3>
               <p *ngIf="courseBusy" aria-live="polite">{{ t.loading }}</p>
               <p *ngIf="courseError" role="alert">
