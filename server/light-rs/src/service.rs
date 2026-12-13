@@ -1,4 +1,5 @@
 mod google;
+mod migration;
 mod oauth;
 mod panel;
 mod state;
@@ -10,7 +11,10 @@ use chrono_tz::{Europe::Vienna, Tz};
 use rand::{rngs::OsRng, RngCore};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{fmt, path::PathBuf};
+use std::{
+    fmt,
+    path::{Path, PathBuf},
+};
 use subtle::ConstantTimeEq;
 
 use state::State;
@@ -86,10 +90,8 @@ pub(super) fn escape(value: &str) -> String {
 pub(super) fn run(mode: Option<&str>) -> Result<()> {
     let cmd = mode
         .filter(|cmd| matches!(*cmd, "init" | "web" | "worker" | "dispatch" | "oauth"))
-        .ok_or("Aufruf: schulpult-light init|web|worker|dispatch|oauth")?;
-    let path =
-        PathBuf::from(std::env::var_os("SCHULPULT_STATE").unwrap_or_else(|| "/state".into()));
-    let state = State::open(path, cmd == "init")?;
+        .ok_or("Aufruf: schulpult-light init|web|worker|dispatch|oauth oder import-mappings <Pfad zu sync.sqlite3>")?;
+    let state = State::open(state_path(), cmd == "init")?;
     match cmd {
         "init" => state.init(),
         "web" => panel::serve(state),
@@ -98,4 +100,14 @@ pub(super) fn run(mode: Option<&str>) -> Result<()> {
         "oauth" => oauth::run(state),
         _ => unreachable!("command checked above"),
     }
+}
+
+fn state_path() -> PathBuf {
+    PathBuf::from(std::env::var_os("SCHULPULT_STATE").unwrap_or_else(|| "/state".into()))
+}
+
+pub(super) fn import_mappings(source: &Path) -> Result<()> {
+    let count = migration::import(&State::open(state_path(), false)?, source)?;
+    println!("Übernommene Kalender- und Aufgabenzuordnungen: {count}");
+    Ok(())
 }

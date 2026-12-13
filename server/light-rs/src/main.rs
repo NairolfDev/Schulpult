@@ -1,11 +1,17 @@
 mod service;
 
-use std::process::ExitCode;
+use std::{path::Path, process::ExitCode};
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let mode = (args.len() == 1).then(|| args[0].to_str()).flatten();
-    match service::run(mode) {
+    let result = match args.as_slice() {
+        [command, source] if command == "import-mappings" => {
+            service::import_mappings(Path::new(source))
+        }
+        [command] => service::run(command.to_str()),
+        _ => service::run(None),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");

@@ -1,6 +1,6 @@
 # Schulpult Light in Rust
 
-Der Rust-Port stellt das Adminpanel, den einmaligen Worker, Google OAuth und `school-fetch` für eine separate Testinstallation bereit. Die Python-Installation unter `server/light/` bleibt der bestehende Betriebsweg. Die Migration eines vorhandenen Zustandsverzeichnisses ist offen.
+Der Rust-Port stellt das Adminpanel, den einmaligen Worker, Google OAuth und `school-fetch` für eine separate Testinstallation bereit. Die Python-Installation unter `server/light/` bleibt der bestehende Betriebsweg. Vorhandene Kalender- und Aufgabenzuordnungen können übernommen werden.
 
 ## Einrichtung für eine Testinstallation
 
@@ -20,6 +20,12 @@ Der Rust-Port stellt das Adminpanel, den einmaligen Worker, Google OAuth und `sc
 Den separaten Befehl `schulpult-light dispatch` beispielsweise minütlich durch einen systemd-Timer oder Cron aufrufen. Er benötigt dasselbe `SCHULPULT_STATE` und denselben erreichbaren, entsperrten Secret Service wie der Worker. Bei Containerbetrieb den Befehl im Rust-Image mit dem eigenen Zustandsvolume und den nötigen Bus-Einstellungen starten. Der Aufruf prüft vorgemerkte Jobs und offene Stunden von 06:00 bis einschließlich 20:59 Uhr Wiener Zeit und führt bei Bedarf den Worker aus. Eine gemeinsame Sperre verhindert parallele Worker; eine bereits belegte Stundenkennung wird auch nach einem Fehler nicht erneut angelegt. Eine verpasste Stunde wird nicht nachgeholt. Der bestehende Python-Dispatcher und dessen Zustandsverzeichnis bleiben getrennt.
 
 Für die optionale Ollama-Klassifizierung gelten weiterhin `QWEN_MODEL_FILE` und `OLLAMA_URL`. Die Funktion übermittelt Kategorie, Titel, Beschreibung und Datum neuer Einträge an den konfigurierten Dienst über eine lokale oder private IP-Adresse. Der HTTP-Client folgt dabei keinem Proxy und keinen Weiterleitungen.
+
+## Vorhandene Zuordnungen übernehmen
+
+Nach `init` und vor der Freigabe mit `schulpult-light import-mappings /pfad/zur/python/sync.sqlite3` Kalender- und Aufgabenzuordnungen übernehmen. `SCHULPULT_STATE` zeigt dabei auf das separate Rust-Verzeichnis. Für den Container die Python-Datenbank samt zugehörigen SQLite-Dateien im Quellverzeichnis schreibgeschützt einbinden. Der Import liest die Zuordnungstabelle, ergänzt fehlende Einträge und verwirft bei neuen Zuordnungen die alte Rust-Vorschau. Bestehende Zieleinträge bleiben erhalten. Die Ausgabe enthält die Anzahl der übernommenen Zuordnungen.
+
+Schulzugänge im Rust-Panel einrichten, dasselbe Google-Konto per OAuth freigeben, danach eine neue Vorschau erstellen und prüfen. Sitzungen, Zugangsdaten, Warteschlangen und die Freigabe aus der Python-Installation werden nicht übernommen.
 
 ## Prüfung
 
