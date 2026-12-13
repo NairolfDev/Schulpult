@@ -1,5 +1,7 @@
 # Gemeinsame Test-Fixtures
 
+`watch_payload.json` enthält einen synthetischen Stundenplan im gemeinsamen Uhrformat v1 und fünf Zeitpunkte zum Prüfen der aktuellen und nächsten Stunde. Entfallene Stunden bleiben in der Liste und zählen bei der Auswahl der aktuellen und nächsten Stunde nicht. Die Zeitwerte sind lokale Schulzeiten. [Flutter-Payload](../../packages/units_watch_payload/).
+
 Diese UTF-8-JSON-Dateien sind synthetische Testfälle für gemeinsame Parser und
 fachliche Regeln. Sie enthalten keine Zugangsdaten, echten Personen oder echten
 Schul-URLs. `school.example` ist ein Platzhalter und kein erlaubter

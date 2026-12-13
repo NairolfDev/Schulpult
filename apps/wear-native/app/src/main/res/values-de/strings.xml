@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_now_next">Jetzt &amp; Nächste</string>
+    <string name="tile_now_next_description">Die laufende Stunde mit Raum, dann die nächste.</string>
+    <string name="complication_next_lesson">Nächste Stunde</string>
+</resources>

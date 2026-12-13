@@ -1,0 +1,7 @@
+# Schulpult für Android
+
+Diese Compose-Vorschau bietet WebUntis-Passwortanmeldung und Anmeldung mit eingefügtem QR-Link, einen Wochenstundenplan und die Eduvidual-Kursliste. Die optionale dauerhafte WebUntis-Anmeldung verwendet einen Android-Keystore-Schlüssel. Der Kalendereditor öffnet eine Stunde zur Prüfung und Speicherung durch den Nutzer.
+
+Der Hintergrundabgleich ist nach dem Speichern der Anmeldung über einen eigenen Schalter verfügbar. Er aktualisiert das Stundenplan-Widget und die gekoppelte Uhr. Änderungsbenachrichtigungen setzen die Android-Berechtigung voraus.
+
+`gradle -p apps/android-native :app:testDebugUnitTest :app:assembleDebug` prüft die gemeinsamen Testdaten und baut das Debug-APK. Die Vorschau verwendet dieselbe vorläufige App-ID wie `apps/wear-native` für den Wear-Datenaustausch. Für gekoppelte Testinstallationen benötigen beide APKs denselben Debug-Schlüssel.

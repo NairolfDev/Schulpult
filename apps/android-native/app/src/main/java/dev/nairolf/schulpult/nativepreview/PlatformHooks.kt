@@ -1,0 +1,101 @@
+package dev.nairolf.schulpult.nativepreview
+
+import android.content.Context
+import android.content.Intent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import dev.nairolf.schulpult.nativepreview.platform.TimetableWidget
+import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONObject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Phone-side platform actions. Only publish data from a successful school fetch. */
+object PlatformHooks {
+    const val WEAR_PATH = "/schulpult-native/timetable"
+    private const val PREFERENCES = "timetable_widget"
+    private const val SNAPSHOT = "snapshot"
+
+    /** Saves the last fetched v1 snapshot for the widget and sends the same data to Wear OS. */
+    suspend fun publishTimetable(context: Context, snapshot: JSONObject) {
+        require(snapshot.optInt("v") == 1 && snapshot.optJSONArray("days") != null) { "Expected Wear timetable v1" }
+        val encoded = snapshot.toString()
+        require(encoded.toByteArray(Charsets.UTF_8).size < 90_000) { "Wear payload is too large" }
+        val app = context.applicationContext
+        app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(SNAPSHOT, encoded).apply()
+        refreshWidgets(app)
+        val request = PutDataMapRequest.create(WEAR_PATH).apply {
+            dataMap.putString("payload", encoded)
+        }.asPutDataRequest().setUrgent()
+        suspendCancellableCoroutine<Unit> { continuation ->
+            Wearable.getDataClient(app).putDataItem(request)
+                .addOnSuccessListener { if (continuation.isActive) continuation.resume(Unit) }
+                .addOnFailureListener { error -> if (continuation.isActive) continuation.resumeWithException(error) }
+        }
+    }
+
+    /** Refreshes local widget views without claiming that a network fetch occurred. */
+    fun refreshWidgets(context: Context) {
+        val app = context.applicationContext
+        val manager = AppWidgetManager.getInstance(app)
+        val component = ComponentName(app, TimetableWidget::class.java)
+        val ids = manager.getAppWidgetIds(component)
+        if (ids.isNotEmpty()) app.sendBroadcast(Intent(app, TimetableWidget::class.java).apply {
+            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        })
+    }
+
+    /** Removes cached school data from this device on sign-out. */
+    fun clearTimetable(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().remove(SNAPSHOT).apply()
+        refreshWidgets(context)
+    }
+
+    /** Replaces the watch copy with an empty, newer payload on sign-out. */
+    suspend fun clearWearTimetable(context: Context) {
+        val snapshot = JSONObject().put("v", 1)
+            .put("at", java.time.LocalDateTime.now().toString())
+            .put("lang", java.util.Locale.getDefault().language.let { if (it == "de") "de" else "en" })
+            .put("days", org.json.JSONArray())
+        val request = PutDataMapRequest.create(WEAR_PATH).apply {
+            dataMap.putString("payload", snapshot.toString())
+        }.asPutDataRequest().setUrgent()
+        suspendCancellableCoroutine<Unit> { continuation ->
+            Wearable.getDataClient(context.applicationContext).putDataItem(request)
+                .addOnSuccessListener { if (continuation.isActive) continuation.resume(Unit) }
+                .addOnFailureListener { error -> if (continuation.isActive) continuation.resumeWithException(error) }
+        }
+    }
+
+    /** Build the same v1 payload for foreground and background fetches. */
+    fun buildWearPayload(lessons: List<Lesson>): JSONObject =
+        dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker.payload(lessons)
+
+    /** Call only after the user explicitly enables background synchronization. */
+    fun scheduleSync(context: Context) {
+        val app = context.applicationContext
+        require(CredentialVault(app).load() != null) { "A saved sign-in is required" }
+        app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean("background_enabled", true).commit()
+        val constraints = androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()
+        val request = androidx.work.PeriodicWorkRequestBuilder<dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker>(2, java.util.concurrent.TimeUnit.HOURS)
+            .setConstraints(constraints).build()
+        androidx.work.WorkManager.getInstance(app).enqueueUniquePeriodicWork("school_timetable_sync", androidx.work.ExistingPeriodicWorkPolicy.UPDATE, request)
+    }
+
+    fun cancelSync(context: Context) {
+        val app = context.applicationContext
+        app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean("background_enabled", false).commit()
+        androidx.work.WorkManager.getInstance(app).cancelUniqueWork("school_timetable_sync")
+    }
+
+    fun backgroundEnabled(context: Context): Boolean = context.applicationContext
+        .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean("background_enabled", false)
+
+    internal fun cachedTimetable(context: Context): JSONObject? = try {
+        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getString(SNAPSHOT, null)?.let(::JSONObject)
+    } catch (_: Exception) { null }
+}

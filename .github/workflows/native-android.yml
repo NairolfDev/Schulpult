@@ -1,0 +1,41 @@
+name: Natives Android und Wear OS
+
+on:
+  pull_request:
+    paths:
+      - 'apps/android-native/**'
+      - 'apps/wear-native/**'
+      - 'spec/fixtures/**'
+      - '.github/workflows/native-android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/android-native/**'
+      - 'apps/wear-native/**'
+      - 'spec/fixtures/**'
+      - '.github/workflows/native-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        app: [android-native, wear-native]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.5.0'
+          cache-provider: basic
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - run: gradle -p apps/${{ matrix.app }} --no-daemon :app:testDebugUnitTest :app:assembleDebug

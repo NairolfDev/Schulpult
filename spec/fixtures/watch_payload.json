@@ -1,0 +1,25 @@
+{
+  "payload": {
+    "v": 1,
+    "at": "2026-11-25T07:45",
+    "lang": "de",
+    "days": [
+      {
+        "date": "2026-11-25",
+        "lessons": [
+          { "s": "2026-11-25T08:00", "e": "2026-11-25T08:50", "sub": "DBI", "name": "Datenbanken", "room": "R1", "st": "normal" },
+          { "s": "2026-11-25T09:00", "e": "2026-11-25T09:50", "sub": "SYP", "name": "Systemplanung", "room": "R2", "st": "cancelled" },
+          { "s": "2026-11-25T10:00", "e": "2026-11-25T10:50", "sub": "E", "name": "Englisch", "room": "R3", "st": "normal" }
+        ]
+      }
+    ]
+  },
+  "zone": "Europe/Vienna",
+  "cases": [
+    { "at": "2026-11-25T07:50", "current": null, "next": "DBI" },
+    { "at": "2026-11-25T08:00", "current": "DBI", "next": "E" },
+    { "at": "2026-11-25T08:50", "current": null, "next": "E" },
+    { "at": "2026-11-25T09:15", "current": null, "next": "E" },
+    { "at": "2026-11-25T10:50", "current": null, "next": null }
+  ]
+}

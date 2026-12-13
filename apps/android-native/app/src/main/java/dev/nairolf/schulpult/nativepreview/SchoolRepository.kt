@@ -1,0 +1,132 @@
+package dev.nairolf.schulpult.nativepreview
+
+import dev.nairolf.schulpult.nativepreview.platform.UntisQr
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class Lesson(val id: Long, val date: Int, val start: Int, val end: Int, val subject: String, val room: String, val teacher: String, val longName: String, val status: String)
+data class SchoolEntry(val title: String, val detail: String = "")
+class Credentials(val server: String, val school: String, val username: String, val password: String, val secret: String = "")
+object SchoolParsers {
+    fun lessons(json: JSONArray): List<Lesson> = (0 until json.length()).mapNotNull { i ->
+        val o = json.optJSONObject(i) ?: return@mapNotNull null
+        fun name(key: String) = o.optJSONArray(key)?.optJSONObject(0)?.optString("name").orEmpty()
+        val subject = o.optJSONArray("su")?.optJSONObject(0)
+        fun changed(key: String) = o.optJSONArray(key)?.let { array -> (0 until array.length()).any { index -> array.optJSONObject(index)?.let { item -> item.optString("orgname").isNotEmpty() && item.optString("orgname") != item.optString("name") } == true } } ?: false
+        val code = o.optString("code")
+        val status = when { code == "cancelled" -> "cancelled"; o.optString("lstype") in listOf("ex", "exam") -> "exam"; changed("su") || changed("ro") || changed("te") -> "changed"; code == "irregular" -> "extra"; else -> "normal" }
+        Lesson(o.optLong("id"), o.optInt("date"), o.optInt("startTime"), o.optInt("endTime"), name("su"), name("ro"), name("te"), subject?.optString("longname").orEmpty().ifEmpty { name("su") }, status)
+    }.sortedWith(compareBy({ it.date }, { it.start }))
+    fun courses(response: JSONObject): List<SchoolEntry> = response.optJSONArray("courses")?.let { arr -> (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { SchoolEntry(it.optString("fullname"), it.optString("shortname")) } } }.orEmpty()
+}
+private fun encoded(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8.name())
+private fun form(map: Map<String, String>) = map.entries.joinToString("&") { "${encoded(it.key)}=${encoded(it.value)}" }
+private fun base(server: String): String {
+    val raw = server.trim().let { if (it.contains("://")) it else "https://$it" }.trimEnd('/')
+    val url = URL(raw)
+    require(url.protocol == "https" && !url.host.isNullOrBlank() && url.userInfo == null && (url.path.isNullOrEmpty() || url.path == "/") && url.query == null && url.ref == null) { "Invalid server" }
+    return "https://${url.authority}"
+}
+private data class HttpResult(val status: Int, val text: String, val cookies: List<String>)
+private fun request(url: String, body: String? = null, contentType: String? = null, headers: Map<String,String> = emptyMap()): HttpResult {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 25000
+    try {
+        headers.forEach { (k,v) -> connection.setRequestProperty(k,v) }
+        if(body != null) { connection.requestMethod = "POST"; connection.doOutput = true; connection.setRequestProperty("Content-Type", contentType ?: "application/json"); connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
+        val status = connection.responseCode
+        val text = (if(status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val cookies = connection.headerFields.entries.filter { it.key?.equals("Set-Cookie", true) == true }.flatMap { it.value }.map { it.substringBefore(';') }
+        return HttpResult(status,text,cookies)
+    } finally { connection.disconnect() }
+}
+class SchoolRepository {
+    private var credentials: Credentials? = null
+    private var cookie = ""; private var bearer: String? = null; private var personId = 0; private var personType = 5
+    private var eduToken: String? = null
+    private fun rpc(method: String, params: JSONObject, retry: Boolean = true): Any? {
+        val c = credentials ?: error("Not connected")
+        val r = request("${base(c.server)}/WebUntis/jsonrpc.do?school=${encoded(c.school)}", JSONObject().put("id","1").put("jsonrpc","2.0").put("method",method).put("params",params).toString(), headers=if(cookie.isNotEmpty()) mapOf("Cookie" to cookie) else emptyMap())
+        if(r.status == 401 && retry) { loginSync(c); return rpc(method,params,false) }
+        check(r.status in 200..299) { "WebUntis unavailable" }
+        val response = JSONObject(r.text)
+        val e = response.optJSONObject("error")
+        if(e != null) { if(e.optInt("code") == -8520 && retry) { loginSync(c); return rpc(method,params,false) }; error("WebUntis request failed") }
+        return response.opt("result")
+    }
+    private fun loginSync(c: Credentials) {
+        credentials = c; cookie = ""; bearer = null
+        personId = 0; personType = 5
+        val host = base(c.server)
+        if (c.secret.isNotBlank()) {
+            val now = System.currentTimeMillis()
+            val otp = try { UntisQr.totp(c.secret, now) } catch (_: Exception) { error("Invalid app secret") }
+            val auth = JSONObject().put("clientTime", now).put("user", c.username).put("otp", otp)
+            val body = JSONObject().put("id", "1").put("jsonrpc", "2.0").put("method", "getUserData2017")
+                .put("params", JSONArray().put(JSONObject().put("auth", auth)))
+            val r = request("$host/WebUntis/jsonrpc_intern.do?m=getUserData2017&school=${encoded(c.school)}&v=i2.2", body.toString(), headers = mapOf("Accept" to "application/json"))
+            check(r.status in 200..299) { "Login failed" }
+            val response = JSONObject(r.text)
+            check(!response.has("error")) { "Login failed" }
+            val userData = response.optJSONObject("result")?.optJSONObject("userData") ?: JSONObject()
+            personId = userData.optInt("elemId")
+            personType = when (val type = userData.opt("elemType")) {
+                is Number -> type.toInt()
+                else -> when (type?.toString()?.uppercase()) {
+                    "KLASSE", "CLASS" -> 1
+                    "TEACHER" -> 2
+                    "SUBJECT" -> 3
+                    "ROOM" -> 4
+                    else -> 5
+                }
+            }
+            cookie = r.cookies.joinToString("; ")
+            check(r.cookies.any { it.substringBefore('=').equals("JSESSIONID", true) && it.substringAfter('=', "").isNotBlank() }) { "Login failed" }
+        } else {
+            val r = request("$host/WebUntis/jsonrpc.do?school=${encoded(c.school)}", JSONObject().put("id", "1").put("jsonrpc", "2.0").put("method", "authenticate").put("params", JSONObject().put("user", c.username).put("password", c.password)).toString())
+            check(r.status in 200..299) { "Login failed" }
+            val response = JSONObject(r.text); check(!response.has("error")) { "Login failed" }
+            val result = response.getJSONObject("result")
+            personId = result.optInt("personId"); personType = result.optInt("personType", 5).let { if (it == 0) 5 else it }
+            cookie = r.cookies.joinToString("; "); if (cookie.isEmpty()) cookie = "JSESSIONID=${result.getString("sessionId")}"
+        }
+        bearer = try {
+            val token = request("${base(c.server)}/WebUntis/api/token/new", headers = mapOf("Cookie" to cookie))
+            if (token.status == 200) token.text.trim().takeIf { it.isNotEmpty() } else null
+        } catch (_: Exception) { null }
+        if (c.secret.isNotBlank() && personId == 0 && bearer != null) {
+            try {
+                val appData = request("$host/WebUntis/api/rest/view/v1/app/data", headers = mapOf("Accept" to "application/json", "Authorization" to "Bearer $bearer", "Cookie" to cookie))
+                if (appData.status in 200..299) {
+                    val user = JSONObject(appData.text).optJSONObject("user")
+                    personId = user?.optJSONObject("person")?.optInt("id") ?: 0
+                    val roles = user?.optJSONArray("roles")
+                    if (roles != null && (0 until roles.length()).any { roles.optString(it).equals("TEACHER", true) }) personType = 2
+                }
+            } catch (_: Exception) { /* Keep the person data returned by login. */ }
+        }
+    }
+    suspend fun login(c: Credentials) = withContext(Dispatchers.IO) { loginSync(c) }
+    suspend fun timetable(start: LocalDate, end: LocalDate): List<Lesson> = withContext(Dispatchers.IO) {
+        val fmt=DateTimeFormatter.BASIC_ISO_DATE
+        val options=JSONObject().put("element",JSONObject().put("id",personId).put("type",personType)).put("startDate",start.format(fmt).toInt()).put("endDate",end.format(fmt).toInt()).put("showInfo",true).put("showSubstText",true).put("subjectFields",JSONArray(listOf("id","name","longname"))).put("roomFields",JSONArray(listOf("id","name","longname"))).put("teacherFields",JSONArray(listOf("id","name","longname")))
+        SchoolParsers.lessons(rpc("getTimetable",JSONObject().put("options",options)) as? JSONArray ?: JSONArray())
+    }
+    suspend fun eduLogin(username:String,password:String): List<SchoolEntry> = withContext(Dispatchers.IO) {
+        val host="https://www.eduvidual.at"; val login=request("$host/login/token.php",form(mapOf("username" to username,"password" to password,"service" to "moodle_mobile_app")),"application/x-www-form-urlencoded")
+        check(login.status==200) { "Eduvidual login failed" }; val token=JSONObject(login.text).optString("token"); check(token.isNotBlank()) { "Eduvidual login failed" }; eduToken=token
+        fun call(fn:String, extra:Map<String,String>):JSONObject { val res=request("$host/webservice/rest/server.php",form(mapOf("wstoken" to token,"wsfunction" to fn,"moodlewsrestformat" to "json")+extra),"application/x-www-form-urlencoded"); check(res.status==200); val obj=JSONObject(res.text); check(!obj.has("exception") && !obj.has("errorcode"));return obj }
+        val info=call("core_webservice_get_site_info", emptyMap()); val functions=info.optJSONArray("functions"); if(functions!=null && functions.length()>0) { val names=(0 until functions.length()).mapNotNull { functions.optJSONObject(it)?.optString("name") }.toSet(); check(names.containsAll(listOf("core_course_get_enrolled_courses_by_timeline_classification","mod_assign_get_assignments"))) }
+        val items=mutableListOf<SchoolEntry>();var offset=0
+        repeat(40) { val page=call("core_course_get_enrolled_courses_by_timeline_classification", mapOf("classification" to "inprogress","limit" to "50","offset" to "$offset")); val array=page.optJSONArray("courses") ?: error("Invalid course response");items.addAll(SchoolParsers.courses(page));val next=page.optInt("nextoffset",-1);if(array.length()==0 || next<=offset)return@withContext items;offset=next }; items
+    }
+    fun clear() { credentials=null; cookie=""; bearer=null; eduToken=null }
+}

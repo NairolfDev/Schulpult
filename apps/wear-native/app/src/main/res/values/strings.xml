@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_now_next">Now &amp; next</string>
+    <string name="tile_now_next_description">The running lesson with its room, then the next one.</string>
+    <string name="complication_next_lesson">Next lesson</string>
+</resources>
