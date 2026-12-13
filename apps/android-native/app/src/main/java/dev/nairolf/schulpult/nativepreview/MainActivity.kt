@@ -26,6 +26,8 @@ import dev.nairolf.schulpult.nativepreview.platform.CalendarExport
 import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -64,6 +66,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var lessonNotifications by remember { mutableStateOf(LessonNotification.enabled(context)) }
+    val lessonPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        LessonNotification.setEnabled(context, granted)
+        lessonNotifications = granted
+    }
     var english by remember { mutableStateOf(false) }
     val text = Copy(english)
     var connected by remember { mutableStateOf(false) }
@@ -146,6 +153,14 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
         try { loadWeek() } finally { busy = false }
     }
 
+    LaunchedEffect(lessonNotifications, connected, authenticated, week, lessons, cacheTime, loadFailed, english) {
+        if (!lessonNotifications || !connected || !authenticated || week != currentWeek() || cacheTime != null || loadFailed) {
+            LessonNotification.clear(context)
+        } else {
+            while (isActive) delay(LessonNotification.update(context, lessons, english))
+        }
+    }
+
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
@@ -181,6 +196,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                         week = currentWeek()
                         repository.clear()
                         vault.clear()
+                        LessonNotification.setEnabled(context, false)
+                        lessonNotifications = false
                         PlatformHooks.cancelSync(context)
                         PlatformHooks.clearTimetable(context)
                         background = false
@@ -219,6 +236,20 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                         }
                     }
                 } else {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(text("Aktuelle Stunde anzeigen", "Show current lesson"))
+                            Text(text("Nur während die App läuft; endet automatisch.", "Only while the app is running; ends automatically."), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = lessonNotifications, onCheckedChange = { enabled ->
+                            if (enabled && Build.VERSION.SDK_INT >= 33) {
+                                lessonPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                LessonNotification.setEnabled(context, enabled)
+                                lessonNotifications = enabled
+                            }
+                        })
+                    }
                     if (keepLogin) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 22.dp),

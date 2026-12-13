@@ -6,6 +6,8 @@ Der Hintergrundabgleich ist nach dem Speichern der Anmeldung über einen eigenen
 
 Bei gemerkter Anmeldung stehen im geöffneten Stundenplan bereits geladene Wochen offline bereit. Die App zeigt den Speicherzeitpunkt an und bietet nach einem fehlgeschlagenen Abruf die erneute Aktualisierung an. Der getrennte Wochencache wird beim Abmelden für das Konto gelöscht.
 
+Optional zeigt Android eine laufende Unterrichtsstunde mit Restzeit und, soweit geladen, der folgenden Stunde als Benachrichtigung an. Der Schalter gilt für den aktuell geladenen Wochenplan. Updates erfolgen, solange der App-Prozess läuft, und die Benachrichtigung endet automatisch mit der Stunde.
+
 `gradle -p apps/android-native :app:testDebugUnitTest :app:assembleDebug` prüft die gemeinsamen Testdaten und baut das Debug-APK. Die Vorschau verwendet dieselbe vorläufige App-ID wie `apps/wear-native` für den Wear-Datenaustausch. Für gekoppelte Testinstallationen benötigen beide APKs denselben Debug-Schlüssel.
 
 Der QR-Scan benötigt die Kamera-Berechtigung und verarbeitet die Bilder lokal auf dem Gerät. Ohne Kamera oder bei verweigerter Berechtigung bleibt die Eingabe des QR-Links möglich.
