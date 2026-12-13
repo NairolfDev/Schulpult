@@ -1,3 +1,6 @@
+import { EduSubmissionEditor } from "./edu-submission-editor";
+import { PersonalPanel } from "./personal-panel";
+import { PersonalWorkspace } from "./personal-workspace";
 import { validAbsenceReport } from "./absence-validation";
 import { CommonModule, DOCUMENT } from "@angular/common";
 import {
@@ -26,6 +29,7 @@ type View =
   | "timetable"
   | "exams"
   | "homeworks"
+  | "planner"
   | "absences"
   | "messages"
   | "eduvidual"
@@ -38,6 +42,15 @@ const words = {
     timetable: "Stundenplan",
     exams: "Prüfungen",
     homeworks: "Hausübungen",
+    planner: "Planer und Noten",
+    plannerHint:
+      "Eigene Aufgaben, Noten und private Notizen für dieses Schulprofil.",
+    plannerUnavailable:
+      "Die lokalen Profildaten konnten nicht geöffnet werden.",
+    completedHomework: "Hausübung erledigt",
+    lessonNote: "Stundennotiz",
+    saveLessonNote: "Notiz speichern",
+    closeLessonNote: "Schließen",
     absences: "Fehlzeiten",
     messages: "Nachrichten",
     eduvidual: "Eduvidual",
@@ -164,6 +177,14 @@ const words = {
     timetable: "Timetable",
     exams: "Exams",
     homeworks: "Homework",
+    planner: "Planner and grades",
+    plannerHint:
+      "Personal tasks, grades and private notes for this school profile.",
+    plannerUnavailable: "Could not open this school's local profile data.",
+    completedHomework: "Homework completed",
+    lessonNote: "Lesson note",
+    saveLessonNote: "Save note",
+    closeLessonNote: "Close",
     absences: "Absences",
     messages: "Messages",
     eduvidual: "Eduvidual",
@@ -287,7 +308,7 @@ const words = {
 @Component({
   selector: "school-shell",
   standalone: true,
-  imports: [CommonModule, FormsModule, EduSubmissionEditor],
+  imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel],
   templateUrl: "./school-shell.html",
   styleUrl: "./school-shell.css",
 })
@@ -307,11 +328,14 @@ export class SchoolShell {
   syncBusy = false;
   syncResult: "success" | "error" | null = null;
   private syncAgain = false;
+  workspace: PersonalWorkspace | null = null;
+  lessonNoteEditor?: { key: string; subject: string; text: string };
   readonly views: View[] = [
     "home",
     "timetable",
     "exams",
     "homeworks",
+    "planner",
     "absences",
     "messages",
     "eduvidual",
@@ -322,6 +346,7 @@ export class SchoolShell {
     timetable: "▦",
     exams: "◷",
     homeworks: "☑",
+    planner: "▤",
     absences: "◴",
     messages: "✉",
     eduvidual: "▤",
@@ -570,9 +595,10 @@ export class SchoolShell {
       );
       this.syncConnected = true;
       this.applySyncedPreferences(sent, synced);
+      await this.syncWorkspace();
       this.syncResult = "success";
     } catch {
-      this.syncClient.disconnect();
+      if (!this.syncConnected) this.syncClient.disconnect();
       this.syncResult = "error";
     } finally {
       this.syncPassword = "";
@@ -598,6 +624,7 @@ export class SchoolShell {
         const synced = await this.syncClient.sync(sent);
         if (!this.syncConnected) return;
         this.applySyncedPreferences(sent, synced);
+        await this.syncWorkspace();
         this.syncResult = "success";
       } while (this.syncAgain && this.syncConnected);
     } catch {
@@ -616,6 +643,60 @@ export class SchoolShell {
     this.syncEmail = "";
     this.syncPassword = "";
   }
+
+  private async openWorkspace(): Promise<void> {
+    const id = await this.gateway.profileId();
+    if (!id) return;
+    let storage: Storage | undefined;
+    try {
+      storage = this.document.defaultView?.localStorage;
+    } catch {
+      /* Local memory remains available. */
+    }
+    this.workspace = new PersonalWorkspace(id, storage);
+    if (this.syncConnected) void this.syncSettings();
+  }
+
+  private async syncWorkspace(): Promise<void> {
+    const workspace = this.workspace;
+    if (!workspace || !this.syncConnected) return;
+    const sent = workspace.snapshot();
+    const sentEdits = workspace.editTimestamps();
+    const merged = await this.syncClient.syncProfile(
+      workspace.id,
+      sent,
+      sentEdits,
+    );
+    if (this.workspace === workspace && this.syncConnected)
+      workspace.applySynced(merged, sent, sentEdits);
+  }
+
+  workspaceChanged(): void {
+    void this.syncSettings();
+  }
+
+  openLessonNote(lesson: Lesson): void {
+    if (!this.workspace) return;
+    const subject = lesson.subjects[0]?.name.toUpperCase() ?? "";
+    const key = `L:${lesson.date}:${subject}:${lesson.startTime}`;
+    this.lessonNoteEditor = { key, subject, text: this.workspace.note(key) };
+  }
+
+  saveLessonNote(): void {
+    const note = this.lessonNoteEditor;
+    if (!this.workspace || !note) return;
+    this.workspace.saveNote(note.key, note.text);
+    this.lessonNoteEditor = undefined;
+    this.workspaceChanged();
+  }
+
+  isHomeworkDone(item: SchoolItem): boolean {
+    return this.workspace?.homeworkDone(Number(item.id)) ?? false;
+  }
+  setHomeworkDone(item: SchoolItem, checked: boolean): void {
+    this.workspace?.setHomeworkDone(Number(item.id), checked);
+    this.workspaceChanged();
+  }
   async restoreLogin() {
     const connect = this.gateway.connectSaved?.bind(this.gateway);
     if (!connect) return;
@@ -624,6 +705,7 @@ export class SchoolShell {
       this.connected = await connect();
       if (this.connected) {
         this.rememberLogin = true;
+        await this.openWorkspace();
         await this.loadWeek();
       }
     } catch (error) {
@@ -644,6 +726,7 @@ export class SchoolShell {
     try {
       await this.gateway.connect({ ...this.login }, this.rememberLogin);
       this.connected = true;
+      await this.openWorkspace();
       await this.loadWeek();
     } catch (error) {
       this.error =
@@ -1020,6 +1103,8 @@ export class SchoolShell {
         error === "vault_unavailable" ? this.t.vaultError : this.t.loadError;
     } finally {
       this.connected = false;
+      this.workspace = null;
+      this.lessonNoteEditor = undefined;
       this.rememberLogin = false;
       this.eduLoaded = false;
       this.eduItems = [];
@@ -1047,4 +1132,3 @@ export class SchoolShell {
     this.changeDetector.markForCheck();
   }
 }
-import { EduSubmissionEditor } from "./edu-submission-editor";

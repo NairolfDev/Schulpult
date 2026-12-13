@@ -16,6 +16,7 @@ const gateway: SchoolGateway = {
   connect: (login: UntisLogin, remember = false) =>
     invoke<void>("connect", { login, remember }),
   connectSaved: () => invoke<boolean>("connect_saved"),
+  profileId: () => invoke<string | null>("profile_id"),
   disconnect: () => invoke<void>("disconnect"),
   week: (start: number, end: number) =>
     invoke<SchoolSummary>("week", { start, end }),

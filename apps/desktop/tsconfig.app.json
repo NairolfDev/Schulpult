@@ -1,6 +1,11 @@
 {
   "extends": "../../tsconfig.json",
-  "compilerOptions": { "outDir": "./out-tsc", "types": [] },
+  "compilerOptions": {
+    "outDir": "./out-tsc",
+    "types": [],
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
+  },
   "files": ["src/main.ts"],
   "include": ["src/**/*.d.ts", "../../libs/ui/src/**/*.ts"]
 }

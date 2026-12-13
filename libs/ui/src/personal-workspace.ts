@@ -1,0 +1,431 @@
+import { isProfileField } from "./profile-sync.ts";
+import type { ProfileValues } from "./profile-sync.ts";
+
+export interface ChecklistStep {
+  text: string;
+  done: boolean;
+}
+
+export interface Todo {
+  id: string;
+  title: string;
+  createdAt: string;
+  done: boolean;
+  subject?: string;
+  due?: string;
+  remindAt?: string;
+  doneAt?: string;
+  note?: string;
+  checklist?: ChecklistStep[];
+  examId?: number;
+}
+
+export const gradeCategories = [
+  "schoolwork",
+  "test",
+  "oral",
+  "participation",
+  "homework",
+  "project",
+  "other",
+] as const;
+export type GradeCategory = (typeof gradeCategories)[number];
+export type GradeWeights = Record<GradeCategory, number>;
+export const defaultGradeKey = [87.5, 75, 62.5, 50] as const;
+export const defaultWeights: GradeWeights = {
+  schoolwork: 50,
+  test: 20,
+  oral: 10,
+  participation: 10,
+  homework: 5,
+  project: 5,
+  other: 5,
+};
+
+export interface Grade {
+  id: string;
+  subject: string;
+  subjectLongName: string;
+  title: string;
+  category: GradeCategory;
+  date: string;
+  estimateGrade?: number | null;
+  estimatePercent?: number | null;
+  actualGrade?: number | null;
+  actualPercent?: number | null;
+  status: "done" | "awaitingEstimate" | "awaitingResult" | "skipped";
+  source: string;
+  examId?: number | null;
+  lastResultPromptDate?: number | null;
+  note: string;
+}
+
+function parse(value: string | undefined): unknown {
+  try {
+    return value === undefined ? undefined : JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function numeric(value: unknown, min: number, max: number): number | undefined {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim()))
+    return undefined;
+  const parsed = Number(
+    typeof value === "string" ? value.replace(",", ".") : value,
+  );
+  return Number.isFinite(parsed) && parsed >= min && parsed <= max
+    ? parsed
+    : undefined;
+}
+
+/** Local, profile-isolated copies of the editable fields in the Flutter sync document. */
+export class PersonalWorkspace {
+  private readonly storageKey: string;
+  private values = new Map<string, string>();
+  private editTimes = new Map<string, number>();
+  readonly id: string;
+  private readonly storage: Pick<Storage, "getItem" | "setItem"> | undefined;
+  storageError = false;
+
+  constructor(
+    id: string,
+    storage: Pick<Storage, "getItem" | "setItem"> | undefined,
+  ) {
+    this.id = id;
+    this.storage = storage;
+    this.storageKey = `schulpult.profile.${id}`;
+    try {
+      const raw = record(parse(storage?.getItem(this.storageKey) ?? undefined));
+      this.values = new Map(
+        Object.entries(record(raw["values"] ?? raw)).flatMap(([key, value]) =>
+          isProfileField(key) && typeof value === "string"
+            ? [[key, value]]
+            : [],
+        ),
+      );
+      this.editTimes = new Map(
+        Object.entries(record(raw["editedAt"])).flatMap(([key, value]) =>
+          isProfileField(key) &&
+          typeof value === "number" &&
+          Number.isSafeInteger(value)
+            ? [[key, value]]
+            : [],
+        ),
+      );
+    } catch {
+      this.storageError = true;
+    }
+  }
+
+  snapshot(): Map<string, string> {
+    return new Map(this.values);
+  }
+  editTimestamps(): Map<string, number> {
+    return new Map(this.editTimes);
+  }
+
+  applySynced(
+    values: ProfileValues,
+    sent: ProfileValues,
+    sentEdits: ReadonlyMap<string, number>,
+  ): void {
+    const updated = new Map(values);
+    // Keep edits made after the request started. They stay pending for the next sync.
+    for (const [key, value] of this.values) {
+      if (
+        sent.get(key) !== value ||
+        this.editTimes.get(key) !== sentEdits.get(key)
+      )
+        updated.set(key, value);
+    }
+    for (const key of sent.keys()) {
+      if (!this.values.has(key)) updated.delete(key);
+    }
+    this.values = updated;
+    this.persist();
+  }
+
+  private persist(): void {
+    try {
+      this.storage?.setItem(
+        this.storageKey,
+        JSON.stringify({
+          values: Object.fromEntries(this.values),
+          editedAt: Object.fromEntries(this.editTimes),
+        }),
+      );
+      this.storageError = !this.storage;
+    } catch {
+      this.storageError = true;
+    }
+  }
+
+  private put(key: string, value: unknown): void {
+    const encoded = value === undefined ? undefined : JSON.stringify(value);
+    if (this.values.get(key) === encoded) return;
+    if (value === undefined) this.values.delete(key);
+    else if (encoded !== undefined) this.values.set(key, encoded);
+    this.editTimes.set(key, Date.now());
+    this.persist();
+  }
+
+  private items<T extends { id: string }>(
+    prefix: string,
+    required: "subject" | "title",
+  ): T[] {
+    return [...this.values].flatMap(([key, value]) => {
+      if (!key.startsWith(prefix)) return [];
+      const item = record(parse(value));
+      return typeof item[required] === "string" &&
+        typeof item.id === "string" &&
+        key === prefix + item.id
+        ? [item as unknown as T]
+        : [];
+    });
+  }
+
+  todos(): Todo[] {
+    return this.items<Todo>("t:", "title").sort(
+      (left, right) =>
+        Number(left.done) - Number(right.done) ||
+        (left.due ?? "9999").localeCompare(right.due ?? "9999") ||
+        (right.createdAt ?? "").localeCompare(left.createdAt ?? ""),
+    );
+  }
+
+  saveTodo(todo: Todo): void {
+    this.put(`t:${todo.id}`, todo);
+  }
+  removeTodo(id: string): void {
+    this.put(`t:${id}`, undefined);
+  }
+
+  clearDone(): Todo[] {
+    const done = this.todos().filter((todo) => todo.done);
+    const now = Date.now();
+    for (const todo of done) {
+      this.values.delete(`t:${todo.id}`);
+      this.editTimes.set(`t:${todo.id}`, now);
+    }
+    this.persist();
+    return done;
+  }
+
+  restoreTodos(todos: Todo[]): void {
+    const now = Date.now();
+    for (const todo of todos) {
+      this.values.set(`t:${todo.id}`, JSON.stringify(todo));
+      this.editTimes.set(`t:${todo.id}`, now);
+    }
+    this.persist();
+  }
+
+  grades(): Grade[] {
+    return this.items<Grade>("g:", "subject")
+      .filter(
+        (grade) =>
+          typeof grade.date === "string" &&
+          gradeCategories.includes(grade.category),
+      )
+      .sort((left, right) => right.date.localeCompare(left.date));
+  }
+
+  saveGrade(grade: Grade): void {
+    this.put(`g:${grade.id}`, grade);
+  }
+  removeGrade(id: string): void {
+    this.put(`g:${id}`, undefined);
+  }
+
+  note(key: string): string {
+    const value = parse(this.values.get(`n:${key}`));
+    return typeof value === "string" ? value : "";
+  }
+
+  saveNote(key: string, value: string): void {
+    this.put(`n:${key}`, value.trim() || undefined);
+  }
+
+  homeworkDone(id: number): boolean {
+    return this.values.get(`h:${id}`) === "true";
+  }
+  setHomeworkDone(id: number, done: boolean): void {
+    if (Number.isSafeInteger(id) && id > 0)
+      this.put(`h:${id}`, done || undefined);
+  }
+
+  gradeKey(subject = ""): readonly number[] {
+    const raw =
+      parse(this.values.get(`gg:${subject}`)) ??
+      parse(this.values.get("gk:gradeKey"));
+    if (Array.isArray(raw) && raw.length === 4) {
+      const values = raw.map((entry) => numeric(entry, 0, 100));
+      if (values.every((value): value is number => value !== undefined))
+        return values;
+    }
+    return defaultGradeKey;
+  }
+
+  saveGradeKey(values: number[], subject = ""): void {
+    if (
+      values.length !== 4 ||
+      values.some(
+        (value, index) =>
+          numeric(value, 0, 100) === undefined ||
+          (index > 0 && value >= values[index - 1]),
+      )
+    )
+      throw new Error("Invalid grade thresholds");
+    this.put(subject ? `gg:${subject}` : "gk:gradeKey", values);
+  }
+
+  weights(subject = ""): GradeWeights {
+    const raw = record(
+      parse(this.values.get(`gw:${subject}`)) ??
+        parse(this.values.get("gk:defaultWeights")),
+    );
+    return Object.fromEntries(
+      gradeCategories.map((key) => [
+        key,
+        numeric(raw[key], 0, Number.MAX_SAFE_INTEGER) ?? defaultWeights[key],
+      ]),
+    ) as GradeWeights;
+  }
+
+  saveWeights(values: GradeWeights, subject = ""): void {
+    if (
+      gradeCategories.some((key) => numeric(values[key], 0, 100) === undefined)
+    )
+      throw new Error("Invalid category weights");
+    this.put(subject ? `gw:${subject}` : "gk:defaultWeights", values);
+  }
+
+  target(subject: string): number | undefined {
+    return numeric(parse(this.values.get(`gt:${subject}`)), 1, 5);
+  }
+  setTarget(subject: string, grade: number): void {
+    if (subject && Number.isInteger(grade) && grade >= 1 && grade <= 5)
+      this.put(`gt:${subject}`, grade);
+  }
+}
+
+export function gradeValue(
+  book: PersonalWorkspace,
+  entry: Grade,
+  estimate = false,
+): number | undefined {
+  const grade = numeric(
+    estimate ? entry.estimateGrade : entry.actualGrade,
+    1,
+    5,
+  );
+  if (grade !== undefined) return grade;
+  const percent = numeric(
+    estimate ? entry.estimatePercent : entry.actualPercent,
+    0,
+    100,
+  );
+  if (percent === undefined) return undefined;
+  const threshold = book
+    .gradeKey(entry.subject)
+    .findIndex((value) => percent >= value);
+  return threshold < 0 ? 5 : threshold + 1;
+}
+
+const mean = (values: number[]) =>
+  values.reduce((total, value) => total + value, 0) / values.length;
+
+export function subjectGrades(
+  book: PersonalWorkspace,
+  subject: string,
+  probe?: { category: GradeCategory; grade: number },
+) {
+  const weights = book.weights(subject);
+  const grades = new Map<GradeCategory, number[]>();
+  let pending = 0;
+  for (const entry of book.grades()) {
+    if (entry.subject !== subject || entry.status === "skipped") continue;
+    const grade = gradeValue(book, entry);
+    if (grade === undefined) pending++;
+    else
+      grades.set(entry.category, [
+        ...(grades.get(entry.category) ?? []),
+        grade,
+      ]);
+  }
+  if (probe)
+    grades.set(probe.category, [
+      ...(grades.get(probe.category) ?? []),
+      probe.grade,
+    ]);
+  const categories = [...grades].map(([category, values]) => ({
+    category,
+    average: mean(values),
+    count: values.length,
+  }));
+  const weight = categories.reduce(
+    (total, row) => total + weights[row.category],
+    0,
+  );
+  const average = !categories.length
+    ? null
+    : weight > 0
+      ? categories.reduce(
+          (total, row) => total + weights[row.category] * row.average,
+          0,
+        ) / weight
+      : mean(categories.map((row) => row.average));
+  return { categories, average, pending };
+}
+
+export function requiredGrade(
+  book: PersonalWorkspace,
+  subject: string,
+  target: number,
+  category: GradeCategory,
+) {
+  const limit = target + 0.5 - 1e-9;
+  const atOne =
+    subjectGrades(book, subject, { category, grade: 1 }).average ?? 1;
+  const atFive =
+    subjectGrades(book, subject, { category, grade: 5 }).average ?? 5;
+  if (atFive < limit) return { state: "safe" as const, grade: 5, percent: 0 };
+  if (atOne >= limit)
+    return { state: "unreachable" as const, grade: null, percent: null };
+  const grade = Math.max(
+    1,
+    Math.min(5, 1 + ((limit - atOne) * 4) / (atFive - atOne)),
+  );
+  return {
+    state: "required" as const,
+    grade,
+    percent: book.gradeKey(subject)[Math.floor(grade) - 1] ?? 0,
+  };
+}
+
+export function assessmentStatistics(book: PersonalWorkspace) {
+  const deltas = book.grades().flatMap((entry) => {
+    if (entry.status === "skipped") return [];
+    const estimated = gradeValue(book, entry, true);
+    const actual = gradeValue(book, entry);
+    return estimated === undefined || actual === undefined
+      ? []
+      : [estimated - actual];
+  });
+  return deltas.length
+    ? {
+        count: deltas.length,
+        deviation: mean(deltas.map(Math.abs)),
+        hitRate:
+          deltas.filter((value) => Math.abs(value) <= 0.5).length /
+          deltas.length,
+      }
+    : null;
+}

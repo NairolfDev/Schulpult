@@ -3,6 +3,7 @@ mod credential_vault;
 mod documents;
 use schulpult_core::{
     eduvidual::EduvidualClient,
+    sync::profile_document_id,
     webuntis::{self, WebUntisClient},
 };
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,7 @@ use tokio::sync::Mutex;
 struct SchoolState {
     authentication: Mutex<()>,
     untis: Mutex<Option<WebUntisClient>>,
+    profile_id: Mutex<Option<String>>,
     eduvidual: Mutex<Option<Arc<EduvidualClient>>>,
     documents: Mutex<()>,
     edu_writes: Mutex<()>,
@@ -82,6 +84,11 @@ async fn establish(login: &UntisLogin, state: &SchoolState) -> Result<(), String
         previous.logout().await;
     }
     *current = Some(client);
+    *state.profile_id.lock().await = Some(profile_document_id(
+        &login.server,
+        &login.school,
+        &login.username,
+    ));
     Ok(())
 }
 #[tauri::command]
@@ -108,6 +115,7 @@ async fn connect(
         if let Some(mut client) = state.untis.lock().await.take() {
             client.logout().await;
         }
+        *state.profile_id.lock().await = None;
         return Err(error);
     }
     Ok(())
@@ -135,6 +143,7 @@ async fn disconnect(
 ) -> Result<(), String> {
     let _authentication = state.authentication.lock().await;
     let client = state.untis.lock().await.take();
+    *state.profile_id.lock().await = None;
     *state.eduvidual.lock().await = None;
     let vault = credential_vault::Vault::new(&app)?;
     let removal = tauri::async_runtime::spawn_blocking(move || vault.forget());
@@ -142,6 +151,11 @@ async fn disconnect(
         client.logout().await;
     }
     removal.await.map_err(safe_error)?
+}
+
+#[tauri::command]
+async fn profile_id(state: tauri::State<'_, SchoolState>) -> Result<Option<String>, String> {
+    Ok(state.profile_id.lock().await.clone())
 }
 fn optional_school_data(
     result: Result<Value, webuntis::Error>,
@@ -620,6 +634,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             connect,
             connect_saved,
+            profile_id,
             disconnect,
             week,
             absences,

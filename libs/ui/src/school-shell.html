@@ -254,6 +254,30 @@
             </div>
           </div>
           <ng-container *ngTemplateOutlet="weekControls"></ng-container>
+          <form
+            *ngIf="lessonNoteEditor as note"
+            class="card edu-form lesson-note"
+            (ngSubmit)="saveLessonNote()"
+          >
+            <label
+              >{{ t.lessonNote }} · {{ note.subject }}<textarea
+                rows="4"
+                name="note"
+                [(ngModel)]="note.text"
+                maxlength="12000"
+              ></textarea>
+            </label>
+            <button type="submit" class="primary">
+              {{ t.saveLessonNote }}
+            </button>
+            <button
+              type="button"
+              class="text-button"
+              (click)="lessonNoteEditor = undefined"
+            >
+              {{ t.closeLessonNote }}
+            </button>
+          </form>
           <div class="timetable" [style.--days]="days.length">
             <div *ngFor="let day of days" class="day-column">
               <div class="day-header" [class.current]="isToday(day)">
@@ -274,7 +298,14 @@
                   >{{ lesson.rooms[0].name }}</small
                 ><small *ngIf="lesson.teachers.length"
                   >{{ lesson.teachers[0].name }}</small
+                ><button
+                  *ngIf="workspace && lesson.subjects.length"
+                  type="button"
+                  class="text-button"
+                  (click)="openLessonNote(lesson)"
                 >
+                  {{ t.lessonNote }}
+                </button>
               </div>
               <div *ngIf="!lessonsFor(day).length" class="empty-day">
                 {{ t.noDayLessons }}
@@ -370,6 +401,21 @@
             [ngTemplateOutlet]="weekControls"
           ></ng-container
           ><ng-container *ngTemplateOutlet="itemList"></ng-container>
+        </section>
+        <section *ngIf="active==='planner'" class="page">
+          <div class="page-heading">
+            <div>
+              <h1>{{ t.planner }}</h1>
+              <p>{{ t.plannerHint }}</p>
+            </div>
+          </div>
+          <personal-panel
+            *ngIf="workspace as profile"
+            [workspace]="profile"
+            [language]="language"
+            (changed)="workspaceChanged()"
+          />
+          <p *ngIf="!workspace" role="alert">{{ t.plannerUnavailable }}</p>
         </section>
         <section *ngIf="active==='eduvidual'" class="page">
           <div class="page-heading">
@@ -692,6 +738,17 @@
         <div class="item-body">
           <strong>{{ item.title || t.noTitle }}</strong>
           <p *ngIf="item.description">{{ item.description }}</p>
+          <label
+            *ngIf="active==='homeworks' && workspace"
+            class="homework-check"
+          >
+            <input
+              type="checkbox"
+              [ngModel]="isHomeworkDone(item)"
+              (ngModelChange)="setHomeworkDone(item, $event)"
+            />
+            {{ t.completedHomework }}
+          </label>
         </div>
         <time>{{ itemDate(item.date) }}</time>
       </article>

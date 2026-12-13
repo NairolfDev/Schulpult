@@ -531,6 +531,14 @@ h2 {
 .item-body strong {
   font-size: 13px;
 }
+.homework-check {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.homework-check input {
+  accent-color: #2563eb;
+}
 .item-body p {
   color: var(--muted);
   font-size: 12px;
@@ -727,6 +735,21 @@ h2 {
 }
 .edu-form h2 {
   margin-bottom: 22px;
+}
+.lesson-note {
+  margin-block: 1rem;
+}
+.lesson-note textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  padding: 0.6rem;
+  color: var(--ink);
+  background: var(--panel);
+  font: inherit;
 }
 .edu-form .absence-check {
   display: flex;

@@ -69,6 +69,7 @@ export type EduDetail =
 export interface SchoolGateway {
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
   connectSaved?(): Promise<boolean>;
+  profileId(): Promise<string | null>;
   disconnect(): Promise<void>;
   week(start: number, end: number): Promise<SchoolSummary>;
   absences(start: number, end: number): Promise<SchoolItem[]>;

@@ -8,6 +8,19 @@ export const SETTINGS_SYNC = new InjectionToken<SettingsSyncClient>(
   "Schulpult device settings sync",
   {
     providedIn: "root",
-    factory: () => new SettingsSyncClient(publicFirebaseConfig),
+    factory: () => {
+      let storage: Storage | undefined;
+      try {
+        storage = globalThis.localStorage;
+      } catch {
+        /* Some contexts disable local storage. */
+      }
+      return new SettingsSyncClient(
+        publicFirebaseConfig,
+        undefined,
+        undefined,
+        storage,
+      );
+    },
   },
 );

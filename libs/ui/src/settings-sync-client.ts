@@ -1,10 +1,17 @@
+import { isProfileField, ProfileSyncState } from "./profile-sync.ts";
+import type {
+  ProfileStorage,
+  ProfileValues,
+  SyncEntry,
+} from "./profile-sync.ts";
+
 export interface SyncSettings {
   themeMode: "system" | "light" | "dark";
   languageCode: "system" | "de" | "en";
 }
 
 type Key = keyof SyncSettings;
-type Entry = { t: number; v: string | null };
+type Entry = SyncEntry;
 const keys: Key[] = ["themeMode", "languageCode"];
 
 function record(value: unknown): Record<string, unknown> {
@@ -24,19 +31,24 @@ export class SettingsSyncClient {
   private session = new AbortController();
   private pending: Partial<Record<Key, Entry>> = {};
   private observed: SyncSettings | null = null;
+  private readonly profiles = new Map<string, ProfileSyncState>();
+  private readonly busyProfiles = new Set<string>();
 
   private readonly config: { projectId: string; apiKey: string };
   private readonly request: typeof fetch;
   private readonly clock: () => number;
+  private readonly profileStorage?: ProfileStorage;
 
   constructor(
     config: { projectId: string; apiKey: string },
     request: typeof fetch = globalThis.fetch.bind(globalThis),
     clock: () => number = Date.now,
+    profileStorage?: ProfileStorage,
   ) {
     this.config = config;
     this.request = request;
     this.clock = clock;
+    this.profileStorage = profileStorage;
   }
 
   disconnect(): void {
@@ -48,6 +60,8 @@ export class SettingsSyncClient {
     this.token = this.refreshToken = this.uid = "";
     this.expiresAt = 0;
     this.shadow = null;
+    this.profiles.clear();
+    this.busyProfiles.clear();
   }
 
   async connect(
@@ -94,12 +108,68 @@ export class SettingsSyncClient {
         this.pending[key] = { t: this.clock(), v };
     }
     this.observed = { ...local };
-    const mine: Partial<Record<Key, Entry>> = {
-      ...this.shadow,
-      ...this.pending,
-    };
+    const mine = new Map(Object.entries({ ...this.shadow, ...this.pending }));
+    const entries = await this.mergeDocument(
+      "settings",
+      mine,
+      (key) => keys.includes(key as Key),
+      generation,
+    );
+    const merged = Object.fromEntries(entries) as Partial<Record<Key, Entry>>;
+    const result = { ...local };
+    for (const key of keys) {
+      try {
+        const value = JSON.parse(merged[key]?.v ?? "null");
+        if (key === "themeMode" && ["system", "light", "dark"].includes(value))
+          result.themeMode = value;
+        if (key === "languageCode" && ["system", "de", "en"].includes(value))
+          result.languageCode = value;
+      } catch {
+        /* Preserve the local fallback for an unknown wire value. */
+      }
+    }
+    this.shadow = merged;
+    this.pending = {};
+    this.observed = { ...result };
+    return result;
+  }
+
+  async syncProfile(
+    id: string,
+    local: ProfileValues,
+    editedAt?: ReadonlyMap<string, number>,
+  ): Promise<Map<string, string>> {
+    if (!this.uid || !/^p_[0-9a-f]{20}$/u.test(id))
+      throw new Error("Invalid sync profile");
+    if (this.busyProfiles.has(id)) throw new Error("Profile sync in progress");
+    const generation = this.generation;
+    let profile = this.profiles.get(id);
+    if (!profile) {
+      profile = new ProfileSyncState(
+        this.profileStorage,
+        `schulpult.profile-sync.${this.uid}.${id}`,
+      );
+      this.profiles.set(id, profile);
+    }
+    this.busyProfiles.add(id);
+    try {
+      const mine = profile.prepare(local, this.clock(), editedAt);
+      return profile.finish(
+        await this.mergeDocument(id, mine, isProfileField, generation),
+      );
+    } finally {
+      if (generation === this.generation) this.busyProfiles.delete(id);
+    }
+  }
+
+  private async mergeDocument(
+    id: string,
+    mine: ReadonlyMap<string, Entry>,
+    accepts: (key: string) => boolean,
+    generation: number,
+  ): Promise<Map<string, Entry>> {
     const base = `projects/${encodeURIComponent(this.config.projectId)}/databases/(default)/documents`;
-    const name = `${base}/users/${encodeURIComponent(this.uid)}/schulpult/settings`;
+    const name = `${base}/users/${encodeURIComponent(this.uid)}/schulpult/${id}`;
     for (let attempt = 0; attempt <= 3; attempt++) {
       const token = await this.getToken(generation);
       const response = await this.send(
@@ -109,11 +179,10 @@ export class SettingsSyncClient {
       this.checkGeneration(generation);
       const document =
         response.status === 404 ? {} : await this.decode(response);
-      const remote: Partial<Record<Key, Entry>> = {};
-      for (const key of keys) {
-        const field = record(
-          record(record(record(document.fields)[key]).mapValue).fields,
-        );
+      const remote = new Map<string, Entry>();
+      for (const [key, raw] of Object.entries(record(document.fields))) {
+        if (!accepts(key)) continue;
+        const field = record(record(record(raw).mapValue).fields);
         const timestamp = record(field.t).integerValue;
         const value = record(field.v);
         if (
@@ -122,30 +191,24 @@ export class SettingsSyncClient {
         ) {
           const t = Number(timestamp);
           if (Number.isSafeInteger(t))
-            remote[key] = {
+            remote.set(key, {
               t,
               v:
                 typeof value.stringValue === "string"
                   ? value.stringValue
                   : null,
-            };
+            });
         }
       }
-      const merged = { ...remote };
-      for (const key of keys)
-        if (mine[key] && (!remote[key] || mine[key]!.t > remote[key]!.t))
-          merged[key] = mine[key];
-      const changed = keys.filter(
-        (key) =>
-          merged[key] &&
-          (merged[key]!.t !== remote[key]?.t ||
-            merged[key]!.v !== remote[key]?.v),
-      );
-      if (changed.length) {
-        const fields: Record<string, unknown> = {};
-        for (const key of changed) {
-          const entry = merged[key]!;
-          fields[key] = {
+      const merged = new Map(remote);
+      const changed = new Map<string, unknown>();
+      for (const [key, entry] of mine) {
+        if (
+          accepts(key) &&
+          (!remote.has(key) || entry.t > remote.get(key)!.t)
+        ) {
+          merged.set(key, entry);
+          changed.set(key, {
             mapValue: {
               fields: {
                 t: { integerValue: String(entry.t) },
@@ -155,8 +218,10 @@ export class SettingsSyncClient {
                     : { stringValue: entry.v },
               },
             },
-          };
+          });
         }
+      }
+      if (changed.size) {
         try {
           await this.json(
             `https://firestore.googleapis.com/v1/${base}:commit`,
@@ -169,9 +234,12 @@ export class SettingsSyncClient {
               body: JSON.stringify({
                 writes: [
                   {
-                    update: { name, fields },
+                    update: { name, fields: Object.fromEntries(changed) },
                     updateMask: {
-                      fieldPaths: changed.map((key) => `\`${key}\``),
+                      fieldPaths: [...changed.keys()].map(
+                        (key) =>
+                          `\`${key.replaceAll("\\", "\\\\").replaceAll("`", "\\`")}\``,
+                      ),
                     },
                     currentDocument:
                       typeof document.updateTime === "string"
@@ -196,25 +264,7 @@ export class SettingsSyncClient {
         }
       }
       this.checkGeneration(generation);
-      const result = { ...local };
-      for (const key of keys) {
-        try {
-          const value = JSON.parse(merged[key]?.v ?? "null");
-          if (
-            key === "themeMode" &&
-            ["system", "light", "dark"].includes(value)
-          )
-            result.themeMode = value;
-          if (key === "languageCode" && ["system", "de", "en"].includes(value))
-            result.languageCode = value;
-        } catch {
-          /* Preserve local value for unknown wire data. */
-        }
-      }
-      this.shadow = merged;
-      this.pending = {};
-      this.observed = { ...result };
-      return result;
+      return merged;
     }
     throw new Error("Sync conflict");
   }

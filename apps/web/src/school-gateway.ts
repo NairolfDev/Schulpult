@@ -1,4 +1,5 @@
 import { validAbsenceReport } from "../../../libs/ui/src/absence-validation.ts";
+import { schoolProfileId } from "../../../libs/ui/src/profile-sync.ts";
 import type {
   AbsenceReport,
   Lesson,
@@ -21,6 +22,7 @@ interface Session {
   personType: number;
   cookie: string;
   bearer?: string;
+  profileId: string;
 }
 
 export class SchoolRequestError extends Error {
@@ -87,6 +89,11 @@ export class BrowserSchoolGateway implements SchoolGateway {
       personId: integer(result["personId"]),
       personType: integer(result["personType"]) || 5,
       cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join("; "),
+      profileId: await schoolProfileId(
+        login.server,
+        login.school,
+        login.username,
+      ),
     } satisfies Session;
     let bearer: string | undefined;
     try {
@@ -112,6 +119,10 @@ export class BrowserSchoolGateway implements SchoolGateway {
     if (previous) {
       await this.rpc(previous, "logout", {}).catch(() => undefined);
     }
+  }
+
+  async profileId(): Promise<string | null> {
+    return this.session?.profileId ?? null;
   }
 
   async week(start: number, end: number): Promise<SchoolSummary> {
