@@ -12,6 +12,8 @@ Die angezeigte Woche kann als ICS-Datei über die Android-Dateiauswahl gespeiche
 
 Optional zeigt Android eine laufende Unterrichtsstunde mit Restzeit und, soweit geladen, der folgenden Stunde als Benachrichtigung an. Der Schalter gilt für den aktuell geladenen Wochenplan. Updates erfolgen, solange der App-Prozess läuft, und die Benachrichtigung endet automatisch mit der Stunde.
 
+In den Einstellungen kann ein separates Schulpult-Sync-Konto die Sprache der App über das vorhandene Firestore-Dokument abgleichen. Der Abgleich erfolgt beim Verbinden, bei einer lokalen Sprachänderung, beim Öffnen aus dem Hintergrund und auf Wunsch manuell. Die Firebase-Anmeldung gilt für die laufende App-Sitzung.
+
 `gradle -p apps/android-native :app:testDebugUnitTest :app:assembleDebug` prüft die gemeinsamen Testdaten und baut das Debug-APK. Die Vorschau verwendet dieselbe vorläufige App-ID wie `apps/wear-native` für den Wear-Datenaustausch. Für gekoppelte Testinstallationen benötigen beide APKs denselben Debug-Schlüssel.
 
 Der QR-Scan benötigt die Kamera-Berechtigung und verarbeitet die Bilder lokal auf dem Gerät. Ohne Kamera oder bei verweigerter Berechtigung bleibt die Eingabe des QR-Links möglich.

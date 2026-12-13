@@ -1,5 +1,6 @@
 package dev.nairolf.schulpult.nativepreview
 
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -17,11 +18,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.nairolf.schulpult.nativepreview.platform.CalendarExport
 import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
@@ -57,11 +62,15 @@ private data class Copy(val english: Boolean) {
     val locale: Locale get() = if (english) Locale.UK else Locale.GERMANY
 }
 
+private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
+
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 @Composable
 private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var lessonNotifications by remember { mutableStateOf(LessonNotification.enabled(context)) }
@@ -69,8 +78,21 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
         LessonNotification.setEnabled(context, granted)
         lessonNotifications = granted
     }
-    var english by remember { mutableStateOf(false) }
+    val preferences = remember(context) { context.getSharedPreferences("native_settings", Context.MODE_PRIVATE) }
+    var language by remember {
+        val saved = preferences.getString("language", null)
+        mutableStateOf(LanguageSync.Language.entries.firstOrNull { it.name == saved } ?: LanguageSync.Language.de)
+    }
+    val english = language == LanguageSync.Language.en ||
+        (language == LanguageSync.Language.system && configuration.locales[0]?.language == "en")
     val text = Copy(english)
+    val firebase = remember { FirebaseLanguageClient() }
+    var settingsVisible by remember { mutableStateOf(false) }
+    var syncConnected by remember { mutableStateOf(false) }
+    var syncBusy by remember { mutableStateOf(false) }
+    var syncStatus by remember { mutableStateOf<LanguageSyncStatus?>(null) }
+    var syncEmail by remember { mutableStateOf("") }
+    var syncPassword by remember { mutableStateOf("") }
     var connected by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -102,6 +124,45 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                     error = text("Kalenderdatei konnte nicht gespeichert werden.", "Could not save the calendar file.")
                 }
             }
+        }
+    }
+
+    fun applyLanguage(value: LanguageSync.Language) {
+        language = value
+        preferences.edit().putString("language", value.name).apply()
+    }
+
+    fun syncLanguage() {
+        if (!syncConnected || syncBusy) return
+        syncBusy = true
+        syncStatus = null
+        scope.launch {
+            try {
+                applyLanguage(firebase.sync(language))
+                syncStatus = LanguageSyncStatus.UPDATED
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                syncStatus = LanguageSyncStatus.UPDATE_FAILED
+            } finally {
+                syncBusy = false
+            }
+        }
+    }
+
+    fun changeLanguage(value: LanguageSync.Language) {
+        applyLanguage(value)
+        syncLanguage()
+    }
+
+    DisposableEffect(lifecycle, firebase) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) syncLanguage()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            firebase.disconnect()
         }
     }
 
@@ -186,7 +247,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
             ) {
                 Text("Schulpult", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { english = !english }) { Text(if (english) "DE" else "EN") }
+                TextButton(onClick = { changeLanguage(if (english) LanguageSync.Language.de else LanguageSync.Language.en) }, enabled = !syncBusy) {
+                    Text(if (english) "DE" else "EN")
+                }
+                TextButton(onClick = { settingsVisible = true }) { Text(text("Einstellungen", "Settings")) }
             }
             if (error.isNotEmpty()) {
                 Text(error, Modifier.padding(horizontal = 22.dp), color = MaterialTheme.colorScheme.error)
@@ -326,6 +390,75 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
             }
         }
     }
+
+    if (settingsVisible) {
+        AlertDialog(
+            onDismissRequest = { if (!syncBusy) { settingsVisible = false; syncPassword = "" } },
+            title = { Text(text("Einstellungen", "Settings")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(text("Sprache", "Language"), style = MaterialTheme.typography.titleSmall)
+                    LanguageSync.Language.entries.forEach { option ->
+                        val label = when (option) {
+                            LanguageSync.Language.de -> "Deutsch"
+                            LanguageSync.Language.en -> "English"
+                            LanguageSync.Language.system -> "System"
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = language == option, onClick = { changeLanguage(option) }, enabled = !syncBusy)
+                            Text(label)
+                        }
+                    }
+                    Text(text("Schulpult-Gerätesync", "Schulpult device sync"), style = MaterialTheme.typography.titleSmall)
+                    Text(text("Gleicht die Sprache mit deinen anderen Geräten ab.", "Syncs language with your other devices."))
+                    if (syncConnected) {
+                        TextButton(onClick = ::syncLanguage, enabled = !syncBusy) { Text(text("Jetzt abgleichen", "Sync now")) }
+                        TextButton(onClick = {
+                            firebase.disconnect()
+                            syncConnected = false
+                            syncStatus = null
+                            syncEmail = ""
+                        }, enabled = !syncBusy) { Text(text("Sync-Konto abmelden", "Sign out of sync")) }
+                    } else {
+                        SchoolField(syncEmail, { syncEmail = it }, text("E-Mail-Adresse", "Email address"), keyboardType = KeyboardType.Email, enabled = !syncBusy)
+                        SchoolField(syncPassword, { syncPassword = it }, text("Passwort für Schulpult-Sync", "Schulpult sync password"), secret = true, enabled = !syncBusy)
+                        TextButton(onClick = {
+                            syncBusy = true
+                            syncStatus = null
+                            scope.launch {
+                                try {
+                                    applyLanguage(firebase.connect(syncEmail, syncPassword, language))
+                                    syncConnected = true
+                                    syncStatus = LanguageSyncStatus.UPDATED
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    syncStatus = LanguageSyncStatus.SIGN_IN_FAILED
+                                } finally {
+                                    syncBusy = false
+                                    syncPassword = ""
+                                }
+                            }
+                        }, enabled = !syncBusy && syncEmail.isNotBlank() && syncPassword.isNotEmpty()) {
+                            Text(text("Sync-Konto verbinden", "Connect sync account"))
+                        }
+                    }
+                    if (syncBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    when (syncStatus) {
+                        LanguageSyncStatus.UPDATED -> Text(text("Sprache abgeglichen.", "Language synced."))
+                        LanguageSyncStatus.SIGN_IN_FAILED -> Text(text("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account."), color = MaterialTheme.colorScheme.error)
+                        LanguageSyncStatus.UPDATE_FAILED -> Text(text("Der Sprachabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Language sync failed. You can try again."), color = MaterialTheme.colorScheme.error)
+                        null -> Unit
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !syncBusy, onClick = { settingsVisible = false; syncPassword = "" }) {
+                    Text(text("Schließen", "Close"))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -383,12 +516,19 @@ private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean)
 }
 
 @Composable
-private fun SchoolField(value: String, change: (String) -> Unit, label: String, secret: Boolean = false, enabled: Boolean) {
+private fun SchoolField(
+    value: String,
+    change: (String) -> Unit,
+    label: String,
+    secret: Boolean = false,
+    enabled: Boolean,
+    keyboardType: KeyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
+) {
     OutlinedTextField(
         value, change, modifier = Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
         enabled = enabled,
         visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
     )
 }
 
