@@ -1,5 +1,10 @@
 import { CommonModule, DOCUMENT } from "@angular/common";
-import { ChangeDetectorRef, Component, inject } from "@angular/core";
+import {
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  inject,
+} from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import {
   SCHOOL_GATEWAY,
@@ -9,6 +14,7 @@ import {
   Lesson,
   UntisLogin,
 } from "./gateway";
+import { SETTINGS_SYNC, type SyncSettings } from "./settings-sync";
 
 type View =
   | "home"
@@ -20,6 +26,7 @@ type View =
   | "eduvidual"
   | "settings";
 type Lang = "de" | "en";
+const preferencesKey = "schulpult-native.settings.v1";
 const words = {
   de: {
     home: "Startseite",
@@ -73,6 +80,17 @@ const words = {
     eduButton: "Eduvidual verbinden",
     preferences: "Darstellung und Sprache",
     language: "Sprache",
+    system: "System",
+    deviceSync: "Gerätesynchronisierung",
+    deviceSyncHint:
+      "Sprache und Darstellung mit Schulpult auf deinen Geräten abgleichen.",
+    syncEmail: "E-Mail des Sync-Kontos",
+    syncConnect: "Sync-Konto verbinden",
+    syncDisconnect: "Sync-Konto abmelden",
+    syncNow: "Jetzt synchronisieren",
+    syncRunning: "Einstellungen werden synchronisiert …",
+    syncSuccess: "Einstellungen synchronisiert.",
+    syncFailed: "Einstellungen konnten nicht synchronisiert werden.",
     appearance: "Darstellung",
     light: "Hell",
     dark: "Dunkel",
@@ -147,6 +165,17 @@ const words = {
     eduButton: "Connect Eduvidual",
     preferences: "Appearance and language",
     language: "Language",
+    system: "System",
+    deviceSync: "Device sync",
+    deviceSyncHint:
+      "Sync language and appearance with Schulpult on your devices.",
+    syncEmail: "Sync account email",
+    syncConnect: "Connect sync account",
+    syncDisconnect: "Sign out of sync account",
+    syncNow: "Sync now",
+    syncRunning: "Syncing settings …",
+    syncSuccess: "Settings synced.",
+    syncFailed: "Could not sync settings.",
     appearance: "Appearance",
     light: "Light",
     dark: "Dark",
@@ -181,6 +210,18 @@ export class SchoolShell {
   private readonly gateway: SchoolGateway = inject(SCHOOL_GATEWAY);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly document = inject(DOCUMENT);
+  private readonly syncClient = inject(SETTINGS_SYNC);
+  private readonly destroy = inject(DestroyRef);
+  private readonly darkPreference = this.document.defaultView?.matchMedia(
+    "(prefers-color-scheme: dark)",
+  );
+  preferences = this.readPreferences();
+  syncEmail = "";
+  syncPassword = "";
+  syncConnected = false;
+  syncBusy = false;
+  syncResult: "success" | "error" | null = null;
+  private syncAgain = false;
   readonly views: View[] = [
     "home",
     "timetable",
@@ -201,8 +242,6 @@ export class SchoolShell {
     eduvidual: "▤",
     settings: "⚙",
   };
-  language: Lang = "de";
-  dark = false;
   active: View = "home";
   connected = false;
   busy = false;
@@ -218,6 +257,38 @@ export class SchoolShell {
   eduItems: SchoolItem[] = [];
   autoStart: boolean | undefined;
   start = this.monday(new Date());
+
+  constructor() {
+    const applySystemTheme = () => this.changeDetector.markForCheck();
+    this.darkPreference?.addEventListener("change", applySystemTheme);
+    this.document.documentElement.lang = this.language;
+    const window = this.document.defaultView;
+    const timer = window?.setInterval(() => {
+      if (this.document.visibilityState === "visible") void this.syncSettings();
+    }, 120_000);
+    this.destroy.onDestroy(() => {
+      if (timer !== undefined) window?.clearInterval(timer);
+      this.darkPreference?.removeEventListener("change", applySystemTheme);
+      this.syncClient.disconnect();
+    });
+  }
+
+  get language(): Lang {
+    if (this.preferences.languageCode !== "system")
+      return this.preferences.languageCode;
+    return this.document.defaultView?.navigator.language
+      .toLowerCase()
+      .startsWith("en")
+      ? "en"
+      : "de";
+  }
+  get dark(): boolean {
+    return (
+      this.preferences.themeMode === "dark" ||
+      (this.preferences.themeMode === "system" &&
+        this.darkPreference?.matches === true)
+    );
+  }
   get t() {
     return words[this.language];
   }
@@ -305,9 +376,122 @@ export class SchoolShell {
     else date = new Date(value);
     return isNaN(date.getTime()) ? text : this.displayDate(date, true);
   }
-  setLanguage(value: Lang) {
-    this.language = value;
-    this.document.documentElement.lang = value;
+  setLanguage(value: SyncSettings["languageCode"]) {
+    this.applyPreferences({ ...this.preferences, languageCode: value });
+    void this.syncSettings();
+  }
+
+  setTheme(value: SyncSettings["themeMode"]) {
+    this.applyPreferences({ ...this.preferences, themeMode: value });
+    void this.syncSettings();
+  }
+
+  private readPreferences(): SyncSettings {
+    try {
+      const saved =
+        this.document.defaultView?.localStorage.getItem(preferencesKey);
+      if (saved) {
+        const values = JSON.parse(saved);
+        return {
+          themeMode:
+            values.themeMode === "light" || values.themeMode === "dark"
+              ? values.themeMode
+              : "system",
+          languageCode:
+            values.languageCode === "en" || values.languageCode === "system"
+              ? values.languageCode
+              : "de",
+        };
+      }
+    } catch {
+      /* Optional local preference persistence may be unavailable. */
+    }
+    return { themeMode: "system", languageCode: "de" };
+  }
+
+  private applyPreferences(settings: SyncSettings) {
+    this.preferences = settings;
+    this.document.documentElement.lang = this.language;
+    try {
+      this.document.defaultView?.localStorage.setItem(
+        preferencesKey,
+        JSON.stringify(settings),
+      );
+    } catch {
+      /* Local rendering still works. */
+    }
+  }
+
+  private applySyncedPreferences(sent: SyncSettings, remote: SyncSettings) {
+    const themeChanged = this.preferences.themeMode !== sent.themeMode;
+    const languageChanged = this.preferences.languageCode !== sent.languageCode;
+    this.applyPreferences({
+      themeMode: themeChanged ? this.preferences.themeMode : remote.themeMode,
+      languageCode: languageChanged
+        ? this.preferences.languageCode
+        : remote.languageCode,
+    });
+    this.syncAgain ||= themeChanged || languageChanged;
+  }
+
+  async connectSync() {
+    if (this.syncBusy || this.syncConnected) return;
+    this.syncBusy = true;
+    this.syncResult = null;
+    const sent = this.preferences;
+    try {
+      const synced = await this.syncClient.connect(
+        this.syncEmail,
+        this.syncPassword,
+        sent,
+      );
+      this.syncConnected = true;
+      this.applySyncedPreferences(sent, synced);
+      this.syncResult = "success";
+    } catch {
+      this.syncClient.disconnect();
+      this.syncResult = "error";
+    } finally {
+      this.syncPassword = "";
+      this.syncBusy = false;
+      this.changeDetector.markForCheck();
+    }
+    if (this.syncAgain) await this.syncSettings();
+  }
+
+  async syncSettings() {
+    if (!this.syncConnected) return;
+    if (this.syncBusy) {
+      this.syncAgain = true;
+      return;
+    }
+    this.syncBusy = true;
+    this.syncResult = null;
+    this.changeDetector.markForCheck();
+    try {
+      do {
+        this.syncAgain = false;
+        const sent = this.preferences;
+        const synced = await this.syncClient.sync(sent);
+        if (!this.syncConnected) return;
+        this.applySyncedPreferences(sent, synced);
+        this.syncResult = "success";
+      } while (this.syncAgain && this.syncConnected);
+    } catch {
+      if (this.syncConnected) this.syncResult = "error";
+    } finally {
+      this.syncBusy = false;
+      this.changeDetector.markForCheck();
+    }
+  }
+
+  disconnectSync() {
+    this.syncClient.disconnect();
+    this.syncConnected = false;
+    this.syncAgain = false;
+    this.syncResult = null;
+    this.syncEmail = "";
+    this.syncPassword = "";
   }
   async signIn() {
     if (this.busy) return;

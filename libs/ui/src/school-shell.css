@@ -10,6 +10,20 @@
     sans-serif;
   color: #14233b;
 }
+.sync-card {
+  margin-top: 20px;
+}
+.sync-card h2 {
+  margin-bottom: 8px;
+}
+.sync-card .muted,
+.sync-status {
+  margin: 0 0 16px;
+}
+.sync-status {
+  margin-top: 14px;
+  font-size: 13px;
+}
 * {
   box-sizing: border-box;
 }

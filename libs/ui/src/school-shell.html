@@ -346,20 +346,40 @@
             <div class="setting-row">
               <div><strong>{{ t.language }}</strong></div>
               <select
-                [ngModel]="language"
+                [ngModel]="preferences.languageCode"
                 (ngModelChange)="setLanguage($event)"
                 [attr.aria-label]="t.language"
               >
                 <option value="de">Deutsch</option>
                 <option value="en">English</option>
+                <option value="system">{{ t.system }}</option>
               </select>
             </div>
             <div class="setting-row">
               <div><strong>{{ t.appearance }}</strong></div>
               <div class="segmented">
-                <button (click)="dark=false" [class.on]="!dark">
-                  {{ t.light }}</button
-                ><button (click)="dark=true" [class.on]="dark">
+                <button
+                  type="button"
+                  (click)="setTheme('system')"
+                  [attr.aria-pressed]="preferences.themeMode === 'system'"
+                  [class.on]="preferences.themeMode === 'system'"
+                >
+                  {{ t.system }}
+                </button>
+                <button
+                  type="button"
+                  (click)="setTheme('light')"
+                  [attr.aria-pressed]="preferences.themeMode === 'light'"
+                  [class.on]="preferences.themeMode === 'light'"
+                >
+                  {{ t.light }}
+                </button>
+                <button
+                  type="button"
+                  (click)="setTheme('dark')"
+                  [attr.aria-pressed]="preferences.themeMode === 'dark'"
+                  [class.on]="preferences.themeMode === 'dark'"
+                >
                   {{ t.dark }}
                 </button>
               </div>
@@ -382,6 +402,60 @@
               </button>
             </div>
           </div>
+          <section class="card edu-form sync-card">
+            <h2>{{ t.deviceSync }}</h2>
+            <p class="muted">{{ t.deviceSyncHint }}</p>
+            <form
+              *ngIf="!syncConnected"
+              (ngSubmit)="connectSync()"
+              #syncForm="ngForm"
+            >
+              <label
+                >{{ t.syncEmail }}<input
+                  type="email"
+                  name="syncEmail"
+                  [(ngModel)]="syncEmail"
+                  required
+                  email
+                  autocomplete="username"
+              /></label>
+              <label
+                >{{ t.password }}<input
+                  type="password"
+                  name="syncPassword"
+                  [(ngModel)]="syncPassword"
+                  required
+                  autocomplete="current-password"
+              /></label>
+              <button
+                type="submit"
+                class="primary"
+                [disabled]="syncBusy || syncForm.invalid"
+              >
+                {{ t.syncConnect }}
+              </button>
+            </form>
+            <div class="control-buttons" *ngIf="syncConnected">
+              <button
+                type="button"
+                [disabled]="syncBusy"
+                (click)="syncSettings()"
+              >
+                {{ t.syncNow }}
+              </button>
+              <button type="button" (click)="disconnectSync()">
+                {{ t.syncDisconnect }}
+              </button>
+            </div>
+            <p
+              class="sync-status"
+              aria-live="polite"
+              *ngIf="syncBusy || syncResult"
+            >
+              {{ syncBusy ? t.syncRunning : syncResult === 'success' ?
+              t.syncSuccess : t.syncFailed }}
+            </p>
+          </section>
         </section>
       </ng-container>
     </div>
