@@ -17,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,17 +39,13 @@ import java.time.format.FormatStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
-private val Blue = Color(0xFF2563EB)
-private val Teal = Color(0xFF0D9488)
-private val DarkBlue = Color(0xFF1D4ED8)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repository = SchoolRepository()
         val vault = CredentialVault(this)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Blue, secondary = Teal, tertiary = DarkBlue)) {
+            MaterialTheme(colorScheme = schulpultLightColors) {
                 SchoolApp(repository, vault)
             }
         }
