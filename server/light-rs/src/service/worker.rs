@@ -64,11 +64,16 @@ pub(super) fn enqueue_manual(
     Ok(())
 }
 
-fn schedule(conn: &Connection) -> Result<()> {
-    let time = now();
+fn eligible_slot(conn: &Connection, time: DateTime<chrono_tz::Tz>) -> Result<Option<String>> {
     if setting::<bool>(conn, "enabled")?.unwrap_or_default() && (6..=20).contains(&time.hour()) {
+        return Ok(Some(time.format("%Y-%m-%d-%H").to_string()));
+    }
+    Ok(None)
+}
+
+fn schedule(conn: &Connection, time: DateTime<chrono_tz::Tz>) -> Result<()> {
+    if let Some(slot) = eligible_slot(conn, time)? {
         let mode = if time.hour() == 18 { "evening" } else { "sync" };
-        let slot = time.format("%Y-%m-%d-%H").to_string();
         conn.execute(
             "INSERT OR IGNORE INTO jobs(mode, slot) VALUES(?, ?)",
             [mode, &slot],
@@ -83,9 +88,46 @@ pub(super) fn run(state: &State) -> Result<()> {
         Err(Error::Busy) => return Ok(()),
         Err(error) => return Err(error),
     };
+    run_locked(&mut state.db()?, now())
+}
+
+fn dispatch_needed(conn: &Connection, time: DateTime<chrono_tz::Tz>) -> Result<bool> {
+    let unfinished: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running'))",
+        [],
+        |row| row.get(0),
+    )?;
+    if unfinished {
+        return Ok(true);
+    }
+    let Some(slot) = eligible_slot(conn, time)? else {
+        return Ok(false);
+    };
+    let exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM jobs WHERE slot=?)",
+        [slot],
+        |row| row.get(0),
+    )?;
+    Ok(!exists)
+}
+
+pub(super) fn dispatch(state: &State) -> Result<()> {
+    let _lock = match state.try_lock() {
+        Ok(lock) => lock,
+        Err(Error::Busy) => return Ok(()),
+        Err(error) => return Err(error),
+    };
     let mut conn = state.db()?;
+    let time = now();
+    if dispatch_needed(&conn, time)? {
+        run_locked(&mut conn, time)?;
+    }
+    Ok(())
+}
+
+fn run_locked(conn: &mut Connection, time: DateTime<chrono_tz::Tz>) -> Result<()> {
     conn.execute("UPDATE jobs SET status='failed' WHERE status='running'", [])?;
-    schedule(&conn)?;
+    schedule(conn, time)?;
     loop {
         let job = conn
             .query_row(
@@ -104,7 +146,7 @@ pub(super) fn run(state: &State) -> Result<()> {
             return Ok(());
         };
         conn.execute("UPDATE jobs SET status='running' WHERE id=?", [id])?;
-        let result = run_job(&mut conn, &mode, preview_id.as_deref());
+        let result = run_job(conn, &mode, preview_id.as_deref());
         let transaction = conn.transaction()?;
         let status = match result {
             Ok(()) => {
@@ -478,6 +520,44 @@ fn local_ollama_endpoint(input: &str) -> Option<reqwest::Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn dispatch_obeys_queue_hours_and_unique_slots() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE jobs(id INTEGER PRIMARY KEY, mode TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued', slot TEXT UNIQUE, preview_id TEXT);",
+        )
+        .unwrap();
+        let at = |hour| Vienna.with_ymd_and_hms(2026, 12, 13, hour, 0, 0).unwrap();
+        assert!(!dispatch_needed(&conn, at(6)).unwrap());
+        save(&conn, "enabled", &true).unwrap();
+        assert!(!dispatch_needed(&conn, at(5)).unwrap());
+        assert!(dispatch_needed(&conn, at(6)).unwrap());
+        assert!(dispatch_needed(&conn, at(20)).unwrap());
+        assert!(!dispatch_needed(&conn, at(21)).unwrap());
+        schedule(&conn, at(18)).unwrap();
+        schedule(&conn, at(18)).unwrap();
+        let (count, mode): (i64, String) = conn
+            .query_row("SELECT count(*), mode FROM jobs", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((count, mode.as_str()), (1, "evening"));
+        conn.execute("UPDATE jobs SET status='failed'", []).unwrap();
+        assert!(!dispatch_needed(&conn, at(18)).unwrap());
+        conn.execute("INSERT INTO jobs(mode) VALUES('preview')", [])
+            .unwrap();
+        save(&conn, "enabled", &false).unwrap();
+        assert!(dispatch_needed(&conn, at(21)).unwrap());
+        conn.execute("UPDATE jobs SET status='running' WHERE mode='preview'", [])
+            .unwrap();
+        assert!(dispatch_needed(&conn, at(21)).unwrap());
+        run_locked(&mut conn, at(21)).unwrap();
+        assert!(!dispatch_needed(&conn, at(21)).unwrap());
+    }
 
     #[test]
     fn classifier_is_restricted_to_explicit_local_addresses() {

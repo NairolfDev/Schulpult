@@ -40,4 +40,7 @@ jobs:
           echo '{"today":"2026-12-11"}' |
             docker run --rm --network none -i --entrypoint /app/school-fetch "$VERIFY_IMAGE" |
             python3 -c 'import json,sys; assert json.load(sys.stdin)=={"errors":[]}'
-          docker run --rm --network none --tmpfs /state:uid=1000,gid=1000 "$VERIFY_IMAGE" init
+          docker run --rm --network none --tmpfs /state:uid=1000,gid=1000 --entrypoint /bin/sh "$VERIFY_IMAGE" -ec '
+            /app/schulpult-light init
+            /app/schulpult-light dispatch
+          '

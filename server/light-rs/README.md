@@ -13,7 +13,11 @@ Der Rust-Port stellt das Adminpanel, den einmaligen Worker, Google OAuth und `sc
    ```
 
 4. `oauth` mit der Google-Desktop-OAuth-Konfiguration über stdin starten. Über einen lokalen SSH-Tunnel den Anmeldelink öffnen und Google Kalender und Google Tasks freigeben. Der Callback lauscht auf `127.0.0.1:8765`. Die OAuth-Daten, Schulzugänge und das Admin-Passwort liegen im System-Schlüsselbund.
-5. `web` hinter einem HTTPS-Reverse-Proxy betreiben. Der Dienst lauscht auf `127.0.0.1:8790`. Schulzugänge im Panel speichern, Vorschau erstellen und die geprüfte Vorschau freigeben. `worker` verarbeitet die Warteschlange einmalig und plant nach der Freigabe den stündlichen Abgleich von 06:00 bis 20:00 Uhr Wiener Zeit. Der vorhandene Python-Dispatcher bleibt bei der Python-Installation. Eine Testinstallation kann `worker` separat aufrufen.
+5. `web` hinter einem HTTPS-Reverse-Proxy betreiben. Der Dienst lauscht auf `127.0.0.1:8790`. Schulzugänge im Panel speichern, Vorschau erstellen und die geprüfte Vorschau freigeben. `worker` verarbeitet die Warteschlange einmalig und plant nach der Freigabe den stündlichen Abgleich von 06:00 bis 20:00 Uhr Wiener Zeit.
+
+## Periodischer Betrieb der Testinstallation
+
+Den separaten Befehl `schulpult-light dispatch` beispielsweise minütlich durch einen systemd-Timer oder Cron aufrufen. Er benötigt dasselbe `SCHULPULT_STATE` und denselben erreichbaren, entsperrten Secret Service wie der Worker. Bei Containerbetrieb den Befehl im Rust-Image mit dem eigenen Zustandsvolume und den nötigen Bus-Einstellungen starten. Der Aufruf prüft vorgemerkte Jobs und offene Stunden von 06:00 bis einschließlich 20:59 Uhr Wiener Zeit und führt bei Bedarf den Worker aus. Eine gemeinsame Sperre verhindert parallele Worker; eine bereits belegte Stundenkennung wird auch nach einem Fehler nicht erneut angelegt. Eine verpasste Stunde wird nicht nachgeholt. Der bestehende Python-Dispatcher und dessen Zustandsverzeichnis bleiben getrennt.
 
 Für die optionale Ollama-Klassifizierung gelten weiterhin `QWEN_MODEL_FILE` und `OLLAMA_URL`. Die Funktion übermittelt Kategorie, Titel, Beschreibung und Datum neuer Einträge an den konfigurierten Dienst über eine lokale oder private IP-Adresse. Der HTTP-Client folgt dabei keinem Proxy und keinen Weiterleitungen.
 

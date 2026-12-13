@@ -85,8 +85,8 @@ pub(super) fn escape(value: &str) -> String {
 
 pub(super) fn run(mode: Option<&str>) -> Result<()> {
     let cmd = mode
-        .filter(|cmd| matches!(*cmd, "init" | "web" | "worker" | "oauth"))
-        .ok_or("Aufruf: schulpult-light init|web|worker|oauth")?;
+        .filter(|cmd| matches!(*cmd, "init" | "web" | "worker" | "dispatch" | "oauth"))
+        .ok_or("Aufruf: schulpult-light init|web|worker|dispatch|oauth")?;
     let path =
         PathBuf::from(std::env::var_os("SCHULPULT_STATE").unwrap_or_else(|| "/state".into()));
     let state = State::open(path, cmd == "init")?;
@@ -94,6 +94,7 @@ pub(super) fn run(mode: Option<&str>) -> Result<()> {
         "init" => state.init(),
         "web" => panel::serve(state),
         "worker" => worker::run(&state),
+        "dispatch" => worker::dispatch(&state),
         "oauth" => oauth::run(state),
         _ => unreachable!("command checked above"),
     }
