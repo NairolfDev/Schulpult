@@ -23,6 +23,7 @@ struct SchoolState {
     untis: Mutex<Option<WebUntisClient>>,
     eduvidual: Mutex<Option<Arc<EduvidualClient>>>,
     documents: Mutex<()>,
+    edu_writes: Mutex<()>,
 }
 #[derive(Deserialize, Serialize)]
 struct UntisLogin {
@@ -397,6 +398,148 @@ async fn edu_detail(
     result.map_err(safe_error)
 }
 
+async fn edu_write_context(
+    client: &EduvidualClient,
+    course_id: i64,
+    assignment_id: i64,
+) -> Result<(Value, Value), String> {
+    if course_id <= 0 || assignment_id <= 0 {
+        return Err("input".into());
+    }
+    let data = client
+        .assignments(&[course_id])
+        .await
+        .map_err(|_| "permission")?;
+    let assignment = data
+        .get("courses")
+        .and_then(Value::as_array)
+        .and_then(|courses| {
+            courses
+                .iter()
+                .find(|c| c.get("id").and_then(Value::as_i64) == Some(course_id))
+        })
+        .and_then(|course| course.get("assignments"))
+        .and_then(Value::as_array)
+        .and_then(|items| {
+            items
+                .iter()
+                .find(|a| a.get("id").and_then(Value::as_i64) == Some(assignment_id))
+        })
+        .cloned()
+        .ok_or("permission")?;
+    if assignment.get("submissiondrafts").is_none()
+        || assignment.get("requiresubmissionstatement").is_none()
+    {
+        return Err("permission".into());
+    }
+    let status = client
+        .submission_status(assignment_id)
+        .await
+        .map_err(|_| "permission")?;
+    Ok((assignment, status))
+}
+fn moodle_one(value: Option<&Value>) -> bool {
+    value.is_some_and(|v| v.as_i64() == Some(1) || v.as_str() == Some("1"))
+}
+fn confirmed_write(value: &Value) -> bool {
+    value
+        .as_array()
+        .or_else(|| value.get("warnings").and_then(Value::as_array))
+        .is_some_and(|warnings| warnings.is_empty())
+}
+#[tauri::command]
+async fn edu_save_draft(
+    course_id: i64,
+    assignment_id: i64,
+    text: String,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    let _operation = state.edu_writes.lock().await;
+    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
+    let (assignment, status) = edu_write_context(&client, course_id, assignment_id).await?;
+    let enabled = assignment
+        .get("configs")
+        .and_then(Value::as_array)
+        .is_some_and(|configs| {
+            configs.iter().any(|c| {
+                c.get("subtype").and_then(Value::as_str) == Some("assignsubmission")
+                    && c.get("plugin").and_then(Value::as_str) == Some("onlinetext")
+                    && c.get("name").and_then(Value::as_str) == Some("enabled")
+                    && moodle_one(c.get("value"))
+            })
+        });
+    if !moodle_one(assignment.get("submissiondrafts"))
+        || !enabled
+        || status
+            .pointer("/lastattempt/canedit")
+            .and_then(Value::as_bool)
+            != Some(true)
+    {
+        return Err("permission".into());
+    }
+    let html = text
+        .trim()
+        .lines()
+        .map(|line| {
+            line.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        })
+        .collect::<Vec<_>>()
+        .join("<br>");
+    let result = client
+        .save_submission(assignment_id, Some(&html), None)
+        .await
+        .map_err(|_| "uncertain")?;
+    if !confirmed_write(&result) {
+        return Err("uncertain".into());
+    }
+    Ok(())
+}
+#[tauri::command]
+async fn edu_submit(
+    course_id: i64,
+    assignment_id: i64,
+    accept_statement: bool,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    let _operation = state.edu_writes.lock().await;
+    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
+    let (assignment, status) = edu_write_context(&client, course_id, assignment_id).await?;
+    if !moodle_one(assignment.get("submissiondrafts"))
+        || status
+            .pointer("/lastattempt/cansubmit")
+            .and_then(Value::as_bool)
+            != Some(true)
+        || (moodle_one(assignment.get("requiresubmissionstatement")) && !accept_statement)
+    {
+        return Err("permission".into());
+    }
+    let result = client
+        .submit_for_grading(assignment_id, accept_statement)
+        .await
+        .map_err(|_| "uncertain")?;
+    if !confirmed_write(&result) {
+        return Err("uncertain".into());
+    }
+    let status = client
+        .submission_status(assignment_id)
+        .await
+        .map_err(|_| "uncertain")?;
+    let last = &status["lastattempt"];
+    let submission = last
+        .get("submission")
+        .or_else(|| last.get("teamsubmission"));
+    if submission
+        .and_then(|s| s.get("status"))
+        .and_then(Value::as_str)
+        != Some("submitted")
+    {
+        return Err("uncertain".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn sync_documents(
     app: tauri::AppHandle,
@@ -485,6 +628,8 @@ fn main() {
             connect_eduvidual,
             course_contents,
             edu_detail,
+            edu_save_draft,
+            edu_submit,
             sync_documents,
             autostart_enabled,
             set_autostart

@@ -77,6 +77,16 @@ export interface SchoolGateway {
   connectEduvidual(username: string, password: string): Promise<SchoolItem[]>;
   courseContents(id: number): Promise<CourseSection[]>;
   eduDetail(kind: EduDetail, id: number): Promise<unknown>;
+  eduSaveDraft(
+    courseId: number,
+    assignmentId: number,
+    text: string,
+  ): Promise<void>;
+  eduSubmit(
+    courseId: number,
+    assignmentId: number,
+    acceptStatement: boolean,
+  ): Promise<void>;
   getAutoStart?(): Promise<boolean>;
   setAutoStart?(value: boolean): Promise<void>;
   syncDocuments?(): Promise<DocumentSyncReport | null>;

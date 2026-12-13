@@ -33,6 +33,10 @@ const gateway: SchoolGateway = {
     invoke<CourseSection[]>("course_contents", { id }),
   eduDetail: (kind: EduDetail, id: number) =>
     invoke<unknown>("edu_detail", { kind, id }),
+  eduSaveDraft: (courseId, assignmentId, text) =>
+    invoke<void>("edu_save_draft", { courseId, assignmentId, text }),
+  eduSubmit: (courseId, assignmentId, acceptStatement) =>
+    invoke<void>("edu_submit", { courseId, assignmentId, acceptStatement }),
   syncDocuments: () => invoke<DocumentSyncReport | null>("sync_documents"),
 };
 

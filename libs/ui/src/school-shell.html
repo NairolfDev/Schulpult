@@ -493,6 +493,13 @@
                     {{ t.eduPosts }}
                   </button>
                 </article>
+                <schulpult-edu-submission-editor
+                  *ngIf="eduDetailKind === 'submission' && eduCourseId > 0 && eduDetailId > 0"
+                  [courseId]="eduCourseId"
+                  [assignmentId]="eduDetailId"
+                  [locale]="language"
+                  (changed)="openEduDetail('submission', eduDetailId)"
+                />
               </section>
               <h3>{{ t.courseContents }}</h3>
               <p *ngIf="courseBusy" aria-live="polite">{{ t.loading }}</p>

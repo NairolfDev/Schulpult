@@ -250,3 +250,84 @@ test("uses only read-only Moodle functions and the correct activity identifiers"
   await gateway.disconnect();
   await assert.rejects(gateway.eduDetail("assignments", 701));
 });
+
+test("assignment writes enforce Moodle permissions, escape text, and confirm final submission", async () => {
+  let drafts = 1,
+    editable = true,
+    canSubmit = true,
+    requires = 1,
+    submitted = false,
+    ambiguous = false;
+  const writes: string[] = [];
+  const mock: typeof fetch = async (endpoint, init) => {
+    assert.ok(init?.body instanceof URLSearchParams);
+    if (String(endpoint).endsWith("/login/token.php"))
+      return Response.json({ token: "synthetic" });
+    const fn = init.body.get("wsfunction");
+    if (fn === "core_webservice_get_site_info")
+      return Response.json(edu.site_info);
+    if (fn === "core_course_get_enrolled_courses_by_timeline_classification")
+      return Response.json(edu.courses_end);
+    if (fn === "mod_assign_get_assignments")
+      return Response.json({
+        courses: [
+          {
+            id: 701,
+            assignments: [
+              {
+                id: 8,
+                submissiondrafts: drafts,
+                requiresubmissionstatement: requires,
+                configs: [
+                  {
+                    subtype: "assignsubmission",
+                    plugin: "onlinetext",
+                    name: "enabled",
+                    value: "1",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    if (fn === "mod_assign_get_submission_status")
+      return Response.json({
+        lastattempt: {
+          canedit: editable,
+          cansubmit: canSubmit,
+          submission: { status: submitted ? "submitted" : "draft" },
+        },
+      });
+    writes.push(fn!);
+    if (fn === "mod_assign_save_submission") {
+      assert.equal(
+        init.body.get("plugindata[onlinetext_editor][text]"),
+        "&lt;b&gt;&amp;<br>two",
+      );
+    }
+    if (ambiguous) throw new Error("offline");
+    if (fn === "mod_assign_submit_for_grading") submitted = true;
+    return Response.json([]);
+  };
+  const gateway = new BrowserSchoolGateway(mock);
+  await gateway.connectEduvidual("fixture", "synthetic");
+  drafts = 0;
+  await assert.rejects(gateway.eduSaveDraft(701, 8, "<b>&\ntwo"));
+  drafts = 1;
+  editable = false;
+  await assert.rejects(gateway.eduSaveDraft(701, 8, "<b>&\ntwo"));
+  editable = true;
+  await gateway.eduSaveDraft(701, 8, "<b>&\ntwo");
+  await assert.rejects(gateway.eduSubmit(701, 8, false));
+  assert.deepEqual(writes, ["mod_assign_save_submission"]);
+  await gateway.eduSubmit(701, 8, true);
+  assert.equal(submitted, true);
+  submitted = false;
+  ambiguous = true;
+  await assert.rejects(gateway.eduSubmit(701, 8, true), /uncertain/);
+  assert.equal(
+    writes.filter((x) => x === "mod_assign_submit_for_grading").length,
+    2,
+  );
+});

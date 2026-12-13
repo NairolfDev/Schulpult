@@ -287,7 +287,7 @@ const words = {
 @Component({
   selector: "school-shell",
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, EduSubmissionEditor],
   templateUrl: "./school-shell.html",
   styleUrl: "./school-shell.css",
 })
@@ -931,6 +931,7 @@ export class SchoolShell {
     this.eduDetailBusy = true;
     this.eduDetailOpened = true;
     this.eduDetailKind = kind;
+    this.eduDetailId = id;
     try {
       const data = await this.gateway.eduDetail(kind, id);
       if (request !== this.eduDetailRequest) return;
@@ -976,6 +977,10 @@ export class SchoolShell {
     }
   }
   eduDetailKind: EduDetail = "submission";
+  eduDetailId = 0;
+  get eduCourseId(): number {
+    return Number(this.selectedCourse?.id) || 0;
+  }
 
   private descriptionText(html: string): string {
     if (!html) return "";
@@ -1042,3 +1047,4 @@ export class SchoolShell {
     this.changeDetector.markForCheck();
   }
 }
+import { EduSubmissionEditor } from "./edu-submission-editor";

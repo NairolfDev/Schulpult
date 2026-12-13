@@ -1,0 +1,318 @@
+import { CommonModule } from "@angular/common";
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnChanges,
+  Output,
+  SimpleChanges,
+  inject,
+} from "@angular/core";
+import { FormsModule } from "@angular/forms";
+import { SCHOOL_GATEWAY } from "./gateway";
+
+const messages = {
+  de: {
+    title: "Online-Text",
+    loading: "Abgabe wird geladen …",
+    unavailable: "Die Abgabe konnte nicht geladen werden.",
+    locked:
+      "Online-Text oder separate Entwürfe sind für diese Aufgabe nicht verfügbar oder die Bearbeitung ist gesperrt.",
+    formatting:
+      "Formatierter Text wird beim Speichern als einfacher Text übernommen.",
+    text: "Dein Text",
+    save: "Entwurf speichern",
+    submit: "Endgültig abgeben",
+    saved: "Entwurf gespeichert.",
+    submitted: "Abgabe bestätigt.",
+    statement: "Ich bestätige, dass diese Abgabe meine eigene Arbeit ist.",
+    confirm: "Endgültige Abgabe bestätigen?",
+    confirmSubmit: "Abgabe bestätigen",
+    cancel: "Abbrechen",
+    unsaved: "Speichere zuerst deine Änderungen.",
+    denied: "Diese Aktion ist derzeit nicht erlaubt. Lade den Status erneut.",
+    uncertain:
+      "Das Ergebnis ist unklar. Prüfe den Status in Eduvidual, bevor du es erneut versuchst.",
+    reload: "Status erneut laden",
+  },
+  en: {
+    title: "Online text",
+    loading: "Loading submission…",
+    unavailable: "Could not load the submission.",
+    locked:
+      "Online text or separate drafts are unavailable for this assignment, or editing is locked.",
+    formatting: "Formatting will be converted to plain text when you save.",
+    text: "Your text",
+    save: "Save draft",
+    submit: "Submit for grading",
+    saved: "Draft saved.",
+    submitted: "Submission confirmed.",
+    statement: "I confirm that this submission is my own work.",
+    confirm: "Confirm final submission?",
+    confirmSubmit: "Confirm submission",
+    cancel: "Cancel",
+    unsaved: "Save your changes first.",
+    denied: "This action is not currently allowed. Reload the status.",
+    uncertain:
+      "The result is uncertain. Check the status in Eduvidual before trying again.",
+    reload: "Reload status",
+  },
+} as const;
+
+function object(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+function list(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.map(object) : [];
+}
+function one(value: unknown): boolean {
+  return value === 1 || value === "1";
+}
+
+/** Mount with courseId and the assignment instance id (not the course-module id). */
+@Component({
+  selector: "schulpult-edu-submission-editor",
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  template: `
+    <section aria-labelledby="edu-editor-heading">
+      <h3 id="edu-editor-heading">{{ t.title }}</h3>
+      <p *ngIf="busy" aria-live="polite">{{ t.loading }}</p>
+      <p *ngIf="notice" role="status">{{ notice }}</p>
+      <p *ngIf="!busy && !loaded && !notice" role="alert">
+        {{ t.unavailable }}
+      </p>
+      <p *ngIf="loaded && !canEdit">{{ t.locked }}</p>
+      <ng-container *ngIf="loaded && canEdit">
+        <p>{{ t.formatting }}</p>
+        <label
+          >{{ t.text
+          }}<textarea
+            rows="8"
+            [(ngModel)]="text"
+            [disabled]="busy || uncertain"
+          ></textarea>
+        </label>
+        <button
+          type="button"
+          (click)="save()"
+          [disabled]="busy || uncertain || text === savedText"
+        >
+          {{ t.save }}
+        </button>
+      </ng-container>
+      <ng-container *ngIf="loaded && canSubmit">
+        <p *ngIf="text !== savedText">{{ t.unsaved }}</p>
+        <label *ngIf="requiresStatement"
+          ><input
+            type="checkbox"
+            [(ngModel)]="statement"
+            [disabled]="busy || uncertain"
+          />{{ t.statement }}</label
+        >
+        <button
+          *ngIf="!confirming"
+          type="button"
+          (click)="confirming = true"
+          [disabled]="
+            busy ||
+            uncertain ||
+            text !== savedText ||
+            (requiresStatement && !statement)
+          "
+        >
+          {{ t.submit }}
+        </button>
+        <div *ngIf="confirming" role="group" [attr.aria-label]="t.confirm">
+          <p>{{ t.confirm }}</p>
+          <button
+            type="button"
+            (click)="submit()"
+            [disabled]="
+              busy ||
+              uncertain ||
+              text !== savedText ||
+              (requiresStatement && !statement)
+            "
+          >
+            {{ t.confirmSubmit }}
+          </button>
+          <button type="button" (click)="confirming = false" [disabled]="busy">
+            {{ t.cancel }}
+          </button>
+        </div>
+      </ng-container>
+      <button
+        *ngIf="!busy"
+        type="button"
+        (click)="load()"
+        [disabled]="!uncertain && loaded && text !== savedText"
+      >
+        {{ t.reload }}
+      </button>
+    </section>
+  `,
+})
+export class EduSubmissionEditor implements OnChanges {
+  @Input({ required: true }) courseId = 0;
+  @Input({ required: true }) assignmentId = 0;
+  @Input() locale: "de" | "en" = "de";
+  @Output() changed = new EventEmitter<void>();
+  private readonly gateway = inject(SCHOOL_GATEWAY);
+  private request = 0;
+  busy = false;
+  loaded = false;
+  uncertain = false;
+  canEdit = false;
+  canSubmit = false;
+  requiresStatement = false;
+  statement = false;
+  text = "";
+  savedText = "";
+  notice = "";
+  confirming = false;
+  get t() {
+    return messages[this.locale];
+  }
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes["courseId"] || changes["assignmentId"]) void this.load();
+  }
+  async load() {
+    const request = ++this.request;
+    this.busy = true;
+    this.loaded = false;
+    this.notice = "";
+    this.statement = false;
+    this.uncertain = false;
+    this.confirming = false;
+    try {
+      const [data, status] = await Promise.all([
+        this.gateway.eduDetail("assignments", this.courseId),
+        this.gateway.eduDetail("submission", this.assignmentId),
+      ]);
+      if (request !== this.request) return;
+      const course = list(object(data)["courses"]).find(
+        (c) => Number(c["id"]) === this.courseId,
+      );
+      const assignment = list(course?.["assignments"]).find(
+        (a) => Number(a["id"]) === this.assignmentId,
+      );
+      if (
+        !assignment ||
+        !Object.hasOwn(assignment, "submissiondrafts") ||
+        !Object.hasOwn(assignment, "requiresubmissionstatement")
+      )
+        throw new Error("schema");
+      const last = object(object(status)["lastattempt"]);
+      const submission = object(last["submission"] ?? last["teamsubmission"]);
+      const configs = list(assignment["configs"]);
+      const enabled = configs.some(
+        (c) =>
+          c["subtype"] === "assignsubmission" &&
+          c["plugin"] === "onlinetext" &&
+          c["name"] === "enabled" &&
+          one(c["value"]),
+      );
+      const plugin = list(submission["plugins"]).find(
+        (p) => p["type"] === "onlinetext",
+      );
+      const field = list(plugin?.["editorfields"]).find(
+        (f) => f["name"] === "onlinetext",
+      );
+      const template = document.createElement("template");
+      template.innerHTML =
+        typeof field?.["text"] === "string" ? field["text"] : "";
+      template.content
+        .querySelectorAll("script,style,template")
+        .forEach((e) => e.remove());
+      template.content
+        .querySelectorAll("br")
+        .forEach((e) => e.replaceWith("\n"));
+      template.content
+        .querySelectorAll("p,div,li")
+        .forEach((e) => e.append("\n"));
+      this.text = (template.content.textContent ?? "").replace(/\n+$/, "");
+      this.savedText = this.text;
+      const drafts = one(assignment["submissiondrafts"]);
+      this.canEdit = drafts && enabled && last["canedit"] === true;
+      this.canSubmit = drafts && last["cansubmit"] === true;
+      this.requiresStatement = one(assignment["requiresubmissionstatement"]);
+      this.loaded = true;
+    } catch {
+      if (request === this.request) this.notice = this.t.unavailable;
+    } finally {
+      if (request === this.request) this.busy = false;
+    }
+  }
+  async save() {
+    if (
+      !this.loaded ||
+      !this.canEdit ||
+      this.busy ||
+      this.uncertain ||
+      this.text === this.savedText
+    )
+      return;
+    const text = this.text,
+      request = this.request;
+    this.busy = true;
+    this.notice = "";
+    try {
+      await this.gateway.eduSaveDraft(this.courseId, this.assignmentId, text);
+      if (request !== this.request) return;
+      this.savedText = text;
+      await this.load();
+      this.notice = this.t.saved;
+      this.changed.emit();
+    } catch (error) {
+      if (request === this.request) this.handleWriteError(error);
+    } finally {
+      if (request === this.request) this.busy = false;
+    }
+  }
+  async submit() {
+    if (
+      !this.loaded ||
+      !this.canSubmit ||
+      !this.confirming ||
+      this.busy ||
+      this.uncertain ||
+      this.text !== this.savedText ||
+      (this.requiresStatement && !this.statement)
+    )
+      return;
+    this.confirming = false;
+    const request = this.request;
+    this.busy = true;
+    this.notice = "";
+    try {
+      await this.gateway.eduSubmit(
+        this.courseId,
+        this.assignmentId,
+        this.statement,
+      );
+      if (request !== this.request) return;
+      this.canEdit = false;
+      this.canSubmit = false;
+      this.notice = this.t.submitted;
+      this.changed.emit();
+    } catch (error) {
+      if (request === this.request) this.handleWriteError(error);
+    } finally {
+      if (request === this.request) this.busy = false;
+    }
+  }
+  private handleWriteError(error: unknown) {
+    const message =
+      typeof error === "string"
+        ? error
+        : error instanceof Error
+          ? error.message
+          : "";
+    this.uncertain =
+      message !== "permission" && message !== "input" && message !== "auth";
+    this.notice = this.uncertain ? this.t.uncertain : this.t.denied;
+  }
+}

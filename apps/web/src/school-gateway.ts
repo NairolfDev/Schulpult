@@ -39,6 +39,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
   private session?: Session;
   private eduToken?: string;
   private eduUserId = 0;
+  private eduWriting = false;
   private operations = new AbortController();
   private requestId = 0;
   private readonly request: Request;
@@ -349,6 +350,153 @@ export class BrowserSchoolGateway implements SchoolGateway {
     if (!call || (kind === "grades" && !this.eduUserId))
       throw new SchoolRequestError("input");
     return this.moodle(this.eduToken, call[0], call[1], this.operations.signal);
+  }
+
+  private async eduWriteContext(courseId: number, assignmentId: number) {
+    if (
+      !Number.isSafeInteger(courseId) ||
+      courseId <= 0 ||
+      !Number.isSafeInteger(assignmentId) ||
+      assignmentId <= 0
+    )
+      throw new SchoolRequestError("input");
+    const [assignments, status] = await Promise.all([
+      this.eduDetail("assignments", courseId),
+      this.eduDetail("submission", assignmentId),
+    ]);
+    const course = records(record(assignments)["courses"]).find(
+      (c) => integer(c["id"]) === courseId,
+    );
+    const assignment = records(course?.["assignments"]).find(
+      (a) => integer(a["id"]) === assignmentId,
+    );
+    const last = record(record(status)["lastattempt"]);
+    if (
+      !assignment ||
+      !Object.hasOwn(assignment, "submissiondrafts") ||
+      !Object.hasOwn(assignment, "requiresubmissionstatement")
+    )
+      throw new SchoolRequestError("permission");
+    return { assignment, last };
+  }
+  async eduSaveDraft(
+    courseId: number,
+    assignmentId: number,
+    text: string,
+  ): Promise<void> {
+    return this.eduExclusive(() =>
+      this.saveEduDraft(courseId, assignmentId, text),
+    );
+  }
+  private async saveEduDraft(
+    courseId: number,
+    assignmentId: number,
+    text: string,
+  ): Promise<void> {
+    const { assignment, last } = await this.eduWriteContext(
+      courseId,
+      assignmentId,
+    );
+    const textEnabled = records(assignment["configs"]).some(
+      (c) =>
+        c["subtype"] === "assignsubmission" &&
+        c["plugin"] === "onlinetext" &&
+        c["name"] === "enabled" &&
+        String(c["value"]) === "1",
+    );
+    if (
+      integer(assignment["submissiondrafts"]) !== 1 ||
+      last["canedit"] !== true ||
+      !textEnabled
+    )
+      throw new SchoolRequestError("permission");
+    const html = text
+      .trim()
+      .split(/\r?\n/)
+      .map((line) =>
+        line
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;"),
+      )
+      .join("<br>");
+    await this.eduWrite("mod_assign_save_submission", {
+      assignmentid: assignmentId,
+      "plugindata[onlinetext_editor][text]": html,
+      "plugindata[onlinetext_editor][format]": 1,
+      "plugindata[onlinetext_editor][itemid]": 0,
+    });
+  }
+  async eduSubmit(
+    courseId: number,
+    assignmentId: number,
+    acceptStatement: boolean,
+  ): Promise<void> {
+    return this.eduExclusive(() =>
+      this.submitEduDraft(courseId, assignmentId, acceptStatement),
+    );
+  }
+  private async submitEduDraft(
+    courseId: number,
+    assignmentId: number,
+    acceptStatement: boolean,
+  ): Promise<void> {
+    const { assignment, last } = await this.eduWriteContext(
+      courseId,
+      assignmentId,
+    );
+    if (
+      integer(assignment["submissiondrafts"]) !== 1 ||
+      last["cansubmit"] !== true ||
+      (integer(assignment["requiresubmissionstatement"]) === 1 &&
+        !acceptStatement)
+    )
+      throw new SchoolRequestError("permission");
+    await this.eduWrite("mod_assign_submit_for_grading", {
+      assignmentid: assignmentId,
+      acceptsubmissionstatement: acceptStatement ? 1 : 0,
+    });
+    try {
+      const status = record(await this.eduDetail("submission", assignmentId));
+      const attempt = record(status["lastattempt"]);
+      if (
+        record(attempt["submission"] ?? attempt["teamsubmission"])["status"] !==
+        "submitted"
+      )
+        throw new Error("unconfirmed");
+    } catch {
+      throw new Error("uncertain");
+    }
+  }
+  private async eduExclusive(work: () => Promise<void>): Promise<void> {
+    if (this.eduWriting) throw new SchoolRequestError("permission");
+    this.eduWriting = true;
+    try {
+      await work();
+    } finally {
+      this.eduWriting = false;
+    }
+  }
+  private async eduWrite(
+    fn: string,
+    params: Record<string, string | number>,
+  ): Promise<void> {
+    if (!this.eduToken) throw new SchoolRequestError("auth");
+    try {
+      const result = await this.moodle(
+        this.eduToken,
+        fn,
+        params,
+        this.operations.signal,
+      );
+      const warnings = Array.isArray(result)
+        ? result
+        : record(result)["warnings"];
+      if (!Array.isArray(warnings) || warnings.length)
+        throw new Error("unconfirmed");
+    } catch {
+      throw new Error("uncertain");
+    }
   }
 
   private clear(): void {
