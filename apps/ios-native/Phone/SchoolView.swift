@@ -415,6 +415,11 @@ private struct CourseContentsView: View {
 
     var body: some View {
         List {
+            Section(tr("Aktivitäten", "Activities")) {
+                NavigationLink(tr("Aufgaben", "Assignments")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "assignment") }
+                NavigationLink(tr("Foren", "Forums")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "forum") }
+                NavigationLink(tr("Tests", "Quizzes")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "quiz") }
+            }
             if loading {
                 ProgressView(tr("Kursinhalte werden geladen …", "Loading course contents…"))
             } else if failed {
@@ -442,5 +447,100 @@ private struct CourseContentsView: View {
         do { sections = try await client.eduvidualContents(courseID: course.id) }
         catch { failed = true }
         loading = false
+    }
+}
+
+
+private struct MoodleListView: View {
+    let courseID: Int
+    let client: SchoolClient
+    let language: String
+    let kind: String
+    var parentID: Int = 0
+    @State private var items: [MoodleItem] = []
+    @State private var loading = true
+    @State private var failed = false
+    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+    var body: some View {
+        List {
+            if loading { ProgressView() }
+            else if failed {
+                Text(tr("Daten konnten nicht geladen werden.", "Could not load data.")).foregroundStyle(.red)
+                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
+            } else if items.isEmpty { Text(tr("Keine Einträge gefunden.", "No items found.")).foregroundStyle(.secondary) }
+            else {
+                ForEach(items) { item in
+                    if kind == "assignment" {
+                        NavigationLink { MoodleSubmissionView(item: item, client: client, language: language) } label: { row(item) }
+                    } else if kind == "forum" || kind == "quiz" || kind == "discussion" {
+                        NavigationLink { MoodleListView(courseID: courseID, client: client, language: language, kind: kind == "forum" ? "discussion" : (kind == "discussion" ? "post" : "attempt"), parentID: item.id) } label: { row(item) }
+                    } else { row(item) }
+                }
+            }
+        }.navigationTitle(title).task { await load() }.refreshable { await load() }
+    }
+    private var title: String {
+        switch kind {
+        case "assignment": return tr("Aufgaben", "Assignments")
+        case "forum": return tr("Foren", "Forums")
+        case "discussion": return tr("Diskussionen", "Discussions")
+        case "quiz": return tr("Tests", "Quizzes")
+        case "post": return tr("Beiträge", "Posts")
+        default: return tr("Versuche", "Attempts")
+        }
+    }
+    private func row(_ item: MoodleItem) -> some View {
+        VStack(alignment: .leading) {
+            Text(item.title)
+            if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+    private func load() async {
+        loading = true; failed = false
+        do {
+            switch kind {
+            case "assignment": items = try await client.moodleAssignments(courseID: courseID)
+            case "forum": items = try await client.moodleForums(courseID: courseID)
+            case "discussion": items = try await client.moodleDiscussions(id: parentID)
+            case "quiz": items = try await client.moodleQuizzes(courseID: courseID)
+            case "post": items = try await client.moodlePosts(id: parentID)
+            default: items = try await client.moodleAttempts(id: parentID)
+            }
+        } catch { failed = true }
+        loading = false
+    }
+}
+
+private struct MoodleSubmissionView: View {
+    let item: MoodleItem
+    let client: SchoolClient
+    let language: String
+    @State private var status: String?
+    @State private var grade: String?
+    @State private var failed = false
+    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+    var body: some View {
+        List {
+            if !item.detail.isEmpty { LabeledContent(tr("Fällig", "Due"), value: item.detail) }
+            if failed { Text(tr("Abgabestatus konnte nicht geladen werden.", "Could not load submission status.")).foregroundStyle(.red) }
+            else if let status {
+                LabeledContent(tr("Abgabe", "Submission"), value: statusText(status))
+                if let grade, !grade.isEmpty { LabeledContent(tr("Bewertung", "Grade"), value: grade) }
+            } else { ProgressView() }
+        }.navigationTitle(item.title).task { await load() }.refreshable { await load() }
+    }
+    private func statusText(_ value: String) -> String {
+        switch value {
+        case "submitted": return tr("Abgegeben", "Submitted")
+        case "draft": return tr("Entwurf", "Draft")
+        case "reopened": return tr("Erneut geöffnet", "Reopened")
+        case "open", "new": return tr("Offen", "Open")
+        default: return value
+        }
+    }
+    private func load() async {
+        failed = false
+        do { let result = try await client.moodleSubmission(id: item.id); status = result.state; grade = result.grade }
+        catch { failed = true }
     }
 }

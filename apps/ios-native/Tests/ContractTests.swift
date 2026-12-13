@@ -38,6 +38,16 @@ final class ContractTests: XCTestCase {
         XCTAssertThrowsError(try SchoolModels.courseContents(from: Data(#"[{"id":1,"name":"Broken","modules":[{}]}]"#.utf8)))
     }
 
+    func testMoodleAssignmentsAndSubmission() throws {
+        let assignments = try MoodleModels.assignments(fixture("eduvidual"))
+        XCTAssertEqual(assignments.map(\.id), [301, 302])
+        XCTAssertEqual(assignments.map(\.title), ["Übung", "Ohne Frist"])
+        XCTAssertTrue(assignments[1].detail.isEmpty)
+        let status = try MoodleModels.submission(Data(#"{"lastattempt":{"submission":{"status":"submitted"}},"feedback":{"gradefordisplay":"8 / 10"}}"#.utf8))
+        XCTAssertEqual(status.state, "submitted")
+        XCTAssertEqual(status.grade, "8 / 10")
+        XCTAssertThrowsError(try MoodleModels.assignments(Data(#"{"errorcode":"invalidtoken"}"#.utf8)))
+    }
     func testWatchCurrentAndNextWithCancelledLessons() throws {
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("watch_payload")) as? [String: Any])
         let payload = try XCTUnwrap(root["payload"])

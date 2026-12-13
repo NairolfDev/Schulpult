@@ -209,6 +209,39 @@ actor SchoolClient {
         return try SchoolModels.courseContents(from: data)
     }
 
+    private func moodleCall(_ function: String, parameters: [String: String]) async throws -> Data {
+        guard let token = eduvidualToken else { throw ClientError.notSignedIn }
+        let generation = eduvidualGeneration
+        var fields = parameters
+        fields["wstoken"] = token; fields["moodlewsrestformat"] = "json"; fields["wsfunction"] = function
+        let data = try await post(URL(string: "https://www.eduvidual.at/webservice/rest/server.php")!, body: form(fields), contentType: "application/x-www-form-urlencoded")
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        return data
+    }
+
+    func moodleAssignments(courseID: Int) async throws -> [MoodleItem] {
+        guard courseID > 0 else { throw ClientError.invalidResponse }
+        return try MoodleModels.assignments(await moodleCall("mod_assign_get_assignments", parameters: ["courseids[0]": String(courseID)]))
+    }
+    func moodleSubmission(id: Int) async throws -> (state: String, grade: String?) {
+        try MoodleModels.submission(await moodleCall("mod_assign_get_submission_status", parameters: ["assignid": String(id)]))
+    }
+    func moodleForums(courseID: Int) async throws -> [MoodleItem] {
+        try MoodleModels.forums(await moodleCall("mod_forum_get_forums_by_courses", parameters: ["courseids[0]": String(courseID)]))
+    }
+    func moodleDiscussions(id: Int) async throws -> [MoodleItem] {
+        try MoodleModels.items(await moodleCall("mod_forum_get_forum_discussions", parameters: ["forumid": String(id), "sortorder": "-1", "page": "0", "perpage": "50"]), key: "discussions", kind: "discussion", idKey: "discussion", titleKey: "subject")
+    }
+    func moodlePosts(id: Int) async throws -> [MoodleItem] {
+        try MoodleModels.posts(await moodleCall("mod_forum_get_discussion_posts", parameters: ["discussionid": String(id)]))
+    }
+
+    func moodleQuizzes(courseID: Int) async throws -> [MoodleItem] {
+        try MoodleModels.items(await moodleCall("mod_quiz_get_quizzes_by_courses", parameters: ["courseids[0]": String(courseID)]), key: "quizzes", kind: "quiz")
+    }
+    func moodleAttempts(id: Int) async throws -> [MoodleItem] {
+        try MoodleModels.items(await moodleCall("mod_quiz_get_user_attempts", parameters: ["quizid": String(id), "status": "all"]), key: "attempts", kind: "attempt", titleKey: "state")
+    }
     func signOut() async {
         eduvidualGeneration += 1
         eduvidualToken = nil

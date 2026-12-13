@@ -72,3 +72,63 @@ enum SchoolModels {
         }
     }
 }
+
+struct MoodleItem: Identifiable {
+    let id: Int
+    let title: String
+    let detail: String
+    let kind: String
+}
+
+enum MoodleModels {
+    enum ParseError: Error { case invalidResponse }
+    private static func root(_ data: Data) throws -> [String: Any] {
+        guard let value = try JSONSerialization.jsonObject(with: data) as? [String: Any], value["exception"] == nil, value["errorcode"] == nil else { throw ParseError.invalidResponse }
+        return value
+    }
+    static func assignments(_ data: Data) throws -> [MoodleItem] {
+        let envelope = try root(data)
+        let value = envelope["assignments"] as? [String: Any] ?? envelope
+        guard let courses = value["courses"] as? [[String: Any]] else { throw ParseError.invalidResponse }
+        return courses.flatMap { course in
+            (course["assignments"] as? [[String: Any]] ?? []).compactMap { row in
+                guard let id = row["id"] as? Int, let name = row["name"] as? String else { return nil }
+                let due = row["duedate"] as? Double ?? 0
+                return MoodleItem(id: id, title: name, detail: due > 0 ? Date(timeIntervalSince1970: due).formatted(date: .abbreviated, time: .shortened) : "", kind: "assignment")
+            }
+        }
+    }
+    static func submission(_ data: Data) throws -> (state: String, grade: String?) {
+        let value = try root(data)
+        let last = value["lastattempt"] as? [String: Any] ?? [:]
+        let sub = last["submission"] as? [String: Any] ?? last["teamsubmission"] as? [String: Any] ?? [:]
+        let feedback = value["feedback"] as? [String: Any] ?? [:]
+        return (sub["status"] as? String ?? "open", feedback["gradefordisplay"] as? String)
+    }
+    static func items(_ data: Data, key: String, kind: String, idKey: String = "id", titleKey: String = "name") throws -> [MoodleItem] {
+        let value = try root(data)
+        guard let rows = value[key] as? [[String: Any]] else { throw ParseError.invalidResponse }
+        return rows.compactMap { row in
+            guard let id = row[idKey] as? Int else { return nil }
+            return MoodleItem(id: id, title: row[titleKey] as? String ?? "", detail: row["userfullname"] as? String ?? row["state"] as? String ?? "", kind: kind)
+        }
+    }
+    static func posts(_ data: Data) throws -> [MoodleItem] {
+        let value = try root(data)
+        guard let rows = value["posts"] as? [[String: Any]] else { throw ParseError.invalidResponse }
+        return rows.filter { ($0["isdeleted"] as? Bool) != true }.compactMap { row in
+            guard let id = row["id"] as? Int else { return nil }
+            let author = (row["author"] as? [String: Any])?["fullname"] as? String ?? ""
+            let message = (row["message"] as? String ?? "").replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            return MoodleItem(id: id, title: row["subject"] as? String ?? "", detail: [author, message].filter { !$0.isEmpty }.joined(separator: "\n"), kind: "post")
+        }
+    }
+
+    static func forums(_ data: Data) throws -> [MoodleItem] {
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw ParseError.invalidResponse }
+        return rows.compactMap { row in
+            guard let id = row["id"] as? Int, let name = row["name"] as? String else { return nil }
+            return MoodleItem(id: id, title: name, detail: "", kind: "forum")
+        }
+    }
+}
