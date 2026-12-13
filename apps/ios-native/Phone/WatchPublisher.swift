@@ -1,0 +1,86 @@
+import Foundation
+import WatchConnectivity
+
+@MainActor
+final class WatchPublisher: NSObject, WCSessionDelegate {
+    static let shared = WatchPublisher()
+
+    private let session: WCSession?
+    private var pendingPayload: String?
+    private var lastTimestamp = Date.distantPast
+
+    override private init() {
+        session = WCSession.isSupported() ? .default : nil
+        super.init()
+        session?.delegate = self
+        session?.activate()
+    }
+
+    func publish(lessons: [SchoolLesson], language: String) {
+        let grouped = Dictionary(grouping: lessons, by: \.date)
+        let days = grouped.keys.sorted().compactMap { number -> WatchDay? in
+            let date = String(format: "%04d-%02d-%02d", number / 10000, number / 100 % 100, number % 100)
+            guard WatchDate.parse(date) != nil else { return nil }
+            let rows = grouped[number, default: []].sorted { $0.startTime < $1.startTime }.compactMap { lesson -> WatchLesson? in
+                guard let start = lessonDate(date, at: lesson.startTime), let end = lessonDate(date, at: lesson.endTime), start < end else { return nil }
+                let state: LessonState
+                switch lesson.code {
+                case "cancelled": state = .cancelled
+                case "irregular": state = .changed
+                default: state = .normal
+                }
+                return WatchLesson(s: start, e: end, sub: lesson.subject, name: nil, room: lesson.room,
+                                   teacher: lesson.teacher, st: state, c: nil, note: nil)
+            }
+            return WatchDay(date: date, lessons: rows)
+        }
+        enqueue(days: days, language: language)
+    }
+
+    func clear(language: String) {
+        enqueue(days: [], language: language)
+    }
+
+    private func enqueue(days: [WatchDay], language: String) {
+        let timestamp = max(Date(), lastTimestamp.addingTimeInterval(0.002))
+        lastTimestamp = timestamp
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let payload = WatchPayload(v: WatchPayload.version, at: formatter.string(from: timestamp),
+                                   lang: language, profile: nil, days: days, abs: nil, exam: nil, due: nil)
+        guard let data = try? JSONEncoder().encode(payload), data.count < 90_000,
+              let text = String(data: data, encoding: .utf8) else { return }
+        pendingPayload = text
+        flush()
+    }
+
+    private func flush() {
+        guard let session, session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled, let pendingPayload else { return }
+        do {
+            try session.updateApplicationContext(["units": pendingPayload])
+            self.pendingPayload = nil
+        } catch {
+            // Retry the latest snapshot when the watch session changes.
+        }
+    }
+
+    private func lessonDate(_ date: String, at time: Int) -> String? {
+        guard (0..<24).contains(time / 100), (0..<60).contains(time % 100) else { return nil }
+        return date + String(format: "T%02d:%02d", time / 100, time % 100)
+    }
+
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        Task { @MainActor in flush() }
+    }
+
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+
+    nonisolated func sessionDidDeactivate(_ session: WCSession) {
+        Task { @MainActor in self.session?.activate() }
+    }
+
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        Task { @MainActor in flush() }
+    }
+}
