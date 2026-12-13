@@ -3,6 +3,7 @@ package dev.nairolf.schulpult.nativepreview
 import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -13,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 data class Lesson(val id: Long, val date: Int, val start: Int, val end: Int, val subject: String, val room: String, val teacher: String, val longName: String, val status: String)
-data class SchoolEntry(val title: String, val detail: String = "")
+data class SchoolEntry(val title: String, val detail: String = "", val id: Long = 0)
 class Credentials(val server: String, val school: String, val username: String, val password: String, val secret: String = "")
 object SchoolParsers {
     fun lessons(json: JSONArray): List<Lesson> = (0 until json.length()).mapNotNull { i ->
@@ -25,7 +26,14 @@ object SchoolParsers {
         val status = when { code == "cancelled" -> "cancelled"; o.optString("lstype") in listOf("ex", "exam") -> "exam"; changed("su") || changed("ro") || changed("te") -> "changed"; code == "irregular" -> "extra"; else -> "normal" }
         Lesson(o.optLong("id"), o.optInt("date"), o.optInt("startTime"), o.optInt("endTime"), name("su"), name("ro"), name("te"), subject?.optString("longname").orEmpty().ifEmpty { name("su") }, status)
     }.sortedWith(compareBy({ it.date }, { it.start }))
-    fun courses(response: JSONObject): List<SchoolEntry> = response.optJSONArray("courses")?.let { arr -> (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { SchoolEntry(it.optString("fullname"), it.optString("shortname")) } } }.orEmpty()
+    fun courses(response: JSONObject): List<SchoolEntry> {
+        val courses = response.getJSONArray("courses")
+        return (0 until courses.length()).mapNotNull { index ->
+            val row = courses.optJSONObject(index) ?: return@mapNotNull null
+            val id = row.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null
+            SchoolEntry(row.optString("fullname"), row.optString("shortname"), id)
+        }
+    }
 }
 private fun encoded(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8.name())
 private fun form(map: Map<String, String>) = map.entries.joinToString("&") { "${encoded(it.key)}=${encoded(it.value)}" }
@@ -51,7 +59,8 @@ private fun request(url: String, body: String? = null, contentType: String? = nu
 class SchoolRepository {
     private var credentials: Credentials? = null
     private var cookie = ""; private var bearer: String? = null; private var personId = 0; private var personType = 5
-    private var eduToken: String? = null
+    private data class EduvidualSession(val token: String, val userId: Long, val functions: Set<String>)
+    @Volatile private var eduvidual: EduvidualSession? = null
     private fun rpc(method: String, params: JSONObject, retry: Boolean = true): Any? {
         val c = credentials ?: error("Not connected")
         val r = request("${base(c.server)}/WebUntis/jsonrpc.do?school=${encoded(c.school)}", JSONObject().put("id","1").put("jsonrpc","2.0").put("method",method).put("params",params).toString(), headers=if(cookie.isNotEmpty()) mapOf("Cookie" to cookie) else emptyMap())
@@ -159,13 +168,77 @@ class SchoolRepository {
         val absences = if (personId <= 0) null else fetch("classreg/absences/students", mapOf("startDate" to schoolYear.format(format), "endDate" to today.format(format), "studentId" to personId.toString(), "excuseStatusId" to "-1"), listOf("absences", "items", "rows"))
         mapOf("exams" to exams, "homework" to homework, "absences" to absences)
     }
-    suspend fun eduLogin(username:String,password:String): List<SchoolEntry> = withContext(Dispatchers.IO) {
-        val host="https://www.eduvidual.at"; val login=request("$host/login/token.php",form(mapOf("username" to username,"password" to password,"service" to "moodle_mobile_app")),"application/x-www-form-urlencoded")
-        check(login.status==200) { "Eduvidual login failed" }; val token=JSONObject(login.text).optString("token"); check(token.isNotBlank()) { "Eduvidual login failed" }; eduToken=token
-        fun call(fn:String, extra:Map<String,String>):JSONObject { val res=request("$host/webservice/rest/server.php",form(mapOf("wstoken" to token,"wsfunction" to fn,"moodlewsrestformat" to "json")+extra),"application/x-www-form-urlencoded"); check(res.status==200); val obj=JSONObject(res.text); check(!obj.has("exception") && !obj.has("errorcode"));return obj }
-        val info=call("core_webservice_get_site_info", emptyMap()); val functions=info.optJSONArray("functions"); if(functions!=null && functions.length()>0) { val names=(0 until functions.length()).mapNotNull { functions.optJSONObject(it)?.optString("name") }.toSet(); check(names.containsAll(listOf("core_course_get_enrolled_courses_by_timeline_classification","mod_assign_get_assignments"))) }
-        val items=mutableListOf<SchoolEntry>();var offset=0
-        repeat(40) { val page=call("core_course_get_enrolled_courses_by_timeline_classification", mapOf("classification" to "inprogress","limit" to "50","offset" to "$offset")); val array=page.optJSONArray("courses") ?: error("Invalid course response");items.addAll(SchoolParsers.courses(page));val next=page.optInt("nextoffset",-1);if(array.length()==0 || next<=offset)return@withContext items;offset=next }; items
+    suspend fun eduLogin(username: String, password: String): List<SchoolEntry> {
+        val (session, courses) = withContext(Dispatchers.IO) {
+            val login = request(
+                "https://www.eduvidual.at/login/token.php",
+                form(mapOf("username" to username, "password" to password, "service" to "moodle_mobile_app")),
+                "application/x-www-form-urlencoded",
+            )
+            check(login.status == 200) { "Eduvidual login failed" }
+            val tokenResponse = JSONObject(login.text)
+            check(!tokenResponse.isNull("token")) { "Eduvidual login failed" }
+            val token = tokenResponse.getString("token")
+            check(token.isNotBlank()) { "Eduvidual login failed" }
+            val info = eduCall(token, "core_webservice_get_site_info") as JSONObject
+            val functions = info.optJSONArray("functions")
+            val names = (0 until (functions?.length() ?: 0)).mapNotNull { index ->
+                functions?.optJSONObject(index)?.optString("name")?.takeIf(String::isNotBlank)
+            }.toSet()
+            val session = EduvidualSession(token, info.optLong("userid"), names)
+            val courseFunction = "core_course_get_enrolled_courses_by_timeline_classification"
+            val items = mutableListOf<SchoolEntry>()
+            var offset = 0
+            for (pageNumber in 0 until 40) {
+                val page = eduCall(session, courseFunction, mapOf("classification" to "inprogress", "limit" to "50", "offset" to offset.toString())) as JSONObject
+                items += SchoolParsers.courses(page)
+                val next = page.optInt("nextoffset", -1)
+                if (page.getJSONArray("courses").length() == 0 || next <= offset) break
+                offset = next
+            }
+            session to items.distinctBy { it.id }
+        }
+        eduvidual = session
+        return courses
     }
-    fun clear() { credentials=null; cookie=""; bearer=null; eduToken=null }
+
+    suspend fun eduActivities(list: EduvidualList, id: Long): List<EduvidualItem> = withContext(Dispatchers.IO) {
+        val session = eduvidual ?: throw EduvidualUnavailable()
+        if (list == EduvidualList.GRADES || list == EduvidualList.NOTIFICATIONS) {
+            if (session.userId <= 0) throw EduvidualUnavailable()
+        }
+        require(id > 0 || list == EduvidualList.NOTIFICATIONS)
+        EduvidualActivities.parse(list, eduCall(session, list.function, list.parameters(id, session.userId)), id)
+    }
+
+    suspend fun eduSubmission(id: Long): EduvidualSubmission = withContext(Dispatchers.IO) {
+        require(id > 0)
+        val session = eduvidual ?: throw EduvidualUnavailable()
+        val response = eduCall(session, "mod_assign_get_submission_status", mapOf("assignid" to id.toString())) as JSONObject
+        EduvidualActivities.submission(response)
+    }
+
+    private fun eduCall(session: EduvidualSession, function: String, parameters: Map<String, String>): Any {
+        if (session.functions.isNotEmpty() && function !in session.functions) throw EduvidualUnavailable()
+        return eduCall(session.token, function, parameters)
+    }
+
+    private fun eduCall(token: String, function: String, parameters: Map<String, String> = emptyMap()): Any {
+        val fields = mapOf("wstoken" to token, "wsfunction" to function, "moodlewsrestformat" to "json") + parameters
+        val response = request("https://www.eduvidual.at/webservice/rest/server.php", form(fields), "application/x-www-form-urlencoded")
+        if (response.status == 403 || response.status == 404) throw EduvidualUnavailable()
+        check(response.status in 200..299) { "Eduvidual request failed" }
+        val value = JSONTokener(response.text).nextValue()
+        if (value is JSONObject && (value.has("exception") || value.has("errorcode"))) {
+            when (value.optString("errorcode")) {
+                "accessexception", "nopermissions", "webservice_access_exception" -> throw EduvidualUnavailable()
+                else -> error("Eduvidual request failed")
+            }
+        }
+        check(value is JSONObject || value is JSONArray) { "Invalid Eduvidual response" }
+        return value
+    }
+
+    fun eduDisconnect() { eduvidual = null }
+    fun clear() { credentials=null; cookie=""; bearer=null; eduDisconnect() }
 }

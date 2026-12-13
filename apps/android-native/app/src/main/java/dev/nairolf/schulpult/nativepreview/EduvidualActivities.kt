@@ -1,0 +1,112 @@
+package dev.nairolf.schulpult.nativepreview
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+
+data class EduvidualItem(
+    val id: Long,
+    val title: String,
+    val description: String = "",
+    val at: Instant? = null,
+    val author: String = "",
+    val state: String = "",
+    val grade: String = "",
+    val files: List<String> = emptyList(),
+)
+
+data class EduvidualSubmission(val state: String, val grade: String, val gradingState: String)
+
+enum class EduvidualList(val function: String) {
+    ASSIGNMENTS("mod_assign_get_assignments"),
+    FORUMS("mod_forum_get_forums_by_courses"),
+    DISCUSSIONS("mod_forum_get_forum_discussions"),
+    POSTS("mod_forum_get_discussion_posts"),
+    QUIZZES("mod_quiz_get_quizzes_by_courses"),
+    ATTEMPTS("mod_quiz_get_user_attempts"),
+    GRADES("gradereport_user_get_grade_items"),
+    NOTIFICATIONS("message_popup_get_popup_notifications");
+
+    fun parameters(id: Long, userId: Long): Map<String, String> = when (this) {
+        ASSIGNMENTS, FORUMS, QUIZZES -> mapOf("courseids[0]" to id.toString())
+        DISCUSSIONS -> mapOf("forumid" to id.toString(), "sortorder" to "-1", "page" to "0", "perpage" to "50")
+        POSTS -> mapOf("discussionid" to id.toString())
+        ATTEMPTS -> mapOf("quizid" to id.toString(), "status" to "all")
+        GRADES -> mapOf("courseid" to id.toString(), "userid" to userId.toString())
+        NOTIFICATIONS -> mapOf("useridto" to userId.toString(), "limit" to "50", "offset" to "0", "newestfirst" to "1")
+    }
+}
+
+internal class EduvidualUnavailable : IllegalStateException()
+
+internal object EduvidualActivities {
+    fun parse(list: EduvidualList, response: Any, id: Long): List<EduvidualItem> {
+        val rows = when (list) {
+            EduvidualList.FORUMS -> response as? JSONArray ?: error("Invalid forum response")
+            EduvidualList.ASSIGNMENTS -> {
+                val objectResponse = response as JSONObject
+                val course = objectResponse.getJSONArray("courses").rows().firstOrNull { it.optLong("id") == id }
+                if (course == null && (objectResponse.optJSONArray("warnings")?.length() ?: 0) > 0) throw EduvidualUnavailable()
+                course?.getJSONArray("assignments") ?: JSONArray()
+            }
+            EduvidualList.DISCUSSIONS -> (response as JSONObject).getJSONArray("discussions")
+            EduvidualList.POSTS -> (response as JSONObject).getJSONArray("posts")
+            EduvidualList.QUIZZES -> (response as JSONObject).getJSONArray("quizzes")
+            EduvidualList.ATTEMPTS -> (response as JSONObject).getJSONArray("attempts")
+            EduvidualList.GRADES -> (response as JSONObject).getJSONArray("usergrades").optJSONObject(0)
+                ?.getJSONArray("gradeitems") ?: JSONArray()
+            EduvidualList.NOTIFICATIONS -> (response as JSONObject).getJSONArray("notifications")
+        }
+        val items = rows.rows().mapIndexedNotNull { index, row ->
+            val idKey = if (list == EduvidualList.DISCUSSIONS) "discussion" else "id"
+            val rowId = row.optLong(idKey).takeIf { it > 0 }
+                ?: if (list == EduvidualList.GRADES) -index.toLong() - 1 else return@mapIndexedNotNull null
+            when (list) {
+                EduvidualList.ASSIGNMENTS -> EduvidualItem(
+                    rowId, row.text("name"), row.text("intro"), row.instant("duedate"),
+                    files = (row.fileNames("introattachments") + row.fileNames("introfiles")).distinct(),
+                )
+                EduvidualList.FORUMS -> EduvidualItem(rowId, row.text("name"), row.text("intro"))
+                EduvidualList.DISCUSSIONS -> EduvidualItem(
+                    rowId, row.text("subject").ifBlank { row.text("name") }, row.text("message"),
+                    row.instant("timemodified") ?: row.instant("modified") ?: row.instant("created"),
+                    row.text("userfullname"),
+                )
+                EduvidualList.POSTS -> if (row.optBoolean("isdeleted")) null else EduvidualItem(
+                    rowId, row.text("subject"), row.text("message"), row.instant("timecreated"),
+                    row.optJSONObject("author")?.text("fullname").orEmpty(), files = row.fileNames("attachments"),
+                )
+                EduvidualList.QUIZZES -> EduvidualItem(rowId, row.text("name"), row.text("intro"), row.instant("timeclose"))
+                EduvidualList.ATTEMPTS -> EduvidualItem(
+                    rowId, row.text("attempt"), at = row.instant("timefinish") ?: row.instant("timestart"),
+                    state = row.text("state"), grade = row.text("sumgrades"),
+                )
+                EduvidualList.GRADES -> EduvidualItem(
+                    rowId, row.text("itemname"), row.text("feedback"),
+                    grade = listOf(row.text("gradeformatted"), row.text("rangeformatted"), row.text("percentageformatted"))
+                        .filter(String::isNotBlank).joinToString(" · "),
+                )
+                EduvidualList.NOTIFICATIONS -> EduvidualItem(
+                    rowId, row.text("subject"), row.text("smallmessage").ifBlank { row.text("fullmessage") },
+                    row.instant("timecreated"), state = if (row.optBoolean("read")) "read" else "unread",
+                )
+            }
+        }.distinctBy { it.id }
+        return if (list == EduvidualList.POSTS) items.sortedWith(compareBy({ it.at }, { it.id })) else items
+    }
+
+    fun submission(response: JSONObject): EduvidualSubmission {
+        val attempt = response.optJSONObject("lastattempt")
+        val submission = attempt?.optJSONObject("submission") ?: attempt?.optJSONObject("teamsubmission")
+        return EduvidualSubmission(
+            submission?.text("status").orEmpty(),
+            response.optJSONObject("feedback")?.text("gradefordisplay").orEmpty(),
+            attempt?.text("gradingstatus").orEmpty(),
+        )
+    }
+
+    private fun JSONArray.rows() = (0 until length()).mapNotNull(::optJSONObject)
+    private fun JSONObject.text(key: String) = if (isNull(key)) "" else optString(key).trim()
+    private fun JSONObject.instant(key: String) = optLong(key).takeIf { it > 0 }?.let(Instant::ofEpochSecond)
+    private fun JSONObject.fileNames(key: String) = optJSONArray(key)?.rows().orEmpty().map { it.text("filename") }.filter(String::isNotBlank)
+}

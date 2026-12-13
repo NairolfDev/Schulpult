@@ -368,19 +368,27 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 if (section == SchoolSection.PLANNER) {
                     profile?.let { NativePlannerScreen(it, english) }
                 } else if (section == SchoolSection.COURSES) {
-                    CourseList(text, courses, busy) { username, password ->
-                        busy = true
-                        error = ""
-                        scope.launch {
-                            try {
-                                courses = repository.eduLogin(username, password)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                error = text("Eduvidual konnte nicht verbunden werden.", "Could not connect to Eduvidual.")
-                            } finally {
-                                busy = false
+                    val loadedCourses = courses
+                    if (loadedCourses == null) {
+                        EduvidualLogin(text, busy) { username, password ->
+                            busy = true
+                            error = ""
+                            scope.launch {
+                                try {
+                                    courses = repository.eduLogin(username, password)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    error = text("Eduvidual konnte nicht verbunden werden.", "Could not connect to Eduvidual.")
+                                } finally {
+                                    busy = false
+                                }
                             }
+                        }
+                    } else {
+                        EduvidualScreen(repository, loadedCourses, english) {
+                            repository.eduDisconnect()
+                            courses = null
                         }
                     }
                 } else {
@@ -682,31 +690,18 @@ private fun exportLesson(context: android.content.Context, lesson: Lesson): Bool
 }
 
 @Composable
-private fun CourseList(text: Copy, courses: List<SchoolEntry>?, busy: Boolean, connect: (String, String) -> Unit) {
+private fun EduvidualLogin(text: Copy, busy: Boolean, connect: (String, String) -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (courses == null) {
-            item {
-                SchoolField(username, { username = it }, text("Benutzername", "Username"), enabled = !busy)
-                SchoolField(password, { password = it }, text("Passwort", "Password"), secret = true, enabled = !busy)
-                Button(enabled = !busy && username.isNotBlank() && password.isNotBlank(), onClick = {
-                    val input = password
-                    password = ""
-                    connect(username.trim(), input)
-                }) { Text(text("Eduvidual verbinden", "Connect Eduvidual")) }
-            }
-        } else if (courses.isEmpty()) {
-            item { Text(text("Keine Kurse gefunden.", "No courses found.")) }
-        } else {
-            items(courses) { course ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(course.title, fontWeight = FontWeight.Bold)
-                        if (course.detail.isNotBlank()) Text(course.detail)
-                    }
-                }
-            }
+        item {
+            SchoolField(username, { username = it }, text("Benutzername", "Username"), enabled = !busy)
+            SchoolField(password, { password = it }, text("Passwort", "Password"), secret = true, enabled = !busy)
+            Button(enabled = !busy && username.isNotBlank() && password.isNotBlank(), onClick = {
+                val input = password
+                password = ""
+                connect(username.trim(), input)
+            }) { Text(text("Eduvidual verbinden", "Connect Eduvidual")) }
         }
     }
 }
