@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-const SCHEMA: &str = "
+pub(super) const SCHEMA: &str = "
     PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY, stamp TEXT NOT NULL, message TEXT NOT NULL);

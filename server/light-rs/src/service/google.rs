@@ -18,7 +18,7 @@ pub struct Targets {
 }
 
 /// The HTTP layer is kept separate so tests never call Google.
-trait Transport: Send + Sync {
+pub(super) trait Transport: Send + Sync {
     fn send(
         &self,
         method: &str,
@@ -120,7 +120,7 @@ impl Google {
         let transport = Box::new(Http::new()?);
         Self::with_transport(client, refresh, transport)
     }
-    fn with_transport(
+    pub(super) fn with_transport(
         client: &Value,
         refresh: &str,
         transport: Box<dyn Transport>,
@@ -179,8 +179,7 @@ impl Google {
         }
         Ok(rows)
     }
-    /// `create_tasks` must only be true after the user has approved the plan.
-    pub fn targets(&self, create_tasks: bool) -> Result<Targets> {
+    pub fn targets(&self) -> Result<Targets> {
         let calendars = self.pages(
             &format!("{CALENDAR}/users/me/calendarList"),
             vec![("minAccessRole".into(), "writer".into())],
@@ -195,19 +194,27 @@ impl Google {
             return Err(Error::Message("Erwartet wird ein eigener beschreibbarer Kalender „Schule“ und höchstens eine Aufgabenliste „Schule“."));
         }
         let calendar = field(calendars[0], "id")?.to_owned();
-        let tasks = if let Some(list) = lists.first() {
-            Some(field(list, "id")?.to_owned())
-        } else if create_tasks {
-            let r = self.call(
-                "POST",
-                &format!("{TASKS}/users/@me/lists"),
-                Some(&json!({"title":"Schule"})),
-            )?;
-            Some(field(&r, "id")?.to_owned())
-        } else {
-            None
-        };
+        let tasks = lists
+            .first()
+            .map(|list| field(list, "id").map(str::to_owned))
+            .transpose()?;
         Ok(Targets { calendar, tasks })
+    }
+
+    /// Create a list only when the targets still match the approved inventory.
+    pub fn create_tasks(&self, targets: &Targets) -> Result<String> {
+        let current = self.targets()?;
+        if current.calendar != targets.calendar || current.tasks.is_some() {
+            return Err(Error::Message(
+                "Google-Ziele haben sich geändert. Bitte den Abgleich erneut starten.",
+            ));
+        }
+        let response = self.call(
+            "POST",
+            &format!("{TASKS}/users/@me/lists"),
+            Some(&json!({"title":"Schule"})),
+        )?;
+        Ok(field(&response, "id")?.to_owned())
     }
     pub fn inventory(&self, targets: &Targets) -> Result<Value> {
         let now = Utc::now().with_timezone(&Vienna);
@@ -443,7 +450,7 @@ mod tests {
         m.reply(json!({"items":[]}));
         let g = Google::with_transport(&json!({"client_id":"dummy"}), "dummy", Box::new(m.clone()))
             .unwrap();
-        let targets = g.targets(false).unwrap();
+        let targets = g.targets().unwrap();
         assert_eq!(targets.calendar, "cal");
         assert!(targets.tasks.is_none());
         let c = m.calls.lock().unwrap();
@@ -519,7 +526,11 @@ mod write_tests {
         ]);
         let g = Google::with_transport(&json!({"client_id":"dummy"}), "dummy", Box::new(m.clone()))
             .unwrap();
-        let t = g.targets(true).unwrap();
+        let mut t = Targets {
+            calendar: "cal".into(),
+            tasks: None,
+        };
+        t.tasks = Some(g.create_tasks(&t).unwrap());
         assert_eq!(t.tasks.as_deref(), Some("created"));
         g.write(&t,&json!({"key":"a","target":"task","date":"","label":"Titel","detail":"Text","done":true}),Some("existing")).unwrap();
         let calls = m.1.lock().unwrap();
