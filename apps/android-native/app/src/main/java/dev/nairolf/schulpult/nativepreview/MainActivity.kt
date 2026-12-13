@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,9 +26,11 @@ import androidx.compose.ui.unit.dp
 import dev.nairolf.schulpult.nativepreview.platform.CalendarExport
 import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -87,6 +90,25 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
     var authenticated by remember { mutableStateOf(false) }
     var cacheTime by remember { mutableStateOf<Instant?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
+    var pendingIcs by rememberSaveable { mutableStateOf<String?>(null) }
+    val saveWeek = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri ->
+        val content = pendingIcs
+        pendingIcs = null
+        if (uri != null && content != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("Cannot open document")
+                        stream.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    error = text("Kalenderdatei konnte nicht gespeichert werden.", "Could not save the calendar file.")
+                }
+            }
+        }
+    }
 
     fun showCachedWeek(selected: LocalDate) {
         val snapshot = profile?.takeIf { keepLogin }?.let { cache.load(it, selected) }
@@ -292,6 +314,14 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                         busy = true
                         error = ""
                         scope.launch { try { loadWeek() } finally { busy = false } }
+                    }, onExportWeek = {
+                        try {
+                            pendingIcs = WeekIcsExport.build(lessons)
+                            saveWeek.launch("schulpult-$week.ics")
+                        } catch (_: Exception) {
+                            pendingIcs = null
+                            error = text("Kalenderdatei konnte nicht erstellt werden.", "Could not create the calendar file.")
+                        }
                     }, onCalendar = { lesson ->
                         if (!exportLesson(context, lesson)) {
                             error = text("Kalender konnte nicht geöffnet werden.", "Could not open the calendar.")
@@ -368,7 +398,7 @@ private fun SchoolField(value: String, change: (String) -> Unit, label: String, 
 }
 
 @Composable
-private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: Boolean, onWeek: (LocalDate) -> Unit, onCalendar: (Lesson) -> Unit) {
+private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: Boolean, onWeek: (LocalDate) -> Unit, onExportWeek: () -> Unit, onCalendar: (Lesson) -> Unit) {
     val date = DateTimeFormatter.ofPattern("EEE, d. MMM", text.locale)
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -376,6 +406,9 @@ private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: 
             Text(week.format(date))
             TextButton(onClick = { onWeek(currentWeek()) }, enabled = !busy) { Text(text("Heute", "Today")) }
             OutlinedButton(onClick = { onWeek(week.plusWeeks(1)) }, enabled = !busy) { Text("›") }
+        }
+        TextButton(onClick = onExportWeek, enabled = !busy && lessons.any { it.status != "cancelled" }) {
+            Text(text("Woche als Kalenderdatei speichern", "Save week as calendar file"))
         }
         if (!busy && lessons.isEmpty()) {
             Text(text("Keine Stunden in dieser Woche.", "No lessons this week."), Modifier.padding(top = 20.dp))
