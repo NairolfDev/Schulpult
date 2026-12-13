@@ -133,6 +133,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
     fun applyLanguage(value: LanguageSync.Language) {
         language = value
         preferences.edit().putString("language", value.name).apply()
+        PlatformHooks.refreshWidgets(context)
     }
 
     fun syncLanguage() {
@@ -189,7 +190,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
             loadFailed = false
             if (week == currentWeek()) {
                 try {
-                    PlatformHooks.publishTimetable(context, PlatformHooks.buildWearPayload(lessons))
+                    PlatformHooks.publishTimetable(context, PlatformHooks.buildWearPayload(lessons), PlatformHooks.buildWeeklyPayload(lessons))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

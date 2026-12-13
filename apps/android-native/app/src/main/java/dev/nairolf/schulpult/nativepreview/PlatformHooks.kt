@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import dev.nairolf.schulpult.nativepreview.platform.TimetableWidget
 import dev.nairolf.schulpult.nativepreview.platform.NowNextWidget
+import dev.nairolf.schulpult.nativepreview.platform.WeeklyWidget
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -20,12 +21,12 @@ object PlatformHooks {
     private const val SNAPSHOT = "snapshot"
 
     /** Saves the last fetched v1 snapshot for the widget and sends the same data to Wear OS. */
-    suspend fun publishTimetable(context: Context, snapshot: JSONObject) {
+    suspend fun publishTimetable(context: Context, snapshot: JSONObject, weekly: JSONObject) {
         require(snapshot.optInt("v") == 1 && snapshot.optJSONArray("days") != null) { "Expected Wear timetable v1" }
         val encoded = snapshot.toString()
         require(encoded.toByteArray(Charsets.UTF_8).size < 90_000) { "Wear payload is too large" }
         val app = context.applicationContext
-        app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(SNAPSHOT, encoded).apply()
+        app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(SNAPSHOT, encoded).putString("weekly", weekly.toString()).apply()
         refreshWidgets(app)
         val request = PutDataMapRequest.create(WEAR_PATH).apply {
             dataMap.putString("payload", encoded)
@@ -41,7 +42,7 @@ object PlatformHooks {
     fun refreshWidgets(context: Context) {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
-        listOf(TimetableWidget::class.java, NowNextWidget::class.java).forEach { provider ->
+        listOf(TimetableWidget::class.java, NowNextWidget::class.java, WeeklyWidget::class.java).forEach { provider ->
             val ids = manager.getAppWidgetIds(ComponentName(app, provider))
             if (ids.isNotEmpty()) app.sendBroadcast(Intent(app, provider).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
@@ -52,7 +53,7 @@ object PlatformHooks {
 
     /** Removes cached school data from this device on sign-out. */
     fun clearTimetable(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().remove(SNAPSHOT).apply()
+        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().remove(SNAPSHOT).remove("weekly").apply()
         refreshWidgets(context)
     }
 
@@ -75,6 +76,14 @@ object PlatformHooks {
     /** Build the same v1 payload for foreground and background fetches. */
     fun buildWearPayload(lessons: List<Lesson>): JSONObject =
         dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker.payload(lessons)
+
+    fun buildWeeklyPayload(lessons: List<Lesson>): JSONObject =
+        dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker.payload(lessons, includePast = true).put("week", java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString())
+
+    internal fun cachedWeeklyTimetable(context: Context): JSONObject? = try {
+        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getString("weekly", null)?.let(::JSONObject)
+    } catch (_: Exception) { null }
 
     /** Call only after the user explicitly enables background synchronization. */
     fun scheduleSync(context: Context) {
