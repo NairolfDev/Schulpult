@@ -227,7 +227,7 @@ struct SchoolView: View {
             language = value
             if syncConnected { Task { await syncLanguage() } }
         })
-        Section(tr("Sprache", "Language")) {
+        return Section(tr("Sprache", "Language")) {
             Picker(tr("Sprache", "Language"), selection: selection) {
                 Text("Deutsch").tag("de")
                 Text("English").tag("en")
