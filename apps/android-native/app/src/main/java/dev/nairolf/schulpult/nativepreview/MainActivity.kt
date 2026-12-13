@@ -27,9 +27,11 @@ import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
@@ -73,11 +75,30 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
     var week by remember { mutableStateOf(currentWeek()) }
     var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var courses by remember { mutableStateOf<List<SchoolEntry>?>(null) }
+    val cache = remember { WeeklyTimetableCache(context) }
+    var profile by remember { mutableStateOf<Credentials?>(null) }
+    var authenticated by remember { mutableStateOf(false) }
+    var cacheTime by remember { mutableStateOf<Instant?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+
+    fun showCachedWeek(selected: LocalDate) {
+        val snapshot = profile?.takeIf { keepLogin }?.let { cache.load(it, selected) }
+        lessons = snapshot?.lessons.orEmpty()
+        cacheTime = snapshot?.fetchedAt
+        loadFailed = false
+    }
 
     suspend fun loadWeek() {
-        lessons = emptyList()
         try {
+            val credentials = profile ?: return
+            if (!authenticated) {
+                repository.login(credentials)
+                authenticated = true
+            }
             lessons = repository.timetable(week, week.plusDays(6))
+            if (keepLogin) cache.save(credentials, week, lessons)
+            cacheTime = null
+            loadFailed = false
             if (week == currentWeek()) {
                 try {
                     PlatformHooks.publishTimetable(context, PlatformHooks.buildWearPayload(lessons))
@@ -90,7 +111,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            error = text("Stundenplan konnte nicht geladen werden.", "Could not load the timetable.")
+            authenticated = false
+            loadFailed = true
         }
     }
 
@@ -99,7 +121,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
             repository.login(credentials)
             if (rememberLogin) vault.save(credentials) else vault.clear()
             keepLogin = rememberLogin
+            profile = credentials
+            authenticated = true
             connected = true
+            showCachedWeek(week)
             loadWeek()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -113,8 +138,12 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
 
     LaunchedEffect(Unit) {
         val saved = vault.load() ?: return@LaunchedEffect
+        profile = saved
+        keepLogin = true
+        connected = true
+        showCachedWeek(week)
         busy = true
-        authenticate(saved, true)
+        try { loadWeek() } finally { busy = false }
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -144,6 +173,12 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                     TextButton(onClick = { showCourses = true }, enabled = !busy) { Text("Eduvidual") }
                     Spacer(Modifier.weight(1f))
                     TextButton(enabled = !busy, onClick = {
+                        profile?.let { cache.clear(it) }
+                        profile = null
+                        authenticated = false
+                        cacheTime = null
+                        loadFailed = false
+                        week = currentWeek()
                         repository.clear()
                         vault.clear()
                         PlatformHooks.cancelSync(context)
@@ -203,8 +238,26 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                             })
                         }
                     }
+                    cacheTime?.let { cachedAt ->
+                        val stamp = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+                            .withLocale(text.locale).withZone(ZoneId.systemDefault()).format(cachedAt)
+                        Text(text("Gespeicherter Stand vom $stamp", "Saved snapshot from $stamp"), Modifier.padding(horizontal = 22.dp))
+                    }
+                    if (loadFailed) {
+                        if (cacheTime != null) {
+                            Text(text("Aktualisierung fehlgeschlagen.", "Refresh failed."), Modifier.padding(horizontal = 22.dp))
+                        } else {
+                            Text(text("Aktualisierung fehlgeschlagen. Für diese Woche gibt es keinen gespeicherten Stand.", "Refresh failed. There is no saved snapshot for this week."), Modifier.padding(horizontal = 22.dp))
+                        }
+                        TextButton(enabled = !busy, onClick = {
+                            busy = true
+                            loadFailed = false
+                            scope.launch { try { loadWeek() } finally { busy = false } }
+                        }) { Text(text("Erneut versuchen", "Try again")) }
+                    }
                     Timetable(text, week, lessons, busy, onWeek = { selected ->
                         week = selected
+                        showCachedWeek(selected)
                         busy = true
                         error = ""
                         scope.launch { try { loadWeek() } finally { busy = false } }

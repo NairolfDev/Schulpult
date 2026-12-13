@@ -4,6 +4,8 @@ Diese Compose-Vorschau bietet WebUntis-Passwortanmeldung und Anmeldung per Kamer
 
 Der Hintergrundabgleich ist nach dem Speichern der Anmeldung über einen eigenen Schalter verfügbar. Er aktualisiert das Stundenplan-Widget und die gekoppelte Uhr. Änderungsbenachrichtigungen setzen die Android-Berechtigung voraus.
 
+Bei gemerkter Anmeldung stehen im geöffneten Stundenplan bereits geladene Wochen offline bereit. Die App zeigt den Speicherzeitpunkt an und bietet nach einem fehlgeschlagenen Abruf die erneute Aktualisierung an. Der getrennte Wochencache wird beim Abmelden für das Konto gelöscht.
+
 `gradle -p apps/android-native :app:testDebugUnitTest :app:assembleDebug` prüft die gemeinsamen Testdaten und baut das Debug-APK. Die Vorschau verwendet dieselbe vorläufige App-ID wie `apps/wear-native` für den Wear-Datenaustausch. Für gekoppelte Testinstallationen benötigen beide APKs denselben Debug-Schlüssel.
 
 Der QR-Scan benötigt die Kamera-Berechtigung und verarbeitet die Bilder lokal auf dem Gerät. Ohne Kamera oder bei verweigerter Berechtigung bleibt die Eingabe des QR-Links möglich.
