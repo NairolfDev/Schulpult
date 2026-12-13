@@ -11,7 +11,9 @@ import type {
 } from "@schulpult/ui";
 
 const gateway: SchoolGateway = {
-  connect: (login: UntisLogin) => invoke<void>("connect", { login }),
+  connect: (login: UntisLogin, remember = false) =>
+    invoke<void>("connect", { login, remember }),
+  connectSaved: () => invoke<boolean>("connect_saved"),
   disconnect: () => invoke<void>("disconnect"),
   week: (start: number, end: number) =>
     invoke<SchoolSummary>("week", { start, end }),

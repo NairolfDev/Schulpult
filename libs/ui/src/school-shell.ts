@@ -40,6 +40,9 @@ const words = {
     eduvidual: "Eduvidual",
     settings: "Einstellungen",
     welcome: "Willkommen bei Schulpult",
+    rememberLogin: "Auf diesem Gerät angemeldet bleiben",
+    vaultError:
+      "Der System-Schlüsselbund ist nicht verfügbar. Bitte prüfe ihn und versuche es erneut.",
     loginTitle: "Bei WebUntis anmelden",
     loginIntro:
       "Verbinde deinen Schulaccount, um deinen Stundenplan und aktuelle Einträge zu sehen.",
@@ -136,6 +139,9 @@ const words = {
     eduvidual: "Eduvidual",
     settings: "Settings",
     welcome: "Welcome to Schulpult",
+    rememberLogin: "Stay signed in on this device",
+    vaultError:
+      "The system credential vault is unavailable. Check it and try again.",
     loginTitle: "Sign in to WebUntis",
     loginIntro:
       "Connect your school account to see your timetable and current items.",
@@ -265,6 +271,7 @@ export class SchoolShell {
     settings: "⚙",
   };
   active: View = "home";
+  rememberLogin = false;
   connected = false;
   busy = false;
   error = "";
@@ -288,6 +295,7 @@ export class SchoolShell {
   start = this.monday(new Date());
 
   constructor() {
+    if (this.gateway.connectSaved) void this.restoreLogin();
     const applySystemTheme = () => this.changeDetector.markForCheck();
     this.darkPreference?.addEventListener("change", applySystemTheme);
     this.document.documentElement.lang = this.language;
@@ -320,6 +328,9 @@ export class SchoolShell {
   }
   get t() {
     return words[this.language];
+  }
+  get canRememberLogin() {
+    return this.gateway.connectSaved !== undefined;
   }
   get canSyncDocuments() {
     return this.gateway.syncDocuments !== undefined;
@@ -525,16 +536,38 @@ export class SchoolShell {
     this.syncEmail = "";
     this.syncPassword = "";
   }
+  async restoreLogin() {
+    const connect = this.gateway.connectSaved?.bind(this.gateway);
+    if (!connect) return;
+    this.busy = true;
+    try {
+      this.connected = await connect();
+      if (this.connected) {
+        this.rememberLogin = true;
+        await this.loadWeek();
+      }
+    } catch (error) {
+      this.error =
+        error === "vault_unavailable"
+          ? this.t.vaultError
+          : this.connected
+            ? this.t.loadError
+            : this.t.loginError;
+    } finally {
+      this.finish();
+    }
+  }
   async signIn() {
     if (this.busy) return;
     this.busy = true;
     this.error = "";
     try {
-      await this.gateway.connect({ ...this.login });
+      await this.gateway.connect({ ...this.login }, this.rememberLogin);
       this.connected = true;
       await this.loadWeek();
-    } catch {
-      this.error = this.t.loginError;
+    } catch (error) {
+      this.error =
+        error === "vault_unavailable" ? this.t.vaultError : this.t.loginError;
     } finally {
       this.login.password = "";
       this.finish();
@@ -706,7 +739,12 @@ export class SchoolShell {
     this.error = "";
     try {
       await this.gateway.disconnect();
+    } catch (error) {
+      this.error =
+        error === "vault_unavailable" ? this.t.vaultError : this.t.loadError;
+    } finally {
       this.connected = false;
+      this.rememberLogin = false;
       this.eduLoaded = false;
       this.eduItems = [];
       this.closeCourse();
@@ -716,9 +754,6 @@ export class SchoolShell {
       this.absences = [];
       this.messages = [];
       this.active = "home";
-    } catch {
-      this.error = this.t.loadError;
-    } finally {
       this.finish();
     }
   }

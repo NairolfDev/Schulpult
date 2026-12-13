@@ -151,6 +151,13 @@
               required
               type="password"
               autocomplete="current-password" /></label
+          ><label *ngIf="canRememberLogin" class="remember-login"
+            ><input
+              type="checkbox"
+              name="rememberLogin"
+              [(ngModel)]="rememberLogin"
+            />
+            {{ t.rememberLogin }}</label
           ><button
             class="primary wide"
             type="submit"

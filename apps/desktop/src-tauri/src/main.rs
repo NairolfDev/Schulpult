@@ -1,10 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod credential_vault;
 mod documents;
 use schulpult_core::{
     eduvidual::EduvidualClient,
     webuntis::{self, WebUntisClient},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tauri::{
@@ -18,11 +19,12 @@ use tokio::sync::Mutex;
 
 #[derive(Default)]
 struct SchoolState {
+    authentication: Mutex<()>,
     untis: Mutex<Option<WebUntisClient>>,
     eduvidual: Mutex<Option<Arc<EduvidualClient>>>,
     documents: Mutex<()>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct UntisLogin {
     server: String,
     school: String,
@@ -60,8 +62,7 @@ fn school_item(
         .unwrap_or("");
     json!({"id": value.get("id").filter(|v|v.is_number() || v.is_string()).cloned().unwrap_or(json!(0)),"title":title,"date":first(date_keys).cloned().unwrap_or(Value::Null),"description":desc})
 }
-#[tauri::command]
-async fn connect(login: UntisLogin, state: tauri::State<'_, SchoolState>) -> Result<(), String> {
+async fn establish(login: &UntisLogin, state: &SchoolState) -> Result<(), String> {
     if login
         .server
         .trim()
@@ -83,13 +84,63 @@ async fn connect(login: UntisLogin, state: tauri::State<'_, SchoolState>) -> Res
     Ok(())
 }
 #[tauri::command]
-async fn disconnect(state: tauri::State<'_, SchoolState>) -> Result<(), String> {
-    let mut current = state.untis.lock().await;
-    if let Some(mut client) = current.take() {
+async fn connect(
+    login: UntisLogin,
+    remember: bool,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    let _authentication = state.authentication.lock().await;
+    let vault = credential_vault::Vault::new(&app)?;
+    if !remember {
+        tauri::async_runtime::spawn_blocking(move || vault.forget())
+            .await
+            .map_err(safe_error)??;
+        return establish(&login, &state).await;
+    }
+    establish(&login, &state).await?;
+    if let Err(error) = tauri::async_runtime::spawn_blocking(move || vault.save(&login))
+        .await
+        .map_err(safe_error)
+        .and_then(|result| result)
+    {
+        if let Some(mut client) = state.untis.lock().await.take() {
+            client.logout().await;
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+#[tauri::command]
+async fn connect_saved(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<bool, String> {
+    let _authentication = state.authentication.lock().await;
+    let vault = credential_vault::Vault::new(&app)?;
+    let Some(login) = tauri::async_runtime::spawn_blocking(move || vault.load())
+        .await
+        .map_err(safe_error)??
+    else {
+        return Ok(false);
+    };
+    establish(&login, &state).await?;
+    Ok(true)
+}
+#[tauri::command]
+async fn disconnect(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    let _authentication = state.authentication.lock().await;
+    let client = state.untis.lock().await.take();
+    *state.eduvidual.lock().await = None;
+    let vault = credential_vault::Vault::new(&app)?;
+    let removal = tauri::async_runtime::spawn_blocking(move || vault.forget());
+    if let Some(mut client) = client {
         client.logout().await;
     }
-    *state.eduvidual.lock().await = None;
-    Ok(())
+    removal.await.map_err(safe_error)?
 }
 fn optional_school_data(
     result: Result<Value, webuntis::Error>,
@@ -320,6 +371,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             connect,
+            connect_saved,
             disconnect,
             week,
             absences,

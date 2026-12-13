@@ -949,3 +949,14 @@ h2 {
     transition: none;
   }
 }
+
+.login-card label.remember-login {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.login-card .remember-login input {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+}
