@@ -34,6 +34,9 @@ const gateway: SchoolGateway = {
     invoke<CourseSection[]>("course_contents", { id }),
   eduDetail: (kind: EduDetail, id: number) =>
     invoke<unknown>("edu_detail", { kind, id }),
+  eduPostForum: (post) => invoke<void>("edu_post_forum", { post }),
+  eduNotifications: () => invoke<unknown>("edu_notifications"),
+  eduMarkRead: (id) => invoke<void>("edu_mark_read", { id }),
   eduSaveDraft: (courseId, assignmentId, text) =>
     invoke<void>("edu_save_draft", { courseId, assignmentId, text }),
   eduSubmit: (courseId, assignmentId, acceptStatement) =>

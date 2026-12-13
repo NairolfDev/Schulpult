@@ -17,6 +17,7 @@ import {
   SchoolItem,
   CourseSection,
   EduDetail,
+  EduForumPost,
   DocumentSyncReport,
   SchoolSummary,
   Lesson,
@@ -123,6 +124,23 @@ const words = {
     eduShow: "Anzeigen",
     eduStatus: "Abgabestatus",
     eduPosts: "Beiträge",
+    eduDiscussions: "Diskussionen",
+    eduPinned: "Angeheftet",
+    eduNewTopic: "Neues Thema",
+    eduReply: "Antworten",
+    eduForumSubject: "Betreff",
+    eduForumText: "Beitrag",
+    eduForumSend: "Beitrag senden",
+    eduCancel: "Abbrechen",
+    eduPostSent: "Beitrag gesendet.",
+    eduWritePermission: "Eduvidual erlaubt diese Aktion derzeit nicht.",
+    eduPostUnconfirmed:
+      "Eduvidual hat das Senden nicht bestätigt. Prüfe das Forum vor einem erneuten Versuch.",
+    eduNotifications: "Eduvidual-Mitteilungen",
+    eduUnread: "Ungelesen",
+    eduMarkRead: "Als gelesen markieren",
+    eduReadUnconfirmed:
+      "Eduvidual hat die Änderung nicht bestätigt. Aktualisiere die Mitteilungen.",
     eduAttempts: "Versuche",
     eduEmpty: "Keine Einträge vorhanden.",
     courseBack: "Zurück zu den Kursen",
@@ -256,6 +274,23 @@ const words = {
     eduShow: "Show",
     eduStatus: "Submission status",
     eduPosts: "Posts",
+    eduDiscussions: "Discussions",
+    eduPinned: "Pinned",
+    eduNewTopic: "New topic",
+    eduReply: "Reply",
+    eduForumSubject: "Subject",
+    eduForumText: "Post",
+    eduForumSend: "Send post",
+    eduCancel: "Cancel",
+    eduPostSent: "Post sent.",
+    eduWritePermission: "Eduvidual currently disallows this action.",
+    eduPostUnconfirmed:
+      "Eduvidual did not confirm delivery. Check the forum before trying again.",
+    eduNotifications: "Eduvidual notifications",
+    eduUnread: "Unread",
+    eduMarkRead: "Mark as read",
+    eduReadUnconfirmed:
+      "Eduvidual did not confirm the change. Refresh your notifications.",
     eduAttempts: "Attempts",
     eduEmpty: "No entries available.",
     courseBack: "Back to courses",
@@ -383,11 +418,33 @@ export class SchoolShell {
   eduGroups: {
     kind: EduDetail;
     title: string;
-    rows: { id: number; title: string; detail: string }[];
+    rows: { id: number; title: string; detail: string; canStart?: boolean }[];
     error: boolean;
     loading: boolean;
   }[] = [];
-  eduDetailRows: { id: number; title: string; detail: string }[] = [];
+  eduDetailRows: {
+    id: number;
+    title: string;
+    detail: string;
+    pinned: boolean;
+    canReply: boolean;
+  }[] = [];
+  eduForumId = 0;
+  eduForumPost?: EduForumPost;
+  eduForumBusy = false;
+  eduForumStatus?: "eduPostSent" | "eduWritePermission" | "eduPostUnconfirmed";
+  eduNotifications: {
+    id: number;
+    title: string;
+    text: string;
+    read: boolean;
+    date?: Date;
+  }[] = [];
+  eduUnread = 0;
+  eduNotificationsBusy = false;
+  eduNotificationBusy = 0;
+  eduNotificationsError?: "eduUnavailable" | "eduReadUnconfirmed";
+  private eduNotificationsRequest = 0;
   eduDetailError = false;
   eduDetailBusy = false;
   eduDetailOpened = false;
@@ -863,6 +920,7 @@ export class SchoolShell {
         description: this.descriptionText(course.description ?? ""),
       }));
       this.eduLoaded = true;
+      void this.loadEduNotifications();
     } catch {
       this.error = this.t.loadError;
     } finally {
@@ -871,7 +929,96 @@ export class SchoolShell {
     }
   }
 
+  async loadEduNotifications(): Promise<void> {
+    if (
+      !this.eduLoaded ||
+      this.eduNotificationsBusy ||
+      this.eduNotificationBusy
+    )
+      return;
+    const request = ++this.eduNotificationsRequest;
+    this.eduNotificationsBusy = true;
+    this.eduNotificationsError = undefined;
+    try {
+      const data = this.eduRecord(await this.gateway.eduNotifications());
+      if (request !== this.eduNotificationsRequest) return;
+      if (!Array.isArray(data["notifications"])) throw new Error("response");
+      this.eduNotifications = this.eduList(data["notifications"]).flatMap(
+        (raw) => {
+          const id = Number(raw["id"]);
+          if (!Number.isSafeInteger(id) || id <= 0) return [];
+          const seconds = Number(raw["timecreated"]);
+          return [
+            {
+              id,
+              title: this.eduText(raw["subject"]),
+              text: this.eduText(raw["smallmessage"] || raw["fullmessage"]),
+              read: raw["read"] === true,
+              date:
+                Number.isSafeInteger(seconds) &&
+                seconds > 0 &&
+                seconds <= 8_640_000_000_000
+                  ? new Date(seconds * 1000)
+                  : undefined,
+            },
+          ];
+        },
+      );
+      const unread = Number(data["unreadcount"]);
+      this.eduUnread =
+        data["unreadcount"] != null &&
+        Number.isSafeInteger(unread) &&
+        unread >= 0
+          ? unread
+          : this.eduNotifications.filter((item) => !item.read).length;
+    } catch {
+      if (request === this.eduNotificationsRequest)
+        this.eduNotificationsError = "eduUnavailable";
+    } finally {
+      if (request === this.eduNotificationsRequest) {
+        this.eduNotificationsBusy = false;
+        this.changeDetector.markForCheck();
+      }
+    }
+  }
+
+  eduNotificationDate(date: Date): string {
+    return new Intl.DateTimeFormat(this.language, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
+  }
+
+  async markEduNotification(id: number): Promise<void> {
+    if (
+      this.eduNotificationBusy ||
+      this.eduNotificationsBusy ||
+      !this.eduNotifications.some((item) => item.id === id && !item.read)
+    )
+      return;
+    const request = this.eduNotificationsRequest;
+    this.eduNotificationBusy = id;
+    this.eduNotificationsError = undefined;
+    try {
+      await this.gateway.eduMarkRead(id);
+      if (request !== this.eduNotificationsRequest) return;
+      this.eduNotifications = this.eduNotifications.map((item) =>
+        item.id === id ? { ...item, read: true } : item,
+      );
+      this.eduUnread = Math.max(0, this.eduUnread - 1);
+    } catch {
+      if (request === this.eduNotificationsRequest)
+        this.eduNotificationsError = "eduReadUnconfirmed";
+    } finally {
+      if (request === this.eduNotificationsRequest) {
+        this.eduNotificationBusy = 0;
+        this.changeDetector.markForCheck();
+      }
+    }
+  }
+
   async openCourse(course: SchoolItem) {
+    if (this.eduForumBusy) return;
     const request = ++this.courseRequest;
     this.selectedCourse = course;
     this.courseSections = [];
@@ -904,6 +1051,9 @@ export class SchoolShell {
     this.eduGroups = [];
     ++this.eduDetailRequest;
     this.eduDetailRows = [];
+    this.eduForumId = 0;
+    this.eduForumPost = undefined;
+    this.eduForumStatus = undefined;
     this.eduDetailBusy = false;
     this.eduDetailOpened = false;
     this.courseBusy = false;
@@ -928,12 +1078,15 @@ export class SchoolShell {
   private async loadEduGroups(id: number, request: number) {
     ++this.eduDetailRequest;
     this.eduDetailRows = [];
+    this.eduForumId = 0;
+    this.eduForumPost = undefined;
+    this.eduForumStatus = undefined;
     this.eduDetailOpened = false;
     this.eduDetailError = false;
     const groups: {
       kind: EduDetail;
       title: string;
-      rows: { id: number; title: string; detail: string }[];
+      rows: { id: number; title: string; detail: string; canStart?: boolean }[];
       error: boolean;
       loading: boolean;
     }[] = [
@@ -996,6 +1149,7 @@ export class SchoolShell {
             id: Number(row["id"]) || 0,
             title: this.eduText(row["name"] ?? row["itemname"]),
             detail: this.eduText(row["intro"] ?? row["gradeformatted"]),
+            canStart: row["cancreatediscussions"] === true,
           }));
         } catch {
           group.error = true;
@@ -1007,7 +1161,12 @@ export class SchoolShell {
       }),
     );
   }
-  async openEduDetail(kind: EduDetail, id: number) {
+  async openEduDetail(kind: EduDetail, id: number, keepStatus = false) {
+    if (this.eduForumBusy) return;
+    if (kind === "discussions") this.eduForumId = id;
+    else if (kind !== "posts") this.eduForumId = 0;
+    this.eduForumPost = undefined;
+    if (!keepStatus) this.eduForumStatus = undefined;
     const request = ++this.eduDetailRequest;
     this.eduDetailRows = [];
     this.eduDetailError = false;
@@ -1020,11 +1179,17 @@ export class SchoolShell {
       if (request !== this.eduDetailRequest) return;
       const obj = this.eduRecord(data);
       let rows: Record<string, unknown>[] = [];
-      if (kind === "discussions") rows = this.eduList(obj["discussions"]);
-      if (kind === "posts")
-        rows = this.eduList(obj["posts"]).filter(
-          (p) => p["isdeleted"] !== true,
+      if (kind === "discussions")
+        rows = this.eduList(obj["discussions"]).sort(
+          (a, b) => Number(b["pinned"] === true) - Number(a["pinned"] === true),
         );
+      if (kind === "posts")
+        rows = this.eduList(obj["posts"])
+          .filter((p) => p["isdeleted"] !== true)
+          .sort(
+            (a, b) =>
+              (Number(a["timecreated"]) || 0) - (Number(b["timecreated"]) || 0),
+          );
       if (kind === "attempts") rows = this.eduList(obj["attempts"]);
       if (kind === "submission") {
         const last = this.eduRecord(obj["lastattempt"]);
@@ -1039,7 +1204,11 @@ export class SchoolShell {
         ];
       }
       this.eduDetailRows = rows.map((row) => ({
-        id: Number(row["discussion"]) || 0,
+        id: Number(kind === "posts" ? row["id"] : row["discussion"]) || 0,
+        pinned: row["pinned"] === true,
+        canReply:
+          kind === "posts" &&
+          this.eduRecord(row["capabilities"])["reply"] === true,
         title: this.eduText(row["subject"] ?? row["name"] ?? row["state"]),
         detail: [
           this.eduText(
@@ -1057,6 +1226,56 @@ export class SchoolShell {
         this.eduDetailBusy = false;
         this.changeDetector.markForCheck();
       }
+    }
+  }
+
+  startEduPost(id: number, replyTo?: string): void {
+    if (this.eduForumBusy || !id) return;
+    this.eduForumStatus = undefined;
+    this.eduForumPost =
+      replyTo === undefined
+        ? {
+            kind: "topic",
+            scopeId: this.eduCourseId,
+            id,
+            subject: "",
+            text: "",
+          }
+        : {
+            kind: "reply",
+            scopeId: this.eduDetailId,
+            id,
+            subject: replyTo.startsWith("Re: ")
+              ? replyTo
+              : `Re: ${replyTo || this.t.eduPosts}`,
+            text: "",
+          };
+  }
+
+  async sendEduPost(): Promise<void> {
+    const post = this.eduForumPost;
+    if (!post || this.eduForumBusy || !post.subject.trim() || !post.text.trim())
+      return;
+    this.eduForumBusy = true;
+    this.eduForumStatus = undefined;
+    const request = this.eduDetailRequest;
+    try {
+      await this.gateway.eduPostForum({ ...post });
+      if (request !== this.eduDetailRequest) return;
+      this.eduForumPost = undefined;
+      this.eduForumStatus = "eduPostSent";
+    } catch (error) {
+      if (request !== this.eduDetailRequest) return;
+      this.eduForumStatus =
+        error === "permission" ||
+        (error instanceof Error && error.message === "permission")
+          ? "eduWritePermission"
+          : "eduPostUnconfirmed";
+    } finally {
+      this.eduForumBusy = false;
+      if (this.eduForumStatus === "eduPostSent")
+        await this.openEduDetail(this.eduDetailKind, this.eduDetailId, true);
+      this.changeDetector.markForCheck();
     }
   }
   eduDetailKind: EduDetail = "submission";
@@ -1093,7 +1312,14 @@ export class SchoolShell {
     }
   }
   async signOut() {
-    if (this.busy || this.documentsBusy || this.reportBusy) return;
+    if (
+      this.busy ||
+      this.documentsBusy ||
+      this.reportBusy ||
+      this.eduForumBusy ||
+      this.eduNotificationBusy
+    )
+      return;
     this.busy = true;
     this.error = "";
     try {
@@ -1108,6 +1334,11 @@ export class SchoolShell {
       this.rememberLogin = false;
       this.eduLoaded = false;
       this.eduItems = [];
+      ++this.eduNotificationsRequest;
+      this.eduNotifications = [];
+      this.eduNotificationsBusy = false;
+      this.eduNotificationsError = undefined;
+      this.eduUnread = 0;
       this.closeCourse();
       this.documentsReport = null;
       this.eduUser = "";

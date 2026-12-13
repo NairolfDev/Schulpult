@@ -142,6 +142,7 @@ async fn disconnect(
     state: tauri::State<'_, SchoolState>,
 ) -> Result<(), String> {
     let _authentication = state.authentication.lock().await;
+    let _edu_operation = state.edu_writes.lock().await;
     let client = state.untis.lock().await.take();
     *state.profile_id.lock().await = None;
     *state.eduvidual.lock().await = None;
@@ -324,6 +325,7 @@ async fn connect_eduvidual(
     password: String,
     state: tauri::State<'_, SchoolState>,
 ) -> Result<Vec<Value>, String> {
+    let _operation = state.edu_writes.lock().await;
     let client = Arc::new(EduvidualClient::new("https://www.eduvidual.at").map_err(safe_error)?);
     client
         .login_password(&username, &password)
@@ -412,6 +414,127 @@ async fn edu_detail(
     result.map_err(safe_error)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ForumAction {
+    Topic,
+    Reply,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EduForumPost {
+    kind: ForumAction,
+    scope_id: i64,
+    id: i64,
+    subject: String,
+    text: String,
+}
+
+fn moodle_id(value: &Value) -> Option<i64> {
+    value
+        .as_i64()
+        .or_else(|| value.as_str()?.parse().ok())
+        .filter(|id| *id > 0)
+}
+
+fn moodle_html(text: &str) -> String {
+    text.trim()
+        .lines()
+        .map(|line| {
+            line.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        })
+        .collect::<Vec<_>>()
+        .join("<br>")
+}
+
+#[tauri::command]
+async fn edu_post_forum(
+    post: EduForumPost,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    let subject = post.subject.trim();
+    let text = post.text.trim();
+    if post.scope_id <= 0
+        || post.id <= 0
+        || subject.is_empty()
+        || subject.encode_utf16().count() > 255
+        || text.is_empty()
+        || post.text.encode_utf16().count() > 12000
+    {
+        return Err("input".into());
+    }
+    let _operation = state.edu_writes.lock().await;
+    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
+    let html = moodle_html(text);
+    let (result, key) = match post.kind {
+        ForumAction::Topic => {
+            let forums = client.forums(&[post.scope_id]).await.map_err(safe_error)?;
+            let allowed = forums.as_array().is_some_and(|rows| {
+                rows.iter().any(|row| {
+                    moodle_id(&row["id"]) == Some(post.id)
+                        && row["cancreatediscussions"].as_bool() == Some(true)
+                })
+            });
+            if !allowed {
+                return Err("permission".into());
+            }
+            (
+                client.start_discussion(post.id, subject, &html).await,
+                "discussionid",
+            )
+        }
+        ForumAction::Reply => {
+            let discussion = client.posts(post.scope_id).await.map_err(safe_error)?;
+            let allowed = discussion["posts"].as_array().is_some_and(|rows| {
+                rows.iter().any(|row| {
+                    moodle_id(&row["id"]) == Some(post.id)
+                        && row["isdeleted"].as_bool() != Some(true)
+                        && row.pointer("/capabilities/reply").and_then(Value::as_bool) == Some(true)
+                })
+            });
+            if !allowed {
+                return Err("permission".into());
+            }
+            (
+                client.reply_to_post(post.id, subject, &html).await,
+                "postid",
+            )
+        }
+    };
+    if moodle_id(&result.map_err(|_| "uncertain")?[key]).is_none() {
+        return Err("uncertain".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn edu_notifications(state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
+    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
+    let info = client.site_info().await.map_err(safe_error)?;
+    let user = moodle_id(&info["userid"]).ok_or("auth")?;
+    client.notifications(user, 50).await.map_err(safe_error)
+}
+
+#[tauri::command]
+async fn edu_mark_read(id: i64, state: tauri::State<'_, SchoolState>) -> Result<(), String> {
+    if id <= 0 {
+        return Err("input".into());
+    }
+    let _operation = state.edu_writes.lock().await;
+    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
+    let result = client
+        .mark_notification_read(id)
+        .await
+        .map_err(|_| "uncertain")?;
+    if moodle_id(&result["notificationid"]) != Some(id) {
+        return Err("uncertain".into());
+    }
+    Ok(())
+}
+
 async fn edu_write_context(
     client: &EduvidualClient,
     course_id: i64,
@@ -491,16 +614,7 @@ async fn edu_save_draft(
     {
         return Err("permission".into());
     }
-    let html = text
-        .trim()
-        .lines()
-        .map(|line| {
-            line.replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-        })
-        .collect::<Vec<_>>()
-        .join("<br>");
+    let html = moodle_html(&text);
     let result = client
         .save_submission(assignment_id, Some(&html), None)
         .await
@@ -643,6 +757,9 @@ fn main() {
             connect_eduvidual,
             course_contents,
             edu_detail,
+            edu_post_forum,
+            edu_notifications,
+            edu_mark_read,
             edu_save_draft,
             edu_submit,
             sync_documents,

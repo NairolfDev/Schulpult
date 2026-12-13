@@ -331,3 +331,104 @@ test("assignment writes enforce Moodle permissions, escape text, and confirm fin
     2,
   );
 });
+
+test("Moodle forum actions check current permissions and require confirmed new IDs", async () => {
+  const { discussion, reply } = JSON.parse(
+    readFileSync(new URL("eduvidual_write.json", fixtures), "utf8"),
+  );
+  const { posts } = JSON.parse(
+    readFileSync(new URL("eduvidual_details.json", fixtures), "utf8"),
+  );
+  const writes: string[] = [];
+  let canCreate = false;
+  let confirmed = true;
+  const gateway = new BrowserSchoolGateway(async (endpoint, init) => {
+    assert.ok(init?.body instanceof URLSearchParams);
+    if (String(endpoint).endsWith("/login/token.php"))
+      return Response.json({ token: "synthetic" });
+    const fn = init.body.get("wsfunction");
+    if (fn === "core_webservice_get_site_info")
+      return Response.json(edu.site_info);
+    if (fn === "core_course_get_enrolled_courses_by_timeline_classification")
+      return Response.json(edu.courses_end);
+    if (fn === "mod_forum_get_forums_by_courses") {
+      assert.equal(init.body.get("courseids[0]"), "101");
+      return Response.json([{ id: 8, cancreatediscussions: canCreate }]);
+    }
+    if (fn === "mod_forum_get_discussion_posts") {
+      assert.equal(init.body.get("discussionid"), "91");
+      return Response.json(posts.response);
+    }
+    const fixture = fn === discussion.function ? discussion : reply;
+    assert.equal(fn, fixture.function);
+    writes.push(fn!);
+    for (const [key, value] of Object.entries(fixture.formSubset)) {
+      assert.equal(init.body.get(key), value);
+    }
+    assert.equal(init.body.get("messageformat"), "1");
+    return Response.json(confirmed ? fixture.response : { warnings: [] });
+  });
+  await gateway.connectEduvidual("fixture", "synthetic");
+  const topic = {
+    kind: "topic" as const,
+    scopeId: 101,
+    id: 8,
+    subject: " Frage ",
+    text: "Wie?",
+  };
+  await assert.rejects(gateway.eduPostForum(topic), /permission/);
+  canCreate = true;
+  await gateway.eduPostForum(topic);
+  const post = {
+    kind: "reply" as const,
+    scopeId: 91,
+    id: 900,
+    subject: "Re: Test am Montag",
+    text: "a < b",
+  };
+  await assert.rejects(
+    gateway.eduPostForum({ ...post, id: 903 }),
+    /permission/,
+  );
+  await gateway.eduPostForum(post);
+  confirmed = false;
+  await assert.rejects(gateway.eduPostForum(post), /uncertain/);
+  assert.deepEqual(writes, [
+    discussion.function,
+    reply.function,
+    reply.function,
+  ]);
+});
+
+test("Moodle notification changes require confirmation for the selected notification", async () => {
+  const { notifications } = JSON.parse(
+    readFileSync(new URL("eduvidual_details.json", fixtures), "utf8"),
+  );
+  let responseId = 4;
+  let writes = 0;
+  const gateway = new BrowserSchoolGateway(async (endpoint, init) => {
+    assert.ok(init?.body instanceof URLSearchParams);
+    if (String(endpoint).endsWith("/login/token.php"))
+      return Response.json({ token: "synthetic" });
+    const fn = init.body.get("wsfunction");
+    if (fn === "core_webservice_get_site_info")
+      return Response.json({ ...edu.site_info, userid: 42 });
+    if (fn === "core_course_get_enrolled_courses_by_timeline_classification")
+      return Response.json(edu.courses_end);
+    if (fn === "message_popup_get_popup_notifications") {
+      assert.equal(init.body.get("useridto"), "42");
+      assert.equal(init.body.get("limit"), "50");
+      return Response.json(notifications.response);
+    }
+    assert.equal(fn, "core_message_mark_notification_read");
+    assert.equal(init.body.get("notificationid"), "4");
+    writes++;
+    return Response.json({ notificationid: responseId, warnings: [] });
+  });
+  await gateway.connectEduvidual("fixture", "synthetic");
+  assert.deepEqual(await gateway.eduNotifications(), notifications.response);
+  await gateway.eduMarkRead(4);
+  responseId = 5;
+  await assert.rejects(gateway.eduMarkRead(4), /uncertain/);
+  assert.equal(writes, 2);
+});

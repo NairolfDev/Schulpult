@@ -453,6 +453,45 @@
             </button>
           </form>
           <ng-container *ngIf="eduLoaded">
+            <section class="card edu-form" *ngIf="!selectedCourse">
+              <h2>{{ t.eduNotifications }}</h2>
+              <p *ngIf="eduUnread > 0">{{ t.eduUnread }} · {{ eduUnread }}</p>
+              <button
+                type="button"
+                class="text-button"
+                (click)="loadEduNotifications()"
+                [disabled]="eduNotificationsBusy || eduNotificationBusy > 0"
+              >
+                {{ eduNotificationsBusy ? t.loading : t.refresh }}
+              </button>
+              <p *ngIf="eduNotificationsError" role="alert">
+                {{ t[eduNotificationsError] }}
+              </p>
+              <p
+                *ngIf="!eduNotificationsBusy && !eduNotificationsError && !eduNotifications.length"
+              >
+                {{ t.eduEmpty }}
+              </p>
+              <article *ngFor="let notification of eduNotifications">
+                <strong>{{ notification.title || t.noTitle }}</strong>
+                <span *ngIf="!notification.read"> · {{ t.eduUnread }}</span>
+                <p *ngIf="notification.text">{{ notification.text }}</p>
+                <time
+                  *ngIf="notification.date as date"
+                  [attr.datetime]="date.toISOString()"
+                  >{{ eduNotificationDate(date) }}</time
+                >
+                <button
+                  *ngIf="!notification.read"
+                  type="button"
+                  class="text-button"
+                  [disabled]="eduNotificationBusy > 0 || eduForumBusy || eduNotificationsBusy"
+                  (click)="markEduNotification(notification.id)"
+                >
+                  {{ t.eduMarkRead }}
+                </button>
+              </article>
+            </section>
             <section class="card edu-form sync-card" *ngIf="canSyncDocuments">
               <button
                 type="button"
@@ -484,7 +523,12 @@
               </article>
             </div>
             <div *ngIf="selectedCourse" class="card edu-form">
-              <button type="button" class="text-button" (click)="closeCourse()">
+              <button
+                type="button"
+                class="text-button"
+                [disabled]="eduForumBusy"
+                (click)="closeCourse()"
+              >
                 {{ t.courseBack }}
               </button>
               <h2>{{ selectedCourse.title || t.noTitle }}</h2>
@@ -506,6 +550,7 @@
                     *ngIf="row.id && group.kind !== 'grades'"
                     type="button"
                     class="text-button"
+                    [disabled]="eduForumBusy"
                     (click)="openEduDetail(group.kind === 'assignments' ? 'submission' : group.kind === 'forums' ? 'discussions' : 'attempts', row.id)"
                   >
                     {{ t.eduShow }}
@@ -516,8 +561,36 @@
                 <h3>
                   {{ eduDetailKind === 'submission' ? t.eduStatus :
                   eduDetailKind === 'attempts' ? t.eduAttempts : eduDetailKind
-                  === 'discussions' ? t.eduForums : t.eduPosts }}
+                  === 'discussions' ? t.eduDiscussions : t.eduPosts }}
                 </h3>
+                <button
+                  type="button"
+                  class="text-button"
+                  *ngIf="eduDetailKind === 'posts' && eduForumId"
+                  [disabled]="eduForumBusy"
+                  (click)="openEduDetail('discussions', eduForumId)"
+                >
+                  {{ t.eduDiscussions }}
+                </button>
+                <ng-container
+                  *ngIf="eduDetailKind === 'discussions' && !eduDetailBusy && !eduDetailError"
+                >
+                  <ng-container *ngFor="let group of eduGroups">
+                    <ng-container *ngIf="group.kind === 'forums'">
+                      <ng-container *ngFor="let forum of group.rows">
+                        <button
+                          type="button"
+                          class="text-button"
+                          *ngIf="forum.id === eduDetailId && forum.canStart"
+                          [disabled]="eduForumBusy"
+                          (click)="startEduPost(forum.id)"
+                        >
+                          {{ t.eduNewTopic }}
+                        </button>
+                      </ng-container>
+                    </ng-container>
+                  </ng-container>
+                </ng-container>
                 <p
                   *ngIf="!eduDetailBusy && !eduDetailError && !eduDetailRows.length"
                 >
@@ -529,16 +602,75 @@
                 </p>
                 <article *ngFor="let row of eduDetailRows">
                   <strong>{{ row.title || t.noTitle }}</strong>
+                  <span *ngIf="row.pinned"> · {{ t.eduPinned }}</span>
                   <p *ngIf="row.detail">{{ row.detail }}</p>
                   <button
                     *ngIf="eduDetailKind === 'discussions' && row.id"
                     type="button"
                     class="text-button"
+                    [disabled]="eduForumBusy"
                     (click)="openEduDetail('posts', row.id)"
                   >
                     {{ t.eduPosts }}
                   </button>
+                  <button
+                    *ngIf="row.canReply && row.id"
+                    type="button"
+                    class="text-button"
+                    [disabled]="eduForumBusy"
+                    (click)="startEduPost(row.id, row.title)"
+                  >
+                    {{ t.eduReply }}
+                  </button>
                 </article>
+                <form
+                  *ngIf="eduForumPost as post"
+                  class="edu-form"
+                  (ngSubmit)="sendEduPost()"
+                >
+                  <h4>
+                    {{ post.kind === 'topic' ? t.eduNewTopic : t.eduReply }}
+                  </h4>
+                  <label
+                    >{{ t.eduForumSubject }}<input
+                      required
+                      maxlength="255"
+                      name="subject"
+                      [(ngModel)]="post.subject"
+                      [disabled]="eduForumBusy"
+                  /></label>
+                  <label
+                    >{{ t.eduForumText }}<textarea
+                      required
+                      rows="5"
+                      maxlength="12000"
+                      name="post"
+                      [(ngModel)]="post.text"
+                      [disabled]="eduForumBusy"
+                    ></textarea>
+                  </label>
+                  <button
+                    type="submit"
+                    class="primary"
+                    [disabled]="eduForumBusy || eduNotificationBusy > 0 || !post.subject.trim() || !post.text.trim()"
+                  >
+                    {{ t.eduForumSend }}
+                  </button>
+                  <button
+                    type="button"
+                    class="text-button"
+                    [disabled]="eduForumBusy"
+                    (click)="eduForumPost = undefined"
+                  >
+                    {{ t.eduCancel }}
+                  </button>
+                </form>
+                <p
+                  *ngIf="eduForumStatus"
+                  [attr.role]="eduForumStatus === 'eduPostSent' ? 'status' : 'alert'"
+                >
+                  {{ t[eduForumStatus] }}
+                </p>
                 <schulpult-edu-submission-editor
                   *ngIf="eduDetailKind === 'submission' && eduCourseId > 0 && eduDetailId > 0"
                   [courseId]="eduCourseId"

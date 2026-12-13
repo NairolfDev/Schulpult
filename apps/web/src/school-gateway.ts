@@ -5,6 +5,7 @@ import type {
   Lesson,
   CourseSection,
   EduDetail,
+  EduForumPost,
   SchoolGateway,
   SchoolItem,
   SchoolSummary,
@@ -363,6 +364,112 @@ export class BrowserSchoolGateway implements SchoolGateway {
     return this.moodle(this.eduToken, call[0], call[1], this.operations.signal);
   }
 
+  async eduNotifications(): Promise<unknown> {
+    if (!this.eduToken || !this.eduUserId) throw new SchoolRequestError("auth");
+    return this.moodle(
+      this.eduToken,
+      "message_popup_get_popup_notifications",
+      {
+        useridto: this.eduUserId,
+        limit: 50,
+        offset: 0,
+        newestfirst: 1,
+      },
+      this.operations.signal,
+    );
+  }
+
+  async eduMarkRead(id: number): Promise<void> {
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new SchoolRequestError("input");
+    await this.eduExclusive(() =>
+      this.eduConfirmedWrite(
+        "core_message_mark_notification_read",
+        { notificationid: id },
+        "notificationid",
+        id,
+      ),
+    );
+  }
+
+  async eduPostForum(post: EduForumPost): Promise<void> {
+    const { kind, scopeId, id } = post;
+    const subject = post.subject.trim();
+    const message = moodleHtml(post.text);
+    if (
+      (kind !== "topic" && kind !== "reply") ||
+      !Number.isSafeInteger(scopeId) ||
+      scopeId <= 0 ||
+      !Number.isSafeInteger(id) ||
+      id <= 0 ||
+      !subject ||
+      subject.length > 255 ||
+      !message ||
+      post.text.length > 12000
+    )
+      throw new SchoolRequestError("input");
+    await this.eduExclusive(async () => {
+      const token = this.eduToken;
+      const scope = await this.eduDetail(
+        kind === "topic" ? "forums" : "posts",
+        scopeId,
+      );
+      const allowed =
+        kind === "topic"
+          ? records(scope).some(
+              (forum) =>
+                integer(forum["id"]) === id &&
+                forum["cancreatediscussions"] === true,
+            )
+          : records(record(scope)["posts"]).some(
+              (row) =>
+                integer(row["id"]) === id &&
+                row["isdeleted"] !== true &&
+                record(row["capabilities"])["reply"] === true,
+            );
+      if (!allowed || token !== this.eduToken)
+        throw new SchoolRequestError("permission");
+      const parameters = { subject, message, messageformat: 1 };
+      if (kind === "topic") {
+        await this.eduConfirmedWrite(
+          "mod_forum_add_discussion",
+          { ...parameters, forumid: id },
+          "discussionid",
+        );
+      } else {
+        await this.eduConfirmedWrite(
+          "mod_forum_add_discussion_post",
+          { ...parameters, postid: id },
+          "postid",
+        );
+      }
+    });
+  }
+
+  private async eduConfirmedWrite(
+    fn: string,
+    params: Record<string, string | number>,
+    key: string,
+    expectedId?: number,
+  ): Promise<void> {
+    if (!this.eduToken) throw new SchoolRequestError("auth");
+    try {
+      const result = record(
+        await this.moodle(this.eduToken, fn, params, this.operations.signal),
+      );
+      const id = integer(result[key]);
+      if (
+        id > 0 &&
+        (expectedId === undefined || id === expectedId) &&
+        (!Array.isArray(result["warnings"]) || result["warnings"].length === 0)
+      )
+        return;
+    } catch {
+      // The response can be lost after Moodle has accepted the request.
+    }
+    throw new Error("uncertain");
+  }
+
   private async eduWriteContext(courseId: number, assignmentId: number) {
     if (
       !Number.isSafeInteger(courseId) ||
@@ -421,19 +528,9 @@ export class BrowserSchoolGateway implements SchoolGateway {
       !textEnabled
     )
       throw new SchoolRequestError("permission");
-    const html = text
-      .trim()
-      .split(/\r?\n/)
-      .map((line) =>
-        line
-          .replaceAll("&", "&amp;")
-          .replaceAll("<", "&lt;")
-          .replaceAll(">", "&gt;"),
-      )
-      .join("<br>");
     await this.eduWrite("mod_assign_save_submission", {
       assignmentid: assignmentId,
-      "plugindata[onlinetext_editor][text]": html,
+      "plugindata[onlinetext_editor][text]": moodleHtml(text),
       "plugindata[onlinetext_editor][format]": 1,
       "plugindata[onlinetext_editor][itemid]": 0,
     });
@@ -653,6 +750,19 @@ export class BrowserSchoolGateway implements SchoolGateway {
       );
     return response;
   }
+}
+
+function moodleHtml(text: string): string {
+  return text
+    .trim()
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;"),
+    )
+    .join("<br>");
 }
 
 function schoolHost(server: string): string {

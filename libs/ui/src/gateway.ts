@@ -66,6 +66,14 @@ export type EduDetail =
   | "attempts"
   | "grades";
 
+export interface EduForumPost {
+  kind: "topic" | "reply";
+  scopeId: number;
+  id: number;
+  subject: string;
+  text: string;
+}
+
 export interface SchoolGateway {
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
   connectSaved?(): Promise<boolean>;
@@ -78,6 +86,9 @@ export interface SchoolGateway {
   connectEduvidual(username: string, password: string): Promise<SchoolItem[]>;
   courseContents(id: number): Promise<CourseSection[]>;
   eduDetail(kind: EduDetail, id: number): Promise<unknown>;
+  eduPostForum(post: EduForumPost): Promise<void>;
+  eduNotifications(): Promise<unknown>;
+  eduMarkRead(id: number): Promise<void>;
   eduSaveDraft(
     courseId: number,
     assignmentId: number,
