@@ -7,6 +7,8 @@ import android.content.ComponentName
 import dev.nairolf.schulpult.nativepreview.platform.TimetableWidget
 import dev.nairolf.schulpult.nativepreview.platform.NowNextWidget
 import dev.nairolf.schulpult.nativepreview.platform.WeeklyWidget
+import dev.nairolf.schulpult.nativepreview.platform.AgendaWidget
+import dev.nairolf.schulpult.nativepreview.platform.AbsenceWidget
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -42,7 +44,7 @@ object PlatformHooks {
     fun refreshWidgets(context: Context) {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
-        listOf(TimetableWidget::class.java, NowNextWidget::class.java, WeeklyWidget::class.java).forEach { provider ->
+        listOf(TimetableWidget::class.java, NowNextWidget::class.java, WeeklyWidget::class.java, AgendaWidget::class.java, AbsenceWidget::class.java).forEach { provider ->
             val ids = manager.getAppWidgetIds(ComponentName(app, provider))
             if (ids.isNotEmpty()) app.sendBroadcast(Intent(app, provider).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE

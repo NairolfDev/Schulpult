@@ -11,6 +11,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dev.nairolf.schulpult.nativepreview.CredentialVault
 import dev.nairolf.schulpult.nativepreview.Lesson
+import dev.nairolf.schulpult.nativepreview.ModuleSnapshots
 import dev.nairolf.schulpult.nativepreview.PlatformHooks
 import dev.nairolf.schulpult.nativepreview.R
 import dev.nairolf.schulpult.nativepreview.SchoolRepository
@@ -46,6 +47,12 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val changed = old != null && old.optJSONArray("days")?.toString() != snapshot.optJSONArray("days")?.toString()
             try { PlatformHooks.publishTimetable(applicationContext, snapshot, PlatformHooks.buildWeeklyPayload(lessons)) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* widget was saved; watch can sync next time */ }
             if (changed) notifyChanged()
+            val modules = repo.modules(today)
+            val afterModules = vault.load()
+            if (PlatformHooks.backgroundEnabled(applicationContext) && !isStopped && afterModules != null &&
+                afterModules.server == credentials.server && afterModules.school == credentials.school &&
+                afterModules.username == credentials.username && afterModules.password == credentials.password &&
+                afterModules.secret == credentials.secret) ModuleSnapshots.save(applicationContext, credentials, modules)
             Result.success()
         } catch (e: CancellationException) { throw e } catch (_: Exception) { Result.retry() }
     }

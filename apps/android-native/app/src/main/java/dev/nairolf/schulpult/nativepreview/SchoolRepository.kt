@@ -100,7 +100,15 @@ class SchoolRepository {
         }
         bearer = try {
             val token = request("${base(c.server)}/WebUntis/api/token/new", headers = mapOf("Cookie" to cookie))
-            if (token.status == 200) token.text.trim().takeIf { it.isNotEmpty() } else null
+            if (token.status == 200) {
+                val body = token.text.trim()
+                val value = when {
+                    body.startsWith("{") -> JSONObject(body).let { it.optString("token").ifBlank { it.optString("jwt").ifBlank { it.optString("result") } } }
+                    body.startsWith("\"") -> org.json.JSONTokener(body).nextValue() as? String ?: ""
+                    else -> body
+                }
+                value.trim().takeIf { it.isNotEmpty() }
+            } else null
         } catch (_: Exception) { null }
         if (c.secret.isNotBlank() && personId == 0 && bearer != null) {
             try {
@@ -119,6 +127,37 @@ class SchoolRepository {
         val fmt=DateTimeFormatter.BASIC_ISO_DATE
         val options=JSONObject().put("element",JSONObject().put("id",personId).put("type",personType)).put("startDate",start.format(fmt).toInt()).put("endDate",end.format(fmt).toInt()).put("showInfo",true).put("showSubstText",true).put("subjectFields",JSONArray(listOf("id","name","longname"))).put("roomFields",JSONArray(listOf("id","name","longname"))).put("teacherFields",JSONArray(listOf("id","name","longname")))
         SchoolParsers.lessons(rpc("getTimetable",JSONObject().put("options",options)) as? JSONArray ?: JSONArray())
+    }
+    /** Optional REST modules are fetched independently. A null result means unavailable, not empty. */
+    suspend fun modules(today: LocalDate): Map<String, JSONArray?> = withContext(Dispatchers.IO) {
+        val c = credentials ?: error("Not connected")
+        val format = DateTimeFormatter.BASIC_ISO_DATE
+        val dates = mapOf("startDate" to today.format(format), "endDate" to today.plusMonths(6).format(format))
+        val schoolYear = LocalDate.of(if (today.monthValue >= 9) today.year else today.year - 1, 9, 1)
+        fun rest(path: String, params: Map<String, String>): HttpResult {
+            val query = params.entries.joinToString("&") { "${encoded(it.key)}=${encoded(it.value)}" }
+            fun call(): HttpResult {
+                val headers = mutableMapOf("Accept" to "application/json", "Cookie" to cookie)
+                bearer?.let { headers["Authorization"] = "Bearer $it" }
+                return request("${base(c.server)}/WebUntis/api/$path?$query", headers = headers)
+            }
+            val first = call()
+            if (first.status != 401) return first
+            loginSync(c)
+            return call()
+        }
+        fun fetch(path: String, params: Map<String, String>, keys: List<String>): JSONArray? = try {
+            val result = rest(path, params)
+            if (result.status !in 200..299) null else ModuleParsers.records(result.text, keys)
+        } catch (_: Exception) { null }
+        val exams = fetch("exams", dates + mapOf("klasseId" to "-1", "withGrades" to "true") + (if (personId > 0) mapOf("studentId" to personId.toString()) else emptyMap()), listOf("exams", "items", "rows"))
+        // Homework lesson-to-subject mappings require the complete response, handled separately below.
+        val homework = try {
+            val result = rest("homeworks/lessons", dates)
+            if (result.status !in 200..299) null else ModuleParsers.homework(result.text)
+        } catch (_: Exception) { null }
+        val absences = if (personId <= 0) null else fetch("classreg/absences/students", mapOf("startDate" to schoolYear.format(format), "endDate" to today.format(format), "studentId" to personId.toString(), "excuseStatusId" to "-1"), listOf("absences", "items", "rows"))
+        mapOf("exams" to exams, "homework" to homework, "absences" to absences)
     }
     suspend fun eduLogin(username:String,password:String): List<SchoolEntry> = withContext(Dispatchers.IO) {
         val host="https://www.eduvidual.at"; val login=request("$host/login/token.php",form(mapOf("username" to username,"password" to password,"service" to "moodle_mobile_app")),"application/x-www-form-urlencoded")

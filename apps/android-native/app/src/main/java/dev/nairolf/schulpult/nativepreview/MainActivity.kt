@@ -196,6 +196,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                 } catch (_: Exception) {
                     // The timetable and local widget are still usable without a paired watch.
                 }
+                ModuleSnapshots.save(context, credentials, repository.modules(LocalDate.now()))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -211,6 +212,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
             if (rememberLogin) vault.save(credentials) else vault.clear()
             keepLogin = rememberLogin
             profile = credentials
+            ModuleSnapshots.activate(context, credentials)
             authenticated = true
             connected = true
             showCachedWeek(week)
@@ -228,6 +230,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
     LaunchedEffect(Unit) {
         val saved = vault.load() ?: return@LaunchedEffect
         profile = saved
+        ModuleSnapshots.activate(context, saved)
         keepLogin = true
         connected = true
         showCachedWeek(week)
@@ -284,6 +287,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                         LessonNotification.setEnabled(context, false)
                         lessonNotifications = false
                         PlatformHooks.cancelSync(context)
+                        ModuleSnapshots.clear(context)
                         PlatformHooks.clearTimetable(context)
                         background = false
                         keepLogin = false
