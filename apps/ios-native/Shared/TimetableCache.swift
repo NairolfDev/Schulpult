@@ -1,0 +1,44 @@
+import Foundation
+import CryptoKit
+
+/// Stores timetable snapshots separately for each WebUntis account and week.
+struct TimetableCache {
+    struct Snapshot: Codable {
+        let lessons: [SchoolLesson]
+        let savedAt: Date
+    }
+
+    private let directory: URL
+
+    init(directory: URL = URL.cachesDirectory.appendingPathComponent("SchulpultTimetable-v1", isDirectory: true)) {
+        self.directory = directory
+    }
+
+    private func profileDirectory(server: String, school: String, username: String) -> URL {
+        // Length-prefixed fields avoid collisions; credentials are never included.
+        let fields = [server.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                      school.trimmingCharacters(in: .whitespacesAndNewlines),
+                      username.trimmingCharacters(in: .whitespacesAndNewlines)]
+        let identity = fields.map { "\($0.utf8.count):\($0)" }.joined()
+        let digest = SHA256.hash(data: Data(identity.utf8))
+        let name = digest.map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(name, isDirectory: true)
+    }
+
+    func load(server: String, school: String, username: String, week: Int) -> Snapshot? {
+        let profile = profileDirectory(server: server, school: school, username: username)
+        guard let data = try? Data(contentsOf: profile.appendingPathComponent("\(week).json")) else { return nil }
+        return try? JSONDecoder().decode(Snapshot.self, from: data)
+    }
+
+    func save(_ lessons: [SchoolLesson], server: String, school: String, username: String, week: Int, at: Date = Date()) {
+        let profile = profileDirectory(server: server, school: school, username: username)
+        guard let data = try? JSONEncoder().encode(Snapshot(lessons: lessons, savedAt: at)) else { return }
+        try? FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        try? data.write(to: profile.appendingPathComponent("\(week).json"), options: .atomic)
+    }
+
+    func clear(server: String, school: String, username: String) {
+        try? FileManager.default.removeItem(at: profileDirectory(server: server, school: school, username: username))
+    }
+}

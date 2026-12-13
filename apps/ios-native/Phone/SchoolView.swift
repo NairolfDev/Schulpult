@@ -15,6 +15,9 @@ struct SchoolView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var lessons: [SchoolLesson] = []
+    @State private var cachedAt: Date?
+    @State private var connected = false
+    private let timetableCache = TimetableCache()
     @State private var week = Self.startOfWeek(Date())
     @State private var courses: [SchoolCourse] = []
     @State private var courseUsername = ""
@@ -37,9 +40,9 @@ struct SchoolView: View {
                     server = login.server
                     school = login.school
                     username = login.username
-                    password = login.password
                     remember = true
-                    await signIn()
+                    signedIn = true
+                    await loadWeek()
                 }
             } catch { self.error = tr("Anmeldung konnte nicht geladen werden.", "Could not load the saved sign-in.") }
         }
@@ -101,6 +104,12 @@ struct SchoolView: View {
                     Button { moveWeek(1) } label: { Image(systemName: "chevron.right") }
                         .accessibilityLabel(tr("Nächste Woche", "Next week"))
                 }.buttonStyle(.plain).disabled(busy)
+            }
+            if let cachedAt {
+                Section {
+                    Label(tr("Gespeicherter Stand", "Saved snapshot") + " · " + cachedAt.formatted(date: .abbreviated, time: .shortened), systemImage: "externaldrive")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             if busy { Section { ProgressView(tr("Wird geladen …", "Loading…")) } }
             if let error { Section { Text(error).foregroundStyle(.red) } }
@@ -188,9 +197,13 @@ struct SchoolView: View {
         do {
             try await client.signIn(login)
             if remember { try CredentialVault.save(login) } else { try CredentialVault.clear() }
+            connected = true
             signedIn = true
             await loadWeek()
-        } catch { self.error = tr("Anmeldung fehlgeschlagen.", "Sign-in failed.") }
+        } catch {
+            connected = false
+            self.error = tr("Anmeldung fehlgeschlagen.", "Sign-in failed.")
+        }
     }
 
     private func signOut() async {
@@ -202,7 +215,9 @@ struct SchoolView: View {
             self.error = tr("Anmeldung konnte nicht entfernt werden.", "Could not remove the saved sign-in.")
             return
         }
+        timetableCache.clear(server: server, school: school, username: username)
         await client.signOut()
+        connected = false; cachedAt = nil
         WatchPublisher.shared.clear(language: language)
         signedIn = false; password = ""; coursePassword = ""; courseUsername = ""
         lessons = []; courses = []; coursesLoaded = false
@@ -211,17 +226,25 @@ struct SchoolView: View {
     private func loadWeek() async {
         busy = true; error = nil
         let requestedWeek = week
+        let weekNumber = Self.dateNumber(requestedWeek)
+        let snapshot = remember ? timetableCache.load(server: server, school: school, username: username, week: weekNumber) : nil
+        lessons = snapshot?.lessons ?? []; cachedAt = snapshot?.savedAt
         defer { busy = false }
         do {
+            if !connected {
+                guard let login = try CredentialVault.load() else { throw SchoolClient.ClientError.notSignedIn }
+                try await client.signIn(login)
+                connected = true
+            }
             let end = Calendar.current.date(byAdding: .day, value: 6, to: requestedWeek) ?? requestedWeek
             let result = try await client.timetable(from: Self.dateNumber(requestedWeek), through: Self.dateNumber(end))
             guard requestedWeek == week else { return }
-            lessons = result
+            lessons = result; cachedAt = nil
+            if remember { timetableCache.save(result, server: server, school: school, username: username, week: weekNumber) }
             if requestedWeek == Self.startOfWeek(Date()) { WatchPublisher.shared.publish(lessons: result, language: language) }
         } catch {
             if requestedWeek == week {
-                self.error = tr("Stundenplan konnte nicht geladen werden.", "Could not load the timetable.")
-                lessons = []
+                self.error = snapshot == nil ? tr("Stundenplan konnte nicht geladen werden.", "Could not load the timetable.") : tr("Aktualisierung fehlgeschlagen. Gespeicherter Stand wird angezeigt.", "Update failed. Showing the saved snapshot.")
             }
         }
     }
@@ -239,7 +262,7 @@ struct SchoolView: View {
 
     private func moveWeek(_ amount: Int) {
         if let next = Calendar.current.date(byAdding: .day, value: amount * 7, to: week) {
-            week = next; lessons = []; Task { await loadWeek() }
+            week = next; lessons = []; cachedAt = nil; Task { await loadWeek() }
         }
     }
 
