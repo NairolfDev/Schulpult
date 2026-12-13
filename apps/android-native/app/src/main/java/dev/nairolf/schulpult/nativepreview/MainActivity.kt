@@ -227,6 +227,7 @@ private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean)
     var password by remember { mutableStateOf("") }
     var qr by remember { mutableStateOf("") }
     var qrMode by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
     var keepLogin by remember { mutableStateOf(false) }
     val qrCredentials = if (qrMode) UntisQr.parse(qr) else null
     Column(
@@ -234,10 +235,15 @@ private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean)
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(text("Bei WebUntis anmelden", "Sign in to WebUntis"), style = MaterialTheme.typography.headlineMedium)
-        TextButton(onClick = { qrMode = !qrMode; qr = ""; password = "" }, enabled = !busy) {
-            Text(if (qrMode) text("Mit Passwort anmelden", "Use password") else text("QR-Link eingeben", "Enter QR link"))
+        TextButton(onClick = { qrMode = !qrMode; scanning = false; qr = ""; password = "" }, enabled = !busy) {
+            Text(if (qrMode) text("Mit Passwort anmelden", "Use password") else text("Mit QR-Code anmelden", "Use QR code"))
         }
         if (qrMode) {
+            if (scanning) {
+                QrCamera(text.english, onResult = { qr = it; scanning = false }, onClose = { scanning = false })
+            } else {
+                OutlinedButton(onClick = { scanning = true }, enabled = !busy) { Text(text("QR-Code scannen", "Scan QR code")) }
+            }
             SchoolField(qr, { qr = it }, text("WebUntis-QR-Link", "WebUntis QR link"), secret = true, enabled = !busy)
             if (qr.isNotEmpty() && qrCredentials == null) {
                 Text(text("Der QR-Link ist ungültig.", "The QR link is invalid."), color = MaterialTheme.colorScheme.error)
