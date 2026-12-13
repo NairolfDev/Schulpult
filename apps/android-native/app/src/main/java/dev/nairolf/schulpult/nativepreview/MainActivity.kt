@@ -1,6 +1,7 @@
 package dev.nairolf.schulpult.nativepreview
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -48,15 +50,22 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private var timetableRequest by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repository = SchoolRepository()
         val vault = CredentialVault(this)
         setContent {
             MaterialTheme(colorScheme = schulpultLightColors) {
-                SchoolApp(repository, vault)
+                SchoolApp(repository, vault, timetableRequest)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++
     }
 }
 
@@ -66,11 +75,12 @@ private data class Copy(val english: Boolean) {
 }
 
 private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
+private enum class SchoolSection { TIMETABLE, COURSES, PLANNER }
 
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 @Composable
-private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
+private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -82,6 +92,17 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
         lessonNotifications = granted
     }
     val preferences = remember(context) { context.getSharedPreferences("native_settings", Context.MODE_PRIVATE) }
+    val reminderLeadOptions = remember { listOf(2, 5, 10, 15) }
+    var reminderLead by remember {
+        mutableIntStateOf(preferences.getInt("remindNextLessonLead", 5).takeIf { it in reminderLeadOptions } ?: 5)
+    }
+    var nextLessonReminders by remember { mutableStateOf(NextLessonReminderScheduler.enabled(context)) }
+    var reminderRefresh by remember { mutableIntStateOf(0) }
+    var handledTimetableRequest by remember { mutableIntStateOf(0) }
+    val nextLessonPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        NextLessonReminderScheduler.setEnabled(context, granted)
+        nextLessonReminders = granted
+    }
     var language by remember {
         val saved = preferences.getString("language", null)
         mutableStateOf(LanguageSync.Language.entries.firstOrNull { it.name == saved } ?: LanguageSync.Language.de)
@@ -101,7 +122,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
     var error by remember { mutableStateOf("") }
     var keepLogin by remember { mutableStateOf(false) }
     var background by remember { mutableStateOf(PlatformHooks.backgroundEnabled(context)) }
-    var showCourses by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf(SchoolSection.TIMETABLE) }
     var week by remember { mutableStateOf(currentWeek()) }
     var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var courses by remember { mutableStateOf<List<SchoolEntry>?>(null) }
@@ -161,7 +182,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
 
     DisposableEffect(lifecycle, firebase) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) syncLanguage()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                syncLanguage()
+                reminderRefresh++
+            }
         }
         lifecycle.addObserver(observer)
         onDispose {
@@ -246,6 +270,35 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
         }
     }
 
+    LaunchedEffect(nextLessonReminders, authenticated, profile, busy, english, reminderLead, reminderRefresh) {
+        if (!nextLessonReminders || !authenticated || busy) return@LaunchedEffect
+        val selectedProfile = profile ?: return@LaunchedEffect
+        val today = LocalDate.now()
+        try {
+            val upcoming = repository.timetable(today, today.plusDays(1))
+            if (profile == selectedProfile && nextLessonReminders) {
+                NextLessonReminderScheduler.reschedule(context, upcoming, english, reminderLead)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A failed refresh leaves the previous reminder plan in place.
+        }
+    }
+
+    LaunchedEffect(timetableRequest, busy) {
+        if (timetableRequest == handledTimetableRequest || busy) return@LaunchedEffect
+        handledTimetableRequest = timetableRequest
+        section = SchoolSection.TIMETABLE
+        val current = currentWeek()
+        if (connected && week != current) {
+            week = current
+            showCachedWeek(current)
+            busy = true
+            scope.launch { try { loadWeek() } finally { busy = false } }
+        }
+    }
+
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
@@ -269,12 +322,14 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                     scope.launch { authenticate(credential, persist) }
                 }
             } else {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-                    TextButton(onClick = { showCourses = false }, enabled = !busy) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+                    TextButton(onClick = { section = SchoolSection.TIMETABLE }, enabled = !busy) {
                         Text(text("Stundenplan", "Timetable"))
                     }
-                    TextButton(onClick = { showCourses = true }, enabled = !busy) { Text("Eduvidual") }
-                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { section = SchoolSection.COURSES }, enabled = !busy) { Text("Eduvidual") }
+                    TextButton(onClick = { section = SchoolSection.PLANNER }, enabled = !busy) {
+                        Text(text("Planer", "Planner"))
+                    }
                     TextButton(enabled = !busy, onClick = {
                         profile?.let { cache.clear(it) }
                         profile = null
@@ -286,6 +341,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                         vault.clear()
                         LessonNotification.setEnabled(context, false)
                         lessonNotifications = false
+                        NextLessonReminderScheduler.setEnabled(context, false)
+                        nextLessonReminders = false
                         PlatformHooks.cancelSync(context)
                         ModuleSnapshots.clear(context)
                         PlatformHooks.clearTimetable(context)
@@ -294,7 +351,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                         connected = false
                         courses = null
                         lessons = emptyList()
-                        showCourses = false
+                        section = SchoolSection.TIMETABLE
                         error = ""
                         scope.launch {
                             try {
@@ -308,7 +365,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                     }) { Text(text("Abmelden", "Sign out")) }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (showCourses) {
+                if (section == SchoolSection.PLANNER) {
+                    profile?.let { NativePlannerScreen(it, english) }
+                } else if (section == SchoolSection.COURSES) {
                     CourseList(text, courses, busy) { username, password ->
                         busy = true
                         error = ""
@@ -428,6 +487,35 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
                                 Text(label)
                             }
                         }
+                    }
+                    if (connected) {
+                        HorizontalDivider()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text("Vor der nächsten Stunde erinnern", "Remind me before class"), Modifier.weight(1f))
+                            Switch(checked = nextLessonReminders, onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= 33) {
+                                    nextLessonPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    NextLessonReminderScheduler.setEnabled(context, enabled)
+                                    nextLessonReminders = enabled
+                                }
+                            })
+                        }
+                        if (nextLessonReminders) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (minutes in reminderLeadOptions) {
+                                    FilterChip(
+                                        selected = reminderLead == minutes,
+                                        onClick = {
+                                            reminderLead = minutes
+                                            preferences.edit().putInt("remindNextLessonLead", minutes).apply()
+                                        },
+                                        label = { Text(text("$minutes Min.", "$minutes min")) },
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider()
                     }
                     Text(text("Schulpult-Gerätesync", "Schulpult device sync"), style = MaterialTheme.typography.titleSmall)
                     Text(text("Gleicht die Sprache mit deinen anderen Geräten ab.", "Syncs language with your other devices."))

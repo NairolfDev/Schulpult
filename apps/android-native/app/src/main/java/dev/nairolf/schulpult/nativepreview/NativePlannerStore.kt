@@ -1,0 +1,68 @@
+package dev.nairolf.schulpult.nativepreview
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.time.LocalDateTime
+import java.util.UUID
+
+/** Flutter-compatible planner JSON, scoped to a school account; credentials never enter storage. */
+internal class NativePlannerStore(private val storage: Storage, credentials: Credentials) {
+    interface Storage { fun read(key: String): String?; fun write(key: String, value: String) }
+    constructor(context: Context, credentials: Credentials) : this(object : Storage {
+        private val prefs = context.applicationContext.getSharedPreferences("native_planner", Context.MODE_PRIVATE)
+        override fun read(key: String) = prefs.getString(key, null)
+        override fun write(key: String, value: String) { prefs.edit().putString(key, value).apply() }
+    }, credentials)
+    private val key: String = listOf(credentials.server.trim().lowercase().removeSuffix("/"), credentials.school.trim(), credentials.username.trim())
+        .joinToString("") { "${it.length}:$it" }.let { input ->
+            MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        }
+    private var data = try { storage.read(key)?.let(::JSONObject) ?: empty() } catch (_: Exception) { empty() }
+    private fun empty() = JSONObject().put("todos", JSONArray()).put("notes", JSONObject()).put("homeworkDone", JSONArray())
+    fun snapshot(): JSONObject = JSONObject(data.toString())
+    private fun save() { storage.write(key, data.toString()) }
+    fun tasks(): List<JSONObject> {
+        val rows = data.optJSONArray("todos") ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.let { obj -> JSONObject(obj.toString()) } }
+    }
+    fun upsert(task: JSONObject) {
+        require(task.optString("id").isNotBlank() && task.optString("title").isNotBlank())
+        val rows = tasks().toMutableList()
+        val index = rows.indexOfFirst { it.optString("id") == task.optString("id") }
+        if (index < 0) rows.add(task) else rows[index] = task
+        data.put("todos", JSONArray(rows)); save()
+    }
+    fun delete(id: String): JSONObject? {
+        val rows = tasks(); val removed = rows.firstOrNull { it.optString("id") == id } ?: return null
+        data.put("todos", JSONArray(rows.filterNot { it.optString("id") == id })); save(); return removed
+    }
+    fun toggle(id: String) {
+        val task = tasks().firstOrNull { it.optString("id") == id } ?: return
+        val done = !task.optBoolean("done")
+        task.put("done", done)
+        if (done) task.put("doneAt", LocalDateTime.now().toString()) else task.remove("doneAt")
+        upsert(task)
+    }
+    fun toggleChecklist(id: String, index: Int) {
+        val task = tasks().firstOrNull { it.optString("id") == id } ?: return
+        val list = task.optJSONArray("checklist") ?: return
+        val item = list.optJSONObject(index) ?: return
+        item.put("done", !item.optBoolean("done"))
+        val all = list.length() > 0 && (0 until list.length()).all { list.optJSONObject(it)?.optBoolean("done") == true }
+        task.put("done", all)
+        if (all) task.put("doneAt", task.optString("doneAt").ifBlank { LocalDateTime.now().toString() }) else task.remove("doneAt")
+        upsert(task)
+    }
+    fun note(subject: String): String = data.optJSONObject("notes")?.optString("S:${subject.trim().uppercase()}").orEmpty()
+    fun setNote(subject: String, text: String) {
+        val subjectKey = subject.trim().uppercase(); require(subjectKey.isNotEmpty())
+        val notes = data.optJSONObject("notes") ?: JSONObject()
+        if (text.isBlank()) notes.remove("S:$subjectKey") else notes.put("S:$subjectKey", text)
+        data.put("notes", notes); save()
+    }
+    companion object {
+        fun newTask(): JSONObject = JSONObject().put("id", UUID.randomUUID().toString()).put("createdAt", LocalDateTime.now().toString()).put("done", false)
+    }
+}
