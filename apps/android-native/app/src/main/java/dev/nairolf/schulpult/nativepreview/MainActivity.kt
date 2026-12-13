@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -20,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -398,15 +401,27 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(text("Sprache", "Language"), style = MaterialTheme.typography.titleSmall)
-                    LanguageSync.Language.entries.forEach { option ->
-                        val label = when (option) {
-                            LanguageSync.Language.de -> "Deutsch"
-                            LanguageSync.Language.en -> "English"
-                            LanguageSync.Language.system -> "System"
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = language == option, onClick = { changeLanguage(option) }, enabled = !syncBusy)
-                            Text(label)
+                    Column(Modifier.selectableGroup()) {
+                        LanguageSync.Language.entries.forEach { option ->
+                            val label = when (option) {
+                                LanguageSync.Language.de -> "Deutsch"
+                                LanguageSync.Language.en -> "English"
+                                LanguageSync.Language.system -> "System"
+                            }
+                            val selected = language == option
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                    selected = selected,
+                                    enabled = !syncBusy,
+                                    role = Role.RadioButton,
+                                    onClick = { changeLanguage(option) },
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                RadioButton(selected = selected, onClick = null, enabled = !syncBusy)
+                                Text(label)
+                            }
                         }
                     }
                     Text(text("Schulpult-Gerätesync", "Schulpult device sync"), style = MaterialTheme.typography.titleSmall)
