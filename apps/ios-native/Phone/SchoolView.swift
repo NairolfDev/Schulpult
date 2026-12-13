@@ -5,6 +5,7 @@ private let teal = Color(red: 13 / 255, green: 148 / 255, blue: 136 / 255)
 
 @MainActor
 struct SchoolView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("language") private var language = "de"
     @State private var server = ""
     @State private var school = ""
@@ -28,8 +29,21 @@ struct SchoolView: View {
     @State private var coursesLoaded = false
     @State private var restored = false
     @State private var client = SchoolClient()
+    @State private var settingsSync = FirebaseLanguageClient()
+    @State private var syncEmail = ""
+    @State private var syncPassword = ""
+    @State private var syncConnected = false
+    @State private var syncBusy = false
+    @State private var syncStatus: SyncStatus?
 
-    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+    private enum SyncStatus { case updated, signInFailed, updateFailed }
+
+    private var resolvedLanguage: String {
+        if language != "system" { return language }
+        return Locale.preferredLanguages.first?.lowercased().hasPrefix("en") == true ? "en" : "de"
+    }
+
+    private func tr(_ de: String, _ en: String) -> String { resolvedLanguage == "en" ? en : de }
 
     var body: some View {
         Group {
@@ -48,6 +62,9 @@ struct SchoolView: View {
                     await loadWeek()
                 }
             } catch { self.error = tr("Anmeldung konnte nicht geladen werden.", "Could not load the saved sign-in.") }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, syncConnected { Task { await syncLanguage() } }
         }
     }
 
@@ -92,10 +109,11 @@ struct SchoolView: View {
                     }.disabled(busy || (useQR ? qrLink.isEmpty : (server.isEmpty || school.isEmpty || username.isEmpty || password.isEmpty)))
                 }
                 languagePicker
+                languageSyncSection
             }
             .navigationTitle(tr("Willkommen", "Welcome"))
             .sheet(isPresented: $showQRScanner) {
-                QRScannerView(language: language) { qrLink = $0 }
+                QRScannerView(language: resolvedLanguage) { qrLink = $0 }
             }
         }
     }
@@ -181,7 +199,7 @@ struct SchoolView: View {
                 Section(tr("Meine Kurse", "My courses")) {
                     if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }
                     ForEach(courses, id: \.id) { course in
-                        NavigationLink { CourseContentsView(course: course, client: client, language: language) } label: {
+                        NavigationLink { CourseContentsView(course: course, client: client, language: resolvedLanguage) } label: {
                             Label(course.title, systemImage: "book.closed").foregroundStyle(ink)
                         }
                     }
@@ -200,16 +218,84 @@ struct SchoolView: View {
                     .disabled(busy)
             }
             languagePicker
+            languageSyncSection
         }.navigationTitle(tr("Einstellungen", "Settings"))
     }
 
     private var languagePicker: some View {
+        let selection = Binding(get: { language }, set: { value in
+            language = value
+            if syncConnected { Task { await syncLanguage() } }
+        })
         Section(tr("Sprache", "Language")) {
-            Picker(tr("Sprache", "Language"), selection: $language) {
+            Picker(tr("Sprache", "Language"), selection: selection) {
                 Text("Deutsch").tag("de")
                 Text("English").tag("en")
-            }.pickerStyle(.segmented)
+                Text(tr("System", "System")).tag("system")
+            }.pickerStyle(.segmented).disabled(syncBusy)
         }
+    }
+
+    private var languageSyncSection: some View {
+        Section {
+            if syncConnected {
+                Button(tr("Jetzt abgleichen", "Sync now")) { Task { await syncLanguage() } }.disabled(syncBusy)
+                Button(tr("Sync-Konto abmelden", "Sign out of sync"), role: .destructive) {
+                    Task {
+                        syncBusy = true
+                        await settingsSync.disconnect()
+                        syncConnected = false
+                        syncBusy = false
+                        syncStatus = nil
+                        syncEmail = ""
+                    }
+                }.disabled(syncBusy)
+            } else {
+                TextField(tr("E-Mail-Adresse", "Email address"), text: $syncEmail)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
+                    .textContentType(.username).disabled(syncBusy)
+                SecureField(tr("Passwort für Schulpult-Sync", "Schulpult sync password"), text: $syncPassword)
+                    .textContentType(.password).disabled(syncBusy)
+                Button(tr("Sync-Konto verbinden", "Connect sync account")) { Task { await connectLanguageSync() } }
+                    .disabled(syncBusy || syncEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || syncPassword.isEmpty)
+            }
+            if syncBusy { ProgressView(tr("Sprache wird abgeglichen …", "Syncing language…")) }
+            switch syncStatus {
+            case .updated: Text(tr("Sprache abgeglichen.", "Language synced.")).foregroundStyle(.secondary)
+            case .signInFailed: Text(tr("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account.")).foregroundStyle(.red)
+            case .updateFailed: Text(tr("Der Sprachabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Language sync failed. You can try again.")).foregroundStyle(.red)
+            case nil: EmptyView()
+            }
+        } header: {
+            Text(tr("Schulpult-Gerätesync", "Schulpult device sync"))
+        } footer: {
+            Text(tr("Gleicht die Sprache mit deinen anderen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language with your other devices. Sign-in lasts for this session."))
+        }
+    }
+
+    private func connectLanguageSync() async {
+        guard !syncBusy else { return }
+        syncBusy = true
+        syncStatus = nil
+        defer { syncBusy = false; syncPassword = "" }
+        do {
+            let current = LanguageSync.Language(rawValue: language) ?? .de
+            language = try await settingsSync.connect(email: syncEmail, password: syncPassword, local: current).rawValue
+            syncConnected = true
+            syncStatus = .updated
+        } catch { syncStatus = .signInFailed }
+    }
+
+    private func syncLanguage() async {
+        guard syncConnected, !syncBusy else { return }
+        syncBusy = true
+        syncStatus = nil
+        defer { syncBusy = false }
+        do {
+            let current = LanguageSync.Language(rawValue: language) ?? .de
+            language = try await settingsSync.sync(local: current).rawValue
+            syncStatus = .updated
+        } catch { syncStatus = .updateFailed }
     }
 
     private func signIn() async {
@@ -243,7 +329,7 @@ struct SchoolView: View {
         timetableCache.clear(server: server, school: school, username: username)
         await client.signOut()
         connected = false; cachedAt = nil
-        WatchPublisher.shared.clear(language: language)
+        WatchPublisher.shared.clear(language: resolvedLanguage)
         signedIn = false; password = ""; coursePassword = ""; courseUsername = ""
         lessons = []; courses = []; coursesLoaded = false; error = nil
     }
@@ -266,7 +352,7 @@ struct SchoolView: View {
             guard requestedWeek == week else { return }
             lessons = result; cachedAt = nil
             if remember { timetableCache.save(result, server: server, school: school, username: username, week: weekNumber) }
-            if requestedWeek == Self.startOfWeek(Date()) { WatchPublisher.shared.publish(lessons: result, language: language) }
+            if requestedWeek == Self.startOfWeek(Date()) { WatchPublisher.shared.publish(lessons: result, language: resolvedLanguage) }
         } catch {
             if requestedWeek == week {
                 self.error = snapshot == nil ? tr("Stundenplan konnte nicht geladen werden.", "Could not load the timetable.") : tr("Aktualisierung fehlgeschlagen. Gespeicherter Stand wird angezeigt.", "Update failed. Showing the saved snapshot.")
@@ -295,7 +381,7 @@ struct SchoolView: View {
     private var groupedDates: [Int] { Array(Set(lessons.map(\.date))).sorted() }
     private var weekLabel: String {
         let end = Calendar.current.date(byAdding: .day, value: 6, to: week) ?? week
-        let formatter = DateFormatter(); formatter.locale = Locale(identifier: language == "en" ? "en" : "de")
+        let formatter = DateFormatter(); formatter.locale = Locale(identifier: resolvedLanguage)
         formatter.dateStyle = .medium
         return "\(formatter.string(from: week)) – \(formatter.string(from: end))"
     }
