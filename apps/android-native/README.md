@@ -4,6 +4,8 @@ Diese Compose-Vorschau bietet WebUntis-Passwortanmeldung und Anmeldung per Kamer
 
 Der Hintergrundabgleich ist nach dem Speichern der Anmeldung über einen eigenen Schalter verfügbar. Er aktualisiert das Stundenplan-Widget und die gekoppelte Uhr. Änderungsbenachrichtigungen setzen die Android-Berechtigung voraus.
 
+Das separate Widget „Jetzt & Danach“ zeigt die laufende und nächste Stunde aus dem gespeicherten Stand. Es aktualisiert sich nach einem Abgleich und im Intervall des Android-Launchers. Bei der Abmeldung wird der gespeicherte Stand aus den Widgets entfernt.
+
 Bei gemerkter Anmeldung stehen im geöffneten Stundenplan bereits geladene Wochen offline bereit. Die App zeigt den Speicherzeitpunkt an und bietet nach einem fehlgeschlagenen Abruf die erneute Aktualisierung an. Der getrennte Wochencache wird beim Abmelden für das Konto gelöscht.
 
 Die angezeigte Woche kann als ICS-Datei über die Android-Dateiauswahl gespeichert werden. Ausgefallene Stunden bleiben draußen. Die Uhrzeiten beziehen sich auf die Wiener Zeitzone.

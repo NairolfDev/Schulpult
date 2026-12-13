@@ -5,6 +5,7 @@ import android.content.Intent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import dev.nairolf.schulpult.nativepreview.platform.TimetableWidget
+import dev.nairolf.schulpult.nativepreview.platform.NowNextWidget
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -40,12 +41,13 @@ object PlatformHooks {
     fun refreshWidgets(context: Context) {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
-        val component = ComponentName(app, TimetableWidget::class.java)
-        val ids = manager.getAppWidgetIds(component)
-        if (ids.isNotEmpty()) app.sendBroadcast(Intent(app, TimetableWidget::class.java).apply {
-            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        })
+        listOf(TimetableWidget::class.java, NowNextWidget::class.java).forEach { provider ->
+            val ids = manager.getAppWidgetIds(ComponentName(app, provider))
+            if (ids.isNotEmpty()) app.sendBroadcast(Intent(app, provider).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            })
+        }
     }
 
     /** Removes cached school data from this device on sign-out. */
