@@ -16,18 +16,18 @@ struct SchoolLesson: Codable, Identifiable {
     let code: String?
 }
 
-struct SchoolCourse: Identifiable {
+struct SchoolCourse: Codable, Identifiable {
     let id: Int
     let title: String
 }
 
-struct SchoolCourseSection: Identifiable {
+struct SchoolCourseSection: Codable, Identifiable {
     let id: Int
     let name: String
     let activities: [SchoolCourseActivity]
 }
 
-struct SchoolCourseActivity: Identifiable {
+struct SchoolCourseActivity: Codable, Identifiable {
     let id: Int
     let name: String
 }
@@ -73,11 +73,16 @@ enum SchoolModels {
     }
 }
 
-struct MoodleItem: Identifiable {
+struct MoodleItem: Codable, Identifiable {
     let id: Int
     let title: String
     let detail: String
     let kind: String
+}
+
+struct MoodleSubmission: Codable {
+    let state: String
+    let grade: String?
 }
 
 enum MoodleModels {
@@ -98,12 +103,12 @@ enum MoodleModels {
             }
         }
     }
-    static func submission(_ data: Data) throws -> (state: String, grade: String?) {
+    static func submission(_ data: Data) throws -> MoodleSubmission {
         let value = try root(data)
         let last = value["lastattempt"] as? [String: Any] ?? [:]
         let sub = last["submission"] as? [String: Any] ?? last["teamsubmission"] as? [String: Any] ?? [:]
         let feedback = value["feedback"] as? [String: Any] ?? [:]
-        return (sub["status"] as? String ?? "open", feedback["gradefordisplay"] as? String)
+        return MoodleSubmission(state: sub["status"] as? String ?? "open", grade: feedback["gradefordisplay"] as? String)
     }
     static func items(_ data: Data, key: String, kind: String, idKey: String = "id", titleKey: String = "name") throws -> [MoodleItem] {
         let value = try root(data)
@@ -133,7 +138,7 @@ enum MoodleModels {
     }
 }
 
-struct MoodleGrade: Identifiable {
+struct MoodleGrade: Codable, Identifiable {
     let id: Int
     let name: String
     let grade: String
@@ -142,7 +147,7 @@ struct MoodleGrade: Identifiable {
     let feedback: String
 }
 
-struct MoodleNotification: Identifiable {
+struct MoodleNotification: Codable, Identifiable {
     let id: Int
     let subject: String
     let text: String

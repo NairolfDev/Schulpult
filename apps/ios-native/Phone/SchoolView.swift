@@ -27,6 +27,16 @@ struct SchoolView: View {
     @State private var courseUsername = ""
     @State private var coursePassword = ""
     @State private var coursesLoaded = false
+    @State private var rememberEduvidual = false
+    @State private var courseCachedAt: Date?
+    @State private var courseSyncedAt: Date?
+    @State private var courseError: String?
+    @State private var linkedCourseUsername: String?
+    @State private var courseCacheScope: EduvidualCache.Scope?
+    @State private var confirmCourseDisconnect = false
+    @State private var courseCacheRevision = 0
+    private let eduvidualCache = EduvidualCache()
+    private var eduvidualProfile: String { EduvidualCache.profileKey(server: server, school: school, username: username) }
     @State private var restored = false
     @State private var client = SchoolClient()
     @State private var settingsSync = FirebaseLanguageClient()
@@ -59,7 +69,9 @@ struct SchoolView: View {
                     username = login.username
                     remember = true
                     signedIn = true
+                    let eduvidual = prepareEduvidualRestore()
                     await loadWeek()
+                    await restoreEduvidual(eduvidual)
                 }
             } catch { self.error = tr("Anmeldung konnte nicht geladen werden.", "Could not load the saved sign-in.") }
         }
@@ -190,25 +202,52 @@ struct SchoolView: View {
                 TextField(tr("Benutzername", "Username"), text: $courseUsername)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField(tr("Passwort", "Password"), text: $coursePassword)
+                Toggle(tr("Eduvidual-Anmeldung auf diesem Gerät speichern", "Remember Eduvidual sign-in on this device"), isOn: $rememberEduvidual)
                 Button(tr("Kurse laden", "Load courses")) { Task { await loadCourses() } }
                     .disabled(busy || courseUsername.isEmpty || coursePassword.isEmpty)
             } header: { Text("eduvidual") }
             if busy { ProgressView() }
-            if let error { Text(error).foregroundStyle(.red) }
+            if let courseError { Text(courseError).foregroundStyle(.red) }
+            if let account = linkedCourseUsername {
+                Section {
+                    LabeledContent(tr("Verbundenes Konto", "Linked account"), value: account)
+                    if let date = courseCachedAt ?? courseSyncedAt {
+                        LabeledContent(
+                            courseCachedAt == nil ? tr("Letzter Abgleich", "Last sync") : tr("Offline-Stand", "Offline snapshot"),
+                            value: date.formatted(date: .abbreviated, time: .shortened)
+                        )
+                    }
+                    Button(tr("Jetzt abgleichen", "Sync now")) { Task { await refreshCourses() } }
+                    if courseCacheScope != nil {
+                        Button(tr("Offline-Daten leeren", "Clear offline data")) { clearEduvidualCache() }
+                    }
+                    Button(tr("Eduvidual trennen", "Disconnect Eduvidual"), role: .destructive) {
+                        confirmCourseDisconnect = true
+                    }
+                }.disabled(busy)
+            }
             if coursesLoaded {
                 Section {
-                    NavigationLink(tr("Benachrichtigungen", "Notifications")) { MoodleNotificationsView(client: client, language: resolvedLanguage) }
+                    NavigationLink(tr("Benachrichtigungen", "Notifications")) {
+                        MoodleNotificationsView(client: client, language: resolvedLanguage, cacheScope: courseCacheScope)
+                            .id(courseCacheRevision)
+                    }
                 }
                 Section(tr("Meine Kurse", "My courses")) {
                     if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }
                     ForEach(courses, id: \.id) { course in
-                        NavigationLink { CourseContentsView(course: course, client: client, language: resolvedLanguage) } label: {
+                        NavigationLink { CourseContentsView(course: course, client: client, language: resolvedLanguage, cacheScope: courseCacheScope).id(courseCacheRevision) } label: {
                             Label(course.title, systemImage: "book.closed").foregroundStyle(ink)
                         }
                     }
                 }
             }
-        }.navigationTitle(tr("Kurse", "Courses"))
+        }
+        .navigationTitle(tr("Kurse", "Courses"))
+        .refreshable { await refreshCourses() }
+        .confirmationDialog(tr("Eduvidual und Offline-Daten entfernen?", "Remove Eduvidual and its offline data?"), isPresented: $confirmCourseDisconnect) {
+            Button(tr("Eduvidual trennen", "Disconnect Eduvidual"), role: .destructive) { Task { await disconnectEduvidual() } }
+        }
     }
 
     private var settingsView: some View {
@@ -313,7 +352,9 @@ struct SchoolView: View {
             if remember { try CredentialVault.save(login) } else { try CredentialVault.clear() }
             connected = true
             signedIn = true
+            let eduvidual = prepareEduvidualRestore()
             await loadWeek()
+            await restoreEduvidual(eduvidual)
         } catch {
             connected = false
             self.error = tr("Anmeldung fehlgeschlagen.", "Sign-in failed.")
@@ -324,17 +365,23 @@ struct SchoolView: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        do { try CredentialVault.clear() }
+        do {
+            try eduvidualCache.clear(profile: eduvidualProfile)
+            try EduvidualVault.clear(profile: eduvidualProfile)
+            try CredentialVault.clear()
+        }
         catch {
             self.error = tr("Anmeldung konnte nicht entfernt werden.", "Could not remove the saved sign-in.")
             return
         }
         timetableCache.clear(server: server, school: school, username: username)
+        courseCacheScope?.invalidate()
         await client.signOut()
         connected = false; cachedAt = nil
         WatchPublisher.shared.clear(language: resolvedLanguage)
-        signedIn = false; password = ""; coursePassword = ""; courseUsername = ""
-        lessons = []; courses = []; coursesLoaded = false; error = nil
+        signedIn = false; password = ""
+        lessons = []; error = nil
+        resetEduvidualView()
     }
 
     private func loadWeek() async {
@@ -363,16 +410,127 @@ struct SchoolView: View {
         }
     }
 
+    private func prepareEduvidualRestore() -> EduvidualCredentials? {
+        do {
+            guard let credentials = try EduvidualVault.load(profile: eduvidualProfile) else { return nil }
+            rememberEduvidual = true
+            courseCacheScope = .init(profile: eduvidualProfile, account: credentials.username)
+            courseUsername = credentials.username
+            linkedCourseUsername = credentials.username
+            if let snapshot = courseCacheScope?.load([SchoolCourse].self, resource: "courses") {
+                courses = snapshot.value
+                coursesLoaded = true
+                courseCachedAt = snapshot.savedAt
+            }
+            return credentials
+        } catch {
+            courseError = eduvidualErrorText(error, language: resolvedLanguage)
+            return nil
+        }
+    }
+
+    private func restoreEduvidual(_ credentials: EduvidualCredentials?) async {
+        guard !busy, let credentials else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await client.connectEduvidual(credentials, profile: eduvidualProfile)
+            try await syncCourses()
+        } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
+    }
+
     private func loadCourses() async {
+        let name = courseUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, !name.isEmpty, !coursePassword.isEmpty else { return }
+        busy = true
+        let credentials = EduvidualCredentials(username: name, password: coursePassword)
+        let persist = rememberEduvidual
+        let profile = eduvidualProfile
+        coursePassword = ""
+        courseError = nil
+        defer { busy = false }
+
+        do {
+            // Validate the replacement before changing the prior account or its offline data.
+            let cleared = try await client.replaceEduvidual(
+                credentials, profile: profile, persist: persist, replacingAccount: linkedCourseUsername != name
+            )
+            if cleared {
+                courses = []
+                coursesLoaded = false
+                courseCachedAt = nil
+                courseSyncedAt = nil
+                courseCacheRevision += 1
+            }
+            linkedCourseUsername = name
+            courseCacheScope?.invalidate()
+            courseCacheScope = persist ? .init(profile: profile, account: name) : nil
+            try await syncCourses()
+        } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
+    }
+
+    private func refreshCourses() async {
+        guard !busy, linkedCourseUsername != nil else { return }
+        busy = true
+        courseError = nil
+        defer { busy = false }
+        do { try await syncCourses() }
+        catch {
+            if coursesLoaded { courseCachedAt = courseCachedAt ?? courseSyncedAt }
+            courseError = eduvidualErrorText(error, language: resolvedLanguage)
+        }
+    }
+
+    private func syncCourses() async throws {
+        let result = try await client.eduvidualCourses()
+        let syncedAt = Date()
+        courses = result
+        coursesLoaded = true
+        courseCachedAt = nil
+        courseSyncedAt = syncedAt
+        courseCacheScope?.save(result, resource: "courses", at: syncedAt)
+    }
+
+    private func clearEduvidualCache() {
+        do {
+            try eduvidualCache.clear(profile: eduvidualProfile)
+            courseCacheScope?.invalidate()
+            if let account = linkedCourseUsername { courseCacheScope = .init(profile: eduvidualProfile, account: account) }
+            courseCacheRevision += 1
+            if courseCachedAt != nil {
+                courses = []
+                coursesLoaded = false
+                courseCachedAt = nil
+            }
+        } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
+    }
+
+    private func disconnectEduvidual() async {
         guard !busy else { return }
         busy = true
-        error = nil
-        courses = []; coursesLoaded = false
-        defer { busy = false; coursePassword = "" }
+        defer { busy = false }
         do {
-            courses = try await client.eduvidualCourses(username: courseUsername, password: coursePassword)
-            coursesLoaded = true
-        } catch { self.error = tr("Eduvidual konnte nicht verbunden werden.", "Could not connect to Eduvidual.") }
+            try eduvidualCache.clear(profile: eduvidualProfile)
+            try EduvidualVault.clear(profile: eduvidualProfile)
+            courseCacheScope?.invalidate()
+            await client.disconnectEduvidual()
+            resetEduvidualView()
+        } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
+    }
+
+    private func resetEduvidualView() {
+        courses = []
+        coursesLoaded = false
+        linkedCourseUsername = nil
+        courseCacheScope?.invalidate()
+        courseCacheScope = nil
+        courseUsername = ""
+        coursePassword = ""
+        courseCachedAt = nil
+        courseSyncedAt = nil
+        courseError = nil
+        rememberEduvidual = false
+        courseCacheRevision += 1
     }
 
     private func moveWeek(_ amount: Int) {
@@ -406,83 +564,166 @@ struct SchoolView: View {
     }
 }
 
-private struct CourseContentsView: View {
-    let course: SchoolCourse
-    let client: SchoolClient
+private func eduvidualErrorText(_ error: Error, language: String) -> String {
+    func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+    switch error as? SchoolClient.EduvidualError {
+    case .credentialsRejected:
+        return tr("Eduvidual hat die Anmeldung abgelehnt. Gib deine Zugangsdaten erneut ein.", "Eduvidual rejected the sign-in. Enter your credentials again.")
+    case .sessionExpired:
+        return tr("Die Eduvidual-Anmeldung ist abgelaufen. Verbinde dein Konto erneut.", "Your Eduvidual session expired. Reconnect your account.")
+    case .maintenance:
+        return tr("Eduvidual wird gerade gewartet.", "Eduvidual is undergoing maintenance.")
+    case .accessDenied:
+        return tr("Eduvidual hat den Zugriff verweigert.", "Eduvidual denied access.")
+    case .unavailable:
+        return tr("Die Eduvidual-App-Schnittstelle ist nicht verfügbar.", "The Eduvidual app service is unavailable.")
+    case .unexpectedResponse:
+        return tr("Eduvidual hat eine unerwartete Antwort gesendet.", "Eduvidual returned an unexpected response.")
+    case nil:
+        if error is CredentialVault.VaultError {
+            return tr("Der System-Schlüsselbund ist nicht verfügbar.", "The system keychain is unavailable.")
+        }
+        if error is URLError {
+            return tr("Eduvidual ist über das Netzwerk nicht erreichbar.", "Eduvidual could not be reached over the network.")
+        }
+        return tr("Eduvidual-Daten konnten nicht aktualisiert werden.", "Could not update Eduvidual data.")
+    }
+}
+
+private struct EduvidualReadView<Value: Codable, Content: View>: View {
     let language: String
-    @State private var sections: [SchoolCourseSection] = []
-    @State private var loading = true
-    @State private var failed = false
+    let scope: EduvidualCache.Scope?
+    let resource: String
+    let fetch: () async throws -> Value
+    @ViewBuilder let content: (Value?) -> Content
+    @State private var value: Value?
+    @State private var savedAt: Date?
+    @State private var loadedAt: Date?
+    @State private var failure: String?
+    @State private var loading = false
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
         List {
-            Section(tr("Aktivitäten", "Activities")) {
-                NavigationLink(tr("Noten", "Grades")) { MoodleGradesView(courseID: course.id, client: client, language: language) }
-                NavigationLink(tr("Aufgaben", "Assignments")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "assignment") }
-                NavigationLink(tr("Foren", "Forums")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "forum") }
-                NavigationLink(tr("Tests", "Quizzes")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "quiz") }
+            if let date = savedAt {
+                LabeledContent(tr("Offline-Stand", "Offline snapshot"), value: date.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            if loading {
-                ProgressView(tr("Kursinhalte werden geladen …", "Loading course contents…"))
-            } else if failed {
-                Text(tr("Kursinhalte konnten nicht geladen werden.", "Could not load course contents.")).foregroundStyle(.red)
-                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
-            } else if sections.isEmpty {
-                Text(tr("Keine Kursinhalte gefunden.", "No course contents found.")).foregroundStyle(.secondary)
-            } else {
+            if loading && value == nil { ProgressView() }
+            if let failure {
+                Text(failure).foregroundStyle(.red)
+                if value == nil {
+                    Text(tr("Keine gespeicherten Daten verfügbar.", "No saved data available.")).foregroundStyle(.secondary)
+                }
+                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }.disabled(loading)
+            }
+            content(value)
+        }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        failure = nil
+        defer { loading = false }
+        if value == nil, let snapshot = scope?.load(Value.self, resource: resource) {
+            value = snapshot.value
+            savedAt = snapshot.savedAt
+        }
+        do {
+            let result = try await fetch()
+            try Task.checkCancellation()
+            let now = Date()
+            value = result
+            savedAt = nil
+            loadedAt = now
+            scope?.save(result, resource: resource, at: now)
+        } catch {
+            guard !Task.isCancelled else { return }
+            savedAt = savedAt ?? loadedAt
+            failure = eduvidualErrorText(error, language: language)
+        }
+    }
+}
+
+private struct CourseContentsView: View {
+    let course: SchoolCourse
+    let client: SchoolClient
+    let language: String
+    let cacheScope: EduvidualCache.Scope?
+
+    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+
+    var body: some View {
+        EduvidualReadView(language: language, scope: cacheScope, resource: "contents-\(course.id)", fetch: {
+            try await client.eduvidualContents(courseID: course.id)
+        }) { sections in
+            Section(tr("Aktivitäten", "Activities")) {
+                NavigationLink(tr("Noten", "Grades")) {
+                    MoodleGradesView(courseID: course.id, client: client, language: language, cacheScope: cacheScope)
+                }
+                NavigationLink(tr("Aufgaben", "Assignments")) { activityList("assignment") }
+                NavigationLink(tr("Foren", "Forums")) { activityList("forum") }
+                NavigationLink(tr("Tests", "Quizzes")) { activityList("quiz") }
+            }
+            if let sections {
+                if sections.isEmpty { Text(tr("Keine Kursinhalte gefunden.", "No course contents found.")).foregroundStyle(.secondary) }
                 ForEach(sections) { section in
                     Section(section.name) {
-                        if section.activities.isEmpty {
-                            Text(tr("Keine Aktivitäten.", "No activities.")).foregroundStyle(.secondary)
-                        }
+                        if section.activities.isEmpty { Text(tr("Keine Aktivitäten.", "No activities.")).foregroundStyle(.secondary) }
                         ForEach(section.activities) { activity in Text(activity.name) }
                     }
                 }
             }
-        }
-        .navigationTitle(course.title)
-        .task { await load() }
+        }.navigationTitle(course.title)
     }
 
-    private func load() async {
-        loading = true; failed = false
-        do { sections = try await client.eduvidualContents(courseID: course.id) }
-        catch { failed = true }
-        loading = false
+    private func activityList(_ kind: String) -> some View {
+        MoodleListView(courseID: course.id, client: client, language: language, kind: kind, cacheScope: cacheScope)
     }
 }
-
 
 private struct MoodleListView: View {
     let courseID: Int
     let client: SchoolClient
     let language: String
     let kind: String
+    let cacheScope: EduvidualCache.Scope?
     var parentID: Int = 0
-    @State private var items: [MoodleItem] = []
-    @State private var loading = true
-    @State private var failed = false
+
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+
     var body: some View {
-        List {
-            if loading { ProgressView() }
-            else if failed {
-                Text(tr("Daten konnten nicht geladen werden.", "Could not load data.")).foregroundStyle(.red)
-                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
-            } else if items.isEmpty { Text(tr("Keine Einträge gefunden.", "No items found.")).foregroundStyle(.secondary) }
-            else {
+        EduvidualReadView(language: language, scope: cacheScope, resource: "\(kind)-\(courseID)-\(parentID)", fetch: fetch) { items in
+            if let items {
+                if items.isEmpty { Text(tr("Keine Einträge gefunden.", "No items found.")).foregroundStyle(.secondary) }
                 ForEach(items) { item in
                     if kind == "assignment" {
-                        NavigationLink { MoodleSubmissionView(item: item, client: client, language: language) } label: { row(item) }
-                    } else if kind == "forum" || kind == "quiz" || kind == "discussion" {
-                        NavigationLink { MoodleListView(courseID: courseID, client: client, language: language, kind: kind == "forum" ? "discussion" : (kind == "discussion" ? "post" : "attempt"), parentID: item.id) } label: { row(item) }
+                        NavigationLink {
+                            MoodleSubmissionView(item: item, client: client, language: language, cacheScope: cacheScope)
+                        } label: { row(item) }
+                    } else if let childKind {
+                        NavigationLink {
+                            MoodleListView(courseID: courseID, client: client, language: language, kind: childKind, cacheScope: cacheScope, parentID: item.id)
+                        } label: { row(item) }
                     } else { row(item) }
                 }
             }
-        }.navigationTitle(title).task { await load() }.refreshable { await load() }
+        }.navigationTitle(title)
     }
+
+    private var childKind: String? {
+        switch kind {
+        case "forum": return "discussion"
+        case "quiz": return "attempt"
+        case "discussion": return "post"
+        default: return nil
+        }
+    }
+
     private var title: String {
         switch kind {
         case "assignment": return tr("Aufgaben", "Assignments")
@@ -493,25 +734,23 @@ private struct MoodleListView: View {
         default: return tr("Versuche", "Attempts")
         }
     }
+
     private func row(_ item: MoodleItem) -> some View {
         VStack(alignment: .leading) {
             Text(item.title)
             if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(.secondary) }
         }
     }
-    private func load() async {
-        loading = true; failed = false
-        do {
-            switch kind {
-            case "assignment": items = try await client.moodleAssignments(courseID: courseID)
-            case "forum": items = try await client.moodleForums(courseID: courseID)
-            case "discussion": items = try await client.moodleDiscussions(id: parentID)
-            case "quiz": items = try await client.moodleQuizzes(courseID: courseID)
-            case "post": items = try await client.moodlePosts(id: parentID)
-            default: items = try await client.moodleAttempts(id: parentID)
-            }
-        } catch { failed = true }
-        loading = false
+
+    private func fetch() async throws -> [MoodleItem] {
+        switch kind {
+        case "assignment": return try await client.moodleAssignments(courseID: courseID)
+        case "forum": return try await client.moodleForums(courseID: courseID)
+        case "discussion": return try await client.moodleDiscussions(id: parentID)
+        case "quiz": return try await client.moodleQuizzes(courseID: courseID)
+        case "post": return try await client.moodlePosts(id: parentID)
+        default: return try await client.moodleAttempts(id: parentID)
+        }
     }
 }
 
@@ -519,20 +758,22 @@ private struct MoodleSubmissionView: View {
     let item: MoodleItem
     let client: SchoolClient
     let language: String
-    @State private var status: String?
-    @State private var grade: String?
-    @State private var failed = false
+    let cacheScope: EduvidualCache.Scope?
+
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+
     var body: some View {
-        List {
+        EduvidualReadView(language: language, scope: cacheScope, resource: "submission-\(item.id)", fetch: {
+            try await client.moodleSubmission(id: item.id)
+        }) { submission in
             if !item.detail.isEmpty { LabeledContent(tr("Fällig", "Due"), value: item.detail) }
-            if failed { Text(tr("Abgabestatus konnte nicht geladen werden.", "Could not load submission status.")).foregroundStyle(.red) }
-            else if let status {
-                LabeledContent(tr("Abgabe", "Submission"), value: statusText(status))
-                if let grade, !grade.isEmpty { LabeledContent(tr("Bewertung", "Grade"), value: grade) }
-            } else { ProgressView() }
-        }.navigationTitle(item.title).task { await load() }.refreshable { await load() }
+            if let submission {
+                LabeledContent(tr("Abgabe", "Submission"), value: statusText(submission.state))
+                if let grade = submission.grade, !grade.isEmpty { LabeledContent(tr("Bewertung", "Grade"), value: grade) }
+            }
+        }.navigationTitle(item.title)
     }
+
     private func statusText(_ value: String) -> String {
         switch value {
         case "submitted": return tr("Abgegeben", "Submitted")
@@ -542,29 +783,22 @@ private struct MoodleSubmissionView: View {
         default: return value
         }
     }
-    private func load() async {
-        failed = false
-        do { let result = try await client.moodleSubmission(id: item.id); status = result.state; grade = result.grade }
-        catch { failed = true }
-    }
 }
 
 private struct MoodleGradesView: View {
     let courseID: Int
     let client: SchoolClient
     let language: String
-    @State private var grades: [MoodleGrade] = []
-    @State private var loading = true
-    @State private var failed = false
+    let cacheScope: EduvidualCache.Scope?
+
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+
     var body: some View {
-        List {
-            if loading { ProgressView() }
-            else if failed {
-                Text(tr("Noten konnten nicht geladen werden.", "Could not load grades.")).foregroundStyle(.red)
-                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
-            } else if grades.isEmpty { Text(tr("Keine Noten gefunden.", "No grades found.")).foregroundStyle(.secondary) }
-            else {
+        EduvidualReadView(language: language, scope: cacheScope, resource: "grades-\(courseID)", fetch: {
+            try await client.moodleGrades(courseID: courseID)
+        }) { grades in
+            if let grades {
+                if grades.isEmpty { Text(tr("Keine Noten gefunden.", "No grades found.")).foregroundStyle(.secondary) }
                 ForEach(grades) { grade in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(grade.name.isEmpty ? tr("Note", "Grade") : grade.name).font(.headline)
@@ -575,33 +809,42 @@ private struct MoodleGradesView: View {
                     }
                 }
             }
-        }.navigationTitle(tr("Noten", "Grades")).task { await load() }.refreshable { await load() }
+        }.navigationTitle(tr("Noten", "Grades"))
     }
+
     private func plain(_ value: String) -> String { value.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression) }
-    private func load() async {
-        loading = true; failed = false
-        do { grades = try await client.moodleGrades(courseID: courseID) } catch { failed = true }
-        loading = false
-    }
 }
 
 private struct MoodleNotificationsView: View {
     let client: SchoolClient
     let language: String
+    let cacheScope: EduvidualCache.Scope?
+    private let cacheResource = "notifications"
     @State private var items: [MoodleNotification] = []
-    @State private var loading = true
-    @State private var failed = false
+    @State private var loading = false
+    @State private var loaded = false
+    @State private var failure: String?
+    @State private var cachedAt: Date?
+    @State private var lastResultAt: Date?
     @State private var markingID: Int?
     @State private var markFailed = false
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     var body: some View {
         List {
-            if loading { ProgressView() }
-            else if failed {
-                Text(tr("Benachrichtigungen konnten nicht geladen werden.", "Could not load notifications.")).foregroundStyle(.red)
+            if let cachedAt {
+                LabeledContent(tr("Offline-Stand", "Offline snapshot"), value: cachedAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if loading && !loaded { ProgressView() }
+            if let failure {
+                Text(failure).foregroundStyle(.red)
                 Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
-            } else if items.isEmpty { Text(tr("Keine Benachrichtigungen gefunden.", "No notifications found.")).foregroundStyle(.secondary) }
-            else {
+                    .disabled(loading)
+            }
+            if loaded && items.isEmpty {
+                Text(tr("Keine Benachrichtigungen gefunden.", "No notifications found.")).foregroundStyle(.secondary)
+            }
+            if !items.isEmpty {
                 if markFailed { Text(tr("Die Benachrichtigung konnte nicht als gelesen markiert werden.", "Could not mark the notification as read.")).foregroundStyle(.red) }
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 5) {
@@ -610,7 +853,7 @@ private struct MoodleNotificationsView: View {
                         if let created = item.created { Text(created, style: .date).font(.caption).foregroundStyle(.secondary) }
                         if !item.read {
                             Button(tr("Als gelesen markieren", "Mark as read")) { Task { await markRead(item.id) } }
-                                .disabled(markingID != nil)
+                                .disabled(markingID != nil || loading || cachedAt != nil)
                         } else { Text(tr("Gelesen", "Read")).font(.caption).foregroundStyle(.secondary) }
                     }
                 }
@@ -618,16 +861,40 @@ private struct MoodleNotificationsView: View {
         }.navigationTitle(tr("Benachrichtigungen", "Notifications")).task { await load() }.refreshable { await load() }
     }
     private func load() async {
-        loading = true; failed = false
-        do { items = try await client.moodleNotifications() } catch { failed = true }
-        loading = false
+        guard !loading, markingID == nil else { return }
+        loading = true
+        failure = nil
+        defer { loading = false }
+        if !loaded, let snapshot = cacheScope?.load([MoodleNotification].self, resource: cacheResource) {
+            items = snapshot.value
+            loaded = true
+            cachedAt = snapshot.savedAt
+        }
+        do {
+            let result = try await client.moodleNotifications()
+            try Task.checkCancellation()
+            let now = Date()
+            items = result
+            loaded = true
+            lastResultAt = now
+            cachedAt = nil
+            cacheScope?.save(items, resource: cacheResource, at: now)
+        } catch {
+            guard !Task.isCancelled else { return }
+            failure = eduvidualErrorText(error, language: language)
+            cachedAt = cachedAt ?? lastResultAt
+        }
     }
     private func markRead(_ id: Int) async {
+        guard markingID == nil, !loading, cachedAt == nil else { return }
         markingID = id; markFailed = false
+        defer { markingID = nil }
         do {
             try await client.markMoodleNotificationRead(id: id)
-            if let index = items.firstIndex(where: { $0.id == id }) { items[index].read = true }
+            if let index = items.firstIndex(where: { $0.id == id }) {
+                items[index].read = true
+                cacheScope?.save(items, resource: cacheResource, at: lastResultAt ?? Date())
+            }
         } catch { markFailed = true }
-        markingID = nil
     }
 }
