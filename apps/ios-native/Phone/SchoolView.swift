@@ -180,7 +180,11 @@ struct SchoolView: View {
             if coursesLoaded {
                 Section(tr("Meine Kurse", "My courses")) {
                     if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }
-                    ForEach(courses, id: \.id) { course in Label(course.title, systemImage: "book.closed").foregroundStyle(ink) }
+                    ForEach(courses, id: \.id) { course in
+                        NavigationLink { CourseContentsView(course: course, client: client, language: language) } label: {
+                            Label(course.title, systemImage: "book.closed").foregroundStyle(ink)
+                        }
+                    }
                 }
             }
         }.navigationTitle(tr("Kurse", "Courses"))
@@ -241,7 +245,7 @@ struct SchoolView: View {
         connected = false; cachedAt = nil
         WatchPublisher.shared.clear(language: language)
         signedIn = false; password = ""; coursePassword = ""; courseUsername = ""
-        lessons = []; courses = []; coursesLoaded = false
+        lessons = []; courses = []; coursesLoaded = false; error = nil
     }
 
     private func loadWeek() async {
@@ -274,6 +278,7 @@ struct SchoolView: View {
         guard !busy else { return }
         busy = true
         error = nil
+        courses = []; coursesLoaded = false
         defer { busy = false; coursePassword = "" }
         do {
             courses = try await client.eduvidualCourses(username: courseUsername, password: coursePassword)
@@ -309,5 +314,47 @@ struct SchoolView: View {
     private static func startOfWeek(_ date: Date) -> Date {
         var calendar = Calendar.current; calendar.firstWeekday = 2; calendar.minimumDaysInFirstWeek = 4
         return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
+    }
+}
+
+private struct CourseContentsView: View {
+    let course: SchoolCourse
+    let client: SchoolClient
+    let language: String
+    @State private var sections: [SchoolCourseSection] = []
+    @State private var loading = true
+    @State private var failed = false
+
+    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+
+    var body: some View {
+        List {
+            if loading {
+                ProgressView(tr("Kursinhalte werden geladen …", "Loading course contents…"))
+            } else if failed {
+                Text(tr("Kursinhalte konnten nicht geladen werden.", "Could not load course contents.")).foregroundStyle(.red)
+                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
+            } else if sections.isEmpty {
+                Text(tr("Keine Kursinhalte gefunden.", "No course contents found.")).foregroundStyle(.secondary)
+            } else {
+                ForEach(sections) { section in
+                    Section(section.name) {
+                        if section.activities.isEmpty {
+                            Text(tr("Keine Aktivitäten.", "No activities.")).foregroundStyle(.secondary)
+                        }
+                        ForEach(section.activities) { activity in Text(activity.name) }
+                    }
+                }
+            }
+        }
+        .navigationTitle(course.title)
+        .task { await load() }
+    }
+
+    private func load() async {
+        loading = true; failed = false
+        do { sections = try await client.eduvidualContents(courseID: course.id) }
+        catch { failed = true }
+        loading = false
     }
 }

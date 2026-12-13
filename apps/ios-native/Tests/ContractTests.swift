@@ -28,6 +28,16 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(courses.map(\.title), ["SJ 26/27 5B DBI"])
     }
 
+    func testEduvidualCourseContents() throws {
+        let data = Data(#"[{"id":1,"name":"Einführung","modules":[{"id":42,"name":"Aufgabe"}]},{"id":2,"name":"Leer","modules":[]}]"#.utf8)
+        let sections = try SchoolModels.courseContents(from: data)
+        XCTAssertEqual(sections.map(\.name), ["Einführung", "Leer"])
+        XCTAssertEqual(sections[0].activities.map(\.name), ["Aufgabe"])
+        XCTAssertTrue(sections[1].activities.isEmpty)
+        XCTAssertThrowsError(try SchoolModels.courseContents(from: Data(#"{"exception":"invalid_token"}"#.utf8)))
+        XCTAssertThrowsError(try SchoolModels.courseContents(from: Data(#"[{"id":1,"name":"Broken","modules":[{}]}]"#.utf8)))
+    }
+
     func testWatchCurrentAndNextWithCancelledLessons() throws {
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("watch_payload")) as? [String: Any])
         let payload = try XCTUnwrap(root["payload"])

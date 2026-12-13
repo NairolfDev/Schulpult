@@ -12,6 +12,8 @@ actor SchoolClient {
     private var sessionID: String?
     private var personID = 0
     private var personType = 5
+    private var eduvidualToken: String?
+    private var eduvidualGeneration = 0
     private let delegate = NoRedirects()
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -156,6 +158,9 @@ actor SchoolClient {
     }
 
     func eduvidualCourses(username: String, password: String) async throws -> [SchoolCourse] {
+        eduvidualGeneration += 1
+        let generation = eduvidualGeneration
+        eduvidualToken = nil
         let type = "application/x-www-form-urlencoded"
         let tokenURL = URL(string: "https://www.eduvidual.at/login/token.php")!
         let data = try await post(tokenURL, body: form(["username": username, "password": password, "service": "moodle_mobile_app"]), contentType: type)
@@ -184,13 +189,29 @@ actor SchoolClient {
                   let rows = object["courses"] as? [[String: Any]] else { throw ClientError.invalidResponse }
             courses.append(contentsOf: try SchoolModels.courses(from: page))
             let next = object["nextoffset"] as? Int ?? -1
-            if rows.isEmpty || next <= offset { return courses }
+            if rows.isEmpty || next <= offset {
+                guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+                eduvidualToken = token
+                return courses
+            }
             offset = next
         }
         throw ClientError.paginationLimit
     }
 
+    func eduvidualContents(courseID: Int) async throws -> [SchoolCourseSection] {
+        guard let token = eduvidualToken else { throw ClientError.notSignedIn }
+        let generation = eduvidualGeneration
+        let url = URL(string: "https://www.eduvidual.at/webservice/rest/server.php")!
+        let fields = ["wstoken": token, "moodlewsrestformat": "json", "wsfunction": "core_course_get_contents", "courseid": String(courseID)]
+        let data = try await post(url, body: form(fields), contentType: "application/x-www-form-urlencoded")
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        return try SchoolModels.courseContents(from: data)
+    }
+
     func signOut() async {
+        eduvidualGeneration += 1
+        eduvidualToken = nil
         let oldLogin = login
         let oldSession = sessionID
         login = nil

@@ -21,6 +21,17 @@ struct SchoolCourse: Identifiable {
     let title: String
 }
 
+struct SchoolCourseSection: Identifiable {
+    let id: Int
+    let name: String
+    let activities: [SchoolCourseActivity]
+}
+
+struct SchoolCourseActivity: Identifiable {
+    let id: Int
+    let name: String
+}
+
 enum SchoolModels {
     enum ParseError: Error { case invalidResponse }
 
@@ -45,6 +56,19 @@ enum SchoolModels {
         return try rows.map { row in
             guard let id = row["id"] as? Int, let title = row["fullname"] as? String else { throw ParseError.invalidResponse }
             return SchoolCourse(id: id, title: title)
+        }
+    }
+
+    static func courseContents(from data: Data) throws -> [SchoolCourseSection] {
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw ParseError.invalidResponse }
+        return try rows.map { row in
+            guard let id = row["id"] as? Int, let name = row["name"] as? String,
+                  let modules = row["modules"] as? [[String: Any]] else { throw ParseError.invalidResponse }
+            let activities = try modules.map { module in
+                guard let id = module["id"] as? Int, let name = module["name"] as? String else { throw ParseError.invalidResponse }
+                return SchoolCourseActivity(id: id, name: name)
+            }
+            return SchoolCourseSection(id: id, name: name, activities: activities)
         }
     }
 }
