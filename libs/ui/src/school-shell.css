@@ -682,7 +682,8 @@ h2 {
   margin-bottom: 15px;
 }
 .login-card input,
-.edu-form input {
+.edu-form input,
+.edu-form select {
   display: block;
   width: 100%;
   margin-top: 7px;
@@ -694,7 +695,8 @@ h2 {
   outline: none;
 }
 .login-card input:focus,
-.edu-form input:focus {
+.edu-form input:focus,
+.edu-form select:focus {
   border-color: #2563eb;
   box-shadow: 0 0 0 3px #2563eb20;
 }
@@ -725,6 +727,16 @@ h2 {
 }
 .edu-form h2 {
   margin-bottom: 22px;
+}
+.edu-form .absence-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.edu-form .absence-check input {
+  width: auto;
+  margin: 0;
+  accent-color: #2563eb;
 }
 .login-art {
   position: relative;

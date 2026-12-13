@@ -1,3 +1,4 @@
+import { validAbsenceReport } from "./absence-validation";
 import { CommonModule, DOCUMENT } from "@angular/common";
 import {
   ChangeDetectorRef,
@@ -8,6 +9,7 @@ import {
 import { FormsModule } from "@angular/forms";
 import {
   SCHOOL_GATEWAY,
+  AbsenceReport,
   SchoolGateway,
   SchoolItem,
   CourseSection,
@@ -77,6 +79,21 @@ const words = {
     examsHint: "Prüfungen in der ausgewählten Woche.",
     homeworksHint: "Hausübungen in der ausgewählten Woche.",
     absencesHint: "Fehlzeiten in der ausgewählten Woche.",
+    reportTitle: "Fehlzeit melden",
+    from: "Von",
+    until: "Bis",
+    wholeDay: "Ganzt\u00e4gig",
+    reason: "Grund",
+    note: "Notiz (optional)",
+    illness: "Krankheit",
+    doctor: "Arzttermin",
+    privateReason: "Privater Grund",
+    submitReport: "Fehlzeit melden",
+    reportSuccess: "Die Fehlzeit wurde gemeldet.",
+    reportPermission: "Die Schule erlaubt diese Meldung nicht.",
+    reportFailure:
+      "Die Meldung konnte nicht best\u00e4tigt werden. Bitte vor erneutem Senden in WebUntis pr\u00fcfen.",
+    reportInvalid: "Bitte Zeitraum und Angaben pr\u00fcfen.",
     messagesHint: "Deine Nachrichten aus WebUntis.",
     eduHint:
       "Verbinde deinen Eduvidual-Account, um verfügbare Einträge abzurufen.",
@@ -176,6 +193,21 @@ const words = {
     examsHint: "Exams in the selected week.",
     homeworksHint: "Homework in the selected week.",
     absencesHint: "Absences in the selected week.",
+    reportTitle: "Report absence",
+    from: "From",
+    until: "Until",
+    wholeDay: "All day",
+    reason: "Reason",
+    note: "Note (optional)",
+    illness: "Illness",
+    doctor: "Doctor appointment",
+    privateReason: "Private reason",
+    submitReport: "Report absence",
+    reportSuccess: "The absence was reported.",
+    reportPermission: "Your school does not allow this report.",
+    reportFailure:
+      "The report could not be confirmed. Check WebUntis before sending again.",
+    reportInvalid: "Please check the range and details.",
     messagesHint: "Your messages from WebUntis.",
     eduHint: "Connect your Eduvidual account to retrieve your courses.",
     eduTitle: "Connect Eduvidual",
@@ -284,6 +316,16 @@ export class SchoolShell {
   documentsReport: DocumentSyncReport | null = null;
   summary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
   absences: SchoolItem[] = [];
+  reportStart = "";
+  reportEnd = "";
+  reportStartTime = "08:00";
+  reportEndTime = "17:00";
+  reportWholeDay = true;
+  reportReason: AbsenceReport["reason"] = "Krankheit";
+  reportNote = "";
+  reportBusy = false;
+  reportStatus?:
+    "reportSuccess" | "reportPermission" | "reportFailure" | "reportInvalid";
   messages: SchoolItem[] = [];
   eduItems: SchoolItem[] = [];
   selectedCourse: SchoolItem | null = null;
@@ -651,6 +693,41 @@ export class SchoolShell {
       this.finish();
     }
   }
+  async submitAbsence() {
+    if (this.reportBusy) return;
+    const date = (v: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(v) ? Number(v.replaceAll("-", "")) : 0;
+    const time = (v: string) =>
+      /^\d{2}:\d{2}$/.test(v) ? Number(v.replace(":", "")) : -1;
+    const report: AbsenceReport = {
+      startDate: date(this.reportStart),
+      endDate: date(this.reportEnd),
+      startTime: this.reportWholeDay ? 0 : time(this.reportStartTime),
+      endTime: this.reportWholeDay ? 2359 : time(this.reportEndTime),
+      reason: this.reportReason,
+      note: this.reportNote,
+    };
+    if (!validAbsenceReport(report)) {
+      this.reportStatus = "reportInvalid";
+      return;
+    }
+    this.reportBusy = true;
+    this.reportStatus = undefined;
+    try {
+      await this.gateway.reportAbsence(report);
+      this.reportStatus = "reportSuccess";
+    } catch (error) {
+      this.reportStatus =
+        error === "permission" ||
+        (error instanceof Error && error.message === "permission")
+          ? "reportPermission"
+          : "reportFailure";
+    } finally {
+      this.reportNote = "";
+      this.reportBusy = false;
+      this.changeDetector.markForCheck();
+    }
+  }
   async connectEdu() {
     if (this.busy) return;
     this.busy = true;
@@ -734,7 +811,7 @@ export class SchoolShell {
     }
   }
   async signOut() {
-    if (this.busy || this.documentsBusy) return;
+    if (this.busy || this.documentsBusy || this.reportBusy) return;
     this.busy = true;
     this.error = "";
     try {
@@ -752,6 +829,14 @@ export class SchoolShell {
       this.eduUser = "";
       this.summary = { lessons: [], exams: [], homeworks: [] };
       this.absences = [];
+      this.reportStart = "";
+      this.reportEnd = "";
+      this.reportStartTime = "08:00";
+      this.reportEndTime = "17:00";
+      this.reportWholeDay = true;
+      this.reportReason = "Krankheit";
+      this.reportNote = "";
+      this.reportStatus = undefined;
       this.messages = [];
       this.active = "home";
       this.finish();

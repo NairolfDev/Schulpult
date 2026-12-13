@@ -1,4 +1,6 @@
+import { validAbsenceReport } from "../../../libs/ui/src/absence-validation.ts";
 import type {
+  AbsenceReport,
   Lesson,
   CourseSection,
   SchoolGateway,
@@ -178,6 +180,34 @@ export class BrowserSchoolGateway implements SchoolGateway {
       date: integer(item["startDate"]),
       description: string(item["text"]),
     }));
+  }
+
+  async reportAbsence(report: AbsenceReport): Promise<void> {
+    if (!validAbsenceReport(report)) throw new SchoolRequestError("input");
+    const session = this.active();
+    if (!Number.isSafeInteger(session.personId) || session.personId <= 0)
+      throw new SchoolRequestError("auth");
+    await this.send(
+      `${session.base}/api/classreg/absences/students`,
+      {
+        method: "POST",
+        headers: {
+          ...this.sessionHeaders(session),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          studentId: session.personId,
+          startDate: report.startDate,
+          endDate: report.endDate,
+          startTime: report.startTime,
+          endTime: report.endTime,
+          reason: report.reason,
+          text: report.note,
+        }),
+      },
+      this.operations.signal,
+      true,
+    );
   }
 
   async messages(): Promise<SchoolItem[]> {
@@ -402,6 +432,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
     url: string,
     options: RequestInit,
     signal = this.operations.signal,
+    allow405AsPermission = false,
   ): Promise<Response> {
     let response: Response;
     try {
@@ -420,7 +451,11 @@ export class BrowserSchoolGateway implements SchoolGateway {
       throw new SchoolRequestError(signal.aborted ? "auth" : "network");
     }
     if (response.status === 401) throw new SchoolRequestError("auth");
-    if (response.status === 403 || response.status === 404)
+    if (
+      response.status === 403 ||
+      response.status === 404 ||
+      (allow405AsPermission && response.status === 405)
+    )
       throw new SchoolRequestError("permission");
     if (!response.ok)
       throw new SchoolRequestError(

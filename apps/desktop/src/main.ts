@@ -2,6 +2,7 @@ import { bootstrapApplication } from "@angular/platform-browser";
 import { invoke } from "@tauri-apps/api/core";
 import { SCHOOL_GATEWAY, SchoolShell } from "@schulpult/ui";
 import type {
+  AbsenceReport,
   SchoolGateway,
   UntisLogin,
   SchoolSummary,
@@ -19,6 +20,8 @@ const gateway: SchoolGateway = {
     invoke<SchoolSummary>("week", { start, end }),
   absences: (start: number, end: number) =>
     invoke<SchoolItem[]>("absences", { start, end }),
+  reportAbsence: (report: AbsenceReport) =>
+    invoke<void>("report_absence", { report }),
   messages: () => invoke<SchoolItem[]>("messages"),
   getAutoStart: () => invoke<boolean>("autostart_enabled"),
   setAutoStart: (value: boolean) =>

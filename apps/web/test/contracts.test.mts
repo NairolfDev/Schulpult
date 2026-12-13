@@ -156,3 +156,62 @@ test("loads read-only Eduvidual course sections without exposing URLs or tokens"
   await gateway.disconnect();
   await assert.rejects(gateway.courseContents(701));
 });
+
+test("reports an absence once with session student ID and handles empty success and permission", async () => {
+  let status = 204,
+    posts = 0;
+  const mock: typeof fetch = async (endpoint, init) => {
+    const url = String(endpoint);
+    if (url.includes("jsonrpc"))
+      return Response.json({
+        result: { personId: 7, personType: 5, sessionId: "fixture" },
+      });
+    if (url.endsWith("/token/new")) return Response.json({ token: "fixture" });
+    assert.ok(url.endsWith("/classreg/absences/students"));
+    assert.equal(init?.method, "POST");
+    posts++;
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      studentId: 7,
+      startDate: 20261214,
+      endDate: 20261215,
+      startTime: 0,
+      endTime: 2359,
+      reason: "Krankheit",
+      text: "note",
+    });
+    return new Response(null, { status });
+  };
+  const gateway = new BrowserSchoolGateway(mock);
+  await gateway.connect({
+    server: "fixture.webuntis.com",
+    school: "fixture",
+    username: "fixture",
+    password: "fixture",
+  });
+  const report = {
+    startDate: 20261214,
+    endDate: 20261215,
+    startTime: 0,
+    endTime: 2359,
+    reason: "Krankheit" as const,
+    note: "note",
+  };
+  await gateway.reportAbsence(report);
+  for (const code of [403, 405]) {
+    status = code;
+    await assert.rejects(() => gateway.reportAbsence(report), {
+      message: "permission",
+    });
+  }
+  assert.equal(posts, 3);
+  await assert.rejects(
+    () => gateway.reportAbsence({ ...report, startDate: 20260230 }),
+    { message: "input" },
+  );
+  assert.equal(posts, 3);
+  status = 503;
+  await assert.rejects(() => gateway.reportAbsence(report), {
+    message: "network",
+  });
+  assert.equal(posts, 4);
+});

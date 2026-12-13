@@ -296,6 +296,75 @@
               </p>
             </div>
           </div>
+          <form
+            *ngIf="active==='absences'"
+            class="card edu-form"
+            (ngSubmit)="submitAbsence()"
+          >
+            <h2>{{ t.reportTitle }}</h2>
+            <label
+              >{{ t.from }}
+              <input
+                type="date"
+                name="reportStart"
+                [(ngModel)]="reportStart"
+                required
+            /></label>
+            <label
+              >{{ t.until }}
+              <input
+                type="date"
+                name="reportEnd"
+                [(ngModel)]="reportEnd"
+                required
+            /></label>
+            <label class="absence-check"
+              ><input
+                type="checkbox"
+                name="wholeDay"
+                [(ngModel)]="reportWholeDay"
+              />
+              {{ t.wholeDay }}</label
+            >
+            <ng-container *ngIf="!reportWholeDay">
+              <label
+                >{{ t.from }}
+                <input
+                  type="time"
+                  name="startTime"
+                  [(ngModel)]="reportStartTime"
+                  required
+              /></label>
+              <label
+                >{{ t.until }}
+                <input
+                  type="time"
+                  name="endTime"
+                  [(ngModel)]="reportEndTime"
+                  required
+              /></label>
+            </ng-container>
+            <label
+              >{{ t.reason }}
+              <select name="reason" [(ngModel)]="reportReason">
+                <option value="Krankheit">{{ t.illness }}</option>
+                <option value="Arzttermin">{{ t.doctor }}</option>
+                <option value="Privater Grund">{{ t.privateReason }}</option>
+              </select></label
+            >
+            <label
+              >{{ t.note }}
+              <input
+                name="note"
+                [(ngModel)]="reportNote"
+                maxlength="1000"
+                autocomplete="off"
+            /></label>
+            <button type="submit" class="primary" [disabled]="reportBusy">
+              {{ reportBusy ? t.loading : t.submitReport }}
+            </button>
+            <p *ngIf="reportStatus" role="status">{{ t[reportStatus] }}</p>
+          </form>
           <ng-container
             *ngIf="active!=='messages'"
             [ngTemplateOutlet]="weekControls"
@@ -467,7 +536,7 @@
               <button
                 class="secondary"
                 (click)="signOut()"
-                [disabled]="busy || documentsBusy"
+                [disabled]="busy || documentsBusy || reportBusy"
               >
                 {{ t.logout }}
               </button>

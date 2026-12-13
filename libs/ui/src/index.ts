@@ -1,3 +1,4 @@
 export * from "./gateway";
 export * from "./school-shell";
 export * from "./settings-sync";
+export * from "./absence-validation";

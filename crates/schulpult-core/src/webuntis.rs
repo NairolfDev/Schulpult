@@ -429,6 +429,9 @@ impl<T: Transport> WebUntisClient<T> {
             405 if allow405 => return Err(Error::Permission),
             404 | 501 if method == "GET" => return Err(Error::NotAvailable),
             400.. => return Err(Error::Api(r.status as i64)),
+            status if method == "POST" && !(200..300).contains(&status) => {
+                return Err(Error::Api(status as i64));
+            }
             _ => {}
         }
         if r.body.trim().is_empty() {
@@ -822,6 +825,7 @@ mod tests {
         m.reply(200, r#"{"result":{"sessionId":"dummy"}}"#, &[]);
         m.reply(404, "", &[]);
         m.reply(405, "", &[]);
+        m.reply(302, "", &[]);
         let mut c = WebUntisClient::with_transport("https://untis.example", "s", m).unwrap();
         c.login_password("u", "p").await.unwrap();
         assert_eq!(
@@ -829,6 +833,12 @@ mod tests {
                 .await
                 .unwrap_err(),
             Error::Permission
+        );
+        assert_eq!(
+            c.report_absence(20270101, 20270101, 0, 2359, "x", "")
+                .await
+                .unwrap_err(),
+            Error::Api(302)
         );
     }
 }

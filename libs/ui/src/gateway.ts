@@ -47,12 +47,22 @@ export interface DocumentSyncReport {
   failed: number;
 }
 
+export interface AbsenceReport {
+  startDate: number;
+  endDate: number;
+  startTime: number;
+  endTime: number;
+  reason: "Krankheit" | "Arzttermin" | "Privater Grund";
+  note: string;
+}
+
 export interface SchoolGateway {
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
   connectSaved?(): Promise<boolean>;
   disconnect(): Promise<void>;
   week(start: number, end: number): Promise<SchoolSummary>;
   absences(start: number, end: number): Promise<SchoolItem[]>;
+  reportAbsence(report: AbsenceReport): Promise<void>;
   messages(): Promise<SchoolItem[]>;
   connectEduvidual(username: string, password: string): Promise<SchoolItem[]>;
   courseContents(id: number): Promise<CourseSection[]>;

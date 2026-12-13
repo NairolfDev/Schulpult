@@ -216,6 +216,74 @@ async fn absences(
         })
         .collect())
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AbsenceReport {
+    start_date: i64,
+    end_date: i64,
+    start_time: i64,
+    end_time: i64,
+    reason: String,
+    note: String,
+}
+fn valid_absence_report(r: &AbsenceReport) -> bool {
+    fn date(n: i64) -> bool {
+        let y = n / 10000;
+        let m = n / 100 % 100;
+        let d = n % 100;
+        let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+        let days = match m {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => 0,
+        };
+        (1000..=9999).contains(&y) && d >= 1 && d <= days
+    }
+    fn time(n: i64) -> bool {
+        (0..=2359).contains(&n) && n % 100 < 60
+    }
+    date(r.start_date)
+        && date(r.end_date)
+        && time(r.start_time)
+        && time(r.end_time)
+        && (r.start_date, r.start_time) < (r.end_date, r.end_time)
+        && matches!(
+            r.reason.as_str(),
+            "Krankheit" | "Arzttermin" | "Privater Grund"
+        )
+        && r.note.encode_utf16().count() <= 1000
+}
+#[tauri::command]
+async fn report_absence(
+    report: AbsenceReport,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    if !valid_absence_report(&report) {
+        return Err("input".into());
+    }
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("auth")?;
+    if client.session.as_ref().map_or(true, |s| s.person_id <= 0) {
+        return Err("auth".into());
+    }
+    client
+        .report_absence(
+            report.start_date,
+            report.end_date,
+            report.start_time,
+            report.end_time,
+            &report.reason,
+            &report.note,
+        )
+        .await
+        .map(|_| ())
+        .map_err(|error| match error {
+            webuntis::Error::Permission => "permission".into(),
+            _ => "report_failed".into(),
+        })
+}
 #[tauri::command]
 async fn messages(state: tauri::State<'_, SchoolState>) -> Result<Vec<Value>, String> {
     let mut guard = state.untis.lock().await;
@@ -375,6 +443,7 @@ fn main() {
             disconnect,
             week,
             absences,
+            report_absence,
             messages,
             connect_eduvidual,
             course_contents,
@@ -390,6 +459,26 @@ fn main() {
 mod tests {
     use super::*;
 
+    #[test]
+    fn validates_absence_at_ipc_boundary() {
+        let mut r = AbsenceReport {
+            start_date: 20261214,
+            end_date: 20261214,
+            start_time: 800,
+            end_time: 900,
+            reason: "Krankheit".into(),
+            note: String::new(),
+        };
+        assert!(valid_absence_report(&r));
+        r.start_date = 20260230;
+        assert!(!valid_absence_report(&r));
+        r.start_date = 20261214;
+        r.end_time = 799;
+        assert!(!valid_absence_report(&r));
+        r.end_time = 900;
+        r.reason = "other".into();
+        assert!(!valid_absence_report(&r));
+    }
     #[test]
     fn maps_school_items_without_exposing_other_fields() {
         let source = json!({"id": 12, "subject": "Mathematik", "date": 20261212, "text": "Kapitel 3", "secret": "hidden"});
