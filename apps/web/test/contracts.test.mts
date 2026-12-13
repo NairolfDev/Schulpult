@@ -111,3 +111,48 @@ test("uses the shared Eduvidual fixtures for direct token login and offset pagin
   assert.deepEqual(offsets, ["0", "1"]);
   assert.equal(courses[0].id, 701);
 });
+
+test("loads read-only Eduvidual course sections without exposing URLs or tokens", async () => {
+  const mock: typeof fetch = async (endpoint, init) => {
+    assert.ok(init?.body instanceof URLSearchParams);
+    if (String(endpoint).endsWith("/login/token.php"))
+      return Response.json({ token: "synthetic" });
+    const fn = init.body.get("wsfunction");
+    if (fn === "core_webservice_get_site_info")
+      return Response.json(edu.site_info);
+    if (fn === "core_course_get_contents") {
+      assert.equal(init.body.get("courseid"), "701");
+      return Response.json([
+        {
+          id: 1,
+          name: "Topic",
+          summary: "Summary",
+          modules: [
+            {
+              id: 2,
+              name: "Page",
+              modname: "page",
+              description: "Text",
+              url: "https://example.invalid/?token=secret",
+            },
+          ],
+        },
+      ]);
+    }
+    return Response.json(
+      init.body.get("offset") === "0" ? edu.courses_page : edu.courses_end,
+    );
+  };
+  const gateway = new BrowserSchoolGateway(mock);
+  await gateway.connectEduvidual("fixture", "synthetic");
+  assert.deepEqual(await gateway.courseContents(701), [
+    {
+      id: 1,
+      title: "Topic",
+      description: "Summary",
+      modules: [{ id: 2, title: "Page", description: "Text", type: "page" }],
+    },
+  ]);
+  await gateway.disconnect();
+  await assert.rejects(gateway.courseContents(701));
+});

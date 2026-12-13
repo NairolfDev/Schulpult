@@ -211,6 +211,36 @@ async fn connect_eduvidual(
     Ok(items)
 }
 
+fn course_sections(data: &Value) -> Result<Vec<Value>, String> {
+    Ok(records(data, &[])?.iter().map(|section| {
+        let modules: Vec<Value> = section.get("modules").and_then(Value::as_array).into_iter().flatten().map(|module| json!({
+            "id": module.get("id").and_then(Value::as_i64).unwrap_or(0),
+            "title": module.get("name").and_then(Value::as_str).unwrap_or(""),
+            "description": module.get("description").and_then(Value::as_str).unwrap_or(""),
+            "type": module.get("modname").and_then(Value::as_str).unwrap_or("")
+        })).collect();
+        json!({"id": section.get("id").and_then(Value::as_i64).unwrap_or(0),
+            "title": section.get("name").and_then(Value::as_str).unwrap_or(""),
+            "description": section.get("summary").and_then(Value::as_str).unwrap_or(""), "modules": modules})
+    }).collect())
+}
+#[tauri::command]
+async fn course_contents(
+    id: i64,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Vec<Value>, String> {
+    if id <= 0 {
+        return Err("Ungültiger Kurs.".into());
+    }
+    let client = state
+        .eduvidual
+        .lock()
+        .await
+        .clone()
+        .ok_or("Bitte zuerst Eduvidual verbinden.")?;
+    course_sections(&client.course_contents(id).await.map_err(safe_error)?)
+}
+
 #[tauri::command]
 async fn sync_documents(
     app: tauri::AppHandle,
@@ -295,6 +325,7 @@ fn main() {
             absences,
             messages,
             connect_eduvidual,
+            course_contents,
             sync_documents,
             autostart_enabled,
             set_autostart
@@ -346,6 +377,22 @@ mod tests {
                 .unwrap()
                 .len(),
             0
+        );
+    }
+
+    #[test]
+    fn course_contents_keeps_only_display_metadata() {
+        let data = json!([{"id":1,"name":"Abschnitt","summary":"Beschreibung","modules":[{
+            "id":2,"name":"Aktivität","description":"Details","modname":"page",
+            "url":"https://example.invalid/fixture","contents":[{"filename":"fixture"}]
+        }]}]);
+        assert_eq!(
+            course_sections(&data).unwrap(),
+            vec![json!({
+                "id":1,"title":"Abschnitt","description":"Beschreibung","modules":[{
+                    "id":2,"title":"Aktivität","description":"Details","type":"page"
+                }]
+            })]
         );
     }
 }

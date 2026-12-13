@@ -1,5 +1,6 @@
 import type {
   Lesson,
+  CourseSection,
   SchoolGateway,
   SchoolItem,
   SchoolSummary,
@@ -33,6 +34,7 @@ const TIMETABLE_FIELDS = ["id", "name", "longname"];
 
 export class BrowserSchoolGateway implements SchoolGateway {
   private session?: Session;
+  private eduToken?: string;
   private operations = new AbortController();
   private requestId = 0;
   private readonly request: Request;
@@ -197,6 +199,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
     username: string,
     password: string,
   ): Promise<SchoolItem[]> {
+    this.eduToken = undefined;
     const operation = this.operations.signal;
     const tokenBody = new URLSearchParams({
       username: username.trim(),
@@ -256,10 +259,40 @@ export class BrowserSchoolGateway implements SchoolGateway {
       if (!result["courses"].length || next <= offset) break;
       offset = next;
     }
+    if (operation.aborted) throw new SchoolRequestError("auth");
+    this.eduToken = token;
     return [...courses.values()];
   }
 
+  async courseContents(id: number): Promise<CourseSection[]> {
+    if (!this.eduToken) throw new SchoolRequestError("auth");
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new SchoolRequestError("input");
+    const data = await this.moodle(
+      this.eduToken,
+      "core_course_get_contents",
+      { courseid: id },
+      this.operations.signal,
+    );
+    if (!Array.isArray(data)) throw new SchoolRequestError("response");
+    return data.map((raw) => {
+      const section = record(raw);
+      return {
+        id: integer(section["id"]),
+        title: string(section["name"]),
+        description: string(section["summary"]),
+        modules: records(section["modules"]).map((module) => ({
+          id: integer(module["id"]),
+          title: string(module["name"]),
+          description: string(module["description"]),
+          type: string(module["modname"]),
+        })),
+      };
+    });
+  }
+
   private clear(): void {
+    this.eduToken = undefined;
     this.operations.abort();
     this.operations = new AbortController();
     this.session = undefined;

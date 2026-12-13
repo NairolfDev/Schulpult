@@ -14,6 +14,13 @@ export interface SchoolItem {
   description?: string;
 }
 
+export interface CourseSection {
+  id: number;
+  title: string;
+  description: string;
+  modules: { id: number; title: string; description: string; type: string }[];
+}
+
 export interface Lesson {
   id: number;
   date: number;
@@ -47,6 +54,7 @@ export interface SchoolGateway {
   absences(start: number, end: number): Promise<SchoolItem[]>;
   messages(): Promise<SchoolItem[]>;
   connectEduvidual(username: string, password: string): Promise<SchoolItem[]>;
+  courseContents(id: number): Promise<CourseSection[]>;
   getAutoStart?(): Promise<boolean>;
   setAutoStart?(value: boolean): Promise<void>;
   syncDocuments?(): Promise<DocumentSyncReport | null>;

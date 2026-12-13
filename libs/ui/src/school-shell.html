@@ -344,7 +344,55 @@
                 {{ t.documentsResult(documentsReport) }}
               </p>
             </section>
-            <ng-container [ngTemplateOutlet]="itemList"></ng-container>
+            <div class="item-list card" *ngIf="!selectedCourse">
+              <div *ngIf="!eduItems.length" class="empty-state">
+                {{ t.noItems }}
+              </div>
+              <article *ngFor="let course of eduItems" class="item-row">
+                <div class="item-body">
+                  <button
+                    type="button"
+                    class="text-button"
+                    (click)="openCourse(course)"
+                  >
+                    {{ course.title || t.noTitle }}
+                  </button>
+                  <p *ngIf="course.description">{{ course.description }}</p>
+                </div>
+              </article>
+            </div>
+            <div *ngIf="selectedCourse" class="card edu-form">
+              <button type="button" class="text-button" (click)="closeCourse()">
+                {{ t.courseBack }}
+              </button>
+              <h2>{{ selectedCourse.title || t.noTitle }}</h2>
+              <p *ngIf="selectedCourse.description">
+                {{ selectedCourse.description }}
+              </p>
+              <h3>{{ t.courseContents }}</h3>
+              <p *ngIf="courseBusy" aria-live="polite">{{ t.loading }}</p>
+              <p *ngIf="courseError" role="alert">
+                {{ t.courseError }}
+                <button
+                  type="button"
+                  class="text-button"
+                  (click)="openCourse(selectedCourse)"
+                >
+                  {{ t.courseRetry }}
+                </button>
+              </p>
+              <p *ngIf="!courseBusy && !courseError && !courseSections.length">
+                {{ t.courseEmpty }}
+              </p>
+              <section *ngFor="let section of courseSections">
+                <h3>{{ section.title || t.noTitle }}</h3>
+                <p *ngIf="section.description">{{ section.description }}</p>
+                <article *ngFor="let module of section.modules">
+                  <strong>{{ module.title || t.noTitle }}</strong>
+                  <p *ngIf="module.description">{{ module.description }}</p>
+                </article>
+              </section>
+            </div>
           </ng-container>
         </section>
         <section *ngIf="active==='settings'" class="page">

@@ -10,6 +10,7 @@ import {
   SCHOOL_GATEWAY,
   SchoolGateway,
   SchoolItem,
+  CourseSection,
   DocumentSyncReport,
   SchoolSummary,
   Lesson,
@@ -78,6 +79,11 @@ const words = {
       "Verbinde deinen Eduvidual-Account, um verfügbare Einträge abzurufen.",
     eduTitle: "Eduvidual verbinden",
     eduConnected: "Eduvidual-Einträge",
+    courseBack: "Zurück zu den Kursen",
+    courseContents: "Kursinhalte",
+    courseEmpty: "Keine Kursinhalte vorhanden.",
+    courseError: "Kursinhalte konnten nicht geladen werden.",
+    courseRetry: "Erneut versuchen",
     eduButton: "Eduvidual verbinden",
     preferences: "Darstellung und Sprache",
     language: "Sprache",
@@ -168,6 +174,11 @@ const words = {
     eduHint: "Connect your Eduvidual account to retrieve your courses.",
     eduTitle: "Connect Eduvidual",
     eduConnected: "Eduvidual courses",
+    courseBack: "Back to courses",
+    courseContents: "Course contents",
+    courseEmpty: "No course contents available.",
+    courseError: "Could not load course contents.",
+    courseRetry: "Try again",
     eduButton: "Connect Eduvidual",
     preferences: "Appearance and language",
     language: "Language",
@@ -268,6 +279,11 @@ export class SchoolShell {
   absences: SchoolItem[] = [];
   messages: SchoolItem[] = [];
   eduItems: SchoolItem[] = [];
+  selectedCourse: SchoolItem | null = null;
+  courseSections: CourseSection[] = [];
+  courseBusy = false;
+  courseError = false;
+  private courseRequest = 0;
   autoStart: boolean | undefined;
   start = this.monday(new Date());
 
@@ -607,10 +623,14 @@ export class SchoolShell {
     this.busy = true;
     this.error = "";
     try {
-      this.eduItems = await this.gateway.connectEduvidual(
+      const courses = await this.gateway.connectEduvidual(
         this.eduUser,
         this.eduPassword,
       );
+      this.eduItems = courses.map((course) => ({
+        ...course,
+        description: this.descriptionText(course.description ?? ""),
+      }));
       this.eduLoaded = true;
     } catch {
       this.error = this.t.loadError;
@@ -618,6 +638,52 @@ export class SchoolShell {
       this.eduPassword = "";
       this.finish();
     }
+  }
+
+  async openCourse(course: SchoolItem) {
+    const request = ++this.courseRequest;
+    this.selectedCourse = course;
+    this.courseSections = [];
+    this.courseError = false;
+    this.courseBusy = true;
+    try {
+      const sections = await this.gateway.courseContents(Number(course.id));
+      if (request === this.courseRequest) {
+        this.courseSections = sections.map((section) => ({
+          ...section,
+          description: this.descriptionText(section.description),
+          modules: section.modules.map((module) => ({
+            ...module,
+            description: this.descriptionText(module.description),
+          })),
+        }));
+      }
+    } catch {
+      if (request === this.courseRequest) this.courseError = true;
+    } finally {
+      if (request === this.courseRequest) this.courseBusy = false;
+      this.changeDetector.markForCheck();
+    }
+  }
+  closeCourse() {
+    ++this.courseRequest;
+    this.selectedCourse = null;
+    this.courseSections = [];
+    this.courseBusy = false;
+    this.courseError = false;
+  }
+
+  private descriptionText(html: string): string {
+    if (!html) return "";
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    for (const element of template.content.querySelectorAll(
+      "script,style,template",
+    ))
+      element.remove();
+    for (const element of template.content.querySelectorAll("br,p,li,div"))
+      element.after(" ");
+    return (template.content.textContent ?? "").replace(/\s+/g, " ").trim();
   }
 
   async syncDocuments() {
@@ -643,6 +709,7 @@ export class SchoolShell {
       this.connected = false;
       this.eduLoaded = false;
       this.eduItems = [];
+      this.closeCourse();
       this.documentsReport = null;
       this.eduUser = "";
       this.summary = { lessons: [], exams: [], homeworks: [] };
