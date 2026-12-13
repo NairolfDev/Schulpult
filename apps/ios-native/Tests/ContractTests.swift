@@ -48,6 +48,22 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(status.grade, "8 / 10")
         XCTAssertThrowsError(try MoodleModels.assignments(Data(#"{"errorcode":"invalidtoken"}"#.utf8)))
     }
+    func testMoodleGradesAndNotifications() throws {
+        XCTAssertEqual(try MoodleModels.siteUserID(fixture("eduvidual")), 1)
+        XCTAssertThrowsError(try MoodleModels.siteUserID(Data(#"{"userid":0}"#.utf8)))
+        let grades = try MoodleModels.grades(Data(#"{"usergrades":[{"gradeitems":[{"itemname":"Übung","gradeformatted":"8,00","rangeformatted":"0–10","percentageformatted":"80 %","feedback":"Gut"}]}]}"#.utf8))
+        XCTAssertEqual(grades.first?.grade, "8,00")
+        XCTAssertEqual(grades.first?.feedback, "Gut")
+        XCTAssertThrowsError(try MoodleModels.grades(Data(#"{"errorcode":"invalidtoken"}"#.utf8)))
+        let notifications = try MoodleModels.notifications(fixture("eduvidual_details"))
+        XCTAssertEqual(notifications.map(\.id), [4, 3])
+        XCTAssertEqual(notifications.map(\.text), ["Aufgabe bewertet", "x"])
+        XCTAssertEqual(notifications.map(\.read), [false, true])
+        try MoodleModels.validateMarkedRead(Data(#"{"notificationid":4,"warnings":[]}"#.utf8), id: 4)
+        XCTAssertThrowsError(try MoodleModels.validateMarkedRead(Data(#"{"notificationid":3,"warnings":[]}"#.utf8), id: 4))
+        XCTAssertThrowsError(try MoodleModels.validateMarkedRead(Data(#"{"exception":"invalidtoken"}"#.utf8), id: 4))
+    }
+
     func testWatchCurrentAndNextWithCancelledLessons() throws {
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("watch_payload")) as? [String: Any])
         let payload = try XCTUnwrap(root["payload"])

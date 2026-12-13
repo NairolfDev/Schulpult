@@ -196,6 +196,9 @@ struct SchoolView: View {
             if busy { ProgressView() }
             if let error { Text(error).foregroundStyle(.red) }
             if coursesLoaded {
+                Section {
+                    NavigationLink(tr("Benachrichtigungen", "Notifications")) { MoodleNotificationsView(client: client, language: resolvedLanguage) }
+                }
                 Section(tr("Meine Kurse", "My courses")) {
                     if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }
                     ForEach(courses, id: \.id) { course in
@@ -416,6 +419,7 @@ private struct CourseContentsView: View {
     var body: some View {
         List {
             Section(tr("Aktivitäten", "Activities")) {
+                NavigationLink(tr("Noten", "Grades")) { MoodleGradesView(courseID: course.id, client: client, language: language) }
                 NavigationLink(tr("Aufgaben", "Assignments")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "assignment") }
                 NavigationLink(tr("Foren", "Forums")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "forum") }
                 NavigationLink(tr("Tests", "Quizzes")) { MoodleListView(courseID: course.id, client: client, language: language, kind: "quiz") }
@@ -542,5 +546,88 @@ private struct MoodleSubmissionView: View {
         failed = false
         do { let result = try await client.moodleSubmission(id: item.id); status = result.state; grade = result.grade }
         catch { failed = true }
+    }
+}
+
+private struct MoodleGradesView: View {
+    let courseID: Int
+    let client: SchoolClient
+    let language: String
+    @State private var grades: [MoodleGrade] = []
+    @State private var loading = true
+    @State private var failed = false
+    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+    var body: some View {
+        List {
+            if loading { ProgressView() }
+            else if failed {
+                Text(tr("Noten konnten nicht geladen werden.", "Could not load grades.")).foregroundStyle(.red)
+                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
+            } else if grades.isEmpty { Text(tr("Keine Noten gefunden.", "No grades found.")).foregroundStyle(.secondary) }
+            else {
+                ForEach(grades) { grade in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(grade.name.isEmpty ? tr("Note", "Grade") : grade.name).font(.headline)
+                        if !grade.grade.isEmpty { LabeledContent(tr("Note", "Grade"), value: plain(grade.grade)) }
+                        if !grade.range.isEmpty { LabeledContent(tr("Bereich", "Range"), value: plain(grade.range)) }
+                        if !grade.percent.isEmpty { LabeledContent(tr("Prozent", "Percent"), value: plain(grade.percent)) }
+                        if !grade.feedback.isEmpty { Text(plain(grade.feedback)).font(.caption) }
+                    }
+                }
+            }
+        }.navigationTitle(tr("Noten", "Grades")).task { await load() }.refreshable { await load() }
+    }
+    private func plain(_ value: String) -> String { value.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression) }
+    private func load() async {
+        loading = true; failed = false
+        do { grades = try await client.moodleGrades(courseID: courseID) } catch { failed = true }
+        loading = false
+    }
+}
+
+private struct MoodleNotificationsView: View {
+    let client: SchoolClient
+    let language: String
+    @State private var items: [MoodleNotification] = []
+    @State private var loading = true
+    @State private var failed = false
+    @State private var markingID: Int?
+    @State private var markFailed = false
+    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+    var body: some View {
+        List {
+            if loading { ProgressView() }
+            else if failed {
+                Text(tr("Benachrichtigungen konnten nicht geladen werden.", "Could not load notifications.")).foregroundStyle(.red)
+                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
+            } else if items.isEmpty { Text(tr("Keine Benachrichtigungen gefunden.", "No notifications found.")).foregroundStyle(.secondary) }
+            else {
+                if markFailed { Text(tr("Die Benachrichtigung konnte nicht als gelesen markiert werden.", "Could not mark the notification as read.")).foregroundStyle(.red) }
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.subject).font(.headline)
+                        if !item.text.isEmpty { Text(item.text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)) }
+                        if let created = item.created { Text(created, style: .date).font(.caption).foregroundStyle(.secondary) }
+                        if !item.read {
+                            Button(tr("Als gelesen markieren", "Mark as read")) { Task { await markRead(item.id) } }
+                                .disabled(markingID != nil)
+                        } else { Text(tr("Gelesen", "Read")).font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+        }.navigationTitle(tr("Benachrichtigungen", "Notifications")).task { await load() }.refreshable { await load() }
+    }
+    private func load() async {
+        loading = true; failed = false
+        do { items = try await client.moodleNotifications() } catch { failed = true }
+        loading = false
+    }
+    private func markRead(_ id: Int) async {
+        markingID = id; markFailed = false
+        do {
+            try await client.markMoodleNotificationRead(id: id)
+            if let index = items.firstIndex(where: { $0.id == id }) { items[index].read = true }
+        } catch { markFailed = true }
+        markingID = nil
     }
 }

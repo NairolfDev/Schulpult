@@ -12,6 +12,7 @@ actor SchoolClient {
     private var sessionID: String?
     private var personID = 0
     private var personType = 5
+    private var eduvidualUserID: Int?
     private var eduvidualToken: String?
     private var eduvidualGeneration = 0
     private let delegate = NoRedirects()
@@ -161,6 +162,7 @@ actor SchoolClient {
         eduvidualGeneration += 1
         let generation = eduvidualGeneration
         eduvidualToken = nil
+        eduvidualUserID = nil
         let type = "application/x-www-form-urlencoded"
         let tokenURL = URL(string: "https://www.eduvidual.at/login/token.php")!
         let data = try await post(tokenURL, body: form(["username": username, "password": password, "service": "moodle_mobile_app"]), contentType: type)
@@ -176,6 +178,7 @@ actor SchoolClient {
         let infoData = try await call("core_webservice_get_site_info")
         guard let info = try JSONSerialization.jsonObject(with: infoData) as? [String: Any],
               info["exception"] == nil, info["errorcode"] == nil else { throw ClientError.invalidResponse }
+        let userID = try MoodleModels.siteUserID(infoData)
         if let offered = info["functions"] as? [[String: Any]], !offered.isEmpty {
             let names = Set(offered.compactMap { $0["name"] as? String })
             guard names.contains(coursesFunction), names.contains("mod_assign_get_assignments") else { throw ClientError.requestFailed }
@@ -192,6 +195,7 @@ actor SchoolClient {
             if rows.isEmpty || next <= offset {
                 guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
                 eduvidualToken = token
+                eduvidualUserID = userID
                 return courses
             }
             offset = next
@@ -242,9 +246,22 @@ actor SchoolClient {
     func moodleAttempts(id: Int) async throws -> [MoodleItem] {
         try MoodleModels.items(await moodleCall("mod_quiz_get_user_attempts", parameters: ["quizid": String(id), "status": "all"]), key: "attempts", kind: "attempt", titleKey: "state")
     }
+    func moodleGrades(courseID: Int) async throws -> [MoodleGrade] {
+        guard courseID > 0, let userID = eduvidualUserID else { throw ClientError.notSignedIn }
+        return try MoodleModels.grades(await moodleCall("gradereport_user_get_grade_items", parameters: ["courseid": String(courseID), "userid": String(userID)]))
+    }
+    func moodleNotifications() async throws -> [MoodleNotification] {
+        guard let userID = eduvidualUserID else { throw ClientError.notSignedIn }
+        return try MoodleModels.notifications(await moodleCall("message_popup_get_popup_notifications", parameters: ["useridto": String(userID), "limit": "50", "offset": "0", "newestfirst": "1"]))
+    }
+    func markMoodleNotificationRead(id: Int) async throws {
+        guard id > 0 else { throw ClientError.invalidResponse }
+        try MoodleModels.validateMarkedRead(await moodleCall("core_message_mark_notification_read", parameters: ["notificationid": String(id)]), id: id)
+    }
     func signOut() async {
         eduvidualGeneration += 1
         eduvidualToken = nil
+        eduvidualUserID = nil
         let oldLogin = login
         let oldSession = sessionID
         login = nil

@@ -132,3 +132,57 @@ enum MoodleModels {
         }
     }
 }
+
+struct MoodleGrade: Identifiable {
+    let id: Int
+    let name: String
+    let grade: String
+    let range: String
+    let percent: String
+    let feedback: String
+}
+
+struct MoodleNotification: Identifiable {
+    let id: Int
+    let subject: String
+    let text: String
+    let created: Date?
+    var read: Bool
+}
+
+extension MoodleModels {
+    static func siteUserID(_ data: Data) throws -> Int {
+        let envelope = try root(data)
+        let info = envelope["site_info"] as? [String: Any] ?? envelope
+        guard info["exception"] == nil, info["errorcode"] == nil,
+              let id = info["userid"] as? Int, id > 0 else { throw ParseError.invalidResponse }
+        return id
+    }
+
+    static func grades(_ data: Data) throws -> [MoodleGrade] {
+        let value = try root(data)
+        guard let users = value["usergrades"] as? [[String: Any]] else { throw ParseError.invalidResponse }
+        guard let user = users.first else { return [] }
+        guard let rows = user["gradeitems"] as? [[String: Any]] else { throw ParseError.invalidResponse }
+        return rows.enumerated().map { index, row in
+            MoodleGrade(id: index, name: row["itemname"] as? String ?? "", grade: row["gradeformatted"] as? String ?? "", range: row["rangeformatted"] as? String ?? "", percent: row["percentageformatted"] as? String ?? "", feedback: row["feedback"] as? String ?? "")
+        }
+    }
+
+    static func notifications(_ data: Data) throws -> [MoodleNotification] {
+        let envelope = try root(data)
+        let value = (envelope["notifications"] as? [String: Any])?["response"] as? [String: Any] ?? envelope
+        guard let rows = value["notifications"] as? [[String: Any]] else { throw ParseError.invalidResponse }
+        return try rows.map { row in
+            guard let id = row["id"] as? Int, id > 0 else { throw ParseError.invalidResponse }
+            let short = row["smallmessage"] as? String ?? ""
+            let timestamp = row["timecreated"] as? Double ?? 0
+            return MoodleNotification(id: id, subject: row["subject"] as? String ?? "", text: short.isEmpty ? (row["fullmessage"] as? String ?? "") : short, created: timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil, read: row["read"] as? Bool ?? false)
+        }
+    }
+
+    static func validateMarkedRead(_ data: Data, id: Int) throws {
+        let value = try root(data)
+        guard value["notificationid"] as? Int == id, (value["warnings"] as? [[String: Any]] ?? []).isEmpty else { throw ParseError.invalidResponse }
+    }
+}
