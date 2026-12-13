@@ -6,4 +6,4 @@ Bei dauerhaft gespeicherter Anmeldung zeigt das iPhone bereits geladene Wochen a
 
 Auf macOS in diesem Verzeichnis `swift test` für die gemeinsamen Fixtures und `xcodegen generate` für das Xcode-Projekt ausführen. Die Schemes `SchulpultPhone` und `SchulpultWatch` bauen für ihre jeweiligen Simulatoren. Die Bundle-IDs dienen der Vorschau. Die Kopplung auf Geräten setzt eine separate Signaturkonfiguration voraus.
 
-Die Anmeldung unterstützt auch das Einfügen eines `untis://setschool`-QR-Links. Der Link enthält einen geheimen App-Schlüssel und sollte vertraulich behandelt werden. Ein Kamerascanner ist noch nicht verfügbar.
+Die Anmeldung liest WebUntis-QR-Codes lokal mit der Kamera oder übernimmt einen eingefügten `untis://setschool`-Link. Der Link enthält einen geheimen App-Schlüssel und sollte vertraulich behandelt werden.

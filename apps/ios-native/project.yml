@@ -22,6 +22,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [de, en]
+        NSCameraUsageDescription: Die Kamera scannt deinen WebUntis-QR-Code zur Anmeldung.
         UILaunchScreen: {}
     settings:
       base:

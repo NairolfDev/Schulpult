@@ -12,6 +12,7 @@ struct SchoolView: View {
     @State private var password = ""
     @State private var qrLink = ""
     @State private var useQR = false
+    @State private var showQRScanner = false
     @State private var remember = false
     @State private var signedIn = false
     @State private var busy = false
@@ -65,6 +66,9 @@ struct SchoolView: View {
                     if useQR {
                         SecureField(tr("QR-Link einfügen", "Paste QR link"), text: $qrLink)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button { showQRScanner = true } label: {
+                            Label(tr("QR-Code scannen", "Scan QR code"), systemImage: "qrcode.viewfinder")
+                        }
                         Text(tr("Füge den Link aus dem WebUntis-QR-Code ein.", "Paste the link from the WebUntis QR code."))
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
@@ -90,6 +94,9 @@ struct SchoolView: View {
                 languagePicker
             }
             .navigationTitle(tr("Willkommen", "Welcome"))
+            .sheet(isPresented: $showQRScanner) {
+                QRScannerView(language: language) { qrLink = $0 }
+            }
         }
     }
 
