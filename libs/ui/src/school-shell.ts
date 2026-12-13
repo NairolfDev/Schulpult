@@ -10,6 +10,7 @@ import {
   SCHOOL_GATEWAY,
   SchoolGateway,
   SchoolItem,
+  DocumentSyncReport,
   SchoolSummary,
   Lesson,
   UntisLogin,
@@ -91,6 +92,11 @@ const words = {
     syncRunning: "Einstellungen werden synchronisiert …",
     syncSuccess: "Einstellungen synchronisiert.",
     syncFailed: "Einstellungen konnten nicht synchronisiert werden.",
+    syncDocuments: "Unterlagen in einen Ordner laden",
+    documentsRunning: "Unterlagen werden geladen …",
+    documentsResult: (result: DocumentSyncReport) =>
+      `${result.downloaded} Dateien geladen · ${result.notes} Notizen · ${result.unchanged} vorhanden · ${result.skipped} zu groß · ${result.failed} fehlgeschlagen`,
+    documentsFailed: "Unterlagen konnten nicht geladen werden.",
     appearance: "Darstellung",
     light: "Hell",
     dark: "Dunkel",
@@ -176,6 +182,11 @@ const words = {
     syncRunning: "Syncing settings …",
     syncSuccess: "Settings synced.",
     syncFailed: "Could not sync settings.",
+    syncDocuments: "Download course materials to a folder",
+    documentsRunning: "Downloading course materials …",
+    documentsResult: (result: DocumentSyncReport) =>
+      `${result.downloaded} files downloaded · ${result.notes} notes · ${result.unchanged} already present · ${result.skipped} too large · ${result.failed} failed`,
+    documentsFailed: "Could not download course materials.",
     appearance: "Appearance",
     light: "Light",
     dark: "Dark",
@@ -251,6 +262,8 @@ export class SchoolShell {
   eduUser = "";
   eduPassword = "";
   eduLoaded = false;
+  documentsBusy = false;
+  documentsReport: DocumentSyncReport | null = null;
   summary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
   absences: SchoolItem[] = [];
   messages: SchoolItem[] = [];
@@ -291,6 +304,9 @@ export class SchoolShell {
   }
   get t() {
     return words[this.language];
+  }
+  get canSyncDocuments() {
+    return this.gateway.syncDocuments !== undefined;
   }
   get locale() {
     return this.language === "de" ? "de-AT" : "en-GB";
@@ -603,8 +619,23 @@ export class SchoolShell {
       this.finish();
     }
   }
+
+  async syncDocuments() {
+    if (!this.gateway.syncDocuments || this.documentsBusy) return;
+    this.documentsBusy = true;
+    this.error = "";
+    this.documentsReport = null;
+    try {
+      this.documentsReport = await this.gateway.syncDocuments();
+    } catch {
+      this.error = this.t.documentsFailed;
+    } finally {
+      this.documentsBusy = false;
+      this.changeDetector.markForCheck();
+    }
+  }
   async signOut() {
-    if (this.busy) return;
+    if (this.busy || this.documentsBusy) return;
     this.busy = true;
     this.error = "";
     try {
@@ -612,6 +643,7 @@ export class SchoolShell {
       this.connected = false;
       this.eduLoaded = false;
       this.eduItems = [];
+      this.documentsReport = null;
       this.eduUser = "";
       this.summary = { lessons: [], exams: [], homeworks: [] };
       this.absences = [];

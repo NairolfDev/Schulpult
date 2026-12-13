@@ -32,6 +32,14 @@ export interface SchoolSummary {
   unavailable?: ("exams" | "homeworks")[];
 }
 
+export interface DocumentSyncReport {
+  downloaded: number;
+  notes: number;
+  unchanged: number;
+  skipped: number;
+  failed: number;
+}
+
 export interface SchoolGateway {
   connect(login: UntisLogin): Promise<void>;
   disconnect(): Promise<void>;
@@ -41,6 +49,7 @@ export interface SchoolGateway {
   connectEduvidual(username: string, password: string): Promise<SchoolItem[]>;
   getAutoStart?(): Promise<boolean>;
   setAutoStart?(value: boolean): Promise<void>;
+  syncDocuments?(): Promise<DocumentSyncReport | null>;
 }
 
 export const SCHOOL_GATEWAY = new InjectionToken<SchoolGateway>(

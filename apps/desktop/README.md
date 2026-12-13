@@ -4,6 +4,8 @@ Diese Tauri-v2-Vorschau verwendet die gemeinsame Angular-Oberfläche und den Rus
 
 Das separate Schulpult-Sync-Konto gleicht Sprache und Darstellung über das vorhandene Firebase-Einstellungsdokument ab. Die Firebase-Anmeldung gilt für die laufende App-Sitzung.
 
+Nach dem Verbinden mit Eduvidual kann der Nutzer einen Ordner für den manuellen Unterlagenabgleich auswählen. Schulpult legt Kursdateien und Markdown-Notizen in der Gliederung nach Schuljahr, Kurs und Abschnitt an. Dateien über 200 MiB erhalten eine Hinweisdokumentation. Vorhandene Dateien haben Vorrang. Ein zeitgesteuerter Abgleich und Aktualisierungen bereits vorhandener Dateien stehen aus.
+
 WebUntis- und Eduvidual-Anmeldedaten bleiben nur im Speicher des laufenden Prozesses. Nach dem Beenden ist eine erneute Anmeldung erforderlich. Ein System-Schlüsselbund und dauerhafte Anmeldung sind noch nicht angebunden. Die Verbindung zu WebUntis benötigt HTTPS. Die App besitzt einen Infobereich mit Öffnen und Beenden. Ein zweiter Start zeigt das vorhandene Fenster. Der Autostart ist über Gateway-Methoden verfügbar, sofern das Betriebssystem dies unterstützt.
 
 Für lokale Entwicklung werden die Abhängigkeiten des Root-Workspaces sowie die Tauri-Systemvoraussetzungen benötigt. `npm run start:desktop` startet die Angular-Oberfläche und `npm run build:desktop` erstellt sie. Tauri kann aus `apps/desktop` mit `npx tauri dev` beziehungsweise `npx tauri build` gestartet werden. Die App-ID ist ausdrücklich eine Vorschau. Paketierung und signierte Updates sind nicht eingerichtet und dürfen nicht als Release verwendet werden.

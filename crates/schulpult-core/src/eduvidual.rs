@@ -12,6 +12,7 @@ pub enum ErrorKind {
     Maintenance,
     Denied,
     Schema,
+    TooLarge,
     Other,
 }
 #[derive(Debug, Clone)]
@@ -85,6 +86,7 @@ pub enum RequestBody {
         files: Vec<(String, Vec<u8>)>,
     },
     Get,
+    GetBounded(usize),
 }
 pub trait Transport: Send + Sync {
     fn send<'a>(
@@ -101,9 +103,14 @@ impl Transport for HttpTransport {
         body: RequestBody,
     ) -> Pin<Box<dyn Future<Output = Result<Response, Error>> + Send + 'a>> {
         Box::pin(async move {
+            let limit = match &body {
+                RequestBody::GetBounded(bytes) => Some(*bytes),
+                _ => None,
+            };
             let request = match body {
                 RequestBody::Form(fields) => self.0.post(url).form(&fields),
                 RequestBody::Get => self.0.get(url),
+                RequestBody::GetBounded(_) => self.0.get(url).timeout(Duration::from_secs(300)),
                 RequestBody::Multipart { fields, files } => {
                     let mut form = reqwest::multipart::Form::new();
                     for (k, v) in fields {
@@ -121,7 +128,7 @@ impl Transport for HttpTransport {
                         .timeout(Duration::from_secs(300))
                 }
             };
-            let response = request.send().await.map_err(|_| err(ErrorKind::Network))?;
+            let mut response = request.send().await.map_err(|_| err(ErrorKind::Network))?;
             let status = response.status().as_u16();
             let content_type = response
                 .headers()
@@ -129,11 +136,32 @@ impl Transport for HttpTransport {
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or("")
                 .to_owned();
-            let body = response
-                .bytes()
-                .await
-                .map_err(|_| err(ErrorKind::Network))?
-                .to_vec();
+            let body = if let Some(limit) = limit {
+                if response
+                    .content_length()
+                    .is_some_and(|size| size > limit as u64)
+                {
+                    return Err(err(ErrorKind::TooLarge));
+                }
+                let mut bytes = Vec::new();
+                while let Some(chunk) = response
+                    .chunk()
+                    .await
+                    .map_err(|_| err(ErrorKind::Network))?
+                {
+                    if chunk.len() > limit.saturating_sub(bytes.len()) {
+                        return Err(err(ErrorKind::TooLarge));
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                bytes
+            } else {
+                response
+                    .bytes()
+                    .await
+                    .map_err(|_| err(ErrorKind::Network))?
+                    .to_vec()
+            };
             Ok(Response {
                 status,
                 content_type,
@@ -142,6 +170,54 @@ impl Transport for HttpTransport {
         })
     }
 }
+
+#[cfg(test)]
+mod download_transport_tests {
+    use super::*;
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        thread,
+    };
+
+    #[tokio::test]
+    async fn applies_download_limit_with_and_without_content_length() {
+        for (response, expected) in [
+            ("Content-Length: 4\r\n\r\nfile", Some(b"file".as_slice())),
+            ("Content-Length: 5\r\n\r\nlarge", None),
+            (
+                "Transfer-Encoding: chunked\r\n\r\n3\r\nlar\r\n2\r\nge\r\n0\r\n\r\n",
+                None,
+            ),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+            let server = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                write!(stream, "HTTP/1.1 200 OK\r\nConnection: close\r\n{response}").unwrap();
+            });
+            let transport = HttpTransport(reqwest::Client::builder().no_proxy().build().unwrap());
+            let result = transport.send(url, RequestBody::GetBounded(4)).await;
+            server.join().unwrap();
+            match expected {
+                Some(bytes) => assert_eq!(result.unwrap().body, bytes),
+                None => assert_eq!(result.err().unwrap().kind, ErrorKind::TooLarge),
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct Session {
     token: Option<String>,
@@ -606,8 +682,26 @@ impl EduvidualClient {
         Ok(u)
     }
     pub async fn download_file(&self, input: &str) -> Result<Vec<u8>, Error> {
+        self.download(input, RequestBody::Get).await
+    }
+
+    pub async fn download_file_bounded(
+        &self,
+        input: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, Error> {
+        let body = self
+            .download(input, RequestBody::GetBounded(max_bytes))
+            .await?;
+        if body.len() > max_bytes {
+            return Err(err(ErrorKind::TooLarge));
+        }
+        Ok(body)
+    }
+
+    async fn download(&self, input: &str, request: RequestBody) -> Result<Vec<u8>, Error> {
         let url = self.file_url(input).await?;
-        let r = self.transport.send(url, RequestBody::Get).await?;
+        let r = self.transport.send(url, request).await?;
         if r.content_type.contains("json") {
             let _ = parse_response(r)?;
             return Err(err(ErrorKind::Schema));

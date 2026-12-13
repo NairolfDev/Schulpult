@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod documents;
 use schulpult_core::{
     eduvidual::EduvidualClient,
     webuntis::{self, WebUntisClient},
@@ -12,12 +13,14 @@ use tauri::{
     Manager,
 };
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Mutex;
 
 #[derive(Default)]
 struct SchoolState {
     untis: Mutex<Option<WebUntisClient>>,
     eduvidual: Mutex<Option<Arc<EduvidualClient>>>,
+    documents: Mutex<()>,
 }
 #[derive(Deserialize)]
 struct UntisLogin {
@@ -207,6 +210,32 @@ async fn connect_eduvidual(
     *state.eduvidual.lock().await = Some(client);
     Ok(items)
 }
+
+#[tauri::command]
+async fn sync_documents(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Option<documents::DocumentSyncReport>, String> {
+    let _operation = state.documents.try_lock().map_err(safe_error)?;
+    let client = state
+        .eduvidual
+        .lock()
+        .await
+        .clone()
+        .ok_or_else(|| "Bitte zuerst Eduvidual verbinden.".to_owned())?;
+    let folder =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(safe_error)?;
+    let Some(folder) = folder else {
+        return Ok(None);
+    };
+    let folder = folder.into_path().map_err(safe_error)?;
+    documents::synchronize(&client, &folder)
+        .await
+        .map(Some)
+        .map_err(str::to_owned)
+}
 #[tauri::command]
 fn autostart_enabled(app: tauri::AppHandle) -> Result<bool, String> {
     app.autolaunch().is_enabled().map_err(safe_error)
@@ -229,6 +258,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .manage(SchoolState::default())
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
@@ -265,6 +295,7 @@ fn main() {
             absences,
             messages,
             connect_eduvidual,
+            sync_documents,
             autostart_enabled,
             set_autostart
         ])

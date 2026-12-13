@@ -330,10 +330,22 @@
               {{ busy ? t.connecting : t.eduButton }} →
             </button>
           </form>
-          <ng-container
-            *ngIf="eduLoaded"
-            [ngTemplateOutlet]="itemList"
-          ></ng-container>
+          <ng-container *ngIf="eduLoaded">
+            <section class="card edu-form sync-card" *ngIf="canSyncDocuments">
+              <button
+                type="button"
+                class="primary"
+                [disabled]="documentsBusy"
+                (click)="syncDocuments()"
+              >
+                {{ documentsBusy ? t.documentsRunning : t.syncDocuments }}
+              </button>
+              <p class="sync-status" aria-live="polite" *ngIf="documentsReport">
+                {{ t.documentsResult(documentsReport) }}
+              </p>
+            </section>
+            <ng-container [ngTemplateOutlet]="itemList"></ng-container>
+          </ng-container>
         </section>
         <section *ngIf="active==='settings'" class="page">
           <div class="page-heading">
@@ -397,7 +409,11 @@
                 <strong>{{ t.account }}</strong>
                 <p>{{ t.accountHint }}</p>
               </div>
-              <button class="secondary" (click)="signOut()" [disabled]="busy">
+              <button
+                class="secondary"
+                (click)="signOut()"
+                [disabled]="busy || documentsBusy"
+              >
                 {{ t.logout }}
               </button>
             </div>
