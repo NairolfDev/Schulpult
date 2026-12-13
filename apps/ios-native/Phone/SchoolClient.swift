@@ -52,9 +52,76 @@ actor SchoolClient {
         return object
     }
 
+    private func qrAppPerson(at destination: URLComponents, cookie: String) async throws -> (Int, Bool) {
+        var url = destination
+        url.queryItems = nil
+        func get(_ path: String, bearer: String? = nil) async throws -> Data {
+            url.path = path
+            guard let endpoint = url.url else { throw ClientError.invalidServer }
+            var request = URLRequest(url: endpoint)
+            request.setValue("JSESSIONID=\(cookie)", forHTTPHeaderField: "Cookie")
+            if let bearer {
+                request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+            }
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw ClientError.requestFailed }
+            return data
+        }
+        let tokenData = try await get("/WebUntis/api/token/new")
+        let decoded = try? JSONSerialization.jsonObject(with: tokenData, options: .fragmentsAllowed)
+        let object = decoded as? [String: Any]
+        let structuredToken = (object?["token"] ?? object?["jwt"] ?? object?["result"]) as? String
+        let rawToken = decoded == nil ? String(data: tokenData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        guard let token = decoded as? String ?? structuredToken ?? rawToken,
+              !token.isEmpty, !token.contains(where: { $0.isWhitespace }) else { throw ClientError.invalidResponse }
+        let data = try await get("/WebUntis/api/rest/view/v1/app/data", bearer: token)
+        guard let response = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let user = response["user"] as? [String: Any], let person = user["person"] as? [String: Any],
+              let id = (person["id"] as? Int) ?? (person["id"] as? String).flatMap(Int.init), id > 0 else { throw ClientError.invalidResponse }
+        let isTeacher = (user["roles"] as? [String])?.contains { $0.caseInsensitiveCompare("TEACHER") == .orderedSame } ?? false
+        return (id, isTeacher)
+    }
+
     func signIn(_ login: SchoolLogin) async throws {
         self.login = nil
         sessionID = nil
+        if let secret = login.secret, !secret.isEmpty {
+            guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
+            url.path = "/WebUntis/jsonrpc_intern.do"
+            url.queryItems = [URLQueryItem(name: "m", value: "getUserData2017"), URLQueryItem(name: "school", value: login.school), URLQueryItem(name: "v", value: "i2.2")]
+            let now = Date().timeIntervalSince1970
+            guard now >= 0, let destination = url.url else { throw ClientError.invalidServer }
+            let otp = try UntisQR.totp(secret, seconds: UInt64(now))
+            let body = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": "1", "method": "getUserData2017", "params": [["auth": ["clientTime": Int64(now * 1000), "user": login.username, "otp": otp]]]])
+            var request = URLRequest(url: destination)
+            request.httpMethod = "POST"; request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], object["error"] == nil,
+                  let result = object["result"] as? [String: Any] else { throw ClientError.requestFailed }
+            let headers = http.allHeaderFields.reduce(into: [String: String]()) { out, item in
+                if let key = item.key as? String, let value = item.value as? String { out[key] = value }
+            }
+            guard let cookie = HTTPCookie.cookies(withResponseHeaderFields: headers, for: destination).first(where: { $0.name.uppercased() == "JSESSIONID" && !$0.value.isEmpty }) else { throw ClientError.requestFailed }
+            let user = result["userData"] as? [String: Any] ?? [:]
+            var id = (user["elemId"] as? Int) ?? (user["elemId"] as? String).flatMap(Int.init) ?? 0
+            var type: Int
+            if let number = user["elemType"] as? Int { type = number }
+            else { type = ["KLASSE": 1, "CLASS": 1, "TEACHER": 2, "SUBJECT": 3, "ROOM": 4][(user["elemType"] as? String ?? "").uppercased()] ?? 5 }
+            if id <= 0 {
+                let (appID, isTeacher) = try await qrAppPerson(at: url, cookie: cookie.value)
+                id = appID
+                if isTeacher { type = 2 }
+            }
+            self.login = login
+            sessionID = cookie.value
+            personID = id
+            personType = type == 0 ? 5 : type
+            return
+        }
         let object = try await rpc("authenticate", params: ["user": login.username, "password": login.password, "client": "Schulpult"], login: login, sessionID: nil)
         guard object["error"] == nil, let result = object["result"] as? [String: Any],
               let sessionID = result["sessionId"] as? String, !sessionID.isEmpty,

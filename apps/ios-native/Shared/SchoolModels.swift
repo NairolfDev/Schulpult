@@ -2,6 +2,7 @@ import Foundation
 
 struct SchoolLogin: Codable {
     let server, school, username, password: String
+    var secret: String? = nil
 }
 
 struct SchoolLesson: Codable, Identifiable {

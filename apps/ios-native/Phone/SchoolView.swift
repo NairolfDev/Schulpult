@@ -10,6 +10,8 @@ struct SchoolView: View {
     @State private var school = ""
     @State private var username = ""
     @State private var password = ""
+    @State private var qrLink = ""
+    @State private var useQR = false
     @State private var remember = false
     @State private var signedIn = false
     @State private var busy = false
@@ -56,12 +58,23 @@ struct SchoolView: View {
                         .font(.largeTitle.bold()).foregroundStyle(ink)
                 }
                 Section {
-                    TextField(tr("Server (z. B. server.webuntis.com)", "Server (e.g. server.webuntis.com)"), text: $server)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    TextField(tr("Schule", "School"), text: $school).autocorrectionDisabled()
-                    TextField(tr("Benutzername", "Username"), text: $username)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField(tr("Passwort", "Password"), text: $password)
+                    Picker(tr("Anmeldung", "Sign-in method"), selection: $useQR) {
+                        Text(tr("Passwort", "Password")).tag(false)
+                        Text(tr("QR-Link", "QR link")).tag(true)
+                    }.pickerStyle(.segmented)
+                    if useQR {
+                        SecureField(tr("QR-Link einfügen", "Paste QR link"), text: $qrLink)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Text(tr("Füge den Link aus dem WebUntis-QR-Code ein.", "Paste the link from the WebUntis QR code."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        TextField(tr("Server (z. B. server.webuntis.com)", "Server (e.g. server.webuntis.com)"), text: $server)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                        TextField(tr("Schule", "School"), text: $school).autocorrectionDisabled()
+                        TextField(tr("Benutzername", "Username"), text: $username)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField(tr("Passwort", "Password"), text: $password)
+                    }
                     Toggle(tr("Anmeldung sicher merken", "Remember sign-in securely"), isOn: $remember)
                 } header: {
                     Text(tr("Bei WebUntis anmelden", "Sign in to WebUntis"))
@@ -72,7 +85,7 @@ struct SchoolView: View {
                 Section {
                     Button { Task { await signIn() } } label: {
                         HStack { Spacer(); if busy { ProgressView() }; Text(tr("Anmelden", "Sign in")).bold(); Spacer() }
-                    }.disabled(busy || server.isEmpty || school.isEmpty || username.isEmpty || password.isEmpty)
+                    }.disabled(busy || (useQR ? qrLink.isEmpty : (server.isEmpty || school.isEmpty || username.isEmpty || password.isEmpty)))
                 }
                 languagePicker
             }
@@ -192,10 +205,11 @@ struct SchoolView: View {
         guard !busy else { return }
         busy = true
         error = nil
-        defer { busy = false; password = "" }
-        let login = SchoolLogin(server: server.trimmingCharacters(in: .whitespacesAndNewlines), school: school.trimmingCharacters(in: .whitespacesAndNewlines), username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+        defer { busy = false; password = ""; qrLink = "" }
         do {
+            let login = useQR ? try UntisQR.parse(qrLink) : SchoolLogin(server: server.trimmingCharacters(in: .whitespacesAndNewlines), school: school.trimmingCharacters(in: .whitespacesAndNewlines), username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
             try await client.signIn(login)
+            server = login.server; school = login.school; username = login.username
             if remember { try CredentialVault.save(login) } else { try CredentialVault.clear() }
             connected = true
             signedIn = true
