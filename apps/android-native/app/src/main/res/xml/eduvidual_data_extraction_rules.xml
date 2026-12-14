@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="native_credentials.xml" />
+        <exclude domain="sharedpref" path="reminder_restore.xml" />
+        <exclude domain="sharedpref" path="planner_reminders.xml" />
+        <exclude domain="sharedpref" path="next_lesson_reminders.xml" />
         <exclude domain="sharedpref" path="eduvidual_credentials.xml" />
         <exclude domain="sharedpref" path="eduvidual_cache_v1.xml" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="native_credentials.xml" />
+        <exclude domain="sharedpref" path="reminder_restore.xml" />
+        <exclude domain="sharedpref" path="planner_reminders.xml" />
+        <exclude domain="sharedpref" path="next_lesson_reminders.xml" />
         <exclude domain="sharedpref" path="eduvidual_credentials.xml" />
         <exclude domain="sharedpref" path="eduvidual_cache_v1.xml" />
     </device-transfer>

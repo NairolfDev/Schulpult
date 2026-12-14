@@ -15,6 +15,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.time.ZonedDateTime
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 internal object NextLessonReminderScheduler {
     const val OPEN_TIMETABLE = "dev.nairolf.schulpult.nativepreview.OPEN_TIMETABLE"
@@ -41,6 +43,7 @@ internal object NextLessonReminderScheduler {
         lessons: List<Lesson>,
         english: Boolean,
         leadMinutes: Int = NextLessonReminderPlanner.DEFAULT_LEAD_MINUTES,
+        account: Credentials,
     ) {
         if (!enabled(context) || !canNotify(context)) {
             clear(context)
@@ -56,7 +59,10 @@ internal object NextLessonReminderScheduler {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val old = pending(context)
         for (key in old - plan.keys) cancel(context, alarms, key)
+        val saved = JSONArray()
         for ((key, reminder) in plan) {
+            saved.put(JSONObject().put("id", key).put("at", reminder.at.toEpochMilli()).put("startsAt", reminder.startsAt.toEpochMilli())
+                .put("title", reminder.title).put("body", reminder.body).put("english", english))
             if (key in old && existingAlarm(context, key) != null) continue
             val intent = alarmIntent(context, key)
                 .putExtra("title", reminder.title)
@@ -66,7 +72,28 @@ internal object NextLessonReminderScheduler {
             val alarm = PendingIntent.getBroadcast(context, 0, intent, ALARM_FLAGS)
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at.toEpochMilli(), alarm)
         }
-        prefs(context).edit().putStringSet(PENDING, plan.keys.toSet()).apply()
+        prefs(context).edit().putStringSet(PENDING, plan.keys.toSet()).commit()
+        ReminderRestore.save(context, "lesson", account, saved)
+    }
+
+    @Synchronized
+    fun restore(context: Context) {
+        if (!enabled(context) || !canNotify(context)) return
+        val entries = ReminderRestore.load(context, "lesson") ?: return
+        val members = pending(context)
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val now = System.currentTimeMillis()
+        for (i in 0 until entries.length()) {
+            val row = entries.optJSONObject(i) ?: continue
+            val key = row.optString("id")
+            val at = row.optLong("at")
+            val startsAt = row.optLong("startsAt")
+            if (!ReminderRestorePolicy.eligible(true, key in members, at, now, startsAt)) continue
+            val intent = alarmIntent(context, key).putExtra("title", row.optString("title"))
+                .putExtra("body", row.optString("body")).putExtra("english", row.optBoolean("english"))
+                .putExtra("startsAt", startsAt)
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, PendingIntent.getBroadcast(context, 0, intent, ALARM_FLAGS))
+        }
     }
 
     @Synchronized
@@ -74,6 +101,7 @@ internal object NextLessonReminderScheduler {
         val alarms = context.getSystemService(AlarmManager::class.java)
         for (key in pending(context)) cancel(context, alarms, key)
         prefs(context).edit().remove(PENDING).apply()
+        ReminderRestore.clear(context, "lesson")
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.activeNotifications.filter { it.tag?.startsWith(TAG) == true }.forEach {
             manager.cancel(it.tag, it.id)

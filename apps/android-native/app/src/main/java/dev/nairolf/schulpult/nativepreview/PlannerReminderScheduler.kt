@@ -14,6 +14,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Local alarms for the currently authenticated school profile. */
 internal object PlannerReminderScheduler {
@@ -43,8 +45,9 @@ internal object PlannerReminderScheduler {
         return try { manager.notify(TAG + "test", 0, note); true } catch (_: SecurityException) { false }
     }
 
-    @Synchronized fun reschedule(context: Context, input: PlannerReminders.Input) {
+    @Synchronized fun reschedule(context: Context, input: PlannerReminders.Input, account: Credentials) {
         clearAlarms(context)
+        ReminderRestore.clear(context, "planner")
         if (!canNotify(context)) return
         val alarms = context.getSystemService(AlarmManager::class.java)
         val plan = PlannerReminders.plan(input)
@@ -52,7 +55,11 @@ internal object PlannerReminderScheduler {
         // Persist membership before registration so a near-future alarm cannot race delivery.
         if (!prefs(context).edit().putStringSet(PENDING, plan.map { it.id.toString() }.toSet())
                 .putString(GENERATION, generation).commit()) return
+        val saved = JSONArray()
         plan.forEach { reminder ->
+            saved.put(JSONObject().put("id", reminder.id.toString()).put("at", reminder.at.toEpochMilli())
+                .put("title", reminder.title).put("body", reminder.body).put("english", input.english)
+                .put("kind", reminder.kind.name))
             val intent = alarmIntent(context, reminder.id.toString())
                 .putExtra("title", reminder.title).putExtra("body", reminder.body)
                 .putExtra(GENERATION, generation).putExtra("english", input.english)
@@ -60,9 +67,33 @@ internal object PlannerReminderScheduler {
                 .putExtra("at", reminder.at.toEpochMilli())
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at.toEpochMilli(), PendingIntent.getBroadcast(context, 0, intent, FLAGS))
         }
+        ReminderRestore.save(context, "planner", account, saved)
+    }
+    @Synchronized fun restore(context: Context) {
+        if (!canNotify(context)) return
+        val entries = ReminderRestore.load(context, "planner") ?: return
+        val generation = prefs(context).getString(GENERATION, null) ?: return
+        val members = pending(context)
+        val settings = context.getSharedPreferences("native_settings", Context.MODE_PRIVATE)
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val now = System.currentTimeMillis()
+        for (i in 0 until entries.length()) {
+            val row = entries.optJSONObject(i) ?: continue
+            val key = row.optString("id")
+            val at = row.optLong("at")
+            val kind = row.optString("kind").lowercase()
+            if (kind !in setOf("briefing", "exam", "homework", "todo", "excuse")) continue
+            val setting = when (kind) { "exam" -> "exams"; "todo" -> "todos"; else -> kind }
+            if (!ReminderRestorePolicy.eligible(settings.getBoolean("plannerReminder_$setting", false), key in members, at, now)) continue
+            val intent = alarmIntent(context, key).putExtra("title", row.optString("title"))
+                .putExtra("body", row.optString("body")).putExtra(GENERATION, generation)
+                .putExtra("english", row.optBoolean("english")).putExtra("absence", kind == "excuse").putExtra("at", at)
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, PendingIntent.getBroadcast(context, 0, intent, FLAGS))
+        }
     }
     @Synchronized fun clear(context: Context) {
         clearAlarms(context)
+        ReminderRestore.clear(context, "planner")
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.activeNotifications.filter { it.tag?.startsWith(TAG) == true }.forEach { manager.cancel(it.tag, it.id) }
     }

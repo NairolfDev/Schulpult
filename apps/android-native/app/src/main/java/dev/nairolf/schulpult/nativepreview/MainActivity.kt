@@ -428,7 +428,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         try {
             val upcoming = repository.timetable(today, today.plusDays(1))
             if (profile == selectedProfile && nextLessonReminders) {
-                NextLessonReminderScheduler.reschedule(context, upcoming, english, reminderLead)
+                NextLessonReminderScheduler.reschedule(context, upcoming, english, reminderLead, selectedProfile)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -460,7 +460,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
                 profileStores?.planner?.snapshot() ?: return@LaunchedEffect,
                 (ModuleSnapshots.load(context, "absence_ledger") ?: ModuleSnapshots.load(context, "absences"))?.optJSONArray("items"))
-            PlannerReminderScheduler.reschedule(context, input)
+            PlannerReminderScheduler.reschedule(context, input, selected)
             plannerScheduled = PlannerReminderScheduler.scheduledCount(context)
         } catch (cancelled: CancellationException) {
             throw cancelled
