@@ -20,6 +20,13 @@ struct PlannerView: View {
     var body: some View {
         List {
             if let error { Section { Text(error).foregroundStyle(.red) } }
+            Section {
+                NavigationLink {
+                    GradeBookView(server: server, school: school, username: username, language: language)
+                } label: {
+                    Label(tr("Notenbuch", "Gradebook"), systemImage: "list.number")
+                }
+            }
             if loaded {
                 Section(tr("Meine Aufgaben", "My tasks")) {
                     if data.todos.isEmpty { Text(tr("Noch keine Aufgaben.", "No tasks yet.")).foregroundStyle(.secondary) }
