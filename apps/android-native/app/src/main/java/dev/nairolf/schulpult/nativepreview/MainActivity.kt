@@ -129,6 +129,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var pendingPlannerPermission by remember { mutableStateOf<String?>(null) }
     var reminderLessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var plannerRevision by remember { mutableIntStateOf(0) }
+    var noteLesson by remember { mutableStateOf<Lesson?>(null) }
     val plannerPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val key = pendingPlannerPermission
         pendingPlannerPermission = null
@@ -632,7 +633,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }
                 } else if (section == SchoolSection.PLANNER) {
                     profileStores?.let { stores ->
-                        NativePlannerScreen(stores.planner, english, syncedRevision, lessons) { plannerRevision++; requestSync() }
+                        NativePlannerScreen(
+                            stores.planner, english, syncedRevision, lessons,
+                            exams = NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")),
+                            classbook = NativeStudyPlan.classbook(ModuleSnapshots.load(context, "classreg")?.optJSONArray("items")),
+                        ) { plannerRevision++; requestSync() }
                     }
                 } else if (section == SchoolSection.GRADES) {
                     profileStores?.let { stores ->
@@ -736,7 +741,15 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         if (!exportLesson(context, lesson)) {
                             error = text("Kalender konnte nicht geöffnet werden.", "Could not open the calendar.")
                         }
-                    })
+                    }, hasNote = { lesson -> plannerRevision >= 0 && profileStores?.planner?.noteFor(NativeNotes.lesson(lesson))?.isNotEmpty() == true },
+                        onNote = if (profileStores != null) ({ lesson -> noteLesson = lesson }) else null)
+                    val noteStore = profileStores?.planner
+                    noteLesson?.let { lesson ->
+                        if (noteStore != null) LessonNoteDialog(noteStore, lesson, english) { changed ->
+                            noteLesson = null
+                            if (changed) { plannerRevision++; requestSync() }
+                        }
+                    }
                 }
             }
         }
@@ -974,7 +987,7 @@ private fun SchoolField(
 }
 
 @Composable
-private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: Boolean, onWeek: (LocalDate) -> Unit, onExportWeek: () -> Unit, onCalendar: (Lesson) -> Unit) {
+private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: Boolean, onWeek: (LocalDate) -> Unit, onExportWeek: () -> Unit, onCalendar: (Lesson) -> Unit, hasNote: (Lesson) -> Boolean = { false }, onNote: ((Lesson) -> Unit)? = null) {
     val date = DateTimeFormatter.ofPattern("EEE, d. MMM", text.locale)
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -999,6 +1012,9 @@ private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: 
                         Text(listOfNotNull(day?.format(date), time, lesson.room.ifBlank { null }).joinToString(" · "))
                         if (lesson.status == "cancelled") Text(text("Entfallen", "Cancelled"))
                         else TextButton(onClick = { onCalendar(lesson) }) { Text(text("In Kalender öffnen", "Open in calendar")) }
+                        if (onNote != null && lesson.subject.isNotBlank()) TextButton(onClick = { onNote(lesson) }) {
+                            Text(text("Notiz", "Note") + if (hasNote(lesson)) " ✓" else "")
+                        }
                     }
                 }
             }

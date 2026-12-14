@@ -262,7 +262,11 @@ class SchoolRepository {
             val context = JSONObject().put("year", schoolYear).put("grid", grid).put("holidays", holidays)
             return@withContext mapOf("absence_ledger" to absences, "absence_calendar" to JSONArray().put(context))
         }
-        mapOf("exams" to exams, "homework" to homework, "absences" to absences)
+        // Klassenbuch wie WebUntisClient.getClassRegEvents in Flutter: JSON-RPC, 30 Tage zurück bis 7 Tage voraus; null = nicht angeboten.
+        val classreg = try {
+            rpc("getClassregEvents", JSONObject().put("startDate", today.minusDays(30).format(format).toInt()).put("endDate", today.plusDays(7).format(format).toInt())) as? JSONArray
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
+        mapOf("exams" to exams, "homework" to homework, "absences" to absences, "classreg" to classreg)
     }
     suspend fun eduLogin(username: String, password: String) {
         eduvidual = EduvidualConnection(username, password)
