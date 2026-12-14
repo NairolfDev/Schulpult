@@ -83,6 +83,46 @@ class FirebaseLanguageClient {
             fail(Reason.CONFLICT)
         } finally { synchronized(lock) { if (generation == current) running = false } }
     }
+    internal fun userId(): String? = synchronized(lock) { uid.takeIf { it.isNotEmpty() } }
+
+    internal suspend fun syncProfile(
+        expectedUid: String,
+        profileId: String,
+        entries: Map<String, NativeProfileSync.Entry>,
+    ): Map<String, NativeProfileSync.Entry> = withContext(Dispatchers.IO) {
+        val current = synchronized(lock) {
+            if (uid != expectedUid || uid.isEmpty()) fail(Reason.DISCONNECTED)
+            if (running) fail(Reason.BUSY)
+            running = true
+            generation
+        }
+        try {
+            val base = "projects/$PROJECT/databases/(default)/documents"
+            val name = "$base/users/$expectedUid/schulpult/$profileId"
+            val encoded = URLEncoder.encode(expectedUid, "UTF-8").replace("+", "%20")
+            repeat(4) { attempt ->
+                val token = token(current)
+                val (body, status) = request("$FIRESTORE/$base/users/$encoded/schulpult/$profileId", "GET", null, null, token, true, current)
+                val doc = if (status == 404) JSONObject() else json(body)
+                val remote = NativeProfileSync.read(doc)
+                val merged = NativeProfileSync.merge(entries, remote)
+                val write = NativeProfileSync.commit(name, doc, merged, remote)
+                if (write != null) {
+                    try {
+                        request("$FIRESTORE/$base:commit", "POST", write.toString(), "application/json", token, false, current)
+                    } catch (_: Conflict) {
+                        if (attempt < 3) return@repeat
+                        fail(Reason.CONFLICT)
+                    }
+                }
+                return@withContext synchronized(lock) { check(current); merged }
+            }
+            fail(Reason.CONFLICT)
+        } finally {
+            synchronized(lock) { if (generation == current) running = false }
+        }
+    }
+
     private fun token(current: Int): String {
         val refresh: String
         synchronized(lock) {

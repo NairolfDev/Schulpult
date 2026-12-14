@@ -48,11 +48,18 @@ internal class NativeGradeBookStore(private val storage: Storage, credentials: C
     }, credentials)
     private val key = listOf(credentials.server.trim().lowercase().removeSuffix("/"), credentials.school.trim(), credentials.username.trim()).joinToString("") { "${it.length}:$it" }.let { input -> MessageDigest.getInstance("SHA-256").digest(input.toByteArray()).joinToString("") { "%02x".format(it) } }
     private var data = try { storage.read(key)?.let(::JSONObject) ?: JSONObject() } catch (_: Exception) { JSONObject() }
+    fun snapshot() = JSONObject(data.toString())
+    fun applySynced(next: JSONObject, persist: Boolean = true) {
+        if (next.toString() != data.toString()) {
+            if (persist) storage.write(key, next.toString())
+            data = next
+        }
+    }
     private fun change(update: (JSONObject) -> Unit) {
         val next = JSONObject(data.toString())
         update(next)
-        storage.write(key, next.toString())
-        data = next
+        NativeProfileSync.stamp(data, next, isBook = true)
+        applySynced(next)
     }
     fun entries(): List<JSONObject> = (data.optJSONArray("entries") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { row -> JSONObject(row.toString()) } } }
     fun upsert(entry: JSONObject) = change {
@@ -62,8 +69,16 @@ internal class NativeGradeBookStore(private val storage: Storage, credentials: C
     fun delete(id: String) = change { book ->
         book.put("entries", JSONArray(entries().filterNot { it.optString("id") == id }))
     }
-    fun weights(): List<Double> = gradeCategories.mapIndexed { i, c -> NativeGradeMath.number(data.optJSONObject("defaultWeights") ?: JSONObject(), c) ?: gradeDefaults[i] }
-    fun cutoffs(): List<Double> = (data.optJSONArray("gradeKey") ?: JSONArray()).let { a -> if (a.length() == 4) (0..3).map { a.optDouble(it, gradeCutoffs[it]) } else gradeCutoffs }
+    fun weights(subject: String? = null): List<Double> {
+        val subjectWeights = subject?.let { data.optJSONObject("subjectWeights")?.optJSONObject(it) }
+        val weights = subjectWeights ?: data.optJSONObject("defaultWeights") ?: JSONObject()
+        return gradeCategories.mapIndexed { i, category -> NativeGradeMath.number(weights, category) ?: gradeDefaults[i] }
+    }
+    fun cutoffs(subject: String? = null): List<Double> {
+        val subjectCutoffs = subject?.let { data.optJSONObject("subjectGradeKeys")?.optJSONArray(it) }
+        val cutoffs = subjectCutoffs ?: data.optJSONArray("gradeKey")
+        return if (cutoffs?.length() == 4) (0..3).map { cutoffs.optDouble(it, gradeCutoffs[it]) } else gradeCutoffs
+    }
     fun configure(weights: List<Double>, cutoffs: List<Double>) = change { book ->
         val configured = JSONObject()
         gradeCategories.forEachIndexed { index, category -> configured.put(category, weights[index]) }

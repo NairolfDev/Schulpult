@@ -22,7 +22,18 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
     private var data = try { storage.read(key)?.let(::JSONObject) ?: empty() } catch (_: Exception) { empty() }
     private fun empty() = JSONObject().put("todos", JSONArray()).put("notes", JSONObject()).put("homeworkDone", JSONArray())
     fun snapshot(): JSONObject = JSONObject(data.toString())
-    private fun save() { storage.write(key, data.toString()) }
+    fun applySynced(next: JSONObject, persist: Boolean = true) {
+        if (next.toString() != data.toString()) {
+            if (persist) storage.write(key, next.toString())
+            data = next
+        }
+    }
+    private fun change(update: (JSONObject) -> Unit) {
+        val next = snapshot()
+        update(next)
+        NativeProfileSync.stamp(data, next, isBook = false)
+        applySynced(next)
+    }
     fun tasks(): List<JSONObject> {
         val rows = data.optJSONArray("todos") ?: return emptyList()
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.let { obj -> JSONObject(obj.toString()) } }
@@ -32,11 +43,11 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
         val rows = tasks().toMutableList()
         val index = rows.indexOfFirst { it.optString("id") == task.optString("id") }
         if (index < 0) rows.add(task) else rows[index] = task
-        data.put("todos", JSONArray(rows)); save()
+        change { it.put("todos", JSONArray(rows)) }
     }
     fun delete(id: String): JSONObject? {
         val rows = tasks(); val removed = rows.firstOrNull { it.optString("id") == id } ?: return null
-        data.put("todos", JSONArray(rows.filterNot { it.optString("id") == id })); save(); return removed
+        change { it.put("todos", JSONArray(rows.filterNot { row -> row.optString("id") == id })) }; return removed
     }
     fun toggle(id: String) {
         val task = tasks().firstOrNull { it.optString("id") == id } ?: return
@@ -58,9 +69,11 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
     fun note(subject: String): String = data.optJSONObject("notes")?.optString("S:${subject.trim().uppercase()}").orEmpty()
     fun setNote(subject: String, text: String) {
         val subjectKey = subject.trim().uppercase(); require(subjectKey.isNotEmpty())
-        val notes = data.optJSONObject("notes") ?: JSONObject()
-        if (text.isBlank()) notes.remove("S:$subjectKey") else notes.put("S:$subjectKey", text)
-        data.put("notes", notes); save()
+        change { planner ->
+            val notes = planner.optJSONObject("notes") ?: JSONObject()
+            if (text.isBlank()) notes.remove("S:$subjectKey") else notes.put("S:$subjectKey", text)
+            planner.put("notes", notes)
+        }
     }
     companion object {
         fun newTask(): JSONObject = JSONObject().put("id", UUID.randomUUID().toString()).put("createdAt", LocalDateTime.now().toString()).put("done", false)

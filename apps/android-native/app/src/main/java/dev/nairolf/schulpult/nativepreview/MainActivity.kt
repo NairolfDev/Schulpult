@@ -37,6 +37,7 @@ import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -130,7 +131,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     val text = Copy(english)
     val firebase = remember { FirebaseLanguageClient() }
     var settingsVisible by remember { mutableStateOf(false) }
-    var syncConnected by remember { mutableStateOf(false) }
+    var syncUid by remember { mutableStateOf<String?>(null) }
+    val syncConnected = syncUid != null
+    val syncRequests = remember { Channel<Unit>(Channel.CONFLATED) }
+    var syncedRevision by remember { mutableIntStateOf(0) }
     var syncBusy by remember { mutableStateOf(false) }
     var syncStatus by remember { mutableStateOf<LanguageSyncStatus?>(null) }
     var syncEmail by remember { mutableStateOf("") }
@@ -157,6 +161,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var eduJob by remember { mutableStateOf<Job?>(null) }
     var profile by remember { mutableStateOf<Credentials?>(null) }
     var authenticated by remember { mutableStateOf(false) }
+    val profileStores = remember(profile, syncUid) { profile?.let { NativeProfileStores(context, it, syncUid) } }
+    val activeSyncStores by rememberUpdatedState(profileStores.takeIf { authenticated })
     var cacheTime by remember { mutableStateOf<Instant?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
     var pendingIcs by rememberSaveable { mutableStateOf<String?>(null) }
@@ -185,13 +191,28 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         PlatformHooks.refreshWidgets(context)
     }
 
-    fun syncLanguage() {
-        if (!syncConnected || syncBusy) return
-        syncBusy = true
-        syncStatus = null
-        scope.launch {
+    fun requestSync() {
+        if (syncUid != null) syncRequests.trySend(Unit)
+    }
+
+    LaunchedEffect(firebase) {
+        for (request in syncRequests) {
+            val user = syncUid ?: continue
+            val stores = activeSyncStores
+            syncBusy = true
+            syncStatus = null
             try {
-                applyLanguage(firebase.sync(language))
+                val sentLanguage = language
+                val syncedLanguage = firebase.sync(sentLanguage)
+                if (language == sentLanguage) applyLanguage(syncedLanguage)
+                if (stores != null && activeSyncStores === stores && syncUid == user) {
+                    val snapshot = stores.prepare()
+                    val merged = firebase.syncProfile(user, stores.profileId, snapshot.entries)
+                    if (activeSyncStores === stores && syncUid == user && stores.finish(snapshot, merged)) {
+                        syncedRevision++
+                        plannerRevision++
+                    }
+                }
                 syncStatus = LanguageSyncStatus.UPDATED
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -203,15 +224,17 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
+    LaunchedEffect(syncUid, activeSyncStores) { requestSync() }
+
     fun changeLanguage(value: LanguageSync.Language) {
         applyLanguage(value)
-        syncLanguage()
+        requestSync()
     }
 
     DisposableEffect(lifecycle, firebase) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                syncLanguage()
+                requestSync()
                 reminderRefresh++
             }
         }
@@ -394,9 +417,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
-    LaunchedEffect(plannerEnabled, authenticated, profile, busy, english, reminderRefresh, plannerRevision) {
+    LaunchedEffect(plannerEnabled, authenticated, profileStores, busy, english, reminderRefresh, plannerRevision) {
         if (!authenticated || busy) return@LaunchedEffect
-        val selected = profile ?: return@LaunchedEffect
         if (plannerEnabled.values.none { it }) {
             PlannerReminderScheduler.clear(context)
             return@LaunchedEffect
@@ -409,7 +431,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             val input = PlannerReminderInput.build(java.time.ZonedDateTime.now(), english, settings, reminderLessons,
                 ModuleSnapshots.load(context, "exams")?.optJSONArray("items"),
                 ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
-                NativePlannerStore(context, selected).snapshot())
+                profileStores?.planner?.snapshot() ?: return@LaunchedEffect)
             PlannerReminderScheduler.reschedule(context, input)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -514,9 +536,13 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (section == SchoolSection.PLANNER) {
-                    profile?.let { NativePlannerScreen(it, english) { plannerRevision++ } }
+                    profileStores?.let { stores ->
+                        NativePlannerScreen(stores.planner, english, syncedRevision) { plannerRevision++; requestSync() }
+                    }
                 } else if (section == SchoolSection.GRADES) {
-                    profile?.let { NativeGradeBookScreen(it, english) }
+                    profileStores?.let { stores ->
+                        NativeGradeBookScreen(stores.book, english, syncedRevision, ::requestSync)
+                    }
                 } else if (section == SchoolSection.COURSES) {
                     if (!eduConnected) {
                         if (eduFailed) Text(
@@ -688,26 +714,26 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }
                         HorizontalDivider()
                     }
-                    Text(text("Schulpult-GerÃƒÂ¤tesync", "Schulpult device sync"), style = MaterialTheme.typography.titleSmall)
-                    Text(text("Gleicht die Sprache mit deinen anderen GerÃƒÂ¤ten ab.", "Syncs language with your other devices."))
+                    Text(text("Schulpult-Gerätesync", "Schulpult device sync"), style = MaterialTheme.typography.titleSmall)
+                    Text(text("Gleicht Sprache, Notenbuch und Planer mit deinen anderen Geräten ab.", "Syncs language, grade book, and planner with your other devices."))
                     if (syncConnected) {
-                        TextButton(onClick = ::syncLanguage, enabled = !syncBusy) { Text(text("Jetzt abgleichen", "Sync now")) }
+                        TextButton(onClick = ::requestSync, enabled = !syncBusy) { Text(text("Jetzt abgleichen", "Sync now")) }
                         TextButton(onClick = {
                             firebase.disconnect()
-                            syncConnected = false
+                            syncUid = null
                             syncStatus = null
                             syncEmail = ""
                         }, enabled = !syncBusy) { Text(text("Sync-Konto abmelden", "Sign out of sync")) }
                     } else {
                         SchoolField(syncEmail, { syncEmail = it }, text("E-Mail-Adresse", "Email address"), keyboardType = KeyboardType.Email, enabled = !syncBusy)
-                        SchoolField(syncPassword, { syncPassword = it }, text("Passwort fÃƒÂ¼r Schulpult-Sync", "Schulpult sync password"), secret = true, enabled = !syncBusy)
+                        SchoolField(syncPassword, { syncPassword = it }, text("Passwort für Schulpult-Sync", "Schulpult sync password"), secret = true, enabled = !syncBusy)
                         TextButton(onClick = {
                             syncBusy = true
                             syncStatus = null
                             scope.launch {
                                 try {
                                     applyLanguage(firebase.connect(syncEmail, syncPassword, language))
-                                    syncConnected = true
+                                    syncUid = firebase.userId()
                                     syncStatus = LanguageSyncStatus.UPDATED
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
@@ -724,9 +750,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }
                     if (syncBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     when (syncStatus) {
-                        LanguageSyncStatus.UPDATED -> Text(text("Sprache abgeglichen.", "Language synced."))
+                        LanguageSyncStatus.UPDATED -> Text(text("Geräteabgleich abgeschlossen.", "Device sync complete."))
                         LanguageSyncStatus.SIGN_IN_FAILED -> Text(text("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account."), color = MaterialTheme.colorScheme.error)
-                        LanguageSyncStatus.UPDATE_FAILED -> Text(text("Der Sprachabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Language sync failed. You can try again."), color = MaterialTheme.colorScheme.error)
+                        LanguageSyncStatus.UPDATE_FAILED -> Text(text("Der Geräteabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Device sync failed. You can try again."), color = MaterialTheme.colorScheme.error)
                         null -> Unit
                     }
                 }

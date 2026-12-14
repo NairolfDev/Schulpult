@@ -6,7 +6,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,16 +14,18 @@ import java.time.LocalDateTime
 
 /** Mount while a profile is selected. */
 @Composable
-internal fun NativePlannerScreen(credentials: Credentials, english: Boolean, onChanged: () -> Unit) {
-    val context = LocalContext.current
-    val store = remember(credentials.server, credentials.school, credentials.username) { NativePlannerStore(context, credentials) }
+internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, onChanged: () -> Unit) {
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
     var deleted by remember(store) { mutableStateOf<JSONObject?>(null) }
     var noteSubject by remember(store) { mutableStateOf("") }
     var noteText by remember(store) { mutableStateOf("") }
+    var noteDirty by remember(store) { mutableStateOf(false) }
+    LaunchedEffect(store, syncedRevision) {
+        if (!noteDirty && noteSubject.isNotBlank()) noteText = store.note(noteSubject)
+    }
     fun t(de: String, en: String) = if (english) en else de
-    val tasks = remember(store, revision) { store.tasks().sortedWith(compareBy({ it.optBoolean("done") }, { it.optString("due").ifBlank { "9999" } }, { it.optString("title") })) }
+    val tasks = remember(store, revision, syncedRevision) { store.tasks().sortedWith(compareBy({ it.optBoolean("done") }, { it.optString("due").ifBlank { "9999" } }, { it.optString("title") })) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Meine Aufgaben", "My tasks"), style = MaterialTheme.typography.headlineSmall)
         Button(onClick = { editing = NativePlannerStore.newTask() }) { Text(t("Aufgabe hinzufügen", "Add task")) }
@@ -61,9 +62,9 @@ internal fun NativePlannerScreen(credentials: Credentials, english: Boolean, onC
         HorizontalDivider()
         Text(t("Fachnotiz", "Subject note"), style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(value = noteSubject, onValueChange = { noteSubject = it }, label = { Text(t("Fach", "Subject")) }, singleLine = true)
-        TextButton(onClick = { if (noteSubject.isNotBlank()) noteText = store.note(noteSubject) }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz laden", "Load note")) }
-        OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text(t("Notiz", "Note")) }, modifier = Modifier.fillMaxWidth())
-        Button(onClick = { store.setNote(noteSubject, noteText); revision++; onChanged() }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz speichern", "Save note")) }
+        TextButton(onClick = { if (noteSubject.isNotBlank()) noteText = store.note(noteSubject); noteDirty = false }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz laden", "Load note")) }
+        OutlinedTextField(value = noteText, onValueChange = { noteText = it; noteDirty = true }, label = { Text(t("Notiz", "Note")) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { store.setNote(noteSubject, noteText); noteDirty = false; revision++; onChanged() }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz speichern", "Save note")) }
     }
     editing?.let { task ->
         PlannerTaskEditor(task, english, onDismiss = { editing = null }, onSave = { updated -> store.upsert(updated); revision++; onChanged(); editing = null })

@@ -6,7 +6,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import java.time.LocalDate
@@ -26,21 +25,19 @@ private fun gradeDate(raw: String, english: Boolean): String = runCatching {
 }.getOrDefault(raw.take(10))
 
 @Composable
-internal fun NativeGradeBookScreen(credentials: Credentials, english: Boolean, onChanged: () -> Unit = {}) {
+internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean, syncedRevision: Int, onChanged: () -> Unit = {}) {
     fun t(de: String, en: String) = if (english) en else de
-    val context = LocalContext.current
-    val store = remember(credentials.server, credentials.school, credentials.username) { NativeGradeBookStore(context, credentials) }
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
     var settings by remember(store) { mutableStateOf(false) }
     var selected by remember(store) { mutableStateOf("") }
     var category by remember(store) { mutableStateOf("test") }
     var failed by remember(store) { mutableStateOf(false) }
-    val entries = remember(store, revision) { store.entries().sortedByDescending { it.optString("date") } }
+    val entries = remember(store, revision, syncedRevision) { store.entries().sortedByDescending { it.optString("date") } }
     val subjects = entries.map { it.optString("subject") }.filter { it.isNotBlank() }.distinct().sorted()
     val subject = selected.takeIf { it in subjects } ?: subjects.firstOrNull().orEmpty()
-    val weights = remember(store, revision) { store.weights() }
-    val cutoffs = remember(store, revision) { store.cutoffs() }
+    val weights = remember(store, revision, syncedRevision) { store.weights() }
+    val cutoffs = remember(store, revision, syncedRevision) { store.cutoffs() }
     fun persist(change: () -> Unit): Boolean {
         try { change() } catch (_: Exception) { failed = true; return false }
         failed = false
@@ -53,10 +50,10 @@ internal fun NativeGradeBookScreen(credentials: Credentials, english: Boolean, o
         if (failed) Text(t("Die Änderung konnte nicht gespeichert werden.", "The change could not be saved."), color = MaterialTheme.colorScheme.error)
         Row { Button(onClick = { editing = NativeGradeBookStore.newEntry() }) { Text(t("Note hinzufügen", "Add grade")) }; TextButton(onClick = { settings = true }) { Text(t("Einstellungen", "Settings")) } }
         if (entries.isEmpty()) Text(t("Noch keine Noten.", "No grades yet."))
-        val averages = subjects.mapNotNull { NativeGradeMath.average(entries, it, weights, cutoffs) }
+        val averages = subjects.mapNotNull { NativeGradeMath.average(entries, it, store.weights(it), store.cutoffs(it)) }
         if (averages.isNotEmpty()) Text("${t("Gesamtschnitt", "Overall average")} · ${formatGrade(averages.average(), english)}")
         subjects.forEach { s ->
-            val avg = NativeGradeMath.average(entries, s, weights, cutoffs)
+            val avg = NativeGradeMath.average(entries, s, store.weights(s), store.cutoffs(s))
             Text("$s: ${avg?.let { formatGrade(it, english) } ?: "–"}", style = MaterialTheme.typography.titleMedium)
             entries.filter { it.optString("subject") == s }.forEach { e ->
                 fun display(gradeKey: String, percentKey: String) = listOfNotNull(
@@ -81,7 +78,7 @@ internal fun NativeGradeBookScreen(credentials: Credentials, english: Boolean, o
             Text(t("Nächste Kategorie", "Next category")); ChoiceRow(gradeCategories, category, { categoryLabel(it, english) }, { category = it })
             val target = store.target(subject)
             Text(t("Zielnote", "Target grade")); ChoiceRow((1..5).map(Int::toString), target.toString(), { it }, { value -> persist { store.setTarget(subject, value.toInt()) } })
-            val (needed, percent) = NativeGradeMath.required(entries, subject, weights, cutoffs, target, category)
+            val (needed, percent) = NativeGradeMath.required(entries, subject, store.weights(subject), store.cutoffs(subject), target, category)
             if (needed == null || percent == null) Text(t("Mit einer weiteren Leistung nicht erreichbar.", "Not reachable with one more assessment."))
             else if (needed >= 5.0) Text(t("Ziel auch mit Note 5 erreichbar.", "Target reachable even with grade 5."))
             else {
@@ -139,7 +136,7 @@ private fun GradeEntryEditor(entry: JSONObject, english: Boolean, dismiss: () ->
 @Composable
 private fun GradeSettingsEditor(weights: List<Double>, cutoffs: List<Double>, english: Boolean, dismiss: () -> Unit, save: (List<Double>, List<Double>) -> Unit) {
     fun t(de: String, en: String) = if (english) en else de
-    var w by remember(weights) { mutableStateOf(weights.map(Double::toString)) }; var c by remember(cutoffs) { mutableStateOf(cutoffs.map(Double::toString)) }
+    var w by remember { mutableStateOf(weights.map(Double::toString)) }; var c by remember { mutableStateOf(cutoffs.map(Double::toString)) }
     val parsedW = w.map(::parseGradeNumber); val parsedC = c.map(::parseGradeNumber)
     val valid = parsedW.all { it != null && it in 0.0..100.0 } && parsedC.all { it != null && it in 0.0..100.0 } && parsedC.filterNotNull().zipWithNext().all { (a, b) -> a > b }
     AlertDialog(onDismissRequest = dismiss, title = { Text(t("Gewichtung und Notenschlüssel", "Weights and grade thresholds")) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
