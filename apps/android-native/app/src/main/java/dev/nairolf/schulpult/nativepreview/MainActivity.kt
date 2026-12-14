@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         plannerRequestedSection = when (intent?.action) {
             PlannerReminderScheduler.OPEN_PLANNER -> SchoolSection.PLANNER
             PlannerReminderScheduler.OPEN_ABSENCES -> SchoolSection.ABSENCES
+            PlannerReminderScheduler.OPEN_EDUVIDUAL -> SchoolSection.COURSES
             else -> return
         }
         plannerRequest++
