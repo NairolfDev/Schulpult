@@ -251,3 +251,42 @@ test("appearance settings round-trip between clients without touching device-onl
   assert.deepEqual(fields.compactDensity, { mapValue: { fields: { t: { integerValue: "200" }, v: { stringValue: "true" } } } });
   assert.deepEqual(fields.appLock, wire(50, "device-only"));
 });
+
+const raw = (t: number, v: string) => ({ mapValue: { fields: { t: { integerValue: String(t) }, v: { stringValue: v } } } });
+
+test("absence limit and excuse deadline sync as Flutter numbers and are clamped", async () => {
+  const fields: Record<string, unknown> = {
+    absenceThresholdHours: raw(300, "9999"),
+    excuseDeadlineDays: raw(300, "\"sieben\""),
+  };
+  let version = 0;
+  const request: typeof fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("signInWithPassword")) return ok({ localId: "uid", idToken: "token", refreshToken: "refresh", expiresIn: "3600" });
+    if (url.includes(":commit")) {
+      Object.assign(fields, JSON.parse(String(init.body)).writes[0].update.fields);
+      version++;
+      return ok({});
+    }
+    return ok({ updateTime: `version${version}`, fields });
+  };
+  const client = new SettingsSyncClient({ projectId: "project", apiKey: "key" }, request, () => 400);
+  const local = { ...initial, absenceThresholdHours: 20, excuseDeadlineDays: 5 };
+  const merged = await client.connect("user", "password", local);
+  // A newer, out-of-range remote number is clamped; an unusable remote value keeps the local one.
+  assert.equal(merged.absenceThresholdHours, 500);
+  assert.equal(merged.excuseDeadlineDays, 5);
+  const edited = await client.sync({ ...merged, excuseDeadlineDays: 14 });
+  assert.equal(edited.excuseDeadlineDays, 14);
+  assert.deepEqual(fields.excuseDeadlineDays, raw(400, "14"));
+});
+
+test("setting ranges follow the Flutter model", async () => {
+  const { clampSetting, ABSENCE_THRESHOLD, EXCUSE_DEADLINE } = await import("../../../libs/ui/src/settings-sync-client.ts");
+  assert.equal(clampSetting(0, ABSENCE_THRESHOLD), 1);
+  assert.equal(clampSetting(501, ABSENCE_THRESHOLD), 500);
+  assert.equal(clampSetting(undefined, ABSENCE_THRESHOLD), 32);
+  assert.equal(clampSetting(99, EXCUSE_DEADLINE), 60);
+  assert.equal(clampSetting("x", EXCUSE_DEADLINE), 7);
+  assert.equal(clampSetting(7.9, EXCUSE_DEADLINE), 7);
+});

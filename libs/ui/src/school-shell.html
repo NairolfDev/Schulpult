@@ -431,14 +431,14 @@
             <h2>{{ t.absenceUnitsLabel }}</h2>
             <p>{{ absenceYearLabel() }}</p>
             <p>
-              {{ t.absenceOpen }}: {{ absenceTotals.open }} / 32 · {{
+              {{ t.absenceOpen }}: {{ absenceTotals.open }} / {{ absenceLimit }} · {{
               t.absenceExcused }}: {{ absenceTotals.excused }} · {{
               t.absenceUnknown }}: {{ absenceTotals.unknown }}
             </p>
             <p
-              [style.color]="absenceTotals.open >= 32 ? '#b91c1c' : absenceTotals.open >= 24 ? '#c2410c' : null"
+              [style.color]="absenceTotals.open >= absenceLimit ? '#b91c1c' : absenceTotals.open >= absenceLimit * 0.75 ? '#c2410c' : null"
             >
-              {{ t.absenceThreshold }}: 32
+              {{ t.absenceThreshold }}: {{ absenceLimit }}
             </p>
             <p *ngIf="absenceCalendar.yearFallback">
               {{ t.absenceYearFallback }}
@@ -910,6 +910,24 @@
                 type="checkbox"
                 [checked]="preferences.dimPastLessons"
                 (change)="setAppearance('dimPastLessons', $any($event.target).checked)"
+            /></label>
+            <label class="setting-row"
+              ><strong>{{ t.absenceLimitSetting }}</strong
+              ><input
+                type="number"
+                min="1"
+                max="500"
+                [value]="absenceLimit"
+                (change)="setNumberSetting('absenceThresholdHours', $any($event.target).value)"
+            /></label>
+            <label class="setting-row"
+              ><strong>{{ t.excuseDeadlineSetting }}</strong
+              ><input
+                type="number"
+                min="1"
+                max="60"
+                [value]="excuseDays"
+                (change)="setNumberSetting('excuseDeadlineDays', $any($event.target).value)"
             /></label>
             <label class="setting-row" *ngIf="autoStart !== undefined"
               ><strong>{{ t.autoStart }}</strong
