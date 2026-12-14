@@ -764,11 +764,30 @@ async fn edu_save_draft(
     }
     Ok(())
 }
+fn submission_acceptance(assignment: &Value, expected: Option<&str>) -> Result<bool, String> {
+    let requirement = assignment
+        .get("requiresubmissionstatement")
+        .ok_or("permission")?;
+    if moodle_one(Some(requirement)) {
+        let current = assignment
+            .get("submissionstatement")
+            .and_then(Value::as_str);
+        if current == expected && current.is_some_and(|text| !text.trim().is_empty()) {
+            return Ok(true);
+        }
+    } else if (requirement.as_i64() == Some(0) || requirement.as_str() == Some("0"))
+        && expected.is_none()
+    {
+        return Ok(false);
+    }
+    Err("permission".into())
+}
+
 #[tauri::command]
 async fn edu_submit(
     course_id: i64,
     assignment_id: i64,
-    accept_statement: bool,
+    expected_statement: Option<String>,
     state: tauri::State<'_, SchoolState>,
 ) -> Result<(), String> {
     let _operation = state.edu_writes.lock().await;
@@ -779,10 +798,10 @@ async fn edu_submit(
             .pointer("/lastattempt/cansubmit")
             .and_then(Value::as_bool)
             != Some(true)
-        || (moodle_one(assignment.get("requiresubmissionstatement")) && !accept_statement)
     {
         return Err("permission".into());
     }
+    let accept_statement = submission_acceptance(&assignment, expected_statement.as_deref())?;
     let result = client
         .submit_for_grading(assignment_id, accept_statement)
         .await
@@ -977,6 +996,27 @@ mod tests {
                 .len(),
             0
         );
+    }
+
+    #[test]
+    fn submission_requires_exact_current_statement_acceptance() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../spec/fixtures/eduvidual_write.json"
+        ))
+        .unwrap();
+        let accepted = fixture["submission"]["statement"].as_str().unwrap();
+        let mut assignment = json!({
+            "requiresubmissionstatement": 1,
+            "submissionstatement": accepted
+        });
+        assert_eq!(submission_acceptance(&assignment, Some(accepted)), Ok(true));
+        assert!(submission_acceptance(&assignment, None).is_err());
+        assert!(submission_acceptance(&assignment, Some("Old statement")).is_err());
+        assignment["submissionstatement"] = Value::Null;
+        assert!(submission_acceptance(&assignment, Some(accepted)).is_err());
+        assignment["requiresubmissionstatement"] = json!(0);
+        assert!(submission_acceptance(&assignment, Some(accepted)).is_err());
+        assert_eq!(submission_acceptance(&assignment, None), Ok(false));
     }
 
     #[test]

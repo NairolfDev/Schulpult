@@ -1,4 +1,4 @@
-import { CommonModule } from "@angular/common";
+import { CommonModule, DOCUMENT } from "@angular/common";
 import {
   Component,
   EventEmitter,
@@ -25,7 +25,8 @@ const messages = {
     submit: "Endgültig abgeben",
     saved: "Entwurf gespeichert.",
     submitted: "Abgabe bestätigt.",
-    statement: "Ich bestätige, dass diese Abgabe meine eigene Arbeit ist.",
+    statement: "Ich akzeptiere die Erklärung zur Abgabe.",
+    statementUnavailable: "Die erforderliche Erklärung zur Abgabe konnte nicht geladen werden.",
     confirm: "Endgültige Abgabe bestätigen?",
     confirmSubmit: "Abgabe bestätigen",
     cancel: "Abbrechen",
@@ -47,7 +48,8 @@ const messages = {
     submit: "Submit for grading",
     saved: "Draft saved.",
     submitted: "Submission confirmed.",
-    statement: "I confirm that this submission is my own work.",
+    statement: "I accept the submission statement.",
+    statementUnavailable: "The required submission statement could not be loaded.",
     confirm: "Confirm final submission?",
     confirmSubmit: "Confirm submission",
     cancel: "Cancel",
@@ -69,6 +71,21 @@ function list(value: unknown): Record<string, unknown>[] {
 }
 function one(value: unknown): boolean {
   return value === 1 || value === "1";
+}
+
+function plainText(document: Document, html: string): string {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  template.content
+    .querySelectorAll("script,style,template")
+    .forEach((element) => element.remove());
+  template.content
+    .querySelectorAll("br")
+    .forEach((element) => element.replaceWith("\n"));
+  template.content
+    .querySelectorAll("p,div,li")
+    .forEach((element) => element.append("\n"));
+  return (template.content.textContent ?? "").replace(/\n+$/, "");
 }
 
 /** Mount with courseId and the assignment instance id (not the course-module id). */
@@ -105,10 +122,17 @@ function one(value: unknown): boolean {
       </ng-container>
       <ng-container *ngIf="loaded && canSubmit">
         <p *ngIf="text !== savedText">{{ t.unsaved }}</p>
-        <label *ngIf="requiresStatement"
+        <p *ngIf="requiresStatement && !statementText" role="alert">
+          {{ t.statementUnavailable }}
+        </p>
+        <div *ngIf="statementText" id="edu-school-statement" style="white-space: pre-line">
+          {{ statementText }}
+        </div>
+        <label *ngIf="statementText"
           ><input
             type="checkbox"
             [(ngModel)]="statement"
+            aria-describedby="edu-school-statement"
             [disabled]="busy || uncertain"
           />{{ t.statement }}</label
         >
@@ -120,7 +144,7 @@ function one(value: unknown): boolean {
             busy ||
             uncertain ||
             text !== savedText ||
-            (requiresStatement && !statement)
+            !statementAccepted
           "
         >
           {{ t.submit }}
@@ -134,7 +158,7 @@ function one(value: unknown): boolean {
               busy ||
               uncertain ||
               text !== savedText ||
-              (requiresStatement && !statement)
+              !statementAccepted
             "
           >
             {{ t.confirmSubmit }}
@@ -161,7 +185,9 @@ export class EduSubmissionEditor implements OnChanges {
   @Input() locale: "de" | "en" = "de";
   @Output() changed = new EventEmitter<void>();
   private readonly gateway = inject(SCHOOL_GATEWAY);
+  private readonly document = inject(DOCUMENT);
   private request = 0;
+  private rawStatement: string | null = null;
   busy = false;
   loaded = false;
   uncertain = false;
@@ -169,12 +195,16 @@ export class EduSubmissionEditor implements OnChanges {
   canSubmit = false;
   requiresStatement = false;
   statement = false;
+  statementText = "";
   text = "";
   savedText = "";
   notice = "";
   confirming = false;
   get t() {
     return messages[this.locale];
+  }
+  get statementAccepted(): boolean {
+    return !this.requiresStatement || (this.statement && Boolean(this.statementText));
   }
   ngOnChanges(changes: SimpleChanges) {
     if (changes["courseId"] || changes["assignmentId"]) void this.load();
@@ -185,6 +215,8 @@ export class EduSubmissionEditor implements OnChanges {
     this.loaded = false;
     this.notice = "";
     this.statement = false;
+    this.statementText = "";
+    this.rawStatement = null;
     this.uncertain = false;
     this.confirming = false;
     try {
@@ -221,24 +253,20 @@ export class EduSubmissionEditor implements OnChanges {
       const field = list(plugin?.["editorfields"]).find(
         (f) => f["name"] === "onlinetext",
       );
-      const template = document.createElement("template");
-      template.innerHTML =
-        typeof field?.["text"] === "string" ? field["text"] : "";
-      template.content
-        .querySelectorAll("script,style,template")
-        .forEach((e) => e.remove());
-      template.content
-        .querySelectorAll("br")
-        .forEach((e) => e.replaceWith("\n"));
-      template.content
-        .querySelectorAll("p,div,li")
-        .forEach((e) => e.append("\n"));
-      this.text = (template.content.textContent ?? "").replace(/\n+$/, "");
+      this.text = plainText(
+        this.document,
+        typeof field?.["text"] === "string" ? field["text"] : "",
+      );
       this.savedText = this.text;
       const drafts = one(assignment["submissiondrafts"]);
       this.canEdit = drafts && enabled && last["canedit"] === true;
       this.canSubmit = drafts && last["cansubmit"] === true;
       this.requiresStatement = one(assignment["requiresubmissionstatement"]);
+      const rawStatement = assignment["submissionstatement"];
+      if (this.requiresStatement && typeof rawStatement === "string") {
+        this.statementText = plainText(this.document, rawStatement).trim();
+        if (this.statementText) this.rawStatement = rawStatement;
+      }
       this.loaded = true;
     } catch {
       if (request === this.request) this.notice = this.t.unavailable;
@@ -280,7 +308,7 @@ export class EduSubmissionEditor implements OnChanges {
       this.busy ||
       this.uncertain ||
       this.text !== this.savedText ||
-      (this.requiresStatement && !this.statement)
+      !this.statementAccepted
     )
       return;
     this.confirming = false;
@@ -291,7 +319,7 @@ export class EduSubmissionEditor implements OnChanges {
       await this.gateway.eduSubmit(
         this.courseId,
         this.assignmentId,
-        this.statement,
+        this.rawStatement,
       );
       if (request !== this.request) return;
       this.canEdit = false;
@@ -305,6 +333,7 @@ export class EduSubmissionEditor implements OnChanges {
     }
   }
   private handleWriteError(error: unknown) {
+    this.statement = false;
     const message =
       typeof error === "string"
         ? error

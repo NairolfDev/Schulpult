@@ -67,9 +67,10 @@ final class ContractTests: XCTestCase {
     }
 
     func testEduvidualOnlineTextUsesCurrentCapabilitiesAndConfirmsSameAttempt() throws {
-        let assignments = Data(#"{"courses":[{"id":7,"assignments":[{"id":41,"submissiondrafts":1,"requiresubmissionstatement":1,"configs":[{"subtype":"assignsubmission","plugin":"onlinetext","name":"enabled","value":"1"}]}]}]}"#.utf8)
+        let assignmentsJSON = #"{"courses":[{"id":7,"assignments":[{"id":41,"submissiondrafts":1,"requiresubmissionstatement":1,"submissionstatement":"<p>Statement from school</p>","configs":[{"subtype":"assignsubmission","plugin":"onlinetext","name":"enabled","value":"1"}]}]}]}"#
         let offers: Set<String> = [EduvidualOnlineTextStatus.saveFunction, EduvidualOnlineTextStatus.submitFunction]
-        func read(_ state: String, attempt: Int = 0, functions: Set<String>) throws -> EduvidualOnlineTextStatus {
+        func read(_ state: String, attempt: Int = 0, functions: Set<String>, hasStatement: Bool = true) throws -> EduvidualOnlineTextStatus {
+            let assignments = Data((hasStatement ? assignmentsJSON : assignmentsJSON.replacingOccurrences(of: #""submissionstatement":"<p>Statement from school</p>","#, with: "")).utf8)
             let status = Data(#"{"lastattempt":{"canedit":true,"cansubmit":true,"submission":{"id":19,"attemptnumber":\#(attempt),"status":"\#(state)","plugins":[{"type":"onlinetext","editorfields":[{"name":"onlinetext","text":"a &lt; b<br />c"}]}]}}}"#.utf8)
             return try EduvidualOnlineTextStatus.parse(assignmentData: assignments, statusData: status, courseID: 7, assignmentID: 41, functions: functions)
         }
@@ -77,6 +78,9 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(draft.canEdit)
         XCTAssertTrue(draft.canSubmit)
         XCTAssertTrue(draft.statementRequired)
+        XCTAssertEqual(draft.statementHTML, "<p>Statement from school</p>")
+        XCTAssertEqual(draft.statementText, "Statement from school")
+        XCTAssertFalse(try read("draft", functions: offers, hasStatement: false).canSubmit)
         XCTAssertEqual(draft.editableText, "a < b\nc")
         XCTAssertFalse(try read("draft", functions: []).canEdit)
         XCTAssertFalse(try read("draft", functions: []).canSubmit)

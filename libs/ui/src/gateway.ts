@@ -119,7 +119,7 @@ export interface SchoolGateway {
   eduSubmit(
     courseId: number,
     assignmentId: number,
-    acceptStatement: boolean,
+    expectedStatement: string | null,
   ): Promise<void>;
   getAutoStart?(): Promise<boolean>;
   setAutoStart?(value: boolean): Promise<void>;

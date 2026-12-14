@@ -166,7 +166,7 @@ internal fun EduvidualScreen(
                                 Button(enabled = changed && !writing && !loading && !uncertain, onClick = {
                                     writing = true; message = ""
                                     scope.launch {
-                                        try { repository.eduWrite(page.courseId, page.id, draftText, false); message = t("Entwurf auf Eduvidual gespeichert.", "Draft saved on Eduvidual."); refresh++ }
+                                        try { repository.eduWrite(page.courseId, page.id, draftText, null); message = t("Entwurf auf Eduvidual gespeichert.", "Draft saved on Eduvidual."); refresh++ }
                                         catch (cancelled: CancellationException) { throw cancelled }
                                         catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
                                         catch (_: Exception) { message = t("Speichern nicht möglich. Bitte aktualisieren.", "Cannot save. Please refresh.") }
@@ -174,7 +174,11 @@ internal fun EduvidualScreen(
                                     }
                                 }) { Text(t("Entwurf speichern", "Save draft")) }
                             }
-                            if (edit.drafts && edit.canSubmit) Button(enabled = !changed && !writing && !loading && !uncertain, onClick = { accepted = false; confirm = true }) { Text(t("Zur Bewertung einreichen", "Submit for grading")) }
+                            val readable = !edit.statement || plain(edit.statementText).isNotBlank()
+                            if (edit.drafts && edit.canSubmit) {
+                                if (!readable) Text(t("Die Eigenständigkeitserklärung der Schule konnte nicht geladen werden.", "Could not load the school's submission statement."))
+                                Button(enabled = readable && !changed && !writing && !loading && !uncertain, onClick = { accepted = false; confirm = true }) { Text(t("Zur Bewertung einreichen", "Submit for grading")) }
+                            }
                         }
                         if (message.isNotBlank()) Text(message)
                         if (uncertain) TextButton(enabled = !loading, onClick = { refresh++ }) { Text(t("Abgabestatus prüfen", "Check submission status")) }
@@ -182,12 +186,15 @@ internal fun EduvidualScreen(
                             onDismissRequest = { confirm = false }, title = { Text(t("Abgabe bestätigen", "Confirm submission")) },
                             text = { Column {
                                 Text(t("Den gespeicherten Entwurf zur Bewertung einreichen?", "Submit the saved draft for grading?"))
-                                if (edit.statement) Row { Checkbox(checked = accepted, onCheckedChange = { accepted = it }); Text(t("Ich bestätige, dass dies meine eigene Arbeit ist.", "I confirm this is my own work.")) }
+                                if (edit.statement) {
+                                    Text(plain(edit.statementText))
+                                    Row { Checkbox(checked = accepted, onCheckedChange = { accepted = it }); Text(t("Ich akzeptiere diese Erklärung.", "I accept this statement.")) }
+                                }
                             } },
                             confirmButton = { TextButton(enabled = !edit.statement || accepted, onClick = {
                                 confirm = false; writing = true; message = ""
                                 scope.launch {
-                                    try { repository.eduWrite(page.courseId, page.id, null, accepted); message = t("Abgabe auf Eduvidual bestätigt.", "Submission confirmed on Eduvidual."); refresh++ }
+                                    try { repository.eduWrite(page.courseId, page.id, null, edit.statementText.takeIf { accepted }); message = t("Abgabe auf Eduvidual bestätigt.", "Submission confirmed on Eduvidual."); refresh++ }
                                     catch (cancelled: CancellationException) { throw cancelled }
                                     catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
                                     catch (_: Exception) { message = t("Einreichen nicht möglich. Bitte aktualisieren.", "Cannot submit. Please refresh.") }

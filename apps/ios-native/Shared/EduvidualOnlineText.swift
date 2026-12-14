@@ -13,6 +13,8 @@ struct EduvidualOnlineTextStatus: Equatable {
     let textEnabled: Bool
     let draftsEnabled: Bool
     let statementRequired: Bool
+    let statementHTML: String?
+    let statementText: String?
     private let attempt: Int?
     private let submissionID: Int?
     private let modified: Int?
@@ -56,12 +58,28 @@ struct EduvidualOnlineTextStatus: Equatable {
         let readableDraft = html != nil || ["new", "reopened"].contains(state) && editor == nil
         let editAllowed = drafts && textEnabled && canEdit && readableDraft
             && ["new", "reopened", "draft"].contains(state) && functions.contains(saveFunction)
+        let statementHTML = (assignment["submissionstatement"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let statementText = statementHTML.map(plainStatement)
         let submitAllowed = drafts && textEnabled && canSubmit && state == "draft"
+            && (!statement || statementText?.isEmpty == false)
             && html?.isEmpty == false && functions.contains(submitFunction)
         return Self(state: state, html: html ?? "", canEdit: editAllowed, canSubmit: submitAllowed,
-                    textEnabled: textEnabled, draftsEnabled: drafts, statementRequired: statement,
+                    textEnabled: textEnabled, draftsEnabled: drafts, statementRequired: statement, statementHTML: statementHTML,
+                    statementText: statementText,
                     attempt: integer(submission?["attemptnumber"]), submissionID: integer(submission?["id"]),
                     modified: integer(submission?["timemodified"]), connectionGeneration: connectionGeneration)
+    }
+
+    private static func plainStatement(_ html: String) -> String {
+        html.replacingOccurrences(of: "<br\\s*/?>|</(?:p|li|div)>", with: "\n", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func functions(in data: Data) throws -> Set<String> {

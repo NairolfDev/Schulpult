@@ -255,6 +255,11 @@ test("uses only read-only Moodle functions and the correct activity identifiers"
 });
 
 test("assignment writes enforce Moodle permissions, escape text, and confirm final submission", async () => {
+  const writeFixture = JSON.parse(
+    readFileSync(new URL("eduvidual_write.json", fixtures), "utf8"),
+  );
+  const accepted: string = writeFixture.submission.statement;
+  let currentStatement: string | undefined = accepted;
   let drafts = 1,
     editable = true,
     canSubmit = true,
@@ -281,6 +286,7 @@ test("assignment writes enforce Moodle permissions, escape text, and confirm fin
                 id: 8,
                 submissiondrafts: drafts,
                 requiresubmissionstatement: requires,
+                submissionstatement: currentStatement,
                 configs: [
                   {
                     subtype: "assignsubmission",
@@ -310,7 +316,12 @@ test("assignment writes enforce Moodle permissions, escape text, and confirm fin
       );
     }
     if (ambiguous) throw new Error("offline");
-    if (fn === "mod_assign_submit_for_grading") submitted = true;
+    if (fn === "mod_assign_submit_for_grading") {
+      assert.equal(init.body.get("acceptsubmissionstatement"), String(requires));
+      assert.ok(!init.body.has("submissionstatement"));
+      assert.ok(!String(init.body).includes(encodeURIComponent(accepted)));
+      submitted = true;
+    }
     return Response.json([]);
   };
   const gateway = new BrowserSchoolGateway(mock);
@@ -322,16 +333,27 @@ test("assignment writes enforce Moodle permissions, escape text, and confirm fin
   await assert.rejects(gateway.eduSaveDraft(701, 8, "<b>&\ntwo"));
   editable = true;
   await gateway.eduSaveDraft(701, 8, "<b>&\ntwo");
-  await assert.rejects(gateway.eduSubmit(701, 8, false));
+  await assert.rejects(gateway.eduSubmit(701, 8, null), { kind: "permission" });
+  currentStatement = undefined;
+  await assert.rejects(gateway.eduSubmit(701, 8, accepted), { kind: "permission" });
+  currentStatement = accepted.replace("<p>", "<p class='revised'>");
+  await assert.rejects(gateway.eduSubmit(701, 8, accepted), { kind: "permission" });
+  requires = 0;
+  await assert.rejects(gateway.eduSubmit(701, 8, accepted), { kind: "permission" });
   assert.deepEqual(writes, ["mod_assign_save_submission"]);
-  await gateway.eduSubmit(701, 8, true);
+  await gateway.eduSubmit(701, 8, null);
+  assert.equal(submitted, true);
+  submitted = false;
+  requires = 1;
+  currentStatement = accepted;
+  await gateway.eduSubmit(701, 8, accepted);
   assert.equal(submitted, true);
   submitted = false;
   ambiguous = true;
-  await assert.rejects(gateway.eduSubmit(701, 8, true), /uncertain/);
+  await assert.rejects(gateway.eduSubmit(701, 8, accepted), /uncertain/);
   assert.equal(
     writes.filter((x) => x === "mod_assign_submit_for_grading").length,
-    2,
+    3,
   );
 });
 

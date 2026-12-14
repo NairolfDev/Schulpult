@@ -46,8 +46,8 @@ const gateway: SchoolGateway = {
   eduMarkRead: (id) => invoke<void>("edu_mark_read", { id }),
   eduSaveDraft: (courseId, assignmentId, text) =>
     invoke<void>("edu_save_draft", { courseId, assignmentId, text }),
-  eduSubmit: (courseId, assignmentId, acceptStatement) =>
-    invoke<void>("edu_submit", { courseId, assignmentId, acceptStatement }),
+  eduSubmit: (courseId, assignmentId, expectedStatement) =>
+    invoke<void>("edu_submit", { courseId, assignmentId, expectedStatement }),
   syncDocuments: () => invoke<DocumentSyncReport | null>("sync_documents"),
 };
 

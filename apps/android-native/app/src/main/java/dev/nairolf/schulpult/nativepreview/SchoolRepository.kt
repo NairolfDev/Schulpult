@@ -255,7 +255,7 @@ class SchoolRepository {
     internal suspend fun eduEditState(courseId: Long, assignmentId: Long): EduWriteState =
         eduRead { eduWriteState(it, courseId, assignmentId) }
 
-    internal suspend fun eduWrite(courseId: Long, assignmentId: Long, text: String?, accepted: Boolean) = eduWrites.withLock {
+    internal suspend fun eduWrite(courseId: Long, assignmentId: Long, text: String?, accepted: String?) = eduWrites.withLock {
         val connection = eduvidual ?: throw EduvidualUnavailable()
         require(courseId > 0 && assignmentId > 0 && (text == null || text.length <= 12000))
         // Reads may renew the token; the write itself is deliberately never retried.
@@ -263,11 +263,11 @@ class SchoolRepository {
         if (text != null) {
             check(state.drafts && state.textEnabled && state.canEdit)
         } else {
-            check(state.drafts && state.canSubmit && (!state.statement || accepted))
+            check(state.authorizesSubmission(accepted))
         }
         val function = if (text != null) "mod_assign_save_submission" else "mod_assign_submit_for_grading"
         val fields = if (text != null) mapOf("assignmentid" to assignmentId.toString(), "plugindata[onlinetext_editor][text]" to EduWrite.html(text), "plugindata[onlinetext_editor][format]" to "1", "plugindata[onlinetext_editor][itemid]" to "0")
-        else mapOf("assignmentid" to assignmentId.toString(), "acceptsubmissionstatement" to if (accepted) "1" else "0")
+        else mapOf("assignmentid" to assignmentId.toString(), "acceptsubmissionstatement" to if (state.statement) "1" else "0")
         try {
             withContext(Dispatchers.IO) {
                 check(eduvidual === connection)

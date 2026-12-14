@@ -3,7 +3,11 @@ package dev.nairolf.schulpult.nativepreview
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class EduWriteState(val drafts: Boolean, val statement: Boolean, val textEnabled: Boolean, val canEdit: Boolean, val canSubmit: Boolean, val state: String, val html: String)
+internal data class EduWriteState(val drafts: Boolean, val statement: Boolean, val statementText: String,
+                                  val textEnabled: Boolean, val canEdit: Boolean, val canSubmit: Boolean,
+                                  val state: String, val html: String) {
+    fun authorizesSubmission(accepted: String?) = drafts && canSubmit && (!statement || statementText.isNotBlank() && statementText == accepted)
+}
 internal class EduWriteUncertain : IllegalStateException()
 
 internal object EduWrite {
@@ -31,7 +35,9 @@ internal object EduWrite {
                 if (field.optString("name") == "onlinetext") html = field.optString("text")
             }
         }
-        return EduWriteState(assignment.optInt("submissiondrafts") == 1, assignment.optInt("requiresubmissionstatement") == 1, textEnabled, last.optBoolean("canedit"), last.optBoolean("cansubmit"), sub?.optString("status").orEmpty(), html)
+        return EduWriteState(assignment.optInt("submissiondrafts") == 1, assignment.optInt("requiresubmissionstatement") == 1,
+            assignment.opt("submissionstatement") as? String ?: "", textEnabled, last.optBoolean("canedit"),
+            last.optBoolean("cansubmit"), sub?.optString("status").orEmpty(), html)
     }
     fun html(text: String) = text.trim().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace(Regex("\\r?\\n"), "<br>")
     fun checkResponse(value: Any) {

@@ -70,8 +70,9 @@ struct EduvidualOnlineTextView: View {
     }
 
     @ViewBuilder private func submissionControls(_ status: EduvidualOnlineTextStatus) -> some View {
-        if status.statementRequired {
-            Toggle(tr("Ich bestätige, dass diese Abgabe meine eigene Arbeit ist.", "I confirm this submission is my own work."), isOn: $statement)
+        if status.statementRequired, let statementText = status.statementText {
+            Text(statementText)
+            Toggle(tr("Ich akzeptiere die Abgabeerklärung.", "I accept the submission statement."), isOn: $statement)
                 .disabled(busy || needsReload)
         }
         Button(tr("Endgültig abgeben", "Submit for grading")) { confirmSubmit = true }
@@ -107,7 +108,7 @@ struct EduvidualOnlineTextView: View {
             if let previous, previous != value { onChange() }
         } catch {
             needsReload = true
-            error = tr("Status konnte nicht geladen werden. Bitte erneut versuchen.", "Could not load the status. Please try again.")
+            self.error = tr("Status konnte nicht geladen werden. Bitte erneut versuchen.", "Could not load the status. Please try again.")
         }
     }
 

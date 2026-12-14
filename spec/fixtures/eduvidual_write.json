@@ -1,5 +1,6 @@
 {
   "submission": {
+    "statement": "<p>Ich habe die verwendeten Quellen angegeben.</p>",
     "sequence": [
       "GET alt.pdf",
       "upload",

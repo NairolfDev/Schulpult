@@ -12,6 +12,10 @@ class EduWriteTest {
         val state = EduWrite.parse(assignments, status, 7, 41)
         assertTrue(state.drafts && state.statement && state.textEnabled && state.canEdit && state.canSubmit)
         assertEquals("Hello", state.html)
+        assertFalse(state.authorizesSubmission("Generic confirmation"))
+        val reviewed = state.copy(statementText = "School statement")
+        assertFalse(reviewed.authorizesSubmission("Previous statement"))
+        assertTrue(reviewed.authorizesSubmission("School statement"))
     }
     @Test fun escapesTextAndRejectsWarnings() {
         assertEquals("Meine &lt;Lösung&gt;<br>Zeile 2", EduWrite.html("Meine <Lösung>\nZeile 2"))

@@ -570,31 +570,38 @@ export class BrowserSchoolGateway implements SchoolGateway {
   async eduSubmit(
     courseId: number,
     assignmentId: number,
-    acceptStatement: boolean,
+    expectedStatement: string | null,
   ): Promise<void> {
     return this.eduExclusive(() =>
-      this.submitEduDraft(courseId, assignmentId, acceptStatement),
+      this.submitEduDraft(courseId, assignmentId, expectedStatement),
     );
   }
   private async submitEduDraft(
     courseId: number,
     assignmentId: number,
-    acceptStatement: boolean,
+    expectedStatement: string | null,
   ): Promise<void> {
     const { assignment, last } = await this.eduWriteContext(
       courseId,
       assignmentId,
     );
+    const requirement = assignment["requiresubmissionstatement"];
+    const requiresStatement = requirement === 1 || requirement === "1";
+    const currentStatement = assignment["submissionstatement"];
+    const statementMatches = requiresStatement
+      ? typeof currentStatement === "string" &&
+        currentStatement.trim() !== "" &&
+        currentStatement === expectedStatement
+      : (requirement === 0 || requirement === "0") && expectedStatement === null;
     if (
       integer(assignment["submissiondrafts"]) !== 1 ||
       last["cansubmit"] !== true ||
-      (integer(assignment["requiresubmissionstatement"]) === 1 &&
-        !acceptStatement)
+      !statementMatches
     )
       throw new SchoolRequestError("permission");
     await this.eduWrite("mod_assign_submit_for_grading", {
       assignmentid: assignmentId,
-      acceptsubmissionstatement: acceptStatement ? 1 : 0,
+      acceptsubmissionstatement: requiresStatement ? 1 : 0,
     });
     try {
       const status = record(await this.eduDetail("submission", assignmentId));
