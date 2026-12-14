@@ -140,7 +140,7 @@ async fn receive_callback(url: Url, state: String) -> Result<String> {
 fn callback_code(query: Option<&str>, expected: &str) -> Option<String> {
     let parsed = Url::parse(&format!("{CALLBACK}?{}", query?)).ok()?;
     let values = parsed.query_pairs();
-    let mut states = values.clone().filter(|(key, _)| key == "state");
+    let mut states = values.filter(|(key, _)| key == "state");
     let (_, state) = states.next()?;
     if states.next().is_some() || !matches_secret(&state, expected) {
         return None;

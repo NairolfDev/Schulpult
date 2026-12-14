@@ -282,7 +282,11 @@ mod tests {
     #[test]
     fn stored_fingerprint_is_unchanged() {
         let i = item("15");
-        let p = reconcile(&[i.clone()], &json!({"task":[task("t")]}), &json!({}));
+        let p = reconcile(
+            std::slice::from_ref(&i),
+            &json!({"task":[task("t")]}),
+            &json!({}),
+        );
         let s = json!({"untis-homework:15":{"id":"t","fingerprint":p[0]["fingerprint"]}});
         assert_eq!(
             reconcile(&[i], &json!({"task":[task("t")]}), &s)[0]["action"],

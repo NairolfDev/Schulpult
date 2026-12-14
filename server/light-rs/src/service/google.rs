@@ -381,6 +381,7 @@ fn exchange_with(
 }
 
 #[cfg(test)]
+#[allow(clippy::type_complexity)]
 mod tests {
     use super::*;
     use std::{
@@ -486,6 +487,7 @@ mod tests {
 }
 
 #[cfg(test)]
+#[allow(clippy::type_complexity)]
 mod write_tests {
     use super::*;
     use std::{
