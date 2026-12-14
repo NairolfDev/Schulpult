@@ -36,7 +36,8 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val today = LocalDate.now()
             val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
             val lessons = repo.timetable(monday, today.plusDays(6)) + repo.timetable(today.plusDays(7), today.plusDays(13))
-            val snapshot = PlatformHooks.buildWearPayload(lessons)
+            val modules = repo.modules(today)
+            val snapshot = PlatformHooks.buildWearPayload(lessons, modules["exams"], PlatformHooks.wearLanguage(applicationContext), today)
             // Sign-out or opt-out while the request was in flight must not republish data.
             val current = vault.load()
             if (!PlatformHooks.backgroundEnabled(applicationContext) || current == null ||
@@ -47,7 +48,6 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val changed = old != null && old.optJSONArray("days")?.toString() != snapshot.optJSONArray("days")?.toString()
             try { PlatformHooks.publishTimetable(applicationContext, snapshot, PlatformHooks.buildWeeklyPayload(lessons)) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* widget was saved; watch can sync next time */ }
             if (changed) notifyChanged()
-            val modules = repo.modules(today)
             val afterModules = vault.load()
             if (PlatformHooks.backgroundEnabled(applicationContext) && !isStopped && afterModules != null &&
                 afterModules.server == credentials.server && afterModules.school == credentials.school &&
@@ -70,8 +70,7 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
     }
     companion object {
         private const val CHANNEL = "school_changes"
-        fun payload(lessons: List<Lesson>, includePast: Boolean = false): JSONObject {
-            val today = LocalDate.now()
+        fun payload(lessons: List<Lesson>, includePast: Boolean = false, today: LocalDate = LocalDate.now()): JSONObject {
             val dayFormat = DateTimeFormatter.BASIC_ISO_DATE
             fun date(value: Int): LocalDate? = runCatching { LocalDate.parse(value.toString(), dayFormat) }.getOrNull()
             fun time(value: Int): LocalTime? = runCatching { LocalTime.of(value / 100, value % 100) }.getOrNull()
@@ -80,9 +79,10 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             groups.entries.take(if (includePast) 14 else 5).forEach { (day, rows) ->
                 val date = day ?: return@forEach
                 val items = JSONArray()
-                rows.sortedBy { it.start }.forEach { lesson ->
+                rows.sortedBy { it.start }.distinctBy { Triple(it.start, it.subject, it.status == "cancelled") }.forEach { lesson ->
                     val start = time(lesson.start) ?: return@forEach
                     val end = time(lesson.end) ?: return@forEach
+                    if (end <= start) return@forEach
                     items.put(JSONObject().put("s", LocalDateTime.of(date, start).toString()).put("e", LocalDateTime.of(date, end).toString())
                         .put("sub", lesson.subject).put("name", lesson.longName).put("room", lesson.room).put("teacher", lesson.teacher).put("st", lesson.status))
                 }

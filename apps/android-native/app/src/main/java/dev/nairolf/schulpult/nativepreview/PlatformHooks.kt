@@ -12,7 +12,10 @@ import dev.nairolf.schulpult.nativepreview.platform.AbsenceWidget
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -63,7 +66,7 @@ object PlatformHooks {
     suspend fun clearWearTimetable(context: Context) {
         val snapshot = JSONObject().put("v", 1)
             .put("at", java.time.LocalDateTime.now().toString())
-            .put("lang", java.util.Locale.getDefault().language.let { if (it == "de") "de" else "en" })
+            .put("lang", wearLanguage(context))
             .put("days", org.json.JSONArray())
         val request = PutDataMapRequest.create(WEAR_PATH).apply {
             dataMap.putString("payload", snapshot.toString())
@@ -76,8 +79,38 @@ object PlatformHooks {
     }
 
     /** Build the same v1 payload for foreground and background fetches. */
-    fun buildWearPayload(lessons: List<Lesson>): JSONObject =
-        dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker.payload(lessons)
+    fun buildWearPayload(lessons: List<Lesson>, exams: JSONArray?, language: String, today: LocalDate = LocalDate.now()): JSONObject {
+        val snapshot = dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker.payload(lessons, today = today)
+            .put("lang", language)
+        upcomingWearExam(exams, today)?.let { snapshot.put("exam", it) }
+        return snapshot
+    }
+
+    internal fun upcomingWearExam(exams: JSONArray?, today: LocalDate): JSONObject? {
+        if (exams == null) return null
+        return (0 until exams.length()).mapNotNull { exams.optJSONObject(it) }.mapNotNull { row ->
+            val dateNumber = row.optInt("date", row.optInt("examDate"))
+            val date = runCatching { LocalDate.parse(dateNumber.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
+                ?.takeUnless { it.isBefore(today) } ?: return@mapNotNull null
+            val subject = when (val value = row.opt("subject")) {
+                is JSONObject -> value.optString("name").ifBlank { value.optString("longName") }
+                is String -> value
+                else -> ""
+            }
+            val title = row.optString("name").ifBlank { row.optString("examType") }
+            if (subject.isBlank() && title.isBlank()) return@mapNotNull null
+            Triple(date, row.optInt("startTime"), JSONObject().put("date", date.toString()).put("sub", subject).put("title", title))
+        }.minWithOrNull(compareBy({ it.first }, { it.second }))?.third
+    }
+
+    internal fun wearLanguage(context: Context): String {
+        val settings = context.getSharedPreferences("native_settings", Context.MODE_PRIVATE)
+        return when (settings.getString("language", "de")) {
+            "en" -> "en"
+            "system" -> if (context.resources.configuration.locales[0].language == "en") "en" else "de"
+            else -> "de"
+        }
+    }
 
     fun buildWeeklyPayload(lessons: List<Lesson>): JSONObject =
         dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker.payload(lessons, includePast = true).put("week", java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString())

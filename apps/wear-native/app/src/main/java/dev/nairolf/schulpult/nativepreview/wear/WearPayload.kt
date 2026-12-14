@@ -18,10 +18,19 @@ data class WearLesson(
     val room: String,
     val state: String,
     val color: Int?,
+    val teacher: String = "",
 ) {
     val cancelled get() = state == "cancelled"
     val label get() = name.ifEmpty { subject }
+
+    fun progressAt(now: Long): Float = if (end > start) {
+        ((now - start).toDouble() / (end - start)).coerceIn(0.0, 1.0).toFloat()
+    } else 0f
 }
+
+data class WearExam(val day: LocalDate, val subject: String, val title: String)
+
+data class WearAbsence(val hours: Int, val threshold: Int)
 
 /** Current and next lesson at one moment. */
 data class WearNow(val current: WearLesson?, val next: WearLesson?)
@@ -36,6 +45,9 @@ class WearPayload(
     val language: String,
     val lessons: List<WearLesson>,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    val exam: WearExam? = null,
+    val deadline: WearExam? = null,
+    val absence: WearAbsence? = null,
 ) {
     val texts get() = WearTexts(language)
 
@@ -56,6 +68,7 @@ class WearPayload(
             .take(limit)
 
     fun isToday(epoch: Long, now: Long): Boolean = day(epoch) == day(now)
+    fun isStale(now: Long): Boolean = epoch(generatedAt, zone)?.let { now - it >= 36 * 3_600_000L } ?: true
 
     fun day(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(zone).toLocalDate()
 
@@ -97,19 +110,35 @@ class WearPayload(
                             room = l.optString("room"),
                             state = l.optString("st", "normal"),
                             color = if (l.has("c")) l.optLong("c").toInt() else null,
+                            teacher = l.optString("teacher"),
                         )
                     }
                 }
                 lessons.sortBy { it.start }
                 WearPayload(
                     generatedAt = json.optString("at"),
-                    language = if (json.optString("lang") == "de") "de" else "en",
+                    language = if (json.optString("lang") == "en") "en" else "de",
                     lessons = lessons,
                     zone = zone,
+                    exam = dateItem(json.optJSONObject("exam")),
+                    deadline = dateItem(json.optJSONObject("due")),
+                    absence = json.optJSONObject("abs")?.let {
+                        val hours = it.optInt("h", -1)
+                        val limit = it.optInt("max", -1)
+                        if (hours >= 0 && limit > 0) WearAbsence(hours, limit) else null
+                    },
                 )
             } catch (e: Exception) {
                 null
             }
+        }
+
+        private fun dateItem(row: JSONObject?): WearExam? {
+            if (row == null) return null
+            val date = runCatching { LocalDate.parse(row.optString("date")) }.getOrNull() ?: return null
+            val subject = row.optString("sub")
+            val title = row.optString("title")
+            return if (subject.isNotBlank() || title.isNotBlank()) WearExam(date, subject, title) else null
         }
 
         private fun epoch(text: String, zone: ZoneId): Long? = try {
@@ -122,7 +151,7 @@ class WearPayload(
 
 /** The few texts of the tile and the complication, in German and English. */
 class WearTexts(language: String) {
-    private val de = language == "de" || (language.isEmpty() && Locale.getDefault().language == "de")
+    private val de = language != "en" && !(language.isEmpty() && Locale.getDefault().language == "en")
     private val locale = if (de) Locale.GERMAN else Locale.ENGLISH
 
     val now get() = if (de) "JETZT" else "NOW"
@@ -133,6 +162,10 @@ class WearTexts(language: String) {
     val openPhone get() = if (de) "Öffne Schulpult am Handy." else "Open Schulpult on your phone."
     val today get() = if (de) "Heute" else "Today"
     val tomorrow get() = if (de) "Morgen" else "Tomorrow"
+    val nextExam get() = if (de) "Nächste Prüfung" else "Next exam"
+    val nextDeadline get() = if (de) "Nächste Eduvidual-Abgabe" else "Next Eduvidual deadline"
+    val absences get() = if (de) "Unentschuldigte Fehlstunden" else "Unexcused class periods"
+    val stale get() = if (de) "Gespeicherter Stand. Öffne Schulpult am Handy zum Aktualisieren." else "Saved snapshot. Open Schulpult on your phone to refresh."
 
     fun until(time: String) = if (de) "bis $time" else "until $time"
     fun from(time: String) = if (de) "ab $time" else "from $time"

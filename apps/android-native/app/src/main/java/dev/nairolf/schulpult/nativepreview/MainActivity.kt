@@ -213,14 +213,26 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             cacheTime = null
             loadFailed = false
             if (week == currentWeek()) {
+                val today = LocalDate.now()
+                val nextWeek = week.plusDays(7)
+                val following = try {
+                    repository.timetable(nextWeek, nextWeek.plusDays(6))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (keepLogin) cache.load(credentials, nextWeek)?.lessons.orEmpty() else emptyList()
+                }
+                val modules = repository.modules(today)
+                if (profile !== credentials) return
+                ModuleSnapshots.save(context, credentials, modules)
                 try {
-                    PlatformHooks.publishTimetable(context, PlatformHooks.buildWearPayload(lessons), PlatformHooks.buildWeeklyPayload(lessons))
+                    val snapshot = PlatformHooks.buildWearPayload(lessons + following, modules["exams"], if (english) "en" else "de", today)
+                    PlatformHooks.publishTimetable(context, snapshot, PlatformHooks.buildWeeklyPayload(lessons))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     // The timetable and local widget are still usable without a paired watch.
                 }
-                ModuleSnapshots.save(context, credentials, repository.modules(LocalDate.now()))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
