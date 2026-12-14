@@ -226,6 +226,35 @@ async fn week(start: i64, end: i64, state: tauri::State<'_, SchoolState>) -> Res
         json!({"lessons": webuntis::normalize_timetable(&timetable), "exams": exams, "homeworks": homeworks, "unavailable": unavailable}),
     )
 }
+/// A planner part the school does not allow stays `null`; login and network errors still fail.
+fn planner_part(result: Result<Value, webuntis::Error>) -> Result<Value, String> {
+    match result {
+        Ok(data) => Ok(data),
+        Err(
+            webuntis::Error::Permission
+            | webuntis::Error::NotAvailable
+            | webuntis::Error::InvalidResponse
+            | webuntis::Error::Api(_),
+        ) => Ok(Value::Null),
+        Err(error) => Err(safe_error(error)),
+    }
+}
+#[tauri::command]
+async fn planner_data(
+    start: i64,
+    end: i64,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Value, String> {
+    if start > end {
+        return Err("Ungültiger Zeitraum.".into());
+    }
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let exams = planner_part(client.exams(start, end).await)?;
+    let grades = planner_part(client.grades(start, end).await)?;
+    let classbook = planner_part(client.class_register_events(start, end).await)?;
+    Ok(json!({"exams": exams, "grades": grades, "classbook": classbook}))
+}
 #[tauri::command]
 async fn absence_context(state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
     let mut guard = state.untis.lock().await;
@@ -1364,6 +1393,7 @@ fn main() {
             disconnect,
             week,
             absence_context,
+            planner_data,
             absences,
             report_absence,
             messages,
@@ -1477,6 +1507,13 @@ mod tests {
                 .is_err()
         );
         assert_eq!(unavailable, vec!["exams"]);
+    }
+    #[test]
+    fn planner_parts_hide_only_missing_permission() {
+        assert_eq!(planner_part(Err(webuntis::Error::Permission)).unwrap(), Value::Null);
+        assert_eq!(planner_part(Ok(json!([1]))).unwrap(), json!([1]));
+        assert!(planner_part(Err(webuntis::Error::Authentication)).is_err());
+        assert!(planner_part(Err(webuntis::Error::Network)).is_err());
     }
     #[test]
     fn rejects_unknown_record_envelope() {

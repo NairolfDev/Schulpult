@@ -8,6 +8,9 @@ import { EduDraftStore } from "./edu-drafts";
 import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
+import { ExamPlanner } from "./exam-planner";
+import { importChanges } from "./grade-import";
+import type { PromptLesson } from "./grade-import";
 import { PersonalWorkspace } from "./personal-workspace";
 import { ProfileRegistry, type KnownProfile } from "./profile-registry";
 import {
@@ -69,6 +72,7 @@ import {
   SchoolSummary,
   Lesson,
   UntisLogin,
+  PlannerData,
 } from "./gateway";
 import {
   ABSENCE_THRESHOLD,
@@ -837,7 +841,7 @@ const words = {
 @Component({
   selector: "school-shell",
   standalone: true,
-  imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel],
+  imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel, ExamPlanner],
   host: {
     "(document:keydown)": "onKey($event)",
     "(window:schulpult-command)": "onCommand($any($event).detail)",
@@ -1566,6 +1570,44 @@ export class SchoolShell {
     ]);
     this.changeDetector.markForCheck();
   }
+  plannerData: PlannerData | null = null;
+  plannerLessons: PromptLesson[] = [];
+  plannerLoading = false;
+  plannerImported = 0;
+  /** Exams, class book and released grades; grades are written to the grade book like Flutter does on sync. */
+  async loadPlanner(): Promise<void> {
+    const load = this.gateway.plannerData?.bind(this.gateway);
+    const book = this.workspace;
+    if (!load || !book || !this.connected || this.plannerLoading) return;
+    this.plannerLoading = true;
+    this.plannerImported = 0;
+    const today = new Date();
+    const day = (offset: number) =>
+      this.stamp(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset));
+    try {
+      const [data, recent] = await Promise.all([
+        load(day(-365), day(90)),
+        this.gateway.week(day(-14), day(0)).catch(() => undefined),
+      ]);
+      if (book !== this.workspace) return;
+      this.plannerLessons = (recent?.lessons ?? []).map((lesson) => ({
+        date: lesson.date,
+        startTime: lesson.startTime,
+        subject: lesson.subjects[0]?.name ?? "",
+        cancelled: lessonKind(lesson) === "cancelled",
+      }));
+      const changes = importChanges(book.grades(), new Set(book.dismissedExams()), data.exams, data.grades, today);
+      for (const entry of changes) book.saveGrade(entry);
+      this.plannerImported = changes.length;
+      this.plannerData = data;
+      if (changes.length) this.workspaceChanged();
+    } catch {
+      this.plannerData = null;
+    } finally {
+      this.plannerLoading = false;
+      this.changeDetector.markForCheck();
+    }
+  }
   get homeChanges(): Lesson[] {
     return upcomingChanges(this.homeLessons, new Date());
   }
@@ -1841,6 +1883,7 @@ export class SchoolShell {
       /* Local memory remains available. */
     }
     this.workspace = new PersonalWorkspace(id, storage);
+    this.plannerData = null;
     if (this.login.server && this.login.school && this.login.username) {
       this.profiles.remember({ id, server: this.login.server, school: this.login.school, username: this.login.username });
       this.knownProfiles = this.profiles.list();
@@ -2064,6 +2107,7 @@ export class SchoolShell {
     this.mobileNav = false;
     this.error = "";
     if (view === "home") void this.loadHomeExtras();
+    if (view === "planner") void this.loadPlanner();
     if (
       view === "eduvidual" &&
       !this.eduLoaded &&
@@ -2862,6 +2906,7 @@ export class SchoolShell {
     } finally {
       this.connected = false;
       this.workspace = null;
+      this.plannerData = null;
       this.lessonNoteEditor = undefined;
       this.rememberLogin = false;
       this.eduLoaded = false;

@@ -743,6 +743,16 @@
               <p>{{ t.plannerHint }}</p>
             </div>
           </div>
+          <exam-planner
+            *ngIf="workspace as profile"
+            [workspace]="profile"
+            [language]="language"
+            [data]="plannerData"
+            [lessons]="plannerLessons"
+            [loading]="plannerLoading"
+            [importedCount]="plannerImported"
+            (changed)="workspaceChanged()"
+          />
           <personal-panel
             *ngIf="workspace as profile"
             [workspace]="profile"
