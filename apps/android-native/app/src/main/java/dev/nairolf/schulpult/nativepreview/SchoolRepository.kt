@@ -70,6 +70,7 @@ class SchoolRepository {
         var session: EduvidualSession? = null
     }
     private var eduvidual: EduvidualConnection? = null
+    private val eduWrites = Mutex()
     private fun rpc(method: String, params: JSONObject, retry: Boolean = true): Any? {
         val c = credentials ?: error("Not connected")
         val r = request("${base(c.server)}/WebUntis/jsonrpc.do?school=${encoded(c.school)}", JSONObject().put("id","1").put("jsonrpc","2.0").put("method",method).put("params",params).toString(), headers=if(cookie.isNotEmpty()) mapOf("Cookie" to cookie) else emptyMap())
@@ -232,6 +233,43 @@ class SchoolRepository {
         EduvidualActivities.submission(response)
     }
 
+    private fun eduWriteState(session: EduvidualSession, courseId: Long, assignmentId: Long): EduWriteState {
+        val assignments = eduCall(session, "mod_assign_get_assignments", mapOf("courseids[0]" to courseId.toString())) as JSONObject
+        val status = eduCall(session, "mod_assign_get_submission_status", mapOf("assignid" to assignmentId.toString())) as JSONObject
+        return EduWrite.parse(assignments, status, courseId, assignmentId)
+    }
+
+    internal suspend fun eduEditState(courseId: Long, assignmentId: Long): EduWriteState =
+        eduRead { eduWriteState(it, courseId, assignmentId) }
+
+    internal suspend fun eduWrite(courseId: Long, assignmentId: Long, text: String?, accepted: Boolean) = eduWrites.withLock {
+        val connection = eduvidual ?: throw EduvidualUnavailable()
+        require(courseId > 0 && assignmentId > 0 && (text == null || text.length <= 12000))
+        // Reads may renew the token; the write itself is deliberately never retried.
+        val (session, state) = eduRead { it to eduWriteState(it, courseId, assignmentId) }
+        if (text != null) {
+            check(state.drafts && state.textEnabled && state.canEdit)
+        } else {
+            check(state.drafts && state.canSubmit && (!state.statement || accepted))
+        }
+        val function = if (text != null) "mod_assign_save_submission" else "mod_assign_submit_for_grading"
+        val fields = if (text != null) mapOf("assignmentid" to assignmentId.toString(), "plugindata[onlinetext_editor][text]" to EduWrite.html(text), "plugindata[onlinetext_editor][format]" to "1", "plugindata[onlinetext_editor][itemid]" to "0")
+        else mapOf("assignmentid" to assignmentId.toString(), "acceptsubmissionstatement" to if (accepted) "1" else "0")
+        try {
+            withContext(Dispatchers.IO) {
+                check(eduvidual === connection)
+                EduWrite.checkResponse(eduCall(session, function, fields))
+            }
+            check(eduvidual === connection)
+            val confirmed = eduRead { eduWriteState(it, courseId, assignmentId) }
+            check(if (text != null) confirmed.state == "draft" && confirmed.html == EduWrite.html(text) else confirmed.state == "submitted")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw EduWriteUncertain()
+        }
+    }
+
     private suspend fun <T> eduRead(read: suspend (EduvidualSession) -> T): T {
         val connection = eduvidual ?: throw EduvidualUnavailable()
         suspend fun authenticate(expired: EduvidualSession? = null): EduvidualSession = connection.renewal.withLock {
@@ -274,7 +312,7 @@ class SchoolRepository {
                 else -> error("Eduvidual request failed")
             }
         }
-        check(value is JSONObject || value is JSONArray) { "Invalid Eduvidual response" }
+        check(value is JSONObject || value is JSONArray || value === JSONObject.NULL) { "Invalid Eduvidual response" }
         return value
     }
 

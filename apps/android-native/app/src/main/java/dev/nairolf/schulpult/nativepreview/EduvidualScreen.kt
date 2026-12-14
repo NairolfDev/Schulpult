@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -21,6 +22,7 @@ private data class EduvidualPage(
     val id: Long,
     val list: EduvidualList? = null,
     val assignment: EduvidualItem? = null,
+    val courseId: Long = 0,
 )
 
 @Composable
@@ -36,6 +38,7 @@ internal fun EduvidualScreen(
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     var history by remember { mutableStateOf(emptyList<EduvidualPage>()) }
     val page = history.lastOrNull()
     fun t(de: String, en: String) = if (english) en else de
@@ -53,6 +56,14 @@ internal fun EduvidualScreen(
         var loading by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf<DetailFailure?>(null) }
         var refresh by remember { mutableIntStateOf(0) }
+        var editState by remember { mutableStateOf<EduWriteState?>(null) }
+        var draftText by remember { mutableStateOf("") }
+        var initialized by remember { mutableStateOf(false) }
+        var writing by remember { mutableStateOf(false) }
+        var uncertain by remember { mutableStateOf(false) }
+        var message by remember { mutableStateOf("") }
+        var confirm by remember { mutableStateOf(false) }
+        var accepted by remember { mutableStateOf(false) }
         LaunchedEffect(page, cache, refresh) {
             if (page == null || page.list == null && page.assignment == null) return@LaunchedEffect
             failure = null
@@ -67,6 +78,13 @@ internal fun EduvidualScreen(
                     val loaded = repository.eduSubmission(page.id)
                     cache?.saveSubmission(page.id, loaded)
                     submission = loaded
+                    try {
+                        val edit = repository.eduEditState(page.courseId, page.id)
+                        editState = edit
+                        if (!initialized) { draftText = plain(edit.html); initialized = true }
+                        if (uncertain) { uncertain = false; message = "" }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { editState = null }
                 }
                 loadedAt = Instant.now()
                 stale = false
@@ -139,6 +157,46 @@ internal fun EduvidualScreen(
                             if (status.grade.isNotEmpty()) Text(t("Bewertung · ${plain(status.grade)}", "Grade · ${plain(status.grade)}"))
                         }
                     }
+                    item {
+                        val edit = editState
+                        if (edit != null && !stale && failure == null) {
+                            val changed = edit.textEnabled && draftText.trim() != plain(edit.html).trim()
+                            if (edit.drafts && edit.textEnabled && edit.canEdit) {
+                                OutlinedTextField(value = draftText, onValueChange = { draftText = it.take(12000) }, modifier = Modifier.fillMaxWidth(), label = { Text(t("Online-Text", "Online text")) }, minLines = 4, enabled = !writing && !uncertain)
+                                Button(enabled = changed && !writing && !loading && !uncertain, onClick = {
+                                    writing = true; message = ""
+                                    scope.launch {
+                                        try { repository.eduWrite(page.courseId, page.id, draftText, false); message = t("Entwurf auf Eduvidual gespeichert.", "Draft saved on Eduvidual."); refresh++ }
+                                        catch (cancelled: CancellationException) { throw cancelled }
+                                        catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
+                                        catch (_: Exception) { message = t("Speichern nicht möglich. Bitte aktualisieren.", "Cannot save. Please refresh.") }
+                                        finally { writing = false }
+                                    }
+                                }) { Text(t("Entwurf speichern", "Save draft")) }
+                            }
+                            if (edit.drafts && edit.canSubmit) Button(enabled = !changed && !writing && !loading && !uncertain, onClick = { accepted = false; confirm = true }) { Text(t("Zur Bewertung einreichen", "Submit for grading")) }
+                        }
+                        if (message.isNotBlank()) Text(message)
+                        if (uncertain) TextButton(enabled = !loading, onClick = { refresh++ }) { Text(t("Abgabestatus prüfen", "Check submission status")) }
+                        if (confirm && edit != null) AlertDialog(
+                            onDismissRequest = { confirm = false }, title = { Text(t("Abgabe bestätigen", "Confirm submission")) },
+                            text = { Column {
+                                Text(t("Den gespeicherten Entwurf zur Bewertung einreichen?", "Submit the saved draft for grading?"))
+                                if (edit.statement) Row { Checkbox(checked = accepted, onCheckedChange = { accepted = it }); Text(t("Ich bestätige, dass dies meine eigene Arbeit ist.", "I confirm this is my own work.")) }
+                            } },
+                            confirmButton = { TextButton(enabled = !edit.statement || accepted, onClick = {
+                                confirm = false; writing = true; message = ""
+                                scope.launch {
+                                    try { repository.eduWrite(page.courseId, page.id, null, accepted); message = t("Abgabe auf Eduvidual bestätigt.", "Submission confirmed on Eduvidual."); refresh++ }
+                                    catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
+                                    catch (_: Exception) { message = t("Einreichen nicht möglich. Bitte aktualisieren.", "Cannot submit. Please refresh.") }
+                                    finally { writing = false }
+                                }
+                            }) { Text(t("Einreichen", "Submit")) } },
+                            dismissButton = { TextButton(onClick = { confirm = false }) { Text(t("Abbrechen", "Cancel")) } },
+                        )
+                    }
                 } else if (page.list == null) {
                     val categories = listOf(EduvidualList.ASSIGNMENTS, EduvidualList.FORUMS, EduvidualList.QUIZZES, EduvidualList.GRADES)
                     items(categories) { category ->
@@ -154,7 +212,7 @@ internal fun EduvidualScreen(
                         if (stale) loadedAt?.let { SavedAt(it, english) }
                         when (failure) {
                             DetailFailure.UNAVAILABLE -> Text(
-                                t("Diese Funktion ist f�r dein Eduvidual-Konto nicht verf�gbar.", "This feature is unavailable for your Eduvidual account."),
+                                t("Diese Funktion ist für dein Eduvidual-Konto nicht verfügbar.", "This feature is unavailable for your Eduvidual account."),
                                 color = MaterialTheme.colorScheme.error,
                             )
                             DetailFailure.LOADING -> Text(
@@ -175,7 +233,7 @@ internal fun EduvidualScreen(
                     if (data.isEmpty()) item { Text(t("Keine Einträge gefunden.", "No entries found.")) }
                     items(data, key = { it.id }) { row ->
                         val target = when (list) {
-                            EduvidualList.ASSIGNMENTS -> EduvidualPage(row.title, row.id, assignment = row)
+                            EduvidualList.ASSIGNMENTS -> EduvidualPage(row.title, row.id, assignment = row, courseId = page.id)
                             EduvidualList.FORUMS -> EduvidualPage(row.title, row.id, EduvidualList.DISCUSSIONS)
                             EduvidualList.DISCUSSIONS -> EduvidualPage(row.title, row.id, EduvidualList.POSTS)
                             EduvidualList.QUIZZES -> EduvidualPage(row.title, row.id, EduvidualList.ATTEMPTS)
@@ -201,7 +259,7 @@ private enum class DetailFailure { UNAVAILABLE, LOADING }
 private fun SavedAt(at: Instant, english: Boolean) {
     val date = eduvidualDate(at, english)
     Text(
-        if (english) "Saved data � $date" else "Gespeicherte Daten � $date",
+        if (english) "Saved data · $date" else "Gespeicherte Daten · $date",
         style = MaterialTheme.typography.bodySmall,
     )
 }
