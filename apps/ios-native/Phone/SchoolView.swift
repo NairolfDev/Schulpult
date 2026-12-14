@@ -745,6 +745,12 @@ struct SchoolView: View {
             courseCacheScope?.invalidate()
             await client.disconnectEduvidual()
             resetEduvidualView()
+            // Abgaben des getrennten Kontos dürfen weder erinnern noch auf der Uhr stehen bleiben.
+            reminderDeadlines = []
+            await refreshExtraReminders()
+            if syncToWatch, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
+                refreshUpcoming(currentLessons: lessons, currentWeek: week)
+            }
         } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
     }
 
