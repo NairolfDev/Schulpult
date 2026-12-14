@@ -46,6 +46,10 @@ class NowNextTileService : TileService() {
             builder.addTimelineEntry(entry(empty("Schulpult", WearTexts("").openPhone), null, null))
             return builder.build()
         }
+        if (payload.transferOff) {
+            builder.addTimelineEntry(entry(empty("Schulpult", payload.texts.transferOff), null, null))
+            return builder.build()
+        }
         val boundaries = payload.boundariesAfter(now, MAX_ENTRIES)
         var from = now
         for (until in boundaries + listOf<Long?>(null)) {
@@ -101,6 +105,11 @@ class NowNextTileService : TileService() {
                 column.addContent(detail(listOf(next.room, texts.from(payload.time(next.start)))))
             }
             else -> return empty("Schulpult", if (payload.lessons.isEmpty()) texts.noLessons else texts.openPhone)
+        }
+        // The same note the app shows: saved data is marked as saved.
+        if (payload.status(now) == WearStatus.STALE) {
+            column.addContent(gap(6f))
+            column.addContent(detail(listOf(texts.staleShort)))
         }
         return column.build()
     }

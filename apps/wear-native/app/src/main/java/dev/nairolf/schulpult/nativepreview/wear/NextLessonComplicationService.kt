@@ -111,18 +111,23 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
                 }
                 shortText = plain(texts.free)
                 shortTitle = "Schulpult"
-                longText = if (payload == null) texts.openPhone else texts.noLessons
+                longText = when {
+                    payload == null -> texts.openPhone
+                    payload.transferOff -> texts.transferOff
+                    else -> texts.noLessons
+                }
                 longTitle = "Schulpult"
                 description = longText
             }
         }
+        val saved = payload?.status(time) == WearStatus.STALE
         return when (type) {
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(plain(longText), plain(description))
-                .setTitle(plain(longTitle))
+                .setTitle(plain(if (saved) texts.staleShort else longTitle))
                 .setMonochromaticImage(icon())
                 .setTapAction(tap)
                 .build()
-            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(shortText, plain(description))
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(shortText, plain(if (saved) "$description, ${texts.staleShort}" else description))
                 .apply { if (shortTitle.isNotEmpty()) setTitle(plain(shortTitle)) }
                 .setMonochromaticImage(icon())
                 .setTapAction(tap)

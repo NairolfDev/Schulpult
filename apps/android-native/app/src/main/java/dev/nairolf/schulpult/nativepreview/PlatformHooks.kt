@@ -34,6 +34,11 @@ object PlatformHooks {
         val app = context.applicationContext
         app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(SNAPSHOT, encoded).putString("weekly", weekly.toString()).apply()
         refreshWidgets(app)
+        // The device option only stops the watch transfer; phone widgets keep working.
+        if (wearTransferEnabled(app)) sendToWear(app, encoded)
+    }
+
+    private suspend fun sendToWear(app: Context, encoded: String) {
         val request = PutDataMapRequest.create(WEAR_PATH).apply {
             dataMap.putString("payload", encoded)
         }.asPutDataRequest().setUrgent()
@@ -43,6 +48,33 @@ object PlatformHooks {
                 .addOnFailureListener { error -> if (continuation.isActive) continuation.resumeWithException(error) }
         }
     }
+
+    /** Device option (not part of the cloud sync): send data to the watch. On by default. */
+    fun wearTransferEnabled(context: Context): Boolean = context.applicationContext
+        .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean("wear_transfer", true)
+
+    /** Off replaces the watch copy with an empty payload the watch reports as "turned off"; on sends the saved snapshot again. Silent without a watch. */
+    suspend fun setWearTransfer(context: Context, enabled: Boolean) {
+        val app = context.applicationContext
+        app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean("wear_transfer", enabled).commit()
+        try {
+            if (!enabled) {
+                sendToWear(app, emptyWearPayload(wearLanguage(app), java.time.LocalDateTime.now(), off = true).toString())
+            } else {
+                val snapshot = cachedTimetable(app) ?: return
+                publishTimetable(app, snapshot, cachedWeeklyTimetable(app) ?: return)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The option is saved; the watch catches up at the next sync.
+        }
+    }
+
+    /** A newer, empty v1 payload. With [off] the watch shows that the transfer is turned off on the phone. */
+    internal fun emptyWearPayload(language: String, at: java.time.LocalDateTime, off: Boolean): JSONObject =
+        JSONObject().put("v", 1).put("at", at.toString()).put("lang", language).put("days", org.json.JSONArray())
+            .also { if (off) it.put("off", 1) }
 
     /** Sets or removes ("null") the watch extras "due" and "abs" and resends the saved snapshot. Silent without a watch or snapshot. */
     suspend fun updateWearExtras(context: Context, key: String, value: JSONObject?) {
@@ -63,6 +95,7 @@ object PlatformHooks {
 
     /** Absence sum for the watch, fetched on its own so every refresh (not only the absence screen) updates it. Null keeps the previous value. */
     suspend fun wearAbsence(context: Context, repository: SchoolRepository, credentials: Credentials, today: LocalDate = LocalDate.now()): JSONObject? = try {
+        if (!wearTransferEnabled(context)) return null
         val profile = NativeProfileSync.profileId(credentials.server, credentials.school, credentials.username)
         val limit = context.applicationContext.getSharedPreferences("native_settings", Context.MODE_PRIVATE).getInt("absenceThresholdHours:$profile", 32)
         WearExtras.absenceFrom(repository.modules(today, absenceOnly = true), limit, today)
@@ -91,18 +124,8 @@ object PlatformHooks {
 
     /** Replaces the watch copy with an empty, newer payload on sign-out. */
     suspend fun clearWearTimetable(context: Context) {
-        val snapshot = JSONObject().put("v", 1)
-            .put("at", java.time.LocalDateTime.now().toString())
-            .put("lang", wearLanguage(context))
-            .put("days", org.json.JSONArray())
-        val request = PutDataMapRequest.create(WEAR_PATH).apply {
-            dataMap.putString("payload", snapshot.toString())
-        }.asPutDataRequest().setUrgent()
-        suspendCancellableCoroutine<Unit> { continuation ->
-            Wearable.getDataClient(context.applicationContext).putDataItem(request)
-                .addOnSuccessListener { if (continuation.isActive) continuation.resume(Unit) }
-                .addOnFailureListener { error -> if (continuation.isActive) continuation.resumeWithException(error) }
-        }
+        val app = context.applicationContext
+        sendToWear(app, emptyWearPayload(wearLanguage(app), java.time.LocalDateTime.now(), off = !wearTransferEnabled(app)).toString())
     }
 
     /** Build the same v1 payload for foreground and background fetches. */

@@ -84,6 +84,8 @@ private fun Timetable(context: Context) {
         item { Text("Schulpult", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
         if (snapshot == null) {
             item { Text(texts.openPhone, textAlign = TextAlign.Center, color = Color.LightGray, fontSize = 12.sp) }
+        } else if (snapshot.transferOff) {
+            item { Text(texts.transferOff, textAlign = TextAlign.Center, color = Color.LightGray, fontSize = 12.sp) }
         } else {
             val state = snapshot.at(now)
             val today = snapshot.day(now)
@@ -142,7 +144,7 @@ private fun Timetable(context: Context) {
                 }
             }
             snapshot.absence?.let { absence -> item { WearInfo(texts.absences, "${absence.hours} / ${absence.threshold}") } }
-            if (snapshot.isStale(now)) item { Text(texts.stale, color = Color.LightGray, fontSize = 10.sp, textAlign = TextAlign.Center) }
+            texts.note(snapshot.status(now))?.let { note -> item { Text(note, color = Color.LightGray, fontSize = 10.sp, textAlign = TextAlign.Center) } }
         }
     }
 }
