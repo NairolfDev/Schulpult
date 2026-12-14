@@ -19,7 +19,7 @@ struct AbsenceYearView: View {
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     private var calendar: Calendar { .current }
-    private var year: ClosedRange<Int> { AbsenceStats.schoolYear(containing: Date(), calendar: calendar) }
+    private var year: ClosedRange<Int> { school.schoolYear(containing: Date(), calendar: calendar) }
     private var today: Int { AbsenceStats.number(Date(), calendar) }
 
     private func label(_ filter: Filter) -> String {

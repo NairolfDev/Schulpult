@@ -28,6 +28,11 @@ struct SchoolHoliday: Equatable {
 struct SchoolCalendar: Equatable {
     var grid: [TimegridSlot] = []
     var holidays: [SchoolHoliday] = []
+    /// Schuljahr aus WebUntis; ohne Angabe gilt die weite Näherung 1.9. bis 15.7.
+    var year: ClosedRange<Int>? = nil
+    func schoolYear(containing today: Date, calendar: Calendar = .current) -> ClosedRange<Int> {
+        year ?? AbsenceStats.schoolYear(containing: today, calendar: calendar)
+    }
 }
 
 struct AbsenceSummary: Equatable {
@@ -166,6 +171,12 @@ enum AbsenceStats {
             guard let start = date(item["startDate"]), let end = date(item["endDate"]), end >= start else { return nil }
             return SchoolHoliday(start: start, end: end)
         }.sorted { $0.start < $1.start }
+    }
+
+    /// Schuljahr aus WebUntis (getCurrentSchoolyear); nil, wenn es fehlt oder unbrauchbar ist.
+    static func schoolYear(from result: Any?) -> ClosedRange<Int>? {
+        guard let object = result as? [String: Any], let start = date(object["startDate"]), let end = date(object["endDate"]), end >= start else { return nil }
+        return start...end
     }
 
     static func summary(_ entries: [AbsenceEntry], year: ClosedRange<Int>, calendar: Calendar = .current, school: SchoolCalendar = SchoolCalendar()) -> AbsenceSummary {

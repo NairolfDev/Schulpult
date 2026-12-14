@@ -597,11 +597,11 @@ struct SchoolView: View {
             reminderLessons = visible + following
             await refreshSchoolReminders()
             // Nur erfolgreich geladene Bereiche ersetzen den bisherigen Stand.
-            let year = AbsenceStats.schoolYear(containing: Date(), calendar: calendar)
+            let school = await client.untisSchoolCalendar()
+            let year = school.schoolYear(containing: Date(), calendar: calendar)
             let exams = try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))
             let homework = try? await client.untisModule(.homeworks, from: today, through: Self.dateNumber(examsEnd))
             let absences = try? await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
-            let school = await client.untisSchoolCalendar()
             let deadlines = try? await client.eduvidualOpenDeadlines()
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             if let exams { reminderExams = exams }

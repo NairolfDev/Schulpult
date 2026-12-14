@@ -91,9 +91,9 @@ struct UntisModulesView: View {
         func number(_ date: Date) -> Int { let c = calendar.dateComponents([.year, .month, .day], from: date); return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0) }
         do {
             if requested == .absences {
-                let year = AbsenceStats.schoolYear(containing: now, calendar: calendar)
-                let rows = try await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
                 let calendarData = await client.untisSchoolCalendar()
+                let year = calendarData.schoolYear(containing: now, calendar: calendar)
+                let rows = try await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
                 guard requested == module else { return }
                 absenceEntries = rows
                 schoolCalendar = calendarData
