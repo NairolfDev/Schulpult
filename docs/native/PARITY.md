@@ -70,13 +70,21 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
   - Healthcheck, sauberes Herunterfahren, Raspberry-Pi-Anleitung.
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
+## Runde 4 am 15. Dezember 2026 (Claude, gemergt in `native`)
+
+- Web und Desktop ([#83](https://github.com/NairolfDev/Schulpult/pull/83)): Sicherung exportieren und importieren im Flutter-Format.
+- Android ([#85](https://github.com/NairolfDev/Schulpult/pull/85)): Planer mit Prüfungen, Lernplan, Unterlagen und Klassenbuch; Notizen aus dem Stundenplan; WebUntis-Notenimport und Prüfungsfragen; Entschuldigung vorausgefüllt mit Tagesauswahl; Sicherung; Startkarten Neuigkeiten, Ferien und Nachrichten; Suche über Prüfungen, Hausübungen und Nachrichten.
+- Wear OS ([#84](https://github.com/NairolfDev/Schulpult/pull/84)): Verbindungsstatus über NodeClient, einheitliche Zustände in App, Tile und Komplikation, Abmelde-Marker.
+- iOS ([#82](https://github.com/NairolfDev/Schulpult/pull/82)): Abgehakte Hausübungen ohne Erinnerung, WebUntis-Notenimport und Prüfungsfragen, Fehlzeiten melden, erweiterte Morgenübersicht, Sicherung.
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
 ## Web
 
 - [ ] Download von Kursdateien und behaltenen Dateien gegen echtes Eduvidual prüfen (CORS). Gesamtgrenze für den Offline-Speicher. Vollständiges Feedback, Quizdetails und Browserstart, Kalender, Kursfortschritt und Forenanhänge ergänzen.
 - [ ] Wiederanmeldung, Widerruf und manuelles Leeren des Caches gemäß Browser-Speichergrenzen vervollständigen.
-- [ ] Planer mit Lernplan, Unterlagen und Klassenbuch verbinden. WebUntis-Noten importieren, Prüfungsfragen und Sicherungen ergänzen.
+- [ ] Planer mit Lernplan, Unterlagen und Klassenbuch verbinden. WebUntis-Noten importieren und Prüfungsfragen ergänzen.
 - [ ] Oberfläche für die weiteren gesyncten Einstellungen und Startkarten (Nachrichten, Fehlzeiten, Ferien, Eduvidual …). Schul- und Schülerdaten der Entschuldigung syncen. Austausch mit Flutter prüfen.
-- [ ] Startkarte „Heute an der Schule“, Profilwechsel ohne erneutes Passwort, Sicherungsimport und Browser-Erinnerungen ergänzen.
+- [ ] Startkarte „Heute an der Schule“, Profilwechsel ohne erneutes Passwort und Browser-Erinnerungen ergänzen.
 
 ## Desktop für Windows, macOS und Linux
 
@@ -87,24 +95,24 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 ## Android
 
 - [ ] Kalender, Materialdateien und Speicherverwaltung ergänzen. Offline-Warteschlange für Dateientwürfe. Erinnerungs-Tipp öffnet bisher den Bereich, nicht die einzelne Abgabe.
-- [ ] Planer um Lernplan, Unterlagen und Klassenbuch ergänzen; Notizen direkt aus dem Stundenplan. WebUntis-Notenimport und Prüfungsfragen ergänzen.
-- [ ] Vorausgefüllte Schuldaten und genaue Tagesauswahl für Entschuldigungen bei mehrtägigen Einträgen ergänzen. Das Fehlzeitenwidget braucht Unterrichtseinheiten und den Druckzugang.
+- [ ] Unterlagen-Dateien herunterladen und nach Fach gruppieren. Prüfungsfragen als Dialog beim Start, Einstellung gradePromptsEnabled im Sync. Nachrichten öffnen und lesen.
+- [ ] Das Fehlzeitenwidget braucht Unterrichtseinheiten und den Druckzugang.
 - [ ] Wiederaufbau nach Neustart und Zustellung der Erinnerungen auf einem Gerät prüfen. Hintergrundänderungen nach Ereignistyp unterscheiden. Schnelleinstellungen und App-Kurzaktionen vervollständigen.
 - [ ] Gerätesync für verbleibende Einstellungen und Startkarten ausbauen und den Austausch von Einstellungen, Noten und Planerdaten mit Flutter prüfen.
-- [ ] Mehrprofilverwaltung und Kalenderintegration ergänzen. Startkarten Neuigkeiten, Ferien und Nachrichten mit Inhalt füllen. Suche um Nachrichten, Prüfungen und Hausübungen erweitern.
+- [ ] Mehrprofilverwaltung und Kalenderintegration ergänzen.
 
 ## Wear OS
 
 - [ ] App, Tile und Komplikation mit aktuellen, leeren und veralteten Daten auf einer gekoppelten Uhr prüfen.
-- [ ] Verbindungsstatus über NodeClient statt nur über das Datenalter (36 h) erkennen.
+- [ ] Eigenes Abmelde-Markerfeld im Telefonformat (heute ist ein leerer Stand nicht von „abgemeldet“ unterscheidbar).
 
 ## iOS
 
 - [ ] Kursfortschritt, Kalender, Materialdateien und Speicherverwaltung ergänzen.
-- [ ] Abgehakte Hausübungen sollen Erinnerungen unterdrücken. Notenimport und Prüfungsfragen ergänzen.
-- [ ] Fehlzeiten: Melden ergänzen. PDF-Layout und Drucken auf dem Gerät prüfen.
-- [ ] Die Morgenübersicht um weitere Planerdaten erweitern. Lokale Zustellung auf dem Gerät abnehmen.
-- [ ] Gerätesync für weitere Einstellungen; Profile, Startseite, Sicherung und Kalender vervollständigen; Suche um Nachrichten und Materialien erweitern. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
+- [ ] Mehrprofilverwaltung (CredentialVault und SchoolView kennen nur ein Login). Prüfungsfragen mit dem ganzen Stundenplan statt zwei Wochen.
+- [ ] Fehlzeiten: PDF-Layout und Drucken auf dem Gerät prüfen.
+- [ ] Lokale Zustellung der Morgenübersicht auf dem Gerät abnehmen.
+- [ ] Gerätesync für weitere Einstellungen; Startseite und Kalender vervollständigen; Suche um Nachrichten und Materialien erweitern. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
 
 ## watchOS
 
