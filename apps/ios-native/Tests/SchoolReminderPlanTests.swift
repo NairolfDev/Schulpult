@@ -103,3 +103,34 @@ final class SchoolReminderPlanTests: XCTestCase {
         XCTAssertThrowsError(try EduvidualDeadline.parse(Data(#"{"exception":"x"}"#.utf8), courseID: 3, course: ""))
     }
 }
+
+final class BriefingExtrasTests: XCTestCase {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    func testBriefingListsPlannerDataOfTheDay() {
+        let lessons = [SchoolLesson(id: 1, date: 20261216, startTime: 800, endTime: 850, subject: "DBI", room: "R1", teacher: "T", code: nil)]
+        var done = UntisModuleItem(id: "1", title: "NVS", date: 20261216, details: [], subject: "", startTime: 0, completed: false)
+        done.rawID = 5
+        var open = UntisModuleItem(id: "2", title: "DBI", date: 20261216, details: [], subject: "", startTime: 0)
+        open.rawID = 6
+        let other = UntisModuleItem(id: "3", title: "POS", date: 20261217, details: [], subject: "", startTime: 0)
+        let exam = UntisModuleItem(id: "4", title: "Test 1", date: 20261216, details: [], subject: "AM", startTime: 800)
+        let due = calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 10))!
+        var task = PlannerTask(); task.title = "Lernen"; task.due = PlannerDates.string(due)
+        var finished = task; finished.done = true
+        let extras = BriefingExtras(exams: [exam], homework: [done, open, other], homeworkDone: [5],
+                                    deadlines: [EduvidualDeadline(id: 1, course: "DBI", name: "Abgabe 1", due: due, cutoff: nil)],
+                                    todos: [task, finished])
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 8))!
+        let german = TimetableReminder.plan(lessons, after: now, calendar: calendar, language: "de", briefingMinute: 405, lead: nil, extras: extras)
+        XCTAssertEqual(german.first?.detail, "1 Stunden · Erster Raum · R1 · HÜ fällig: DBI · Prüfung: AM · Eduvidual: Abgabe 1 · 1 Aufgabe fällig")
+        let english = TimetableReminder.plan(lessons, after: now, calendar: calendar, language: "en", briefingMinute: 405, lead: nil, extras: extras)
+        XCTAssertEqual(english.first?.detail, "1 lessons · First room · R1 · Homework due: DBI · Exam: AM · Eduvidual: Abgabe 1 · 1 task due")
+        let plain = TimetableReminder.plan(lessons, after: now, calendar: calendar, language: "en", briefingMinute: 405, lead: nil)
+        XCTAssertEqual(plain.first?.detail, "1 lessons · First room · R1")
+    }
+}
