@@ -17,6 +17,7 @@ struct GradeBookView: View {
     let username: String
     let language: String
     let profileRevision: Int
+    var lessons: [SchoolLesson] = []
     let profileChanged: () -> Void
     private let store = GradeBookStore()
     @State private var book = GradeBook()
@@ -47,6 +48,7 @@ struct GradeBookView: View {
                 }
             }
             if ready {
+                questions
                 overview
                 entries
                 if !subjects.isEmpty { calculator }
@@ -90,6 +92,40 @@ struct GradeBookView: View {
         }
     }
 
+    @ViewBuilder private var questions: some View {
+        let open = book.prompts(lessons: lessons, now: .now)
+        if !open.isEmpty {
+            Section(tr("Offene Fragen", "Open questions")) {
+                ForEach(open) { prompt in
+                    let name = [prompt.entry.subject, prompt.entry.title].filter { !$0.isEmpty }.joined(separator: " ")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(prompt.kind == .estimate ? tr("Wie ist \(name) gelaufen?", "How did \(name) go?")
+                                                      : tr("Hast du das Ergebnis von \(name) schon?", "Do you have the result of \(name) yet?"))
+                        HStack {
+                            Button(tr("Eintragen", "Enter")) { editing = prompt.entry }
+                            if prompt.kind == .result {
+                                Button(tr("Noch nicht zurück", "Not returned yet")) { update(prompt.entry) { $0.lastResultPromptDate = Self.dayNumber() } }
+                            }
+                            Button(tr("Nicht verfolgen", "Skip"), role: .destructive) { update(prompt.entry) { $0.status = "skipped" } }
+                        }.buttonStyle(.borderless).font(.footnote)
+                    }
+                }
+            }
+        }
+    }
+
+    private static func dayNumber() -> Int {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+    }
+
+    private func update(_ entry: GradeEntry, _ change: (inout GradeEntry) -> Void) {
+        var next = book
+        guard let index = next.entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        change(&next.entries[index])
+        _ = save(next)
+    }
+
     private var overview: some View {
         Section(tr("Übersicht", "Overview")) {
             if !averages.isEmpty { LabeledContent(tr("Gesamtschnitt", "Overall average"), value: number(averages.reduce(0, +) / Double(averages.count))) }
@@ -110,8 +146,7 @@ struct GradeBookView: View {
                     .buttonStyle(.plain)
             }.onDelete { offsets in
                 let ids = Set(offsets.map { sorted[$0].id })
-                var next = book
-                next.entries.removeAll { ids.contains($0.id) }
+                let next = book.removing(ids: ids)
                 _ = save(next)
             }
             Button { editing = GradeEntry() } label: { Label(tr("Note hinzufügen", "Add grade"), systemImage: "plus") }

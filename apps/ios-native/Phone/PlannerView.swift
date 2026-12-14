@@ -7,6 +7,7 @@ struct PlannerView: View {
     let username: String
     let language: String
     let profileRevision: Int
+    var lessons: [SchoolLesson] = []
     let profileChanged: () -> Void
     private let store = PlannerStore()
     @State private var data = PlannerData()
@@ -37,7 +38,7 @@ struct PlannerView: View {
             Section {
                 NavigationLink {
                     GradeBookView(server: server, school: school, username: username, language: language,
-                                  profileRevision: profileRevision, profileChanged: profileChanged)
+                                  profileRevision: profileRevision, lessons: lessons, profileChanged: profileChanged)
                 } label: {
                     Label(tr("Notenbuch", "Gradebook"), systemImage: "list.number")
                 }

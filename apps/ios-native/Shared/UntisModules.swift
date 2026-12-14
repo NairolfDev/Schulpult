@@ -21,6 +21,10 @@ struct UntisModuleItem: Identifiable {
     let startTime: Int
     var completed = false
     var rawID = 0
+    var endTime = 0
+    var name = ""
+    var examType = ""
+    var mark = ""
 }
 
 enum UntisModuleParser {
@@ -65,7 +69,10 @@ enum UntisModuleParser {
             return UntisModuleItem(id: "\(number(item["id"]))-\(index)", title: title, date: date,
                                    details: details.filter { !$0.isEmpty && $0 != title },
                                    subject: string(item["subject"]), startTime: number(item["startTime"]),
-                                   completed: item["completed"] as? Bool ?? false, rawID: number(item["id"]))
+                                   completed: item["completed"] as? Bool ?? false, rawID: number(item["id"]),
+                                   endTime: number(item["endTime"]), name: module == .exams ? string(item["name"]) : "",
+                                   examType: module == .exams ? string(item["examType"]) : "",
+                                   mark: module == .exams ? Self.examMark(item["grade"]) : "")
         }
     }
 
@@ -77,5 +84,19 @@ enum UntisModuleParser {
             guard WatchDate.parse(date) != nil, !subject.isEmpty else { return nil }
             return WatchExam(date: date, sub: subject, title: item.title == subject ? nil : item.title)
         }.first
+    }
+}
+
+extension UntisModuleParser {
+    /// Angezeigte Note einer Prüfung (wie `UntisExam._examGrade`).
+    static func examMark(_ raw: Any?) -> String {
+        func text(_ value: Any?) -> String {
+            if let value = value as? String { return value }
+            if let value = value as? NSNumber { return value.stringValue }
+            return ""
+        }
+        guard let map = raw as? [String: Any] else { return text(raw).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let value = (map["mark"] as? [String: Any]).map { $0["name"] } ?? (map["name"] ?? map["markDisplayValue"])
+        return text(value).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

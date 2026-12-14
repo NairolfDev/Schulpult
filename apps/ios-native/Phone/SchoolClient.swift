@@ -202,17 +202,30 @@ actor SchoolClient {
     }
 
     private func untisModuleData(_ module: UntisModule, from: Int, through: Int) async throws -> Data {
-        guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
-        guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
-        switch module {
-        case .exams: url.path = "/WebUntis/api/exams"
-        case .homeworks: url.path = "/WebUntis/api/homeworks/lessons"
-        case .absences: url.path = "/WebUntis/api/classreg/absences/students"
-        }
         var query = [URLQueryItem(name: "startDate", value: String(from)), URLQueryItem(name: "endDate", value: String(through))]
+        let path: String
+        switch module {
+        case .exams: path = "/WebUntis/api/exams"
+        case .homeworks: path = "/WebUntis/api/homeworks/lessons"
+        case .absences: path = "/WebUntis/api/classreg/absences/students"
+        }
         if module != .homeworks { query.append(URLQueryItem(name: "studentId", value: String(personID))) }
         if module == .exams { query += [URLQueryItem(name: "klasseId", value: "-1"), URLQueryItem(name: "withGrades", value: "true")] }
         if module == .absences { query.append(URLQueryItem(name: "excuseStatusId", value: "-1")) }
+        return try await untisRequest(path: path, query: query)
+    }
+
+    /// Freigegebene Noten (`classreg/grade/gradeList`, undokumentiert).
+    func untisGrades(from: Int, through: Int) async throws -> [UntisGrade] {
+        let query = [URLQueryItem(name: "personId", value: String(personID)), URLQueryItem(name: "startDate", value: String(from)),
+                     URLQueryItem(name: "endDate", value: String(through))]
+        return try UntisGradeParser.collect(try await untisRequest(path: "/WebUntis/api/classreg/grade/gradeList", query: query))
+    }
+
+    private func untisRequest(path: String, query: [URLQueryItem]) async throws -> Data {
+        guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
+        guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
+        url.path = path
         url.queryItems = query
         guard let destination = url.url else { throw ClientError.invalidServer }
         for attempt in 0...1 {

@@ -168,7 +168,7 @@ struct SchoolView: View {
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }.tag(2)
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
-                            profileRevision: profileSyncRevision) { Task { await syncLanguage() } }
+                            profileRevision: profileSyncRevision, lessons: lessons + reminderLessons) { Task { await syncLanguage() } }
             }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }.tag(3)
             NavigationStack { settingsView }
                 .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }.tag(4)
@@ -611,8 +611,11 @@ struct SchoolView: View {
             let homework = try? await client.untisModule(.homeworks, from: today, through: Self.dateNumber(examsEnd))
             let absences = try? await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
             let deadlines = try? await client.eduvidualOpenDeadlines()
+            let pastExams = try? await client.untisModule(.exams, from: year.lowerBound, through: today)
+            let released = try? await client.untisGrades(from: year.lowerBound, through: today)
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             if let exams { reminderExams = exams }
+            if pastExams != nil || released != nil { importGrades(exams: pastExams ?? [], grades: released ?? []) }
             if let homework { reminderHomework = homework }
             if let absences { reminderAbsences = absences }
             if let deadlines { reminderDeadlines = deadlines }
@@ -625,6 +628,16 @@ struct SchoolView: View {
                 due: EduvidualDeadline.nextWatchDue(reminderDeadlines, at: Date(), calendar: calendar))
             WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, extras: extras)
         }
+    }
+
+    /// Legt Einträge für beendete Prüfungen an und füllt freigegebene Noten ein (wie Flutter `_updateGradeBookFromSync`).
+    private func importGrades(exams: [UntisModuleItem], grades: [UntisGrade]) {
+        let store = GradeBookStore()
+        guard let book = try? store.load(server: server, school: school, username: username) else { return }
+        let next = book.syncingExams(exams, now: .now).applyingUntisGrades(grades + exams.compactMap(UntisGradeParser.fromExam))
+        guard next != book, (try? store.save(next, server: server, school: school, username: username)) != nil else { return }
+        profileSyncRevision += 1
+        Task { await syncLanguage() }
     }
 
     private func refreshSchoolReminders(requestPermission: Bool = false) async {
