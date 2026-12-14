@@ -1,0 +1,78 @@
+package dev.nairolf.schulpult.nativepreview
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.UUID
+
+internal val gradeCategories = listOf("schoolwork", "test", "oral", "participation", "homework", "project", "other")
+internal val gradeDefaults = listOf(50.0, 20.0, 10.0, 10.0, 5.0, 5.0, 5.0)
+internal val gradeCutoffs = listOf(87.5, 75.0, 62.5, 50.0)
+
+internal object NativeGradeMath {
+    fun grade(percent: Double, cutoffs: List<Double>) = (cutoffs.indexOfFirst { percent >= it }.let { if (it < 0) 5 else it + 1 }).toDouble()
+    fun average(entries: List<JSONObject>, subject: String, weights: List<Double>, cutoffs: List<Double>, extra: Pair<String, Double>? = null): Double? {
+        val grouped = mutableMapOf<String, MutableList<Double>>()
+        entries.filter { it.optString("subject") == subject && it.optString("status") != "skipped" }.forEach { e ->
+            val value = number(e, "actualGrade") ?: number(e, "actualPercent")?.let { grade(it, cutoffs) }
+            if (value != null) grouped.getOrPut(e.optString("category")) { mutableListOf() }.add(value)
+        }
+        extra?.let { grouped.getOrPut(it.first) { mutableListOf() }.add(it.second) }
+        if (grouped.isEmpty()) return null
+        val means = grouped.mapValues { it.value.average() }
+        val total = means.keys.sumOf { weights.getOrElse(gradeCategories.indexOf(it)) { gradeDefaults.last() } }
+        return if (total > 0) means.entries.sumOf { (category, mean) -> mean * weights.getOrElse(gradeCategories.indexOf(category)) { gradeDefaults.last() } } / total else means.values.average()
+    }
+    fun required(entries: List<JSONObject>, subject: String, weights: List<Double>, cutoffs: List<Double>, target: Int, category: String): Pair<Double?, Double?> {
+        fun at(n: Double) = average(entries, subject, weights, cutoffs, category to n) ?: n
+        val limit = target + 0.5 - 1e-9
+        val a = at(1.0); val b = at(5.0)
+        if (b < limit) return 5.0 to 0.0
+        if (a >= limit) return null to null
+        val result = (1 + (limit - a) / ((b - a) / 4)).coerceIn(1.0, 5.0)
+        val whole = result.toInt().coerceIn(1, 5)
+        return result to if (whole == 5) 0.0 else cutoffs[whole - 1]
+    }
+    fun number(obj: JSONObject, key: String): Double? = if (!obj.has(key) || obj.isNull(key)) null else obj.optString(key).replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+}
+
+internal class NativeGradeBookStore(private val storage: Storage, credentials: Credentials) {
+    interface Storage { fun read(key: String): String?; fun write(key: String, value: String) }
+    constructor(context: Context, credentials: Credentials) : this(object : Storage {
+        val prefs = context.applicationContext.getSharedPreferences("native_gradebook", Context.MODE_PRIVATE)
+        override fun read(key: String) = prefs.getString(key, null)
+        override fun write(key: String, value: String) {
+            check(prefs.edit().putString(key, value).commit())
+        }
+    }, credentials)
+    private val key = listOf(credentials.server.trim().lowercase().removeSuffix("/"), credentials.school.trim(), credentials.username.trim()).joinToString("") { "${it.length}:$it" }.let { input -> MessageDigest.getInstance("SHA-256").digest(input.toByteArray()).joinToString("") { "%02x".format(it) } }
+    private var data = try { storage.read(key)?.let(::JSONObject) ?: JSONObject() } catch (_: Exception) { JSONObject() }
+    private fun change(update: (JSONObject) -> Unit) {
+        val next = JSONObject(data.toString())
+        update(next)
+        storage.write(key, next.toString())
+        data = next
+    }
+    fun entries(): List<JSONObject> = (data.optJSONArray("entries") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { row -> JSONObject(row.toString()) } } }
+    fun upsert(entry: JSONObject) = change {
+        val rows = entries().filterNot { it.optString("id") == entry.optString("id") } + entry
+        it.put("entries", JSONArray(rows))
+    }
+    fun delete(id: String) = change { book ->
+        book.put("entries", JSONArray(entries().filterNot { it.optString("id") == id }))
+    }
+    fun weights(): List<Double> = gradeCategories.mapIndexed { i, c -> NativeGradeMath.number(data.optJSONObject("defaultWeights") ?: JSONObject(), c) ?: gradeDefaults[i] }
+    fun cutoffs(): List<Double> = (data.optJSONArray("gradeKey") ?: JSONArray()).let { a -> if (a.length() == 4) (0..3).map { a.optDouble(it, gradeCutoffs[it]) } else gradeCutoffs }
+    fun configure(weights: List<Double>, cutoffs: List<Double>) = change { book ->
+        val configured = JSONObject()
+        gradeCategories.forEachIndexed { index, category -> configured.put(category, weights[index]) }
+        book.put("defaultWeights", configured).put("gradeKey", JSONArray(cutoffs))
+    }
+    fun target(subject: String) = data.optJSONObject("targetGrades")?.optInt(subject, 2) ?: 2
+    fun setTarget(subject: String, value: Int) = change { book ->
+        val targets = book.optJSONObject("targetGrades") ?: JSONObject()
+        book.put("targetGrades", targets.put(subject, value))
+    }
+    companion object { fun newEntry() = JSONObject().put("id", UUID.randomUUID().toString()).put("date", java.time.LocalDate.now().toString()).put("category", "test").put("status", "done").put("source", "manual") }
+}

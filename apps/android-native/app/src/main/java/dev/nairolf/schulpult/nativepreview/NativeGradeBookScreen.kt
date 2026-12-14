@@ -1,0 +1,152 @@
+package dev.nairolf.schulpult.nativepreview
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import kotlin.math.floor
+
+private fun categoryLabel(category: String, english: Boolean): String {
+    val i = gradeCategories.indexOf(category).coerceAtLeast(0)
+    return (if (english) listOf("Exam", "Test", "Oral", "Participation", "Homework", "Project", "Other") else listOf("Schularbeit", "Test", "Mündlich", "Mitarbeit", "Hausübung", "Projekt", "Sonstiges"))[i]
+}
+private fun parseGradeNumber(s: String) = s.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+private fun formatGrade(n: Double, english: Boolean) = String.format(if (english) Locale.UK else Locale.GERMANY, "%.2f", n)
+private fun gradeDate(raw: String, english: Boolean): String = runCatching {
+    LocalDate.parse(raw.take(10)).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(if (english) Locale.UK else Locale.GERMANY))
+}.getOrDefault(raw.take(10))
+
+@Composable
+internal fun NativeGradeBookScreen(credentials: Credentials, english: Boolean, onChanged: () -> Unit = {}) {
+    fun t(de: String, en: String) = if (english) en else de
+    val context = LocalContext.current
+    val store = remember(credentials.server, credentials.school, credentials.username) { NativeGradeBookStore(context, credentials) }
+    var revision by remember(store) { mutableIntStateOf(0) }
+    var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
+    var settings by remember(store) { mutableStateOf(false) }
+    var selected by remember(store) { mutableStateOf("") }
+    var category by remember(store) { mutableStateOf("test") }
+    var failed by remember(store) { mutableStateOf(false) }
+    val entries = remember(store, revision) { store.entries().sortedByDescending { it.optString("date") } }
+    val subjects = entries.map { it.optString("subject") }.filter { it.isNotBlank() }.distinct().sorted()
+    val subject = selected.takeIf { it in subjects } ?: subjects.firstOrNull().orEmpty()
+    val weights = remember(store, revision) { store.weights() }
+    val cutoffs = remember(store, revision) { store.cutoffs() }
+    fun persist(change: () -> Unit): Boolean {
+        try { change() } catch (_: Exception) { failed = true; return false }
+        failed = false
+        revision++
+        onChanged()
+        return true
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(t("Notenbuch", "Grade book"), style = MaterialTheme.typography.headlineSmall)
+        if (failed) Text(t("Die Änderung konnte nicht gespeichert werden.", "The change could not be saved."), color = MaterialTheme.colorScheme.error)
+        Row { Button(onClick = { editing = NativeGradeBookStore.newEntry() }) { Text(t("Note hinzufügen", "Add grade")) }; TextButton(onClick = { settings = true }) { Text(t("Einstellungen", "Settings")) } }
+        if (entries.isEmpty()) Text(t("Noch keine Noten.", "No grades yet."))
+        val averages = subjects.mapNotNull { NativeGradeMath.average(entries, it, weights, cutoffs) }
+        if (averages.isNotEmpty()) Text("${t("Gesamtschnitt", "Overall average")} · ${formatGrade(averages.average(), english)}")
+        subjects.forEach { s ->
+            val avg = NativeGradeMath.average(entries, s, weights, cutoffs)
+            Text("$s: ${avg?.let { formatGrade(it, english) } ?: "–"}", style = MaterialTheme.typography.titleMedium)
+            entries.filter { it.optString("subject") == s }.forEach { e ->
+                fun display(gradeKey: String, percentKey: String) = listOfNotNull(
+                    NativeGradeMath.number(e, gradeKey)?.let { formatGrade(it, english) },
+                    NativeGradeMath.number(e, percentKey)?.let { "${formatGrade(it, english)} %" },
+                ).joinToString(" · ")
+                val actual = display("actualGrade", "actualPercent").ifBlank { "–" }
+                val estimate = display("estimateGrade", "estimatePercent")
+                ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                    Text(e.optString("title").ifBlank { categoryLabel(e.optString("category"), english) }, style = MaterialTheme.typography.titleSmall)
+                    Text("${gradeDate(e.optString("date"), english)} · ${categoryLabel(e.optString("category"), english)} · $actual")
+                    if (estimate.isNotEmpty()) Text("${t("Einschätzung", "Estimate")} · $estimate")
+                    if (e.optString("note").isNotBlank()) Text(e.optString("note"))
+                    Row { TextButton(onClick = { editing = e }) { Text(t("Bearbeiten", "Edit")) }; TextButton(onClick = { persist { store.delete(e.optString("id")) } }) { Text(t("Löschen", "Delete")) } }
+                } }
+            }
+        }
+        if (subject.isNotEmpty()) {
+            HorizontalDivider()
+            Text(t("Zielnotenrechner", "Target grade calculator"), style = MaterialTheme.typography.titleLarge)
+            Text(t("Fach", "Subject")); ChoiceRow(subjects, subject, { it }, { selected = it })
+            Text(t("Nächste Kategorie", "Next category")); ChoiceRow(gradeCategories, category, { categoryLabel(it, english) }, { category = it })
+            val target = store.target(subject)
+            Text(t("Zielnote", "Target grade")); ChoiceRow((1..5).map(Int::toString), target.toString(), { it }, { value -> persist { store.setTarget(subject, value.toInt()) } })
+            val (needed, percent) = NativeGradeMath.required(entries, subject, weights, cutoffs, target, category)
+            if (needed == null || percent == null) Text(t("Mit einer weiteren Leistung nicht erreichbar.", "Not reachable with one more assessment."))
+            else if (needed >= 5.0) Text(t("Ziel auch mit Note 5 erreichbar.", "Target reachable even with grade 5."))
+            else {
+                Text("${t("Höchstens diese Note", "Worst acceptable grade")} · ${formatGrade(floor(needed * 100) / 100, english)}")
+                Text("${t("Mindestprozent für eine ganze Note", "Minimum percentage for a whole grade")} · ${formatGrade(percent, english)} %")
+            }
+        }
+    }
+    editing?.let { entry -> GradeEntryEditor(entry, english, { editing = null }, { if (persist { store.upsert(it) }) editing = null }) }
+    if (settings) GradeSettingsEditor(weights, cutoffs, english, { settings = false }, { w, c -> if (persist { store.configure(w, c) }) settings = false })
+}
+
+@Composable
+private fun ChoiceRow(options: List<String>, selected: String, label: (String) -> String, onSelect: (String) -> Unit) {
+    Column { options.chunked(3).forEach { row -> Row { row.forEach { option -> FilterChip(selected = selected == option, onClick = { onSelect(option) }, label = { Text(label(option)) }, modifier = Modifier.padding(end = 4.dp)) } } } }
+}
+
+@Composable
+private fun GradeEntryEditor(entry: JSONObject, english: Boolean, dismiss: () -> Unit, save: (JSONObject) -> Unit) {
+    fun t(de: String, en: String) = if (english) en else de
+    var subject by remember(entry) { mutableStateOf(entry.optString("subject")) }; var title by remember(entry) { mutableStateOf(entry.optString("title")) }
+    var date by remember(entry) { mutableStateOf(entry.optString("date").take(10)) }; var note by remember(entry) { mutableStateOf(entry.optString("note")) }
+    var category by remember(entry) { mutableStateOf(entry.optString("category", "test")) }
+    val keys = listOf("actualGrade", "actualPercent", "estimateGrade", "estimatePercent")
+    var values by remember(entry) { mutableStateOf(keys.map { NativeGradeMath.number(entry, it)?.toString().orEmpty() }) }
+    fun valid(value: String, percent: Boolean): Boolean = value.isBlank() || parseGradeNumber(value)?.let { it in (if (percent) 0.0..100.0 else 1.0..5.0) } == true
+    val validDate = runCatching { LocalDate.parse(date) }.isSuccess
+    AlertDialog(onDismissRequest = dismiss, title = { Text(t("Leistung", "Assessment")) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(subject, { subject = it }, label = { Text(t("Fach", "Subject")) }, singleLine = true)
+        OutlinedTextField(title, { title = it }, label = { Text(t("Titel", "Title")) }, singleLine = true)
+        OutlinedTextField(date, { date = it }, label = { Text(t("Datum (JJJJ-MM-TT)", "Date (YYYY-MM-DD)")) }, isError = !validDate, singleLine = true)
+        Text(t("Kategorie", "Category")); ChoiceRow(gradeCategories, category, { categoryLabel(it, english) }, { category = it })
+        values.forEachIndexed { index, value ->
+            if (index == 0) Text(t("Ergebnis", "Result"))
+            if (index == 2) Text(t("Einschätzung", "Estimate"))
+            val percent = index % 2 == 1
+            OutlinedTextField(value, { next -> values = values.toMutableList().also { it[index] = next } },
+                label = { Text(if (percent) "0–100 %" else t("Note 1–5", "Grade 1–5")) },
+                isError = !valid(value, percent), singleLine = true)
+        }
+        OutlinedTextField(note, { note = it }, label = { Text(t("Notiz", "Note")) })
+    } }, confirmButton = { TextButton(enabled = subject.isNotBlank() && validDate && values.any(String::isNotBlank)
+        && values.withIndex().all { valid(it.value, it.index % 2 == 1) }, onClick = {
+        val status = if (values.take(2).all(String::isBlank)) "awaitingResult" else "done"
+        val copy = JSONObject(entry.toString()).put("subject", subject.trim().uppercase()).put("title", title.trim())
+            .put("date", date).put("category", category).put("note", note.trim()).put("status", status)
+        keys.zip(values).forEach { (key, value) ->
+            copy.remove(key)
+            parseGradeNumber(value)?.let { copy.put(key, it) }
+        }
+        save(copy)
+    }) { Text(t("Speichern", "Save")) } }, dismissButton = { TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel")) } })
+}
+
+@Composable
+private fun GradeSettingsEditor(weights: List<Double>, cutoffs: List<Double>, english: Boolean, dismiss: () -> Unit, save: (List<Double>, List<Double>) -> Unit) {
+    fun t(de: String, en: String) = if (english) en else de
+    var w by remember(weights) { mutableStateOf(weights.map(Double::toString)) }; var c by remember(cutoffs) { mutableStateOf(cutoffs.map(Double::toString)) }
+    val parsedW = w.map(::parseGradeNumber); val parsedC = c.map(::parseGradeNumber)
+    val valid = parsedW.all { it != null && it in 0.0..100.0 } && parsedC.all { it != null && it in 0.0..100.0 } && parsedC.filterNotNull().zipWithNext().all { (a, b) -> a > b }
+    AlertDialog(onDismissRequest = dismiss, title = { Text(t("Gewichtung und Notenschlüssel", "Weights and grade thresholds")) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(t("Gewichte pro Kategorie", "Category weights"))
+        w.forEachIndexed { i, value -> OutlinedTextField(value, { v -> w = w.toMutableList().also { it[i] = v } }, label = { Text(categoryLabel(gradeCategories[i], english)) }, singleLine = true) }
+        Text(t("Mindestprozent für Noten 1–4 (absteigend)", "Minimum percent for grades 1–4 (descending)"))
+        c.forEachIndexed { i, value -> OutlinedTextField(value, { v -> c = c.toMutableList().also { it[i] = v } }, label = { Text("${t("Note", "Grade")} ${i + 1} %") }, singleLine = true) }
+        if (!valid) Text(t("Bitte gültige, absteigende Werte eingeben.", "Enter valid descending thresholds and non-negative weights."), color = MaterialTheme.colorScheme.error)
+    } }, confirmButton = { TextButton(enabled = valid, onClick = { save(parsedW.filterNotNull(), parsedC.filterNotNull()) }) { Text(t("Speichern", "Save")) } }, dismissButton = { TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel")) } })
+}

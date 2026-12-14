@@ -79,7 +79,7 @@ private data class Copy(val english: Boolean) {
 }
 
 private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
-private enum class SchoolSection { TIMETABLE, COURSES, PLANNER }
+private enum class SchoolSection { TIMETABLE, COURSES, PLANNER, GRADES }
 
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -469,6 +469,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     TextButton(onClick = { section = SchoolSection.PLANNER }, enabled = !busy) {
                         Text(text("Planer", "Planner"))
                     }
+                    TextButton(onClick = { section = SchoolSection.GRADES }, enabled = !busy) {
+                        Text(text("Noten", "Grades"))
+                    }
                     TextButton(enabled = !busy, onClick = {
                         profile?.let { cache.clear(it) }
                         disconnectEduvidual()
@@ -512,6 +515,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (section == SchoolSection.PLANNER) {
                     profile?.let { NativePlannerScreen(it, english) { plannerRevision++ } }
+                } else if (section == SchoolSection.GRADES) {
+                    profile?.let { NativeGradeBookScreen(it, english) }
                 } else if (section == SchoolSection.COURSES) {
                     if (!eduConnected) {
                         if (eduFailed) Text(
