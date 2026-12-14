@@ -1395,6 +1395,21 @@ fn main() {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn school_items_keep_the_read_flag_only_when_present() {
+        use super::*;
+        let keys = |k: &[&'static str]| k.to_vec();
+        let read = school_item(
+            &json!({"id": 1, "subject": "A", "isMessageRead": true}),
+            &keys(&["subject"]),
+            &keys(&["date"]),
+            &keys(&["content"]),
+        );
+        assert_eq!(read["isRead"], json!(true));
+        let unknown = school_item(&json!({"id": 2}), &keys(&["subject"]), &keys(&["date"]), &keys(&["content"]));
+        assert!(unknown.get("isRead").is_none());
+    }
+
+    #[test]
     fn file_upload_requires_an_explicit_empty_file_area_and_permission() {
         use super::*;
         let assignment = json!({"submissiondrafts": 1, "configs": [{"subtype":"assignsubmission", "plugin":"file", "name":"enabled", "value":"1"}]});

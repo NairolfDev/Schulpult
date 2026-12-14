@@ -1007,3 +1007,165 @@ h2 {
 
 .app.dark.amoled { --bg: #000; --panel: #080808; --soft: #151515; --line: #292929; }
 .lesson.past { opacity: 0.55; }
+
+/* Suche */
+.search-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 10vh 16px 16px;
+  background: #0f172a66;
+}
+.search-panel {
+  width: min(640px, 100%);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+}
+.search-panel input {
+  width: 100%;
+}
+.search-results {
+  overflow-y: auto;
+}
+.search-results h3 {
+  margin: 10px 0 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.search-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.search-hit:hover,
+.search-hit:focus-visible {
+  background: var(--soft);
+}
+.muted {
+  color: var(--muted);
+}
+
+/* Startkarten */
+.home-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.home-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  text-align: left;
+  color: var(--ink);
+}
+.home-card.warn {
+  border-color: #dc2626;
+}
+.change-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Stundenplandetails und Legende; nur Blau, Türkis und Statusfarben */
+.lesson-title {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.lesson-detail dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 8px 0;
+}
+.lesson-detail dt {
+  color: var(--muted);
+}
+.lesson-detail dd {
+  margin: 0;
+}
+.lesson-detail h2 small {
+  margin-left: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+[data-kind="cancelled"].lesson,
+[data-kind="cancelled"].lesson-detail,
+.change-row[data-kind="cancelled"] {
+  border-left: 3px solid #dc2626;
+}
+[data-kind="substitution"].lesson,
+[data-kind="substitution"].lesson-detail,
+.change-row[data-kind="substitution"] {
+  border-left: 3px solid #ca8a04;
+}
+[data-kind="roomChange"].lesson,
+[data-kind="roomChange"].lesson-detail,
+.change-row[data-kind="roomChange"] {
+  border-left: 3px solid #2563eb;
+}
+[data-kind="exam"].lesson,
+[data-kind="exam"].lesson-detail,
+.change-row[data-kind="exam"] {
+  border-left: 3px solid #b7791f;
+}
+[data-kind="additional"].lesson,
+[data-kind="additional"].lesson-detail,
+.change-row[data-kind="additional"] {
+  border-left: 3px solid #0d9488;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.legend-item {
+  padding-left: 8px;
+  border-left: 3px solid var(--line);
+}
+.legend-item[data-kind="cancelled"] {
+  border-color: #dc2626;
+}
+.legend-item[data-kind="substitution"] {
+  border-color: #ca8a04;
+}
+.legend-item[data-kind="roomChange"] {
+  border-color: #2563eb;
+}
+.legend-item[data-kind="exam"] {
+  border-color: #b7791f;
+}
+.legend-item[data-kind="additional"] {
+  border-color: #0d9488;
+}

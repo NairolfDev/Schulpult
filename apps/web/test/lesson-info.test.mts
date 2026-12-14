@@ -77,3 +77,34 @@ test("the gateway keeps substitution and topic fields only when present", () => 
   assert.deepEqual(full.classes, [{ name: "4AHIF" }]);
   assert.equal(full.subjects[0].longName, "Datenbanken");
 });
+
+import { mergeDoubles } from "../../../libs/ui/src/lesson-info.ts";
+import { flagValue, minutesToTime, numberValue, parseNumberSetting } from "../../../libs/ui/src/settings-ui.ts";
+
+test("double lessons merge only when identical and adjacent", () => {
+  const a = { ...base, id: 1 };
+  const b = { ...base, id: 2, startTime: 855, endTime: 945 };
+  const c = { ...base, id: 3, startTime: 1000, endTime: 1050 }; // 15 minute break
+  const d = { ...base, id: 4, startTime: 855, endTime: 945, teachers: [{ name: "XYZ" }] };
+  assert.deepEqual(mergeDoubles([b, a]).map((l) => [l.startTime, l.endTime]), [[800, 945]]);
+  assert.equal(mergeDoubles([a, b, c]).length, 2);
+  assert.equal(mergeDoubles([a, d]).length, 2);
+  assert.equal(mergeDoubles([{ ...a, subjects: [] }, { ...b, subjects: [] }]).length, 2);
+  assert.equal(mergeDoubles([a, { ...b, date: 20261215 }]).length, 2);
+});
+
+test("setting rows use Flutter defaults and integer ranges", () => {
+  assert.equal(flagValue({}, "mergeDoubleLessons"), true);
+  assert.equal(flagValue({ mergeDoubleLessons: false }, "mergeDoubleLessons"), false);
+  assert.equal(flagValue({ haptics: "yes" }, "haptics"), true);
+  assert.equal(numberValue({}, "remindBriefingMinutes"), 405);
+  assert.equal(numberValue({ remindExamDays: 99 }, "remindExamDays"), 7);
+  assert.equal(numberValue({ remindNextLessonLead: 4.7 }, "remindNextLessonLead"), 4);
+  assert.equal(parseNumberSetting("remindExamDays", "3"), 3);
+  assert.equal(parseNumberSetting("remindExamDays", "3.5"), null);
+  assert.equal(parseNumberSetting("remindExamDays", ""), null);
+  assert.equal(parseNumberSetting("remindExamDays", "8"), null);
+  assert.equal(parseNumberSetting("remindBriefingMinutes", "07:30"), 450);
+  assert.equal(parseNumberSetting("remindBriefingMinutes", "07:75"), null);
+  assert.equal(minutesToTime(405), "06:45");
+});

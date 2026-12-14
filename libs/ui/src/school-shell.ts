@@ -15,6 +15,30 @@ import {
   type FileKv,
 } from "./edu-files";
 import { menuCommand, shortcutFor, type ShortcutCommand } from "./shortcuts";
+import {
+  entityLabel,
+  lessonKind,
+  mergeDoubles,
+  nextHoliday,
+  replaced,
+  unreadCount,
+  upcomingChanges,
+  type HolidayInfo,
+  type LessonKind,
+} from "./lesson-info";
+import { emptySources, grouped, search, type SearchHit, type SearchSources } from "./search";
+import {
+  DEVICE_FLAGS,
+  DEVICE_NUMBERS,
+  DEVICE_TIMES,
+  LOCAL_FLAGS,
+  flagValue,
+  minutesToTime,
+  numberValue,
+  parseNumberSetting,
+  type FlagKey,
+  type NumberKey,
+} from "./settings-ui";
 import { RELEASES_API, newerRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
@@ -251,6 +275,7 @@ const words = {
       ["R", "Aktualisieren"],
       ["T", "Zu heute springen"],
       ["[  ]", "Woche zurück / vor"],
+      ["/  Strg+K", "Suche"],
       ["P", "Entschuldigung drucken"],
       ["?", "Diese Übersicht"],
     ] as string[][],
@@ -277,10 +302,110 @@ const words = {
       day: "Tagesübersicht",
       exams: "Prüfungen",
       homework: "Hausübungen",
+      news: "Heute an der Schule",
+      absences: "Fehlstunden",
+      changes: "Änderungen",
+      eduvidual: "Eduvidual",
+      holidays: "Ferien",
+      messages: "Nachrichten",
     } as Record<string, string>,
     homeUp: "Nach oben",
     homeDown: "Nach unten",
     homeShow: "Anzeigen",
+    homeChanges: "Änderungen",
+    homeChangesEmpty: "Keine Änderungen in den nächsten Tagen",
+    homeChangesCount: (n: number) => (n === 1 ? "1 Änderung" : `${n} Änderungen`),
+    homeAbsences: "Unentschuldigte Fehlstunden",
+    homeAbsenceUnits: (open: number, limit: number) => `${open} von ${limit} Einheiten offen`,
+    homeAbsenceExcused: (n: number) => `${n} entschuldigt`,
+    homeHolidays: "Ferien",
+    holidayNow: (date: string) => `Bis ${date}`,
+    holidayCountdown: (n: number) => (n === 0 ? "Ab morgen frei" : n === 1 ? "Noch 1 Schultag" : `Noch ${n} Schultage`),
+    homeUnread: (n: number) => (n === 1 ? "1 ungelesene Nachricht" : `${n} ungelesene Nachrichten`),
+    homeEduHint: "Verbinde Eduvidual, um Kurse und Abgaben zu sehen.",
+    homeEduCourses: (n: number) => (n === 1 ? "1 Kurs" : `${n} Kurse`),
+    homeEduUnread: (n: number) => (n === 1 ? "1 ungelesene Benachrichtigung" : `${n} ungelesene Benachrichtigungen`),
+    homeOpen: "Öffnen",
+    lessonKinds: {
+      cancelled: "Entfall",
+      exam: "Prüfung",
+      substitution: "Vertretung",
+      roomChange: "Raumänderung",
+      additional: "Zusatzstunde",
+      special: "Sonderstunde",
+      regular: "Regulär",
+    } as Record<string, string>,
+    legendTitle: "Legende",
+    details: "Details",
+    detailsTeacher: "Lehrkraft",
+    detailsRoom: "Raum",
+    detailsClass: "Klasse",
+    detailsGroup: "Gruppe",
+    detailsSubstText: "Vertretungstext",
+    detailsInfo: "Info",
+    detailsLessonText: "Lehrstoff",
+    detailsExams: "Prüfungen an diesem Tag",
+    detailsInstead: (name: string) => `statt ${name}`,
+    detailsEditNote: "Notiz bearbeiten",
+    detailsClose: "Schließen",
+    search: "Suche",
+    searchOpen: "Suche öffnen (/ oder Strg+K)",
+    searchPlaceholder: "Stundenplan, Hausübungen, Noten, Eduvidual …",
+    searchEmpty: "Keine Treffer.",
+    searchHint: "Enter öffnet den ersten Treffer, Esc schließt.",
+    searchKinds: {
+      page: "Seiten",
+      todo: "Meine Aufgaben",
+      exam: "Prüfungen",
+      homework: "Hausübungen",
+      eduvidual: "Eduvidual",
+      subject: "Fächer",
+      teacher: "Lehrkräfte",
+      room: "Räume",
+      klasse: "Klassen",
+      message: "Nachrichten",
+      note: "Notizen",
+      grade: "Noten",
+    } as Record<string, string>,
+    searchKeywords: {
+      planner: "Noten Aufgaben Notizen Zeugnis",
+      absences: "Entschuldigung Fehlstunden Krankheit",
+      settings: "Einstellungen Darstellung Sprache Erinnerungen",
+    } as Record<string, string>,
+    timetableSettings: "Stundenplan",
+    mergeDoubleLessons: "Doppelstunden zusammenfassen",
+    showLegend: "Legende unter dem Stundenplan",
+    preferLongTeacherNames: "Lehrkräfte mit vollem Namen",
+    subjectColorSource: "Fächerfarben",
+    subjectColorUnits: "Schulpult",
+    subjectColorWebuntis: "WebUntis",
+    timeAxisMode: "Zeitachse",
+    timeAxisTime: "Uhrzeit",
+    timeAxisPeriods: "Unterrichtsstunden",
+    deviceSettingsTitle: "Für Handy, Uhr und andere Geräte",
+    deviceSettingsHint:
+      "Diese Einstellungen werden mit deinen Geräten synchronisiert. Im Browser lösen sie keine Meldungen aus.",
+    deviceFlagNames: {
+      gradePromptsEnabled: "Nach Noten fragen",
+      haptics: "Haptisches Feedback",
+      notifyCancellations: "Meldung bei Entfall",
+      notifySubstitutions: "Meldung bei Vertretung",
+      notifyRoomChanges: "Meldung bei Raumänderung",
+      notifyNewExams: "Meldung bei neuer Prüfung",
+      remindBriefing: "Morgendliche Übersicht",
+      remindNextLesson: "Erinnerung vor der nächsten Stunde",
+      remindExams: "Erinnerung an Prüfungen",
+      remindHomework: "Erinnerung an Hausübungen",
+      remindTodos: "Erinnerung an Aufgaben",
+      remindExcuse: "Erinnerung an Entschuldigungen",
+      liveLesson: "Laufende Stunde anzeigen",
+    } as Record<string, string>,
+    deviceNumberNames: {
+      remindNextLessonLead: "Minuten vor der Stunde",
+      remindExamDays: "Tage vor einer Prüfung",
+      remindBriefingMinutes: "Uhrzeit der Übersicht",
+      remindEveningMinutes: "Uhrzeit der Abenderinnerung",
+    } as Record<string, string>,
     dayView: "Tag",
     weekView: "Woche",
     blue: "Blau",
@@ -508,6 +633,7 @@ const words = {
       ["R", "Refresh"],
       ["T", "Jump to today"],
       ["[  ]", "Previous / next week"],
+      ["/  Ctrl+K", "Search"],
       ["P", "Print excuse note"],
       ["?", "This overview"],
     ] as string[][],
@@ -534,10 +660,110 @@ const words = {
       day: "Day overview",
       exams: "Exams",
       homework: "Homework",
+      news: "News of the day",
+      absences: "Absences",
+      changes: "Changes",
+      eduvidual: "Eduvidual",
+      holidays: "Holidays",
+      messages: "Messages",
     } as Record<string, string>,
     homeUp: "Move up",
     homeDown: "Move down",
     homeShow: "Show",
+    homeChanges: "Changes",
+    homeChangesEmpty: "No changes in the next days",
+    homeChangesCount: (n: number) => (n === 1 ? "1 change" : `${n} changes`),
+    homeAbsences: "Unexcused absences",
+    homeAbsenceUnits: (open: number, limit: number) => `${open} of ${limit} units open`,
+    homeAbsenceExcused: (n: number) => `${n} excused`,
+    homeHolidays: "Holidays",
+    holidayNow: (date: string) => `Until ${date}`,
+    holidayCountdown: (n: number) => (n === 0 ? "Free from tomorrow" : n === 1 ? "1 school day left" : `${n} school days left`),
+    homeUnread: (n: number) => (n === 1 ? "1 unread message" : `${n} unread messages`),
+    homeEduHint: "Connect Eduvidual to see courses and assignments.",
+    homeEduCourses: (n: number) => (n === 1 ? "1 course" : `${n} courses`),
+    homeEduUnread: (n: number) => (n === 1 ? "1 unread notification" : `${n} unread notifications`),
+    homeOpen: "Open",
+    lessonKinds: {
+      cancelled: "Cancelled",
+      exam: "Exam",
+      substitution: "Substitution",
+      roomChange: "Room change",
+      additional: "Extra lesson",
+      special: "Special lesson",
+      regular: "Regular",
+    } as Record<string, string>,
+    legendTitle: "Legend",
+    details: "Details",
+    detailsTeacher: "Teacher",
+    detailsRoom: "Room",
+    detailsClass: "Class",
+    detailsGroup: "Group",
+    detailsSubstText: "Substitution note",
+    detailsInfo: "Info",
+    detailsLessonText: "Lesson topic",
+    detailsExams: "Exams on this day",
+    detailsInstead: (name: string) => `instead of ${name}`,
+    detailsEditNote: "Edit note",
+    detailsClose: "Close",
+    search: "Search",
+    searchOpen: "Open search (/ or Ctrl+K)",
+    searchPlaceholder: "Timetable, homework, grades, Eduvidual …",
+    searchEmpty: "No results.",
+    searchHint: "Enter opens the first result, Esc closes.",
+    searchKinds: {
+      page: "Pages",
+      todo: "My tasks",
+      exam: "Exams",
+      homework: "Homework",
+      eduvidual: "Eduvidual",
+      subject: "Subjects",
+      teacher: "Teachers",
+      room: "Rooms",
+      klasse: "Classes",
+      message: "Messages",
+      note: "Notes",
+      grade: "Grades",
+    } as Record<string, string>,
+    searchKeywords: {
+      planner: "grades tasks notes report card",
+      absences: "excuse absences sick leave",
+      settings: "settings appearance language reminders",
+    } as Record<string, string>,
+    timetableSettings: "Timetable",
+    mergeDoubleLessons: "Merge double lessons",
+    showLegend: "Legend below the timetable",
+    preferLongTeacherNames: "Teachers with full names",
+    subjectColorSource: "Subject colours",
+    subjectColorUnits: "Schulpult",
+    subjectColorWebuntis: "WebUntis",
+    timeAxisMode: "Time axis",
+    timeAxisTime: "Clock time",
+    timeAxisPeriods: "Periods",
+    deviceSettingsTitle: "For phone, watch and other devices",
+    deviceSettingsHint:
+      "These settings sync with your devices. The browser does not show notifications for them.",
+    deviceFlagNames: {
+      gradePromptsEnabled: "Ask for grades",
+      haptics: "Haptic feedback",
+      notifyCancellations: "Notify on cancellations",
+      notifySubstitutions: "Notify on substitutions",
+      notifyRoomChanges: "Notify on room changes",
+      notifyNewExams: "Notify on new exams",
+      remindBriefing: "Morning overview",
+      remindNextLesson: "Reminder before the next lesson",
+      remindExams: "Exam reminders",
+      remindHomework: "Homework reminders",
+      remindTodos: "Task reminders",
+      remindExcuse: "Excuse reminders",
+      liveLesson: "Show the running lesson",
+    } as Record<string, string>,
+    deviceNumberNames: {
+      remindNextLessonLead: "Minutes before the lesson",
+      remindExamDays: "Days before an exam",
+      remindBriefingMinutes: "Time of the overview",
+      remindEveningMinutes: "Time of the evening reminder",
+    } as Record<string, string>,
     dayView: "Day",
     weekView: "Week",
     blue: "Blue",
@@ -1014,6 +1240,10 @@ export class SchoolShell {
       !!target &&
       (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
         target.isContentEditable);
+    if (event.key === "Escape" && this.searchOpen) {
+      this.closeSearch();
+      return;
+    }
     const command = shortcutFor({ ...event, typing }, this.visibleViews);
     if (command && this.runCommand(command)) event.preventDefault();
   }
@@ -1036,6 +1266,9 @@ export class SchoolShell {
         return true;
       case "today":
         void this.goToday();
+        return true;
+      case "search":
+        this.openSearch();
         return true;
       case "week":
         void this.changeWeek(command.offset);
@@ -1222,9 +1455,17 @@ export class SchoolShell {
   }
   lessonsFor(date: Date): Lesson[] {
     const key = this.stamp(date);
-    return this.summary.lessons
+    const day = this.summary.lessons
       .filter((l) => l.date === key)
       .sort((a, b) => a.startTime - b.startTime);
+    return flagValue(this.preferences, "mergeDoubleLessons") ? mergeDoubles(day) : day;
+  }
+  teacherLabel(lesson: Lesson): string {
+    return lesson.teachers[0]
+      ? flagValue(this.preferences, "preferLongTeacherNames")
+        ? lesson.teachers[0].longName || lesson.teachers[0].name
+        : lesson.teachers[0].name
+      : "";
   }
   time(value: number) {
     return `${Math.floor(value / 100)
@@ -1254,27 +1495,14 @@ export class SchoolShell {
     void this.syncSettings();
   }
 
-  setAppearance<
-    K extends
-      | "accentColor"
-      | "compactDensity"
-      | "reduceMotion"
-      | "amoledDark"
-      | "dimPastLessons"
-      | "defaultTimetableView"
-      | "absenceThresholdHours"
-      | "excuseDeadlineDays"
-      | "startTab"
-      | "homeCardOrder"
-      | "homeHiddenCards",
-  >(key: K, value: SyncSettings[K]) {
+  setAppearance<K extends keyof SyncSettings>(key: K, value: SyncSettings[K]) {
     this.applyPreferences({ ...this.preferences, [key]: value });
     void this.syncSettings();
   }
 
   /** Home cards the web app can show; the others are kept for the sync. */
   readonly startTabs = START_TABS;
-  readonly homeSupported = ["now", "day", "exams", "homework"];
+  readonly homeSupported = ["now", "day", "exams", "homework", "absences", "changes", "eduvidual", "holidays", "messages"];
   get homeCards(): string[] {
     return homeCardOrder(this.preferences.homeCardOrder).filter((id) =>
       this.homeSupported.includes(id),
@@ -1293,6 +1521,71 @@ export class SchoolShell {
       hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id],
     );
   }
+  // --- Home cards that need more than the week: loaded quietly, never an error banner.
+  homeLessons: Lesson[] = [];
+  private homeExtrasLoaded = false;
+  async loadHomeExtras(force = false) {
+    if (!this.connected || (this.homeExtrasLoaded && !force)) return;
+    this.homeExtrasLoaded = true;
+    const today = new Date();
+    const stamp = (d: Date) => this.stamp(d);
+    const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7);
+    await Promise.all([
+      this.gateway
+        .week(stamp(today), stamp(next))
+        .then((week) => (this.homeLessons = week.lessons))
+        .catch(() => undefined),
+      this.loadAbsences().catch(() => undefined),
+      this.gateway
+        .messages()
+        .then((items) => (this.messages = items))
+        .catch(() => undefined),
+    ]);
+    this.changeDetector.markForCheck();
+  }
+  get homeChanges(): Lesson[] {
+    return upcomingChanges(this.homeLessons, new Date());
+  }
+  get homeHoliday(): HolidayInfo | null {
+    return nextHoliday(this.absenceCalendar?.holidays ?? [], new Date());
+  }
+  get unreadMessages(): number {
+    return unreadCount(this.messages);
+  }
+  kindLabel(lesson: Lesson): string {
+    return this.t.lessonKinds[lessonKind(lesson)];
+  }
+  kindOf(lesson: Lesson): LessonKind {
+    return lessonKind(lesson);
+  }
+  readonly legendKinds: LessonKind[] = ["cancelled", "substitution", "roomChange", "exam", "additional"];
+  holidayDate(ms: number): string {
+    return this.displayDate(new Date(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate()), true);
+  }
+
+  readonly localFlags = LOCAL_FLAGS;
+  readonly deviceFlags = DEVICE_FLAGS;
+  readonly deviceNumbers = DEVICE_NUMBERS;
+  readonly deviceTimes = DEVICE_TIMES;
+  flag(key: FlagKey): boolean {
+    return flagValue(this.preferences, key);
+  }
+  setFlag(key: FlagKey, value: boolean) {
+    this.setAppearance(key, value);
+  }
+  numberSetting(key: NumberKey): number {
+    return numberValue(this.preferences, key);
+  }
+  timeSetting(key: NumberKey): string {
+    return minutesToTime(this.numberSetting(key));
+  }
+  /** Invalid input is dropped and the stored value shown again. */
+  setNumber(key: NumberKey, raw: unknown) {
+    const value = parseNumberSetting(key, raw);
+    if (value === null) this.changeDetector.markForCheck();
+    else this.setAppearance(key, value);
+  }
+
   /** Swaps with the next card in that direction that the web app shows. */
   moveHomeCard(id: string, step: -1 | 1) {
     const order = homeCardOrder(this.preferences.homeCardOrder);
@@ -1512,6 +1805,109 @@ export class SchoolShell {
     void this.syncSettings();
   }
 
+  lessonDetail?: Lesson;
+  openLesson(lesson: Lesson): void {
+    this.lessonDetail = lesson;
+  }
+  get detailExams(): SchoolItem[] {
+    const lesson = this.lessonDetail;
+    if (!lesson) return [];
+    return this.summary.exams.filter((exam) => Number(exam.date) === lesson.date);
+  }
+  entity(entity: { name: string; longName?: string }, teacher = false): string {
+    return entityLabel(entity, teacher && flagValue(this.preferences, "preferLongTeacherNames"));
+  }
+  isReplaced = replaced;
+  lessonDateLabel(lesson: Lesson): string {
+    const d = String(lesson.date);
+    return this.displayDate(new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)), true);
+  }
+
+  // --- Global search
+  searchOpen = false;
+  searchQuery = "";
+  private searchCache?: { query: string; hits: SearchHit[] };
+  openSearch() {
+    if (!this.inApp) return;
+    this.searchOpen = true;
+    this.searchQuery = "";
+    this.mobileNav = false;
+    this.document.defaultView?.setTimeout(
+      () => (this.document.getElementById("global-search") as HTMLInputElement | null)?.focus(),
+      0,
+    );
+  }
+  closeSearch() {
+    this.searchOpen = false;
+  }
+  get searchHits(): SearchHit[] {
+    if (this.searchCache?.query !== this.searchQuery) {
+      this.searchCache = {
+        query: this.searchQuery,
+        hits: search(this.searchQuery, this.searchSources(), this.stamp(new Date())),
+      };
+    }
+    return this.searchCache.hits;
+  }
+  get searchGroups() {
+    return grouped(this.searchHits);
+  }
+  private searchSources(): SearchSources {
+    const t = this.t;
+    const workspace = this.workspace;
+    const courses = this.eduItems;
+    const account = this.eduAccount;
+    return {
+      ...emptySources,
+      pages: [...(this.visibleViews as View[])].map((view) => ({
+        title: t[view],
+        keywords: (t.searchKeywords as Record<string, string>)[view] ?? "",
+        view,
+      })),
+      lessons: [...this.summary.lessons, ...this.homeLessons],
+      exams: this.summary.exams,
+      homeworks: this.summary.homeworks,
+      messages: this.messages,
+      todos: workspace?.todos() ?? [],
+      notes: workspace?.notes() ?? new Map(),
+      grades: workspace?.grades() ?? [],
+      courses,
+      assignments: courses.flatMap((course) => {
+        const rows = this.eduCache?.load(account, "group", `assignments:${course.id}`)?.value ?? [];
+        return rows.map((row) => ({
+          courseId: Number(course.id),
+          courseTitle: course.title,
+          id: row.id,
+          title: row.title,
+          detail: row.detail,
+        }));
+      }),
+    };
+  }
+  async openHit(hit: SearchHit) {
+    this.searchOpen = false;
+    const view = hit.target.view as View;
+    if (this.busy || !(this.visibleViews as View[]).includes(view)) return;
+    if (hit.target.date) {
+      const d = String(hit.target.date);
+      this.start = this.monday(new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)));
+    }
+    if (view === "timetable" && hit.target.date) {
+      this.active = view;
+      await this.refresh();
+      return;
+    }
+    await this.navigate(view);
+    const course = hit.target.courseId
+      ? this.eduItems.find((item) => Number(item.id) === hit.target.courseId)
+      : undefined;
+    if (course && this.active === "eduvidual") await this.openCourse(course);
+  }
+  onSearchKey(event: KeyboardEvent) {
+    if (event.key === "Escape") this.closeSearch();
+    else if (event.key === "Enter" && this.searchHits[0]) void this.openHit(this.searchHits[0]);
+  }
+
   openLessonNote(lesson: Lesson): void {
     if (!this.workspace) return;
     const subject = lesson.subjects[0]?.name.toUpperCase() ?? "";
@@ -1603,6 +1999,7 @@ export class SchoolShell {
     this.active = view;
     this.mobileNav = false;
     this.error = "";
+    if (view === "home") void this.loadHomeExtras();
     if (
       view === "eduvidual" &&
       !this.eduLoaded &&
@@ -1637,6 +2034,7 @@ export class SchoolShell {
   }
   async refresh() {
     if (this.busy) return;
+    if (this.active === "home") this.homeExtrasLoaded = false;
     this.busy = true;
     this.error = "";
     try {
@@ -2418,6 +2816,11 @@ export class SchoolShell {
       this.absences = [];
       this.absenceCalendar = undefined;
       this.absenceTotals = null;
+      this.homeLessons = [];
+      this.messages = [];
+      this.homeExtrasLoaded = false;
+      this.lessonDetail = undefined;
+      this.searchOpen = false;
       this.reportStart = "";
       this.reportEnd = "";
       this.reportStartTime = "08:00";
@@ -2434,6 +2837,7 @@ export class SchoolShell {
 
   private finish() {
     this.busy = false;
+    if (this.active === "home") void this.loadHomeExtras();
     this.changeDetector.markForCheck();
   }
 }

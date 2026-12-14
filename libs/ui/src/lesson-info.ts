@@ -100,3 +100,29 @@ export function entityLabel(entity: LessonEntity, preferLong = false): string {
 export function unreadCount(items: { isRead?: boolean }[]): number {
   return items.filter((item) => item.isRead === false).length;
 }
+
+const names = (list: LessonEntity[]) => list.map((e) => e.name).join("|");
+
+/** Joins directly following identical lessons (double lessons), at most 10 minutes apart. */
+export function mergeDoubles(lessons: Lesson[]): Lesson[] {
+  const sorted = [...lessons].sort((a, b) => a.date - b.date || a.startTime - b.startTime);
+  const result: Lesson[] = [];
+  for (const lesson of sorted) {
+    const last = result[result.length - 1];
+    if (
+      last &&
+      last.date === lesson.date &&
+      minutes(lesson.startTime) - minutes(last.endTime) <= 10 &&
+      minutes(lesson.startTime) >= minutes(last.endTime) &&
+      names(last.subjects) !== "" &&
+      names(last.subjects) === names(lesson.subjects) &&
+      names(last.teachers) === names(lesson.teachers) &&
+      names(last.rooms) === names(lesson.rooms) &&
+      (last.code ?? "") === (lesson.code ?? "") &&
+      (last.lstype ?? "") === (lesson.lstype ?? "")
+    )
+      result[result.length - 1] = { ...last, endTime: lesson.endTime };
+    else result.push(lesson);
+  }
+  return result;
+}

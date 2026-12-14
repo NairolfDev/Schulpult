@@ -66,6 +66,41 @@
     </ng-container>
   </aside>
   <div *ngIf="mobileNav" class="scrim" (click)="mobileNav=false"></div>
+  <div *ngIf="searchOpen" class="search-scrim" (click)="closeSearch()">
+    <div
+      class="search-panel card"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="t.search"
+      (click)="$event.stopPropagation()"
+    >
+      <input
+        id="global-search"
+        type="search"
+        autocomplete="off"
+        [(ngModel)]="searchQuery"
+        [placeholder]="t.searchPlaceholder"
+        [attr.aria-label]="t.search"
+        (keydown)="onSearchKey($event)"
+      />
+      <div class="search-results" aria-live="polite">
+        <p *ngIf="searchQuery.trim() && !searchHits.length" class="muted">{{ t.searchEmpty }}</p>
+        <section *ngFor="let group of searchGroups">
+          <h3>{{ t.searchKinds[group.kind] }}</h3>
+          <button
+            *ngFor="let hit of group.hits"
+            type="button"
+            class="search-hit"
+            (click)="openHit(hit)"
+          >
+            <strong>{{ hit.title }}</strong
+            ><small *ngIf="hit.subtitle">{{ hit.subtitle }}</small>
+          </button>
+        </section>
+      </div>
+      <small class="muted">{{ t.searchHint }}</small>
+    </div>
+  </div>
   <main class="main">
     <header class="topbar">
       <button
@@ -79,6 +114,16 @@
       </button>
       <div class="top-label">{{ inApp ? t[active] : t.signIn }}</div>
       <div class="top-actions">
+        <button
+          *ngIf="inApp"
+          class="icon-button"
+          type="button"
+          (click)="openSearch()"
+          [attr.aria-label]="t.searchOpen"
+          [title]="t.searchOpen"
+        >
+          ⌕
+        </button>
         <span *ngIf="connected" class="top-date"
           >{{ displayDate(start) }} – {{ displayDate(end, true) }}</span
         ><button
@@ -254,6 +299,70 @@
               ><span class="arrow">↗</span>
             </button>
           </div>
+          <div class="home-cards">
+            <button
+              *ngIf="homeShown('absences') && absenceTotals"
+              [style.order]="homeIndex('absences')"
+              class="card home-card"
+              [class.warn]="absenceTotals.open >= absenceLimit"
+              (click)="navigate('absences')"
+            >
+              <strong>{{ t.homeAbsences }}</strong>
+              <span>{{ t.homeAbsenceUnits(absenceTotals.open, absenceLimit) }}</span>
+              <small>{{ t.homeAbsenceExcused(absenceTotals.excused) }}</small>
+            </button>
+            <section
+              *ngIf="homeShown('changes')"
+              [style.order]="homeIndex('changes')"
+              class="card home-card"
+            >
+              <strong>{{ t.homeChanges }}</strong>
+              <span *ngIf="homeChanges.length">{{ t.homeChangesCount(homeChanges.length) }}</span>
+              <small *ngIf="!homeChanges.length">{{ t.homeChangesEmpty }}</small>
+              <button
+                *ngFor="let lesson of homeChanges.slice(0, 4)"
+                type="button"
+                class="change-row"
+                [attr.data-kind]="kindOf(lesson)"
+                (click)="navigate('timetable'); openLesson(lesson)"
+              >
+                <span>{{ lesson.subjects[0]?.name || '—' }} · {{ kindLabel(lesson) }}</span>
+                <small>{{ lessonDateLabel(lesson) }} {{ time(lesson.startTime) }}</small>
+              </button>
+            </section>
+            <section
+              *ngIf="homeShown('holidays') && homeHoliday as holiday"
+              [style.order]="homeIndex('holidays')"
+              class="card home-card"
+            >
+              <strong>{{ t.homeHolidays }}</strong>
+              <span *ngIf="holiday.running">{{ t.holidayNow(holidayDate(holiday.range.end)) }}</span>
+              <span *ngIf="!holiday.running">{{ t.holidayCountdown(holiday.schoolDays) }}</span>
+              <small>{{ holidayDate(holiday.range.start) }} – {{ holidayDate(holiday.range.end) }}</small>
+            </section>
+            <button
+              *ngIf="homeShown('messages') && unreadMessages > 0"
+              [style.order]="homeIndex('messages')"
+              class="card home-card"
+              (click)="navigate('messages')"
+            >
+              <strong>{{ t.messages }}</strong>
+              <span>{{ t.homeUnread(unreadMessages) }}</span>
+            </button>
+            <section
+              *ngIf="homeShown('eduvidual')"
+              [style.order]="homeIndex('eduvidual')"
+              class="card home-card"
+            >
+              <strong>{{ t.eduvidual }}</strong>
+              <small *ngIf="!eduItems.length">{{ t.homeEduHint }}</small>
+              <span *ngIf="eduItems.length">{{ t.homeEduCourses(eduItems.length) }}</span>
+              <small *ngIf="eduUnread">{{ t.homeEduUnread(eduUnread) }}</small>
+              <button type="button" class="text-button" (click)="navigate('eduvidual')">
+                {{ t.homeOpen }}
+              </button>
+            </section>
+          </div>
           <div class="section-title" *ngIf="homeShown('day')">
             <div>
               <h2>{{ t.weekOverview }}</h2>
@@ -287,6 +396,70 @@
             </div>
           </div>
           <ng-container *ngTemplateOutlet="weekControls"></ng-container>
+          <section *ngIf="lessonDetail as lesson" class="card lesson-detail" [attr.data-kind]="kindOf(lesson)">
+            <h2>
+              {{ lesson.subjects[0]?.longName || lesson.subjects[0]?.name || '—' }}
+              <small>{{ kindLabel(lesson) }}</small>
+            </h2>
+            <p>{{ lessonDateLabel(lesson) }} · {{ time(lesson.startTime) }} – {{ time(lesson.endTime) }}</p>
+            <dl>
+              <ng-container *ngIf="lesson.teachers.length">
+                <dt>{{ t.detailsTeacher }}</dt>
+                <dd>
+                  <span *ngFor="let e of lesson.teachers; let last = last"
+                    >{{ entity(e, true) }}<em *ngIf="isReplaced(e)"> ({{ t.detailsInstead(e.orgName || '') }})</em
+                    ><ng-container *ngIf="!last">, </ng-container></span
+                  >
+                </dd>
+              </ng-container>
+              <ng-container *ngIf="lesson.rooms.length">
+                <dt>{{ t.detailsRoom }}</dt>
+                <dd>
+                  <span *ngFor="let e of lesson.rooms; let last = last"
+                    >{{ entity(e) }}<em *ngIf="isReplaced(e)"> ({{ t.detailsInstead(e.orgName || '') }})</em
+                    ><ng-container *ngIf="!last">, </ng-container></span
+                  >
+                </dd>
+              </ng-container>
+              <ng-container *ngIf="lesson.classes?.length">
+                <dt>{{ t.detailsClass }}</dt>
+                <dd>
+                  <span *ngFor="let e of lesson.classes; let last = last"
+                    >{{ entity(e) }}<ng-container *ngIf="!last">, </ng-container></span
+                  >
+                </dd>
+              </ng-container>
+              <ng-container *ngIf="lesson.studentGroup">
+                <dt>{{ t.detailsGroup }}</dt>
+                <dd>{{ lesson.studentGroup }}</dd>
+              </ng-container>
+              <ng-container *ngIf="lesson.substText">
+                <dt>{{ t.detailsSubstText }}</dt>
+                <dd>{{ lesson.substText }}</dd>
+              </ng-container>
+              <ng-container *ngIf="lesson.info">
+                <dt>{{ t.detailsInfo }}</dt>
+                <dd>{{ lesson.info }}</dd>
+              </ng-container>
+              <ng-container *ngIf="lesson.lessonText">
+                <dt>{{ t.detailsLessonText }}</dt>
+                <dd>{{ lesson.lessonText }}</dd>
+              </ng-container>
+              <ng-container *ngIf="detailExams.length">
+                <dt>{{ t.detailsExams }}</dt>
+                <dd>
+                  <span *ngFor="let exam of detailExams">{{ exam.title }}<em *ngIf="exam.description"> · {{ exam.description }}</em><br /></span>
+                </dd>
+              </ng-container>
+            </dl>
+            <button *ngIf="workspace && lesson.subjects.length" type="button" (click)="openLessonNote(lesson)">
+              {{ t.detailsEditNote }}
+            </button>
+            <button type="button" class="text-button" (click)="lessonDetail = undefined">
+              {{ t.detailsClose }}
+            </button>
+            <p *ngIf="workspace && lesson.subjects.length && workspace.note('L:' + lesson.date + ':' + lesson.subjects[0].name.toUpperCase() + ':' + lesson.startTime) as saved" class="muted">{{ saved }}</p>
+          </section>
           <form
             *ngIf="lessonNoteEditor as note"
             class="card edu-form lesson-note"
@@ -333,18 +506,21 @@
               <div
                 *ngFor="let lesson of lessonsFor(day)"
                 class="lesson"
+                [attr.data-kind]="kindOf(lesson)"
                 [class.cancelled]="lesson.code==='cancelled'"
                 [class.past]="preferences.dimPastLessons && isPastLesson(lesson)"
               >
                 <span class="lesson-time"
                   >{{ time(lesson.startTime) }} – {{ time(lesson.endTime)
                   }}</span
-                ><strong>{{ lesson.subjects[0]?.name || '—' }}</strong
+                ><button type="button" class="lesson-title" (click)="openLesson(lesson)">
+                  {{ lesson.subjects[0]?.name || '—' }}
+                </button
                 ><small *ngIf="lesson.code==='cancelled'">{{ t.cancel }}</small
                 ><small *ngIf="lesson.rooms.length"
                   >{{ lesson.rooms[0].name }}</small
                 ><small *ngIf="lesson.teachers.length"
-                  >{{ lesson.teachers[0].name }}</small
+                  >{{ teacherLabel(lesson) }}</small
                 ><button
                   *ngIf="workspace && lesson.subjects.length"
                   type="button"
@@ -359,6 +535,11 @@
               </div>
             </div>
           </div>
+          <p *ngIf="flag('showLegend')" class="legend" [attr.aria-label]="t.legendTitle">
+            <span *ngFor="let kind of legendKinds" class="legend-item" [attr.data-kind]="kind"
+              >{{ t.lessonKinds[kind] }}</span
+            >
+          </p>
         </section>
         <section
           *ngIf="active==='exams'||active==='homeworks'||active==='absences'||active==='messages'"
@@ -1047,6 +1228,35 @@
                 [checked]="preferences.dimPastLessons"
                 (change)="setAppearance('dimPastLessons', $any($event.target).checked)"
             /></label>
+            <label class="setting-row" *ngFor="let key of localFlags"
+              ><strong>{{ t[key] }}</strong
+              ><input
+                type="checkbox"
+                [checked]="flag(key)"
+                (change)="setFlag(key, $any($event.target).checked)"
+            /></label>
+            <div class="setting-row">
+              <strong>{{ t.subjectColorSource }}</strong
+              ><select
+                [ngModel]="preferences.subjectColorSource || 'units'"
+                (ngModelChange)="setAppearance('subjectColorSource', $event)"
+                [attr.aria-label]="t.subjectColorSource"
+              >
+                <option value="units">{{ t.subjectColorUnits }}</option>
+                <option value="webuntis">{{ t.subjectColorWebuntis }}</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <strong>{{ t.timeAxisMode }}</strong
+              ><select
+                [ngModel]="preferences.timeAxisMode || 'time'"
+                (ngModelChange)="setAppearance('timeAxisMode', $event)"
+                [attr.aria-label]="t.timeAxisMode"
+              >
+                <option value="time">{{ t.timeAxisTime }}</option>
+                <option value="periods">{{ t.timeAxisPeriods }}</option>
+              </select>
+            </div>
             <label class="setting-row"
               ><strong>{{ t.absenceLimitSetting }}</strong
               ><input
@@ -1064,6 +1274,34 @@
                 max="60"
                 [value]="excuseDays"
                 (change)="setNumberSetting('excuseDeadlineDays', $any($event.target).value)"
+            /></label>
+            <div class="setting-row">
+              <div>
+                <strong>{{ t.deviceSettingsTitle }}</strong>
+                <p>{{ t.deviceSettingsHint }}</p>
+              </div>
+            </div>
+            <label class="setting-row" *ngFor="let key of deviceFlags"
+              ><strong>{{ t.deviceFlagNames[key] }}</strong
+              ><input
+                type="checkbox"
+                [checked]="flag(key)"
+                (change)="setFlag(key, $any($event.target).checked)"
+            /></label>
+            <label class="setting-row" *ngFor="let key of deviceNumbers"
+              ><strong>{{ t.deviceNumberNames[key] }}</strong
+              ><input
+                type="number"
+                step="1"
+                [value]="numberSetting(key)"
+                (change)="setNumber(key, $any($event.target).value)"
+            /></label>
+            <label class="setting-row" *ngFor="let key of deviceTimes"
+              ><strong>{{ t.deviceNumberNames[key] }}</strong
+              ><input
+                type="time"
+                [value]="timeSetting(key)"
+                (change)="setNumber(key, $any($event.target).value)"
             /></label>
             <div class="setting-row" *ngIf="showShortcuts">
               <div>

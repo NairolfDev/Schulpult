@@ -244,6 +244,16 @@ export class PersonalWorkspace {
     this.put(`g:${id}`, undefined);
   }
 
+  /** All notes by key without the `n:` prefix, e.g. `L:20261125:DBI:800`. */
+  notes(): Map<string, string> {
+    const result = new Map<string, string>();
+    for (const [key, raw] of this.values) {
+      const value = key.startsWith("n:") ? parse(raw) : undefined;
+      if (typeof value === "string" && value) result.set(key.slice(2), value);
+    }
+    return result;
+  }
+
   note(key: string): string {
     const value = parse(this.values.get(`n:${key}`));
     return typeof value === "string" ? value : "";
