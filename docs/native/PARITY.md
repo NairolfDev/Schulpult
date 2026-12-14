@@ -29,24 +29,47 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
   - Panel auf Deutsch und Englisch.
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
+## Runde 2 am 14. Dezember 2026 (Claude, gemergt in `native`)
+
+- Web und Desktop ([#77](https://github.com/NairolfDev/Schulpult/pull/77)):
+  - Entschuldigung auf Deutsch und Englisch als A4-Formular zum Drucken oder als PDF.
+  - Eduvidual-Kursdateien öffnen und offline speichern; letzte Datei eines Entwurfs entfernbar.
+  - Weitere Einstellungen und Startkarten im Geräte-Sync.
+  - Desktop: Anwendungsmenü, Tastenkürzel und Updatehinweis (nur Lesen von GitHub, keine Installation).
+- Android und Wear OS ([#75](https://github.com/NairolfDev/Schulpult/pull/75)):
+  - Abgabe-Erinnerung öffnet Eduvidual.
+  - Eduvidual-Dateiabgaben als Entwurf mit Bestätigung.
+  - Quiz-Browserstart.
+  - Fehlstundensumme auch per Hintergrund-Sync an die Uhr.
+  - Schalter „Daten an die Uhr senden“ mit einheitlicher Statusanzeige.
+- iOS und watchOS ([#76](https://github.com/NairolfDev/Schulpult/pull/76)):
+  - Eduvidual-Dateiabgaben und verschlüsselte Offline-Entwürfe.
+  - Grenze, Frist und Erinnerungsschalter im Firestore-Sync; Entschuldigung als PDF.
+  - Fehlzeiten mit echtem Zeitraster und Ferien.
+  - Uhr löscht den letzten Stand bei Abmeldung, Trennung und abgeschaltetem Sync.
+- Light ([#74](https://github.com/NairolfDev/Schulpult/pull/74)):
+  - Panel- und Protokolltexte vollständig auf Deutsch und Englisch.
+  - ntfy-Zustellung mit lokalem Testserver abgedeckt.
+  - Kalenderänderungen wie in der Python-Version (anlegen, aktualisieren, kein Löschen).
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
 ## Web
 
-- [ ] Eduvidual-Materialien öffnen und offline herunterladen. Die letzte Datei eines Entwurfs entfernen. Den Download behaltener Dateien gegen echtes Eduvidual prüfen (CORS). Vollständiges Feedback, Quizdetails und Browserstart, Kalender, Kursfortschritt und Forenanhänge ergänzen.
+- [ ] Download von Kursdateien und behaltenen Dateien gegen echtes Eduvidual prüfen (CORS). Gesamtgrenze für den Offline-Speicher. Vollständiges Feedback, Quizdetails und Browserstart, Kalender, Kursfortschritt und Forenanhänge ergänzen.
 - [ ] Wiederanmeldung, Widerruf und manuelles Leeren des Caches gemäß Browser-Speichergrenzen vervollständigen.
 - [ ] Planer mit Lernplan, Unterlagen und Klassenbuch verbinden. WebUntis-Noten importieren, Prüfungsfragen und Sicherungen ergänzen.
-- [ ] Fehlzeiten: deutsche Entschuldigung zur Ausgabe ergänzen.
-- [ ] Restliche Flutter-Einstellungen, Startkarten und profilbezogene Einstellungsdaten synchronisieren. Austausch mit Flutter über die Oberfläche prüfen.
+- [ ] Oberfläche für die weiteren gesyncten Einstellungen und Startkarten (Nachrichten, Fehlzeiten, Ferien, Eduvidual …). Schul- und Schülerdaten der Entschuldigung syncen. Austausch mit Flutter prüfen.
 - [ ] Mehrprofilverwaltung, vollständige Startseite, Stundenplandetails, Suche, Sicherungsimport und Browser-Erinnerungen ergänzen.
 
 ## Desktop für Windows, macOS und Linux
 
 - [ ] Die gemeinsamen Web-Funktionen für Planer, Noten, Fehlzeiten, Suche und Einstellungen vervollständigen.
-- [ ] Eduvidual-Dateiabgaben, lokale Entwürfe, Kalender, Offline-Details und Speicherverwaltung ergänzen. Unterlagenordner mit Größenlimit, Intervall und plattformspezifischen Standardpfaden prüfen. Anmeldung und Widerruf mit den jeweiligen System-Schlüsselbünden abnehmen.
-- [ ] Anwendungsmenü, Tastenkürzel, systemgerechte Erinnerungen, Kalenderintegration und Updateprüfung vervollständigen. Windows-Infobereich und Autostart im Betrieb prüfen.
+- [ ] Kalender, Offline-Details und Speicherverwaltung ergänzen. Unterlagenordner mit Größenlimit, Intervall und plattformspezifischen Standardpfaden prüfen. Anmeldung und Widerruf mit den jeweiligen System-Schlüsselbünden abnehmen.
+- [ ] Plattformspezifisches Menü (Über, Fenster), systemgerechte Erinnerungen und Kalenderintegration. Updatehinweis vergleicht gegen Flutter-Releases (Vorschau 0.1.0 meldet immer ein Update): eigene Versionierung festlegen. Menü und Kürzel auf echten Fenstern prüfen. Windows-Infobereich und Autostart im Betrieb prüfen.
 
 ## Android
 
-- [ ] Eduvidual-Dateiabgaben, Quiz-Browserstart, Kalender, Materialdateien und Speicherverwaltung ergänzen. Ein Tipp auf die Abgabe-Erinnerung soll Eduvidual öffnen, nicht den Planer.
+- [ ] Kalender, Materialdateien und Speicherverwaltung ergänzen. Offline-Warteschlange für Dateientwürfe. Erinnerungs-Tipp öffnet bisher den Bereich, nicht die einzelne Abgabe.
 - [ ] Planer um Lernplan, Unterlagen, Klassenbuch und vollständige Stunden- und Fachnotizen ergänzen. Notenverlauf, fachbezogene Notenschlüssel, CSV, WebUntis-Import und Prüfungsfragen ergänzen.
 - [ ] Vorausgefüllte Schuldaten und genaue Tagesauswahl für Entschuldigungen bei mehrtägigen Einträgen ergänzen. Das Fehlzeitenwidget braucht Unterrichtseinheiten und den Druckzugang.
 - [ ] Wiederaufbau nach Neustart und Zustellung der Erinnerungen auf einem Gerät prüfen. Hintergrundänderungen nach Ereignistyp unterscheiden. Schnelleinstellungen und App-Kurzaktionen vervollständigen.
@@ -55,14 +78,14 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 
 ## Wear OS
 
-- [ ] Die Fehlstundensumme auch per Hintergrund-Sync übertragen, heute erst nach dem Öffnen der Fehlzeiten. App, Tile und Komplikation mit aktuellen, leeren und veralteten Daten auf einer gekoppelten Uhr prüfen.
-- [ ] Geräteoption zum Abschalten der Uhrübertragung und konsistente Statusanzeige bei getrenntem Telefon ergänzen.
+- [ ] App, Tile und Komplikation mit aktuellen, leeren und veralteten Daten auf einer gekoppelten Uhr prüfen.
+- [ ] Verbindungsstatus über NodeClient statt nur über das Datenalter (36 h) erkennen.
 
 ## iOS
 
-- [ ] Eduvidual-Dateiabgaben und persistente Offline-Entwürfe, Kursfortschritt, Kalender, Materialdateien und Speicherverwaltung ergänzen.
+- [ ] Kursfortschritt, Kalender, Materialdateien und Speicherverwaltung ergänzen.
 - [ ] Planer um Lernplan, Hausübungshäkchen im normalen Ablauf und Stundennotizen erweitern. Notenimport, Verlauf, CSV und Prüfungsfragen ergänzen.
-- [ ] Fehlzeiten: Zeitraster und Ferien statt 50-Minuten-Näherung. Melden und Entschuldigungen ausgeben. Grenze, Frist und Erinnerungsschalter in den Firestore-Sync.
+- [ ] Fehlzeiten: Schuljahr aus WebUntis statt fest 1.9. bis 15.7.; Melden ergänzen. PDF-Layout und Drucken auf dem Gerät prüfen.
 - [ ] Die Morgenübersicht um weitere Planerdaten erweitern. Lokale Zustellung auf dem Gerät abnehmen.
 - [ ] Gerätesync für weitere Einstellungen; Profile, Startseite, Suche, Sicherung und Kalender vervollständigen. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
 
@@ -73,5 +96,5 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 ## Schulpult Light (Rust)
 
 - [ ] Lokalen Linux-Schlüsselbund und die freigegebenen Google-Calendar- und Tasks-Anbindungen mit einem geeigneten Testkonto prüfen.
-- [ ] ntfy-Zustellung gegen einen echten Server prüfen. Restliche Panel-Fehlertexte übersetzen. Weitere Kalenderänderungen konkret festlegen und umsetzen.
+- [ ] ntfy-Zustellung gegen einen echten Server prüfen.
 - [ ] ARM64-Container und Betriebsverhalten auf Raspberry Pi abnehmen. Veröffentlichung und Rollout benötigen eine eigene Freigabe.
