@@ -25,6 +25,7 @@ private data class EduvidualPage(
     val list: EduvidualList? = null,
     val assignment: EduvidualItem? = null,
     val courseId: Long = 0,
+    val quizModule: Long = 0,
 )
 
 private data class EduForumDraft(
@@ -398,6 +399,17 @@ internal fun EduvidualScreen(
                 if (socialMessage.isNotEmpty()) item {
                     Text(socialMessage, color = if (socialFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 }
+                if (page.list == EduvidualList.ATTEMPTS) EduvidualActivities.quizUrl(page.quizModule)?.let { url ->
+                    item {
+                        var unavailable by remember { mutableStateOf(false) }
+                        Button(onClick = {
+                            unavailable = try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); false }
+                            catch (_: android.content.ActivityNotFoundException) { true }
+                        }) { Text(t("Test im Browser starten", "Start quiz in browser")) }
+                        Text(t("Tests werden auf Eduvidual im Browser bearbeitet.", "Quizzes are taken in the browser on Eduvidual."), style = MaterialTheme.typography.bodySmall)
+                        if (unavailable) Text(t("Kein Browser gefunden.", "No browser found."), color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 if (page.list == EduvidualList.DISCUSSIONS && !loading && !stale && page.id in actionIds) {
                     item {
                         OutlinedButton(
@@ -415,7 +427,7 @@ internal fun EduvidualScreen(
                             EduvidualList.ASSIGNMENTS -> EduvidualPage(row.title, row.id, assignment = row, courseId = page.id)
                             EduvidualList.FORUMS -> EduvidualPage(row.title, row.id, EduvidualList.DISCUSSIONS, courseId = page.id)
                             EduvidualList.DISCUSSIONS -> EduvidualPage(row.title, row.id, EduvidualList.POSTS)
-                            EduvidualList.QUIZZES -> EduvidualPage(row.title, row.id, EduvidualList.ATTEMPTS)
+                            EduvidualList.QUIZZES -> EduvidualPage(row.title, row.id, EduvidualList.ATTEMPTS, quizModule = row.module)
                             else -> null
                         }
                         if (target == null) {
