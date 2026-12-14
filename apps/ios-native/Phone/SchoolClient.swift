@@ -502,6 +502,124 @@ actor SchoolClient {
             throw OnlineTextError.resultUnknown
         }
     }
+
+    // MARK: Dateiabgaben
+
+    enum FileError: Error {
+        /// Der Stand hat sich geändert oder die Eingabe ist ungültig; es wurde nichts geschrieben.
+        case statusChanged
+        /// Herunterladen oder Hochladen schlug fehl, bevor etwas gespeichert wurde.
+        case transferFailed
+        /// Das Speichern oder Abgeben wurde gesendet, Eduvidual hat es aber nicht bestätigt.
+        case resultUnknown
+    }
+
+    private static let eduvidualUploadURL = URL(string: "https://www.eduvidual.at/webservice/upload.php")!
+
+    func moodleFileStatus(courseID: Int, assignmentID: Int) async throws -> EduvidualFileStatus {
+        guard courseID > 0, assignmentID > 0 else { throw ClientError.invalidResponse }
+        let generation = eduvidualGeneration
+        let info = try await moodleRead("core_webservice_get_site_info", parameters: [:])
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        let assignments = try await moodleRead("mod_assign_get_assignments", parameters: ["courseids[0]": String(courseID)])
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        let status = try await moodleRead("mod_assign_get_submission_status", parameters: ["assignid": String(assignmentID)])
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        return try EduvidualFileStatus.parse(assignmentData: assignments, statusData: status, courseID: courseID,
+                                             assignmentID: assignmentID, functions: EduvidualOnlineTextStatus.functions(in: info),
+                                             connectionGeneration: generation)
+    }
+
+    /// Moodle ersetzt beim Speichern die ganze Dateiliste. Deshalb werden behaltene Dateien geladen und mit den neuen
+    /// zusammen hochgeladen. Geschrieben wird erst, wenn alle Dateien vorliegen. Gibt nie ab.
+    func moodleSetFiles(courseID: Int, assignmentID: Int, expected: EduvidualFileStatus, keep: [String],
+                        added: [(name: String, data: Data)]) async throws -> EduvidualFileStatus {
+        guard expected.canEdit, expected.validate(keep: keep, added: added.map { ($0.name, $0.data.count) }) else { throw FileError.statusChanged }
+        guard eduvidualWrites.insert(assignmentID).inserted else { throw FileError.statusChanged }
+        defer { eduvidualWrites.remove(assignmentID) }
+        let generation = eduvidualGeneration
+        let current = try await moodleFileStatus(courseID: courseID, assignmentID: assignmentID)
+        guard generation == eduvidualGeneration, current == expected else { throw FileError.statusChanged }
+        var files: [(name: String, data: Data)] = []
+        let sent: [(name: String, size: Int)]
+        let itemID: Int
+        do {
+            let token = try await currentEduvidualToken(generation: generation)
+            for name in keep {
+                guard let remote = expected.files.first(where: { $0.name == name }) else { throw FileError.statusChanged }
+                let data = try await downloadSubmissionFile(remote, token: token)
+                files.append((name, data))
+            }
+            files += added
+            sent = files.map { ($0.name, $0.data.count) }
+            itemID = try await uploadSubmissionFiles(files, token: token)
+        } catch let error as FileError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw FileError.transferFailed
+        }
+        let fresh = try await moodleFileStatus(courseID: courseID, assignmentID: assignmentID)
+        guard generation == eduvidualGeneration, fresh == expected else { throw FileError.statusChanged }
+        try Task.checkCancellation()
+        do {
+            let response = try await moodleCall(EduvidualFileStatus.saveFunction,
+                                                parameters: EduvidualFileStatus.saveFields(assignmentID: assignmentID, itemID: itemID), readOnly: false)
+            try EduvidualOnlineTextStatus.validateWrite(response)
+            guard generation == eduvidualGeneration else { throw FileError.resultUnknown }
+            let status = try await moodleFileStatus(courseID: courseID, assignmentID: assignmentID)
+            guard generation == eduvidualGeneration, status.confirmsDraft(files: sent) else { throw FileError.resultUnknown }
+            return status
+        } catch {
+            // Das Speichern darf nicht wiederholt werden: es kann bereits angewendet worden sein.
+            throw FileError.resultUnknown
+        }
+    }
+
+    func moodleSubmitFiles(courseID: Int, assignmentID: Int, expected: EduvidualFileStatus, acceptStatement: Bool) async throws -> EduvidualFileStatus {
+        guard expected.canSubmit, !expected.statementRequired || acceptStatement else { throw FileError.statusChanged }
+        guard eduvidualWrites.insert(assignmentID).inserted else { throw FileError.statusChanged }
+        defer { eduvidualWrites.remove(assignmentID) }
+        let generation = eduvidualGeneration
+        let current = try await moodleFileStatus(courseID: courseID, assignmentID: assignmentID)
+        guard generation == eduvidualGeneration, current == expected else { throw FileError.statusChanged }
+        try Task.checkCancellation()
+        do {
+            let response = try await moodleCall(EduvidualFileStatus.submitFunction,
+                                                parameters: EduvidualFileStatus.submitFields(assignmentID: assignmentID, acceptStatement: acceptStatement), readOnly: false)
+            try EduvidualOnlineTextStatus.validateWrite(response)
+            guard generation == eduvidualGeneration else { throw FileError.resultUnknown }
+            let status = try await moodleFileStatus(courseID: courseID, assignmentID: assignmentID)
+            guard generation == eduvidualGeneration, status.confirmsSubmission(of: expected) else { throw FileError.resultUnknown }
+            return status
+        } catch {
+            throw FileError.resultUnknown
+        }
+    }
+
+    private func downloadSubmissionFile(_ file: EduvidualFileStatus.RemoteFile, token: String) async throws -> Data {
+        guard file.size > 0, file.size <= EduvidualFileStatus.maxFileBytes,
+              let url = EduvidualFileStatus.downloadURL(file.url, token: token) else { throw FileError.transferFailed }
+        let (data, response) = try await session.data(from: url)
+        let type = ((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, !type.contains("json"), !type.contains("html"),
+              data.count == file.size else { throw FileError.transferFailed }
+        return data
+    }
+
+    private func uploadSubmissionFiles(_ files: [(name: String, data: Data)], token: String) async throws -> Int {
+        let boundary = "schulpult-" + UUID().uuidString
+        var request = URLRequest(url: Self.eduvidualUploadURL)
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let body = EduvidualFileStatus.uploadBody(token: token, files: files, boundary: boundary)
+        let (data, response) = try await session.upload(for: request, from: body)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw FileError.transferFailed }
+        do { return try EduvidualFileStatus.parseUpload(data, names: files.map { $0.name }) }
+        catch { throw FileError.transferFailed }
+    }
     func moodleForums(courseID: Int) async throws -> [MoodleItem] {
         try MoodleModels.forums(await moodleForumsData(courseID: courseID))
     }

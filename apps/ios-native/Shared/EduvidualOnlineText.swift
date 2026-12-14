@@ -70,7 +70,7 @@ struct EduvidualOnlineTextStatus: Equatable {
                     modified: integer(submission?["timemodified"]), connectionGeneration: connectionGeneration)
     }
 
-    private static func plainStatement(_ html: String) -> String {
+    static func plainStatement(_ html: String) -> String {
         html.replacingOccurrences(of: "<br\\s*/?>|</(?:p|li|div)>", with: "\n", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
             .replacingOccurrences(of: "&nbsp;", with: " ")
@@ -88,13 +88,13 @@ struct EduvidualOnlineTextStatus: Equatable {
         return Set((info["functions"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String })
     }
 
-    private static func integer(_ value: Any?) -> Int? {
+    static func integer(_ value: Any?) -> Int? {
         if let n = value as? NSNumber { return Int(n.stringValue) }
         if let s = value as? String { return Int(s) }
         return nil
     }
 
-    private static func boolean(_ value: Any?) -> Bool? {
+    static func boolean(_ value: Any?) -> Bool? {
         switch integer(value) {
         case 0: return false
         case 1: return true

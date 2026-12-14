@@ -5,6 +5,7 @@ struct EduvidualOnlineTextView: View {
     let courseID: Int
     let assignmentID: Int
     let language: String
+    let scope: EduvidualCache.Scope?
     let onChange: () -> Void
     @State private var status: EduvidualOnlineTextStatus?
     @State private var text = ""
@@ -14,6 +15,7 @@ struct EduvidualOnlineTextView: View {
     @State private var needsReload = false
     @State private var statement = false
     @State private var confirmSubmit = false
+    @State private var offlineDraft: String?
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
@@ -52,6 +54,13 @@ struct EduvidualOnlineTextView: View {
                     }
                 }
             }
+            if status == nil, let offlineDraft {
+                Section(tr("Offline-Entwurf", "Offline draft")) {
+                    Text(offlineDraft)
+                    Text(tr("Dieser Entwurf liegt verschlüsselt auf dem Gerät und ist nicht in Eduvidual. Lade den Status online neu, um ihn zu bearbeiten und zu speichern.",
+                            "This draft is stored encrypted on this device and is not in Eduvidual. Reload the status online to edit and save it.")).font(.caption)
+                }
+            }
             if busy { ProgressView() }
             if let notice { Text(notice).foregroundStyle(.secondary) }
             if let error { Text(error).foregroundStyle(.red) }
@@ -59,6 +68,7 @@ struct EduvidualOnlineTextView: View {
         }
         .navigationTitle(tr("Online-Text", "Online text"))
         .task { await load() }
+        .onChange(of: text) { _, value in persistText(value) }
         .confirmationDialog(tr("Gespeicherten Entwurf endgültig abgeben?", "Submit the saved draft for grading?"), isPresented: $confirmSubmit, titleVisibility: .visible) {
             Button(tr("Endgültig abgeben", "Submit for grading"), role: .destructive) {
                 if let status { Task { await submit(status) } }
@@ -102,11 +112,16 @@ struct EduvidualOnlineTextView: View {
             try Task.checkCancellation()
             status = value
             needsReload = false
+            offlineDraft = nil
             if previous == nil || previous != value || value.state == "submitted" {
                 text = value.editableText ?? ""
             }
+            restoreDraft(value)
             if let previous, previous != value { onChange() }
         } catch {
+            if status == nil, let id = scope?.identity {
+                offlineDraft = DraftKeyVault.store()?.load(profile: id.profile, account: id.account, assignment: assignmentID, kind: Self.kind)?.text
+            }
             needsReload = true
             self.error = tr("Status konnte nicht geladen werden. Bitte erneut versuchen.", "Could not load the status. Please try again.")
         }
@@ -141,6 +156,28 @@ struct EduvidualOnlineTextView: View {
             notice = tr("Eduvidual bestätigt die Abgabe.", "Eduvidual confirms the submission.")
             onChange()
         } catch { writeFailed(error) }
+    }
+
+    private static let kind = "text"
+
+    private func persistText(_ value: String) {
+        guard let id = scope?.identity, let store = DraftKeyVault.store(), let status, let saved = status.editableText, status.canEdit, status.state != "submitted" else { return }
+        let draft = EduvidualDraft(text: value == saved ? nil : value, savedAt: Date())
+        if !store.save(draft, profile: id.profile, account: id.account, assignment: assignmentID, kind: Self.kind) {
+            error = tr("Der Entwurf konnte nicht lokal gespeichert werden.", "The draft could not be stored on this device.")
+        }
+    }
+
+    /// Ein lokaler Entwurf ersetzt den Text im Editor; er ist nicht in Eduvidual, bis du ihn speicherst.
+    private func restoreDraft(_ value: EduvidualOnlineTextStatus) {
+        guard let id = scope?.identity, let store = DraftKeyVault.store() else { return }
+        guard value.canEdit, let saved = value.editableText, value.state != "submitted",
+              let local = store.load(profile: id.profile, account: id.account, assignment: assignmentID, kind: Self.kind)?.text, local != saved else {
+            store.discard(profile: id.profile, assignment: assignmentID, kind: Self.kind)
+            return
+        }
+        text = local
+        notice = tr("Lokaler Entwurf wiederhergestellt. Er ist noch nicht in Eduvidual.", "Local draft restored. It is not in Eduvidual yet.")
     }
 
     @MainActor private func writeFailed(_ failure: Error) {

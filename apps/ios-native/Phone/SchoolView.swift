@@ -509,6 +509,7 @@ struct SchoolView: View {
         defer { busy = false; signingOut = false }
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
+            try DraftKeyVault.store()?.clear(profile: eduvidualProfile)
             try EduvidualVault.clear(profile: eduvidualProfile)
             try CredentialVault.clear()
         }
@@ -723,6 +724,7 @@ struct SchoolView: View {
         defer { busy = false }
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
+            try DraftKeyVault.store()?.clear(profile: eduvidualProfile)
             try EduvidualVault.clear(profile: eduvidualProfile)
             courseCacheScope?.invalidate()
             await client.disconnectEduvidual()
@@ -1072,7 +1074,12 @@ private struct MoodleSubmissionView: View {
                 if let grade = submission.grade, !grade.isEmpty { LabeledContent(tr("Bewertung", "Grade"), value: grade) }
             }
             NavigationLink(tr("Online-Text", "Online text")) {
-                EduvidualOnlineTextView(client: client, courseID: courseID, assignmentID: item.id, language: language) {
+                EduvidualOnlineTextView(client: client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
+                    submissionRevision += 1
+                }
+            }
+            NavigationLink(tr("Dateien", "Files")) {
+                EduvidualFilesView(client: client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
                     submissionRevision += 1
                 }
             }
