@@ -1,0 +1,23 @@
+import Foundation
+import XCTest
+@testable import SchulpultContract
+
+final class UntisModulesTests: XCTestCase {
+    func testHomeworkFixtureResolvesLessonSubject() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("spec/fixtures/webuntis.json"))
+        let fixture = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let response = try JSONSerialization.data(withJSONObject: XCTUnwrap(fixture["homeworks_response"]))
+        let items = try UntisModuleParser.parse(response, module: .homeworks)
+        XCTAssertEqual(items.first?.title, "DBI")
+        XCTAssertEqual(items.first?.date, 20261128)
+        XCTAssertEqual(items.first?.details, ["Übung 1"])
+    }
+    func testExamGradeAndAbsenceStatus() throws {
+        let exams = try UntisModuleParser.parse(Data(#"{"data":{"exams":[{"id":1,"subject":{"name":"DBI"},"examDate":20261125,"grade":{"mark":{"name":"2"}}}]}}"#.utf8), module: .exams)
+        XCTAssertEqual(exams.first?.details, ["2"])
+        let absences = try UntisModuleParser.parse(Data(#"{"absences":[{"id":2,"startDate":20261125,"excuseStatus":{"name":"offen"}}]}"#.utf8), module: .absences)
+        XCTAssertEqual(absences.first?.details, ["offen"])
+        XCTAssertThrowsError(try UntisModuleParser.parse(Data(#"{"error":"no right"}"#.utf8), module: .exams))
+    }
+}

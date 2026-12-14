@@ -1,0 +1,64 @@
+import Foundation
+
+enum UntisModule: String, CaseIterable, Identifiable {
+    case exams, homeworks, absences
+    var id: String { rawValue }
+    func title(_ language: String) -> String {
+        switch self {
+        case .exams: return language == "en" ? "Exams" : "Prüfungen"
+        case .homeworks: return language == "en" ? "Homework" : "Hausaufgaben"
+        case .absences: return language == "en" ? "Absences" : "Abwesenheiten"
+        }
+    }
+}
+
+struct UntisModuleItem: Identifiable {
+    let id: String
+    let title: String
+    let date: Int
+    let details: [String]
+}
+
+enum UntisModuleParser {
+    enum ParseError: Error { case invalidResponse }
+    static func parse(_ data: Data, module: UntisModule) throws -> [UntisModuleItem] {
+        let root = try JSONSerialization.jsonObject(with: data)
+        let candidate = (root as? [String: Any])?["data"] ?? root
+        let object = candidate as? [String: Any]
+        let keys = [module.rawValue, "items", "rows"]
+        let list = (candidate as? [[String: Any]]) ?? keys.compactMap { object?[$0] as? [[String: Any]] }.first
+        guard let list else { throw ParseError.invalidResponse }
+        func string(_ value: Any?) -> String {
+            if let value = value as? String { return value }
+            if let value = value as? NSNumber { return value.stringValue }
+            if let value = value as? [String: Any] { return string(value["name"] ?? value["longName"] ?? value["longname"]) }
+            return ""
+        }
+        func number(_ value: Any?) -> Int { Int(string(value)) ?? 0 }
+        let lessons = (object?["lessons"] as? [[String: Any]] ?? []).reduce(into: [Int: String]()) { $0[number($1["id"])] = string($1["subject"]) }
+        let teachers = (object?["teachers"] as? [[String: Any]] ?? []).reduce(into: [Int: String]()) { $0[number($1["id"])] = string($1) }
+        let records = (object?["records"] as? [[String: Any]] ?? []).reduce(into: [Int: String]()) { $0[number($1["homeworkId"])] = teachers[number($1["teacherId"])] }
+        return list.enumerated().map { index, item in
+            let date: Int
+            let title: String
+            var details: [String]
+            switch module {
+            case .exams:
+                date = number(item["date"] ?? item["examDate"])
+                title = string(item["name"]).isEmpty ? string(item["subject"]) : string(item["name"])
+                let grade = item["grade"] as? [String: Any]
+                details = [string(item["subject"]), string(item["text"]), string(grade?["mark"] ?? grade?["name"] ?? grade?["markDisplayValue"] ?? item["grade"])]
+            case .homeworks:
+                date = number(item["dueDate"])
+                let subject = string(item["subject"])
+                title = subject.isEmpty ? (lessons[number(item["lessonId"])] ?? "") : subject
+                details = [string(item["text"]), string(item["remark"]), string(item["teacher"]).isEmpty ? (records[number(item["id"])] ?? "") : string(item["teacher"])]
+            case .absences:
+                date = number(item["startDate"])
+                title = string(item["reason"] ?? item["reasonName"])
+                details = [string(item["text"]), string(item["excuseStatus"])]
+            }
+            return UntisModuleItem(id: "\(number(item["id"]))-\(index)", title: title, date: date, details: details.filter { !$0.isEmpty && $0 != title })
+        }
+    }
+}

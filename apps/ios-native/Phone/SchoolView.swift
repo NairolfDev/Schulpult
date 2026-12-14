@@ -141,6 +141,8 @@ struct SchoolView: View {
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
+            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage) }
+                .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
                             profileRevision: profileSyncRevision) { Task { await syncLanguage() } }

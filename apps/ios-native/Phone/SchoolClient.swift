@@ -10,6 +10,8 @@ actor SchoolClient {
     enum ClientError: Error { case invalidServer, invalidResponse, requestFailed, notSignedIn, paginationLimit }
     private var login: SchoolLogin?
     private var sessionID: String?
+    private var untisBearer: String?
+    private var untisGeneration = 0
     private var personID = 0
     private var personType = 5
     enum EduvidualError: Error, Equatable {
@@ -83,13 +85,7 @@ actor SchoolClient {
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw ClientError.requestFailed }
             return data
         }
-        let tokenData = try await get("/WebUntis/api/token/new")
-        let decoded = try? JSONSerialization.jsonObject(with: tokenData, options: .fragmentsAllowed)
-        let object = decoded as? [String: Any]
-        let structuredToken = (object?["token"] ?? object?["jwt"] ?? object?["result"]) as? String
-        let rawToken = decoded == nil ? String(data: tokenData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-        guard let token = decoded as? String ?? structuredToken ?? rawToken,
-              !token.isEmpty, !token.contains(where: { $0.isWhitespace }) else { throw ClientError.invalidResponse }
+        let token = try untisToken(await get("/WebUntis/api/token/new"))
         let data = try await get("/WebUntis/api/rest/view/v1/app/data", bearer: token)
         guard let response = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let user = response["user"] as? [String: Any], let person = user["person"] as? [String: Any],
@@ -98,9 +94,22 @@ actor SchoolClient {
         return (id, isTeacher)
     }
 
+    private func untisToken(_ tokenData: Data) throws -> String {
+        let decoded = try? JSONSerialization.jsonObject(with: tokenData, options: .fragmentsAllowed)
+        let object = decoded as? [String: Any]
+        let structuredToken = (object?["token"] ?? object?["jwt"] ?? object?["result"]) as? String
+        let rawToken = decoded == nil ? String(data: tokenData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        guard let token = decoded as? String ?? structuredToken ?? rawToken,
+              !token.isEmpty, !token.contains(where: { $0.isWhitespace }) else { throw ClientError.invalidResponse }
+        return token
+    }
+
     func signIn(_ login: SchoolLogin) async throws {
+        untisGeneration += 1
+        let generation = untisGeneration
         self.login = nil
         sessionID = nil
+        untisBearer = nil
         if let secret = login.secret, !secret.isEmpty {
             guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
             url.path = "/WebUntis/jsonrpc_intern.do"
@@ -131,6 +140,7 @@ actor SchoolClient {
                 id = appID
                 if isTeacher { type = 2 }
             }
+            guard generation == untisGeneration else { throw ClientError.notSignedIn }
             self.login = login
             sessionID = cookie.value
             personID = id
@@ -141,6 +151,7 @@ actor SchoolClient {
         guard object["error"] == nil, let result = object["result"] as? [String: Any],
               let sessionID = result["sessionId"] as? String, !sessionID.isEmpty,
               let personID = result["personId"] as? Int, personID > 0 else { throw ClientError.requestFailed }
+        guard generation == untisGeneration else { throw ClientError.notSignedIn }
         self.login = login
         self.sessionID = sessionID
         self.personID = personID
@@ -161,6 +172,59 @@ actor SchoolClient {
             response = try await rpc("getTimetable", params: ["options": options()], login: login, sessionID: self.sessionID)
         }
         return try SchoolModels.lessons(from: JSONSerialization.data(withJSONObject: response))
+    }
+
+    enum UntisModuleError: Error { case permission, unavailable, sessionExpired }
+
+    func untisModule(_ module: UntisModule, from: Int, through: Int) async throws -> [UntisModuleItem] {
+        guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
+        guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
+        switch module {
+        case .exams: url.path = "/WebUntis/api/exams"
+        case .homeworks: url.path = "/WebUntis/api/homeworks/lessons"
+        case .absences: url.path = "/WebUntis/api/classreg/absences/students"
+        }
+        var query = [URLQueryItem(name: "startDate", value: String(from)), URLQueryItem(name: "endDate", value: String(through))]
+        if module != .homeworks { query.append(URLQueryItem(name: "studentId", value: String(personID))) }
+        if module == .exams { query += [URLQueryItem(name: "klasseId", value: "-1"), URLQueryItem(name: "withGrades", value: "true")] }
+        if module == .absences { query.append(URLQueryItem(name: "excuseStatusId", value: "-1")) }
+        url.queryItems = query
+        guard let destination = url.url else { throw ClientError.invalidServer }
+        for attempt in 0...1 {
+            guard let cookie = sessionID else { throw ClientError.notSignedIn }
+            let generation = untisGeneration
+            if untisBearer == nil {
+                var tokenURL = url
+                tokenURL.path = "/WebUntis/api/token/new"
+                tokenURL.queryItems = nil
+                if let target = tokenURL.url {
+                    var auth = URLRequest(url: target)
+                    auth.setValue("JSESSIONID=\(cookie)", forHTTPHeaderField: "Cookie")
+                    let result = try? await session.data(for: auth)
+                    guard generation == untisGeneration else { throw ClientError.notSignedIn }
+                    if let (bytes, response) = result, (response as? HTTPURLResponse)?.statusCode == 200 {
+                        untisBearer = try? untisToken(bytes)
+                    }
+                }
+            }
+            var request = URLRequest(url: destination)
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue("JSESSIONID=\(cookie)", forHTTPHeaderField: "Cookie")
+            if let untisBearer { request.setValue("Bearer \(untisBearer)", forHTTPHeaderField: "Authorization") }
+            let (data, response) = try await session.data(for: request)
+            guard generation == untisGeneration else { throw ClientError.notSignedIn }
+            guard let http = response as? HTTPURLResponse else { throw ClientError.invalidResponse }
+            if http.statusCode == 401 {
+                guard attempt == 0 else { throw UntisModuleError.sessionExpired }
+                try await signIn(login)
+                continue
+            }
+            if http.statusCode == 403 { throw UntisModuleError.permission }
+            if http.statusCode == 404 || http.statusCode == 501 { throw UntisModuleError.unavailable }
+            guard (200...299).contains(http.statusCode) else { throw ClientError.requestFailed }
+            return try UntisModuleParser.parse(data, module: module)
+        }
+        throw UntisModuleError.sessionExpired
     }
 
     private func form(_ fields: [String: String]) -> Data {
@@ -385,10 +449,12 @@ actor SchoolClient {
     }
     func signOut() async {
         disconnectEduvidual()
+        untisGeneration += 1
         let oldLogin = login
         let oldSession = sessionID
         login = nil
         sessionID = nil
+        untisBearer = nil
         personID = 0
         personType = 5
         if let oldLogin = oldLogin, let oldSession = oldSession {
