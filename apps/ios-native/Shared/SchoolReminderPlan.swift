@@ -54,7 +54,7 @@ struct SchoolReminderSettings: Equatable {
 /// Prüfungen, Hausübungen, Entschuldigungsfristen und Eduvidual-Abgaben; Regeln wie lib/core/services/reminder_planner.dart.
 enum SchoolReminderPlan {
     static func plan(exams: [UntisModuleItem], homework: [UntisModuleItem], absences: [AbsenceEntry],
-                     deadlines: [EduvidualDeadline], settings: SchoolReminderSettings, after now: Date,
+                     deadlines: [EduvidualDeadline], settings: SchoolReminderSettings, homeworkDone: Set<Int> = [], after now: Date,
                      calendar: Calendar = .current, language: String, limit: Int = 24) -> [TimetableReminder] {
         let german = language != "en"
         let today = AbsenceStats.number(now, calendar)
@@ -92,7 +92,7 @@ enum SchoolReminderPlan {
         }
 
         if settings.homework {
-            let open = homework.filter { !$0.completed && $0.date >= today }
+            let open = homework.filter { !$0.completed && !homeworkDone.contains($0.rawID) && $0.date >= today }
             for (due, rows) in Dictionary(grouping: open, by: \.date) {
                 var seen = Set<String>()
                 let subjects = rows.map(\.title).filter { !$0.isEmpty && seen.insert($0).inserted }.joined(separator: ", ")

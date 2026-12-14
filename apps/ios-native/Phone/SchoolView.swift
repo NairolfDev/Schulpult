@@ -102,6 +102,7 @@ struct SchoolView: View {
                 }
             } catch { self.error = tr("Anmeldung konnte nicht geladen werden.", "Could not load the saved sign-in.") }
         }
+        .onChange(of: profileSyncRevision) { _, _ in Task { await refreshExtraReminders() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, syncConnected { Task { await syncLanguage() } }
         }
@@ -163,7 +164,7 @@ struct SchoolView: View {
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }.tag(0)
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }.tag(1)
-            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username) { Task { await syncLanguage() } } }
+            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username) { Task { await syncLanguage(); await refreshExtraReminders() } } }
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }.tag(2)
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
@@ -642,8 +643,9 @@ struct SchoolView: View {
         let current = profileSyncGeneration
         let settings = SchoolReminderSettings(exams: remindExams, examDays: remindExamDays, homework: remindHomework,
                                               excuse: remindExcuse, excuseDays: excuseDeadlineDays, eveningMinute: remindEveningMinutes)
+        let done = Set((try? PlannerStore().load(server: server, school: school, username: username).homeworkDone) ?? [])
         let plan = SchoolReminderPlan.plan(exams: reminderExams, homework: reminderHomework, absences: reminderAbsences ?? [],
-                                           deadlines: reminderDeadlines, settings: settings, after: .now, language: resolvedLanguage)
+                                           deadlines: reminderDeadlines, settings: settings, homeworkDone: done, after: .now, language: resolvedLanguage)
         let result = await PlannerReminderScheduler.shared.refreshExtras(plan, profile: eduvidualProfile, requestPermission: requestPermission)
         guard current == profileSyncGeneration else { return }
         switch result {

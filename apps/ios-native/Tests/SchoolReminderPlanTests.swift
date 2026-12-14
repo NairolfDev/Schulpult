@@ -52,6 +52,17 @@ final class SchoolReminderPlanTests: XCTestCase {
         XCTAssertEqual(result[0].detail, "DBI: Übung 1\nNVS")
     }
 
+    func testHomeworkTickedInPlannerSuppressesReminder() {
+        var one = item("1", title: "DBI", date: 20261216); one.rawID = 11
+        var two = item("2", title: "NVS", date: 20261216); two.rawID = 12
+        let some = SchoolReminderPlan.plan(exams: [], homework: [one, two], absences: [], deadlines: [], settings: .init(),
+                                           homeworkDone: [11], after: utc(14, 8), calendar: calendar, language: "de")
+        XCTAssertEqual(some.first?.title, "Hausaufgaben: NVS")
+        let none = SchoolReminderPlan.plan(exams: [], homework: [one, two], absences: [], deadlines: [], settings: .init(),
+                                           homeworkDone: [11, 12], after: utc(14, 8), calendar: calendar, language: "de")
+        XCTAssertTrue(none.isEmpty)
+    }
+
     func testExcuseDeadlineUsesOpenEntriesOnly() {
         let rows = [AbsenceEntry(start: 20261214, end: 20261214, from: 0, until: 1440, status: .open, reason: "", deadline: nil),
                     AbsenceEntry(start: 20261215, end: 20261215, from: 0, until: 1440, status: .open, reason: "", deadline: 20261221),
