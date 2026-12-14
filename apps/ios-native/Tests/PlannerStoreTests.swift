@@ -20,4 +20,20 @@ final class PlannerStoreTests: XCTestCase {
         XCTAssertNotNil(PlannerDates.date("2026-12-13T10:30:00.000"))
         XCTAssertNotNil(PlannerDates.date("2026-12-13T10:30:00Z"))
     }
+
+    func testSchedulesOnlyEarliestFutureOpenTasksWithUniqueIDs() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func task(_ id: String, after seconds: TimeInterval, done: Bool = false) -> PlannerTask {
+            var task = PlannerTask()
+            task.id = id
+            task.title = "Reminder \(id)"
+            task.remindAt = PlannerDates.string(now.addingTimeInterval(seconds))
+            task.done = done
+            return task
+        }
+        let tasks = [task("third", after: 300), task("first", after: 60), task("past", after: -1),
+                     task("done", after: 20, done: true), task("second", after: 120), task("first", after: 90)]
+        XCTAssertEqual(PlannerReminder.plan(tasks, after: now, limit: 2).map(\.taskID), ["first", "second"])
+        XCTAssertEqual(PlannerReminder.plan(tasks, after: now).first?.at, now.addingTimeInterval(60))
+    }
 }

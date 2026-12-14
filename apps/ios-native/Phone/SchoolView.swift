@@ -69,6 +69,7 @@ struct SchoolView: View {
                     username = login.username
                     remember = true
                     signedIn = true
+                    PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
                     let eduvidual = prepareEduvidualRestore()
                     await loadWeek()
                     await restoreEduvidual(eduvidual)
@@ -355,6 +356,7 @@ struct SchoolView: View {
             if remember { try CredentialVault.save(login) } else { try CredentialVault.clear() }
             connected = true
             signedIn = true
+            PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
             let eduvidual = prepareEduvidualRestore()
             await loadWeek()
             await restoreEduvidual(eduvidual)
@@ -379,6 +381,7 @@ struct SchoolView: View {
         }
         timetableCache.clear(server: server, school: school, username: username)
         courseCacheScope?.invalidate()
+        await PlannerReminderScheduler.shared.clear(profile: eduvidualProfile)
         await client.signOut()
         connected = false; cachedAt = nil
         WatchPublisher.shared.clear(language: resolvedLanguage)

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Local planner for one school account. Reminder times are stored but not scheduled yet.
 struct PlannerView: View {
+    @Environment(\.scenePhase) private var scenePhase
     let server: String
     let school: String
     let username: String
@@ -15,11 +15,23 @@ struct PlannerView: View {
     @State private var noteSubject = ""
     @State private var noteText = ""
     @State private var selectedNote: String?
+    @State private var reminderStatus: PlannerReminderScheduler.Result?
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     var body: some View {
         List {
             if let error { Section { Text(error).foregroundStyle(.red) } }
+            if let reminderStatus {
+                switch reminderStatus {
+                case .ready(let count) where count > 0:
+                    Text(tr("Geplante Aufgabenerinnerungen", "Scheduled task reminders") + " · \(count)").font(.footnote)
+                case .permissionRequired:
+                    Text(tr("Aktiviere Schulpult-Mitteilungen in den iOS-Einstellungen.", "Enable Schulpult notifications in iOS Settings.")).font(.footnote)
+                case .failed:
+                    Text(tr("Aufgabenerinnerungen konnten nicht geplant werden.", "Could not schedule task reminders.")).foregroundStyle(.red)
+                default: EmptyView()
+                }
+            }
             Section {
                 NavigationLink {
                     GradeBookView(server: server, school: school, username: username, language: language)
@@ -77,22 +89,46 @@ struct PlannerView: View {
         }
         .navigationTitle(tr("Planer", "Planner"))
         .task(id: "\(server)|\(school)|\(username)") { load() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, loaded { updateReminders(requestPermission: false) }
+        }
         .sheet(item: $editing) { task in
             PlannerTaskEditor(task: task, language: language) { updated in
                 var next = data
                 if let index = next.todos.firstIndex(where: { $0.id == updated.id }) { next.todos[index] = updated } else { next.todos.append(updated) }
-                return persist(next)
+                let newReminder = updated.remindAt != nil && updated.remindAt != task.remindAt && !updated.done
+                return persist(next, requestReminderPermission: newReminder)
             }
         }
     }
     private func load() {
         loaded = false; error = nil; deleted = nil; clearNote()
-        do { data = try store.load(server: server, school: school, username: username); loaded = true }
+        do {
+            data = try store.load(server: server, school: school, username: username)
+            loaded = true
+            updateReminders(requestPermission: false)
+        }
         catch { self.error = tr("Planer konnte nicht geladen werden. Bitte erneut öffnen.", "Could not load planner. Please reopen it.") }
     }
-    @discardableResult private func persist(_ next: PlannerData) -> Bool {
-        do { try store.save(next, server: server, school: school, username: username); data = next; error = nil; return true }
+    @discardableResult private func persist(_ next: PlannerData, requestReminderPermission: Bool = false) -> Bool {
+        do {
+            try store.save(next, server: server, school: school, username: username)
+            let tasksChanged = data.todos != next.todos
+            data = next
+            error = nil
+            if tasksChanged { updateReminders(requestPermission: requestReminderPermission) }
+            return true
+        }
         catch { self.error = tr("Änderung konnte nicht gespeichert werden.", "Could not save the change."); return false }
+    }
+    private func updateReminders(requestPermission: Bool) {
+        let tasks = data.todos
+        let profile = EduvidualCache.profileKey(server: server, school: school, username: username)
+        Task {
+            let result = await PlannerReminderScheduler.shared.refresh(tasks: tasks, profile: profile, language: language, requestPermission: requestPermission)
+            if case .replaced = result { return }
+            reminderStatus = result
+        }
     }
     private func toggle(_ id: String) {
         var next = data
@@ -139,7 +175,9 @@ private struct PlannerTaskEditor: View {
                 Toggle(tr("Erinnerungszeit", "Reminder time"), isOn: $hasReminder)
                 if hasReminder {
                     DatePicker(tr("Erinnerung", "Reminder"), selection: $reminder)
-                    Text(tr("Die Zeit wird gespeichert; Benachrichtigungen sind noch nicht verfügbar.", "The time is saved; notifications are not yet available.")).font(.footnote).foregroundStyle(.secondary)
+                    if reminder <= Date() {
+                        Text(tr("Wähle für eine Mitteilung einen Zeitpunkt in der Zukunft.", "Choose a future time to receive a notification.")).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 TextField(tr("Notiz", "Note"), text: Binding(get: { task.note ?? "" }, set: { task.note = $0 }), axis: .vertical)
                 Section(tr("Checkliste", "Checklist")) {
