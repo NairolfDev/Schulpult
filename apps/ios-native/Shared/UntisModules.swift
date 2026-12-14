@@ -20,6 +20,7 @@ struct UntisModuleItem: Identifiable {
     let subject: String
     let startTime: Int
     var completed = false
+    var rawID = 0
 }
 
 enum UntisModuleParser {
@@ -64,7 +65,7 @@ enum UntisModuleParser {
             return UntisModuleItem(id: "\(number(item["id"]))-\(index)", title: title, date: date,
                                    details: details.filter { !$0.isEmpty && $0 != title },
                                    subject: string(item["subject"]), startTime: number(item["startTime"]),
-                                   completed: item["completed"] as? Bool ?? false)
+                                   completed: item["completed"] as? Bool ?? false, rawID: number(item["id"]))
         }
     }
 

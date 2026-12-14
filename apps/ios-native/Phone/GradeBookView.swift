@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 private func gradeText(_ value: Double, language: String) -> String {
     value.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: language == "en" ? "en_GB" : "de_AT")))
@@ -50,6 +51,7 @@ struct GradeBookView: View {
                 entries
                 if !subjects.isEmpty { calculator }
                 statistics
+                trendAndExport
                 Section(tr("Notenschlüssel und Gewichtung", "Grade scale and weights")) {
                     Button(tr("Standard bearbeiten", "Edit defaults")) { scale = ScaleTarget(subject: nil) }
                     ForEach(subjects, id: \.self) { subject in
@@ -166,6 +168,38 @@ struct GradeBookView: View {
             }
             if averages.isEmpty { Text(tr("Ergebnisse werden hier ausgewertet.", "Results will appear here.")).foregroundStyle(.secondary) }
         }
+    }
+
+    @ViewBuilder private var trendAndExport: some View {
+        let points = book.trend()
+        if points.count >= 2 {
+            Section(tr("Notenverlauf", "Grade trend")) {
+                Chart(points) { point in
+                    LineMark(x: .value("Date", point.date), y: .value("Grade", 6 - point.grade)).foregroundStyle(Color(red: 37 / 255, green: 99 / 255, blue: 235 / 255))
+                    PointMark(x: .value("Date", point.date), y: .value("Grade", 6 - point.grade)).foregroundStyle(Color(red: 13 / 255, green: 148 / 255, blue: 136 / 255))
+                }
+                .chartYScale(domain: 0.6...5.4)
+                .chartYAxis {
+                    AxisMarks(values: [1, 2, 3, 4, 5]) { value in
+                        AxisGridLine()
+                        AxisValueLabel { if let v = value.as(Double.self) { Text(String(Int(6 - v))) } }
+                    }
+                }
+                .frame(height: 190)
+                .accessibilityLabel(tr("Notenverlauf, Note 1 oben", "Grade trend, grade 1 at the top"))
+                .accessibilityValue(points.map { gradeText($0.grade, language: language) }.joined(separator: ", "))
+            }
+        }
+        if !book.entries.isEmpty, let file = csvFile() {
+            Section {
+                ShareLink(item: file) { Label(tr("Noten als CSV exportieren", "Export grades as CSV"), systemImage: "tablecells") }
+            }
+        }
+    }
+
+    private func csvFile() -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("units-noten.csv")
+        do { try Data(book.csv(language: language).utf8).write(to: url, options: .atomic); return url } catch { return nil }
     }
 
     private func updateTarget(_ value: Int) {

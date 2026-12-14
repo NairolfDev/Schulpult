@@ -195,8 +195,10 @@ actor SchoolClient {
         let generation = untisGeneration
         let grid = try? await rpc("getTimegridUnits", params: [:], login: login, sessionID: sessionID)
         let holidays = try? await rpc("getHolidays", params: [:], login: login, sessionID: sessionID)
+        let year = try? await rpc("getCurrentSchoolyear", params: [:], login: login, sessionID: sessionID)
         guard generation == untisGeneration else { return SchoolCalendar() }
-        return SchoolCalendar(grid: AbsenceStats.timegrid(from: grid?["result"]), holidays: AbsenceStats.holidays(from: holidays?["result"]))
+        return SchoolCalendar(grid: AbsenceStats.timegrid(from: grid?["result"]), holidays: AbsenceStats.holidays(from: holidays?["result"]),
+                              year: AbsenceStats.schoolYear(from: year?["result"]))
     }
 
     private func untisModuleData(_ module: UntisModule, from: Int, through: Int) async throws -> Data {

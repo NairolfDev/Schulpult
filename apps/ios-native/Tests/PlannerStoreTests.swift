@@ -52,3 +52,53 @@ final class PlannerStoreTests: XCTestCase {
         XCTAssertEqual(result.last?.detail, "DBI · R1")
     }
 }
+
+final class PlannerLogicTests: XCTestCase {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Vienna")!
+        return calendar
+    }
+    private func day(_ y: Int, _ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: y, month: m, day: d))! }
+
+    func testNoteKeysMatchFlutter() {
+        XCTAssertEqual(PlannerLogic.lessonNoteKey(date: 20261214, subject: "dbi", start: 800), "L:20261214:DBI:800")
+        XCTAssertEqual(PlannerLogic.subjectNoteKey("pos"), "S:POS")
+    }
+
+    func testNotesAreTrimmedAndEmptyRemoves() {
+        var data = PlannerLogic.settingNote(PlannerData(), key: "S:M", text: "  Formel \n")
+        XCTAssertEqual(data.notes["S:M"], "Formel")
+        data = PlannerLogic.settingNote(data, key: "S:M", text: "  ")
+        XCTAssertTrue(data.notes.isEmpty)
+    }
+
+    func testHomeworkTickIsIdempotentAndUntisCompletionWins() {
+        var data = PlannerLogic.settingHomework(PlannerData(), id: 5, done: true)
+        data = PlannerLogic.settingHomework(data, id: 5, done: true)
+        XCTAssertEqual(data.homeworkDone, [5])
+        XCTAssertTrue(PlannerLogic.isHomeworkDone(data, id: 5, completedInUntis: false))
+        XCTAssertTrue(PlannerLogic.isHomeworkDone(PlannerData(), id: 9, completedInUntis: true))
+        data = PlannerLogic.settingHomework(data, id: 5, done: false)
+        XCTAssertFalse(PlannerLogic.isHomeworkDone(data, id: 5, completedInUntis: false))
+    }
+
+    func testStudyDaysSpreadEvenlyEndingDayBeforeExam() {
+        let days = PlannerLogic.studyDays(today: day(2026, 12, 1), exam: day(2026, 12, 9), calendar: calendar)
+        XCTAssertEqual(days, [day(2026, 12, 2), day(2026, 12, 4), day(2026, 12, 6), day(2026, 12, 8)])
+        XCTAssertEqual(PlannerLogic.studyDays(today: day(2026, 12, 1), exam: day(2026, 12, 3), calendar: calendar), [day(2026, 12, 1), day(2026, 12, 2)])
+        XCTAssertTrue(PlannerLogic.studyDays(today: day(2026, 12, 1), exam: day(2026, 12, 1), calendar: calendar).isEmpty)
+    }
+
+    func testStudyPlanCreatesLinkedTodosAndCanBeRemoved() {
+        var counter = 0
+        let tasks = PlannerLogic.studyPlan(examID: 42, subject: "AM", text: "Kap. 3", examDate: 20261209, today: day(2026, 12, 1),
+                                           calendar: calendar, language: "de", newID: { counter += 1; return "id\(counter)" })
+        XCTAssertEqual(tasks.map(\.title), ["AM: lernen (1/4)", "AM: lernen (2/4)", "AM: lernen (3/4)", "AM: wiederholen"])
+        XCTAssertTrue(tasks.allSatisfy { $0.examId == 42 && $0.note == "Kap. 3" })
+        let data = PlannerData(todos: tasks + [PlannerTask()])
+        XCTAssertTrue(PlannerLogic.hasStudyPlan(data, examID: 42))
+        XCTAssertEqual(PlannerLogic.removingStudyPlan(data, examID: 42).todos.count, 1)
+        XCTAssertTrue(PlannerLogic.studyPlan(examID: 1, subject: "", text: "", examDate: 20261201, today: day(2026, 12, 1), calendar: calendar, language: "en").isEmpty)
+    }
+}

@@ -31,6 +31,9 @@ struct SchoolView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var lessons: [SchoolLesson] = []
+    @State private var notesLesson: SchoolLesson?
+    @State private var tab = 0
+    @State private var showSearch = false
     @State private var cachedAt: Date?
     @State private var connected = false
     private let timetableCache = TimetableCache()
@@ -155,19 +158,19 @@ struct SchoolView: View {
     }
 
     private var mainView: some View {
-        TabView {
+        TabView(selection: $tab) {
             NavigationStack { timetableView }
-                .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }
+                .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }.tag(0)
             NavigationStack { coursesView }
-                .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
-            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, schoolName: school, username: username) }
-                .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }.tag(1)
+            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username) { Task { await syncLanguage() } } }
+                .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }.tag(2)
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
                             profileRevision: profileSyncRevision) { Task { await syncLanguage() } }
-            }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }
+            }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }.tag(3)
             NavigationStack { settingsView }
-                .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }
+                .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }.tag(4)
         }
     }
 
@@ -199,6 +202,7 @@ struct SchoolView: View {
             ForEach(groupedDates, id: \.self) { date in
                 Section(dayLabel(date)) {
                     ForEach(lessons.filter { $0.date == date }.sorted { $0.startTime < $1.startTime }, id: \.id) { lesson in
+                        Button { notesLesson = lesson } label: {
                         HStack(alignment: .top, spacing: 14) {
                             VStack(alignment: .leading) {
                                 Text(timeLabel(lesson.startTime)).bold()
@@ -215,12 +219,21 @@ struct SchoolView: View {
                                     Text(tr("Geändert", "Changed")).font(.caption).foregroundStyle(teal)
                                 }
                             }
-                        }.padding(.vertical, 3)
+                        }.padding(.vertical, 3).contentShape(Rectangle()) }.buttonStyle(.plain)
+                        .accessibilityHint(tr("Notizen zur Stunde öffnen", "Open lesson notes"))
                     }
                 }
             }
         }
         .navigationTitle(tr("Stundenplan", "Timetable"))
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Suche", "Search")) } }
+        .sheet(isPresented: $showSearch) {
+            GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage, exams: reminderExams,
+                             homeworks: reminderHomework, courses: courses, lessons: lessons) { tab = $0 }
+        }
+        .sheet(item: $notesLesson) { lesson in
+            LessonNotesView(lesson: lesson, server: server, school: school, username: username, language: resolvedLanguage) { Task { await syncLanguage() } }
+        }
         .refreshable { if !busy { await loadWeek() } }
     }
 
@@ -591,11 +604,11 @@ struct SchoolView: View {
             reminderLessons = visible + following
             await refreshSchoolReminders()
             // Nur erfolgreich geladene Bereiche ersetzen den bisherigen Stand.
-            let year = AbsenceStats.schoolYear(containing: Date(), calendar: calendar)
+            let school = await client.untisSchoolCalendar()
+            let year = school.schoolYear(containing: Date(), calendar: calendar)
             let exams = try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))
             let homework = try? await client.untisModule(.homeworks, from: today, through: Self.dateNumber(examsEnd))
             let absences = try? await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
-            let school = await client.untisSchoolCalendar()
             let deadlines = try? await client.eduvidualOpenDeadlines()
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             if let exams { reminderExams = exams }

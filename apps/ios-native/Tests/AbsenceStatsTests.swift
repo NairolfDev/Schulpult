@@ -48,6 +48,11 @@ final class AbsenceStatsTests: XCTestCase {
                        AbsenceSummary(excusedHours: 1, openHours: 1, unknownHours: 1, openEntries: 1))
         let spring = AbsenceStats.schoolYear(containing: calendar.date(from: DateComponents(year: 2027, month: 3, day: 1))!, calendar: calendar)
         XCTAssertEqual(spring, 20260901...20270715)
+        XCTAssertEqual(SchoolCalendar(year: 20260907...20270703).schoolYear(containing: calendar.date(from: DateComponents(year: 2026, month: 12, day: 14))!, calendar: calendar), 20260907...20270703)
+        XCTAssertEqual(AbsenceStats.schoolYear(from: ["id": 3, "startDate": 20260907, "endDate": 20270703]), 20260907...20270703)
+        XCTAssertEqual(AbsenceStats.schoolYear(from: ["startDate": "2026-09-07", "endDate": "2027-07-03"]), 20260907...20270703)
+        XCTAssertNil(AbsenceStats.schoolYear(from: ["startDate": 20270703, "endDate": 20260907]))
+        XCTAssertNil(AbsenceStats.schoolYear(from: nil))
     }
 
     func testDeadlines() {

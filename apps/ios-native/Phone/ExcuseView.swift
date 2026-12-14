@@ -74,7 +74,7 @@ struct ExcuseView: View {
 
     private func prepare(_ then: (URL) -> Void) {
         error = nil
-        let year = AbsenceStats.schoolYear(containing: Date(), calendar: calendar)
+        let year = school.schoolYear(containing: Date(), calendar: calendar)
         let header = ExcuseHeader(student: student.isEmpty ? username : student, className: className, teacher: teacher, school: schoolName,
                                   selfAuthorized: selfAuthorized, schoolYear: "\(year.lowerBound / 10000)/\(year.upperBound / 10000)", username: username)
         let data = ExcusePDF.render(note: note, header: header, calendar: calendar)
