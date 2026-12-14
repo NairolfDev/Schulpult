@@ -136,6 +136,9 @@ struct SchoolView: View {
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
+            NavigationStack {
+                PlannerView(server: server, school: school, username: username, language: resolvedLanguage)
+            }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }
             NavigationStack { settingsView }
                 .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }
         }
