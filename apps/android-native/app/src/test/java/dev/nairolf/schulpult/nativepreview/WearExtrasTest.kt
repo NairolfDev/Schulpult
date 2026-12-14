@@ -57,6 +57,13 @@ class WearExtrasTest {
         assertFalse(PlatformHooks.emptyWearPayload("de", at, off = false).has("off"))
     }
 
+    @Test fun signOutPayloadCarriesOwnMarker() {
+        val at = java.time.LocalDateTime.of(2026, 12, 14, 8, 0)
+        val out = PlatformHooks.emptyWearPayload("de", at, off = false, signedOut = true)
+        assertEquals(1, out.getInt("out")); assertFalse(out.has("off")); assertEquals(0, out.getJSONArray("days").length())
+        assertFalse(PlatformHooks.emptyWearPayload("de", at, off = false).has("out"))
+    }
+
     @Test fun newSnapshotKeepsExtrasButDropsExpiredDeadline() {
         val previous = JSONObject().put("abs", JSONObject().put("h", 3).put("max", 32))
             .put("due", JSONObject().put("date", "2026-12-20").put("title", "x"))
