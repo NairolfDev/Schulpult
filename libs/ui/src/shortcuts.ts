@@ -1,6 +1,6 @@
 export type ShortcutCommand =
   | { kind: "go"; view: string }
-  | { kind: "refresh" | "print-excuse" | "shortcuts" | "settings" | "check-update" | "today" }
+  | { kind: "refresh" | "print-excuse" | "shortcuts" | "settings" | "check-update" | "today" | "search" }
   | { kind: "week"; offset: -1 | 1 };
 
 export interface KeyInput {
@@ -14,6 +14,7 @@ export interface KeyInput {
 
 /** Same plain-key shortcuts as the Flutter app; modified keys belong to the desktop menu. */
 export function shortcutFor(input: KeyInput, views: readonly string[]): ShortcutCommand | null {
+  if ((input.ctrlKey || input.metaKey) && !input.altKey && input.key.toLowerCase() === "k") return { kind: "search" };
   if (input.typing || input.ctrlKey || input.metaKey || input.altKey) return null;
   const { key } = input;
   if (/^[1-9]$/.test(key)) {
@@ -30,6 +31,8 @@ export function shortcutFor(input: KeyInput, views: readonly string[]): Shortcut
     case "t":
     case "T":
       return { kind: "today" };
+    case "/":
+      return { kind: "search" };
     case "?":
       return { kind: "shortcuts" };
     case "[":
@@ -46,7 +49,7 @@ export function menuCommand(id: string): ShortcutCommand | null {
   const [kind, arg] = id.split(":");
   if (kind === "go" && arg) return { kind: "go", view: arg };
   if (kind === "week" && (arg === "-1" || arg === "1")) return { kind: "week", offset: Number(arg) as -1 | 1 };
-  return ["refresh", "print-excuse", "shortcuts", "settings", "check-update", "today"].includes(kind) && !arg
+  return ["refresh", "print-excuse", "shortcuts", "settings", "check-update", "today", "search"].includes(kind) && !arg
     ? ({ kind } as ShortcutCommand)
     : null;
 }

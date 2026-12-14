@@ -64,7 +64,14 @@ fn school_item(
     let desc = first(description_keys)
         .and_then(Value::as_str)
         .unwrap_or("");
-    json!({"id": value.get("id").filter(|v|v.is_number() || v.is_string()).cloned().unwrap_or(json!(0)),"title":title,"date":first(date_keys).cloned().unwrap_or(Value::Null),"description":desc})
+    let mut item = json!({"id": value.get("id").filter(|v|v.is_number() || v.is_string()).cloned().unwrap_or(json!(0)),"title":title,"date":first(date_keys).cloned().unwrap_or(Value::Null),"description":desc});
+    if let Some(read) = ["isMessageRead", "isRead"]
+        .iter()
+        .find_map(|k| value.get(k).and_then(Value::as_bool))
+    {
+        item["isRead"] = json!(read);
+    }
+    item
 }
 async fn establish(login: &UntisLogin, state: &SchoolState) -> Result<(), String> {
     if login
@@ -1387,6 +1394,21 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn school_items_keep_the_read_flag_only_when_present() {
+        use super::*;
+        let keys = |k: &[&'static str]| k.to_vec();
+        let read = school_item(
+            &json!({"id": 1, "subject": "A", "isMessageRead": true}),
+            &keys(&["subject"]),
+            &keys(&["date"]),
+            &keys(&["content"]),
+        );
+        assert_eq!(read["isRead"], json!(true));
+        let unknown = school_item(&json!({"id": 2}), &keys(&["subject"]), &keys(&["date"]), &keys(&["content"]));
+        assert!(unknown.get("isRead").is_none());
+    }
+
     #[test]
     fn file_upload_requires_an_explicit_empty_file_area_and_permission() {
         use super::*;

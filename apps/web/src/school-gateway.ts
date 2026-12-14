@@ -4,6 +4,7 @@ import { schoolProfileId } from "../../../libs/ui/src/profile-sync.ts";
 import type {
   AbsenceReport,
   Lesson,
+  LessonEntity,
   CourseSection,
   EduDetail,
   EduFileAdd,
@@ -266,6 +267,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
         description: string(
           item["content"] ?? item["body"] ?? item["contentPreview"],
         ),
+        ...readFlag(item["isMessageRead"] ?? item["isRead"]),
       }),
     );
   }
@@ -1102,6 +1104,11 @@ function integer(value: unknown): number {
     : 0;
 }
 
+/** `{ isRead }` only when the source says so, never a guess. */
+function readFlag(value: unknown): { isRead?: boolean } {
+  return typeof value === "boolean" ? { isRead: value } : {};
+}
+
 function string(value: unknown): string {
   return typeof value === "string"
     ? value
@@ -1123,23 +1130,45 @@ function records(value: unknown, ...keys: string[]): Fields[] {
     .map(record);
 }
 
-function entityNames(value: unknown): { name: string }[] {
-  return records(value).map((entity) => ({
-    name: string(entity["name"] ?? entity["longName"] ?? entity["longname"]),
-  }));
+function entityNames(value: unknown): LessonEntity[] {
+  return records(value).map((entity) => {
+    const result: LessonEntity = {
+      name: string(entity["name"] ?? entity["longName"] ?? entity["longname"]),
+    };
+    const long = string(entity["longName"] ?? entity["longname"]);
+    const original = string(entity["orgName"] ?? entity["orgname"]);
+    if (long) result.longName = long;
+    if (original) result.orgName = original;
+    return result;
+  });
 }
 
 export function timetable(value: unknown): Lesson[] {
-  return records(value).map((lesson) => ({
-    id: integer(lesson["id"]),
-    date: integer(lesson["date"]),
-    startTime: integer(lesson["startTime"]),
-    endTime: integer(lesson["endTime"]),
-    subjects: entityNames(lesson["su"] ?? lesson["subjects"]),
-    teachers: entityNames(lesson["te"] ?? lesson["teachers"]),
-    rooms: entityNames(lesson["ro"] ?? lesson["rooms"]),
-    code: string(lesson["code"]) || null,
-  }));
+  return records(value).map((lesson) => {
+    const result: Lesson = {
+      id: integer(lesson["id"]),
+      date: integer(lesson["date"]),
+      startTime: integer(lesson["startTime"]),
+      endTime: integer(lesson["endTime"]),
+      subjects: entityNames(lesson["su"] ?? lesson["subjects"]),
+      teachers: entityNames(lesson["te"] ?? lesson["teachers"]),
+      rooms: entityNames(lesson["ro"] ?? lesson["rooms"]),
+      code: string(lesson["code"]) || null,
+    };
+    const classes = entityNames(lesson["kl"] ?? lesson["classes"]);
+    if (classes.length) result.classes = classes;
+    for (const [target, keys] of [
+      ["lstype", ["lstype"]],
+      ["substText", ["substText"]],
+      ["lessonText", ["lessonText", "lstext"]],
+      ["info", ["info"]],
+      ["studentGroup", ["sg", "studentGroup"]],
+    ] as const) {
+      const text = string(keys.map((key) => lesson[key]).find((v) => string(v)));
+      if (text) result[target] = text;
+    }
+    return result;
+  });
 }
 
 function exams(value: unknown): SchoolItem[] {
