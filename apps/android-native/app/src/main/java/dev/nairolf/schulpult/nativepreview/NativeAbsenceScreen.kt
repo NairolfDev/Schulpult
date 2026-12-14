@@ -17,7 +17,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
-internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Credentials, online: Boolean, english: Boolean) {
+internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Credentials, online: Boolean, english: Boolean, onChanged: () -> Unit) {
     val context = LocalContext.current
     val today = LocalDate.now()
     val preferences = remember(context) { context.getSharedPreferences("native_settings", Context.MODE_PRIVATE) }
@@ -52,6 +52,7 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
             rows = records
             basis = result["absence_calendar"]?.optJSONObject(0)
             fromCache = false
+            onChanged()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -133,6 +134,7 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                 if (hours != null && days != null) {
                     limit = hours; deadlineDays = days
                     preferences.edit().putInt("absenceThresholdHours:$profile", limit).putInt("excuseDeadlineDays:$profile", deadlineDays).apply()
+                    onChanged()
                     showSettings = false
                 }
             }) { Text(t("Speichern", "Save")) }

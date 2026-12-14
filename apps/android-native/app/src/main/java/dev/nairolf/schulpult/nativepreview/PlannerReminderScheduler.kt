@@ -21,10 +21,27 @@ internal object PlannerReminderScheduler {
     private const val PENDING = "pending"
     private const val GENERATION = "generation"
     const val OPEN_PLANNER = "dev.nairolf.schulpult.nativepreview.OPEN_PLANNER"
+    const val OPEN_ABSENCES = "dev.nairolf.schulpult.nativepreview.OPEN_ABSENCES"
     private const val ACTION = "dev.nairolf.schulpult.nativepreview.PLANNER_REMINDER"
     private const val CHANNEL = "units_planner_reminders"
     private const val TAG = "planner_reminder:"
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
+
+    fun scheduledCount(context: Context): Int = pending(context).count { key ->
+        PendingIntent.getBroadcast(context, 0, alarmIntent(context, key), FLAGS or PendingIntent.FLAG_NO_CREATE) != null
+    }
+
+    fun sendTest(context: Context, english: Boolean): Boolean {
+        if (!canNotify(context)) return false
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,
+            if (english) "Planner reminders" else "Planer-Erinnerungen", NotificationManager.IMPORTANCE_DEFAULT))
+        val note = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(if (english) "Test reminder" else "Test-Erinnerung")
+            .setContentText(if (english) "Schulpult can display a notification." else "Schulpult kann eine Mitteilung anzeigen.")
+            .setAutoCancel(true).build()
+        return try { manager.notify(TAG + "test", 0, note); true } catch (_: SecurityException) { false }
+    }
 
     @Synchronized fun reschedule(context: Context, input: PlannerReminders.Input) {
         clearAlarms(context)
@@ -39,6 +56,7 @@ internal object PlannerReminderScheduler {
             val intent = alarmIntent(context, reminder.id.toString())
                 .putExtra("title", reminder.title).putExtra("body", reminder.body)
                 .putExtra(GENERATION, generation).putExtra("english", input.english)
+                .putExtra("absence", reminder.kind == PlannerReminders.Kind.EXCUSE)
                 .putExtra("at", reminder.at.toEpochMilli())
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at.toEpochMilli(), PendingIntent.getBroadcast(context, 0, intent, FLAGS))
         }
@@ -65,7 +83,7 @@ internal object PlannerReminderScheduler {
         val english = intent.getBooleanExtra("english", false)
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, if (english) "Planner reminders" else "Planer-Erinnerungen", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = Intent(context, MainActivity::class.java).setAction(OPEN_PLANNER)
+        val open = Intent(context, MainActivity::class.java).setAction(if (intent.getBooleanExtra("absence", false)) OPEN_ABSENCES else OPEN_PLANNER)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val activity = PendingIntent.getActivity(context, key.toIntOrNull() ?: return, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)

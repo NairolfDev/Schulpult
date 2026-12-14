@@ -7,20 +7,20 @@ import java.util.Locale
 
 /** Pure local reminder planning. Callers supply already refreshed, non-secret data. */
 internal object PlannerReminders {
-    enum class Kind { BRIEFING, EXAM, HOMEWORK, TODO }
+    enum class Kind { BRIEFING, EXAM, HOMEWORK, TODO, EXCUSE }
     data class Exam(val id: String, val date: LocalDate, val subject: String, val name: String = "", val type: String = "", val time: LocalTime? = null, val rooms: String = "")
     data class Homework(val id: String, val due: LocalDate, val subject: String, val text: String = "", val done: Boolean = false)
     data class Todo(val id: String, val title: String, val remindAt: ZonedDateTime?, val due: LocalDate? = null, val subject: String = "", val done: Boolean = false, val checklistDone: Int = 0, val checklistTotal: Int = 0)
     data class Day(val date: LocalDate, val first: String = "", val active: Int = 0, val cancelled: Int = 0, val changed: Int = 0)
-    data class Settings(val briefing: Boolean = false, val exams: Boolean = false, val homework: Boolean = false, val todos: Boolean = false, val briefingTime: LocalTime = LocalTime.of(7, 0), val eveningTime: LocalTime = LocalTime.of(18, 0), val examDays: Long = 1)
+    data class Settings(val briefing: Boolean = false, val exams: Boolean = false, val homework: Boolean = false, val todos: Boolean = false, val briefingTime: LocalTime = LocalTime.of(6, 45), val eveningTime: LocalTime = LocalTime.of(18, 0), val examDays: Long = 1, val excuse: Boolean = false, val excuseDays: Long = 7)
     data class Reminder(val id: Int, val kind: Kind, val at: Instant, val title: String, val body: String, val destination: String)
-    data class Input(val now: ZonedDateTime, val english: Boolean, val settings: Settings, val days: List<Day> = emptyList(), val exams: List<Exam> = emptyList(), val homework: List<Homework> = emptyList(), val todos: List<Todo> = emptyList())
+    data class Input(val now: ZonedDateTime, val english: Boolean, val settings: Settings, val days: List<Day> = emptyList(), val exams: List<Exam> = emptyList(), val homework: List<Homework> = emptyList(), val todos: List<Todo> = emptyList(), val absences: List<NativeAbsenceStats.Entry> = emptyList())
 
     // Matches Flutter's FNV-1a over UTF-16 code units and kind index.
     fun id(kind: Kind, key: String): Int {
         var hash = 0x811c9dc5L
         key.forEach { hash = ((hash xor it.code.toLong()) * 0x01000193L) and 0xffffffffL }
-        val index = when (kind) { Kind.BRIEFING -> 0; Kind.EXAM -> 2; Kind.HOMEWORK -> 3; Kind.TODO -> 4 }
+        val index = when (kind) { Kind.BRIEFING -> 0; Kind.EXAM -> 2; Kind.HOMEWORK -> 3; Kind.TODO -> 4; Kind.EXCUSE -> 5 }
         return 10_000_000 + index * 1_000_000 + (hash % 1_000_000).toInt()
     }
     fun plan(input: Input): List<Reminder> {
@@ -62,6 +62,12 @@ internal object PlannerReminders {
             val body = listOfNotNull(todo.subject.takeIf { it.isNotBlank() }, todo.due?.let { (if (en) "Due: " else "Fällig: ") + it.format(dateFmt) }, if (todo.checklistTotal > 0) "${todo.checklistDone}/${todo.checklistTotal}" else null).joinToString(" · ")
             add(Kind.TODO, "t:${todo.id}", todo.remindAt!!.toInstant(), todo.title, body, "units://planner/mine")
         }
+        if (s.excuse) input.absences.filter { it.status == NativeAbsenceStats.Status.OPEN }
+            .groupBy { it.deadline ?: it.end.plusDays(s.excuseDays) }.forEach { (deadline, entries) ->
+                val title = if (en) "Excuse deadline tomorrow" else "Entschuldigungsfrist morgen"
+                val body = entries.map { it.start }.distinct().sorted().joinToString(", ") { it.format(dateFmt) }
+                add(Kind.EXCUSE, "x:${stamp(deadline)}", at(deadline.minusDays(1), s.eveningTime), title, body, "units://absences")
+            }
         val ordered = out.sortedWith(compareBy({ it.at }, { it.id })).distinctBy { it.id }
         if (ordered.size <= 60) return ordered
         val todos = ordered.filter { it.kind == Kind.TODO }.take(30)

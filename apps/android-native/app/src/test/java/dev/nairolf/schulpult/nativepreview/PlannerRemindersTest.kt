@@ -33,4 +33,21 @@ class PlannerRemindersTest {
         assertEquals(60, result.size)
         assertEquals(30, result.count { it.kind == PlannerReminders.Kind.TODO })
     }
+
+    @Test fun groupsOpenExcusesOnTheConfiguredEveningAndReadsSyncedUniversalTimes() {
+        val absences = org.json.JSONArray("""[
+            {"startDate":20260325,"endDate":20260325,"deadline":"2026-03-30","isExcused":false},
+            {"startDate":20260326,"endDate":20260326,"deadline":"2026-03-30","isExcused":false},
+            {"startDate":20260324,"deadline":"2026-03-31","isExcused":true},
+            {"startDate":20260322,"deadline":"2026-04-01"}
+        ]""")
+        val planner = org.json.JSONObject("""{"todos":[{"id":"t","title":"Study","remindAt":"2026-03-28T15:00:00Z"}]}""")
+        val settings = PlannerReminders.Settings(todos = true, excuse = true, eveningTime = LocalTime.of(19, 30))
+        val input = PlannerReminderInput.build(now, false, settings, emptyList(), null, null, planner, absences)
+        val result = PlannerReminders.plan(input)
+        val excuse = result.single { it.kind == PlannerReminders.Kind.EXCUSE }
+        assertEquals(Instant.parse("2026-03-29T17:30:00Z"), excuse.at)
+        assertEquals("units://absences", excuse.destination)
+        assertEquals(Instant.parse("2026-03-28T15:00:00Z"), result.single { it.kind == PlannerReminders.Kind.TODO }.at)
+    }
 }
