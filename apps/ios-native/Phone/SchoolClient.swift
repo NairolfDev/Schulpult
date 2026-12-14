@@ -189,6 +189,16 @@ actor SchoolClient {
         try AbsenceStats.entries(from: try await untisModuleData(.absences, from: from, through: through))
     }
 
+    /// Zeitraster und Ferien der Schule. Fehlt eines davon (Berechtigung, Netz), gilt die 50-Minuten-Näherung bzw. keine Ferien.
+    func untisSchoolCalendar() async -> SchoolCalendar {
+        guard let login = login, let sessionID = sessionID else { return SchoolCalendar() }
+        let generation = untisGeneration
+        let grid = try? await rpc("getTimegridUnits", params: [:], login: login, sessionID: sessionID)
+        let holidays = try? await rpc("getHolidays", params: [:], login: login, sessionID: sessionID)
+        guard generation == untisGeneration else { return SchoolCalendar() }
+        return SchoolCalendar(grid: AbsenceStats.timegrid(from: grid?["result"]), holidays: AbsenceStats.holidays(from: holidays?["result"]))
+    }
+
     private func untisModuleData(_ module: UntisModule, from: Int, through: Int) async throws -> Data {
         guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
         guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }

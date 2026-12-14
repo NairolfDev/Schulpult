@@ -6,6 +6,7 @@ struct UntisModulesView: View {
     @State private var module: UntisModule = .exams
     @State private var items: [UntisModuleItem] = []
     @State private var absenceEntries: [AbsenceEntry] = []
+    @State private var schoolCalendar = SchoolCalendar()
     @State private var error: String?
     @State private var loading = false
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
@@ -18,7 +19,7 @@ struct UntisModulesView: View {
                 .font(.caption).foregroundStyle(.secondary)
             if loading { ProgressView() }
             else if let error { Text(error).foregroundStyle(.secondary) }
-            else if module == .absences { AbsenceYearView(entries: absenceEntries, language: language) }
+            else if module == .absences { AbsenceYearView(entries: absenceEntries, school: schoolCalendar, language: language) }
             else if items.isEmpty { Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).foregroundStyle(.secondary) }
             else {
                 ForEach(items) { item in
@@ -50,8 +51,10 @@ struct UntisModulesView: View {
             if requested == .absences {
                 let year = AbsenceStats.schoolYear(containing: now, calendar: calendar)
                 let rows = try await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
+                let calendarData = await client.untisSchoolCalendar()
                 guard requested == module else { return }
                 absenceEntries = rows
+                schoolCalendar = calendarData
                 loading = false
                 return
             }

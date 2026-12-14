@@ -3,6 +3,7 @@ import SwiftUI
 /// Fehlzeiten fürs Schuljahr: Summe, Grenze, Fristen und Filter offen/entschuldigt/alle.
 struct AbsenceYearView: View {
     let entries: [AbsenceEntry]
+    var school = SchoolCalendar()
     let language: String
     @AppStorage("absenceThresholdHours") private var threshold = 32
     @AppStorage("excuseDeadlineDays") private var excuseDays = 7
@@ -39,7 +40,7 @@ struct AbsenceYearView: View {
         }
     }
 
-    private var summary: AbsenceSummary { AbsenceStats.summary(entries, year: year, calendar: calendar) }
+    private var summary: AbsenceSummary { AbsenceStats.summary(entries, year: year, calendar: calendar, school: school) }
 
     private var shown: [AbsenceEntry] {
         entries.filter { year.contains($0.start) }.filter {

@@ -411,6 +411,17 @@ struct SchoolView: View {
         }
     }
 
+    private var absenceSettings: AbsenceSettings {
+        AbsenceSettings(thresholdHours: absenceThresholdHours, excuseDays: excuseDeadlineDays, remindExcuse: remindExcuse)
+    }
+
+    private func apply(_ settings: AbsenceSettings) {
+        let value = settings.clamped()
+        if absenceThresholdHours != value.thresholdHours { absenceThresholdHours = value.thresholdHours }
+        if excuseDeadlineDays != value.excuseDays { excuseDeadlineDays = value.excuseDays }
+        if remindExcuse != value.remindExcuse { remindExcuse = value.remindExcuse }
+    }
+
     private func connectLanguageSync() async {
         guard !syncBusy else { return }
         syncBusy = true
@@ -418,7 +429,9 @@ struct SchoolView: View {
         defer { syncBusy = false; syncPassword = "" }
         do {
             let current = LanguageSync.Language(rawValue: language) ?? .de
-            language = try await settingsSync.connect(email: syncEmail, password: syncPassword, local: current).rawValue
+            let synced = try await settingsSync.connect(email: syncEmail, password: syncPassword, local: current, absence: absenceSettings)
+            language = synced.0.rawValue
+            apply(synced.1)
             syncConnected = true
             do {
                 try await syncSchoolProfile()
@@ -438,7 +451,9 @@ struct SchoolView: View {
             syncAgain = false
             do {
                 let current = LanguageSync.Language(rawValue: language) ?? .de
-                language = try await settingsSync.sync(local: current).rawValue
+                let synced = try await settingsSync.sync(local: current, absence: absenceSettings)
+                language = synced.0.rawValue
+                apply(synced.1)
                 try await syncSchoolProfile()
                 syncStatus = .updated
             } catch { syncStatus = .updateFailed }
@@ -580,6 +595,7 @@ struct SchoolView: View {
             let exams = try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))
             let homework = try? await client.untisModule(.homeworks, from: today, through: Self.dateNumber(examsEnd))
             let absences = try? await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
+            let school = await client.untisSchoolCalendar()
             let deadlines = try? await client.eduvidualOpenDeadlines()
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             if let exams { reminderExams = exams }
@@ -588,7 +604,7 @@ struct SchoolView: View {
             if let deadlines { reminderDeadlines = deadlines }
             await refreshExtraReminders()
             guard !Task.isCancelled, current == profileSyncGeneration, syncToWatch else { return }
-            let summary = AbsenceStats.summary(reminderAbsences ?? [], year: year, calendar: calendar)
+            let summary = AbsenceStats.summary(reminderAbsences ?? [], year: year, calendar: calendar, school: school)
             let extras = WatchExtras(
                 exam: UntisModuleParser.nextWatchExam(reminderExams, from: today),
                 abs: reminderAbsences == nil ? nil : WatchAbsence(hours: summary.openHours, limit: absenceThresholdHours),

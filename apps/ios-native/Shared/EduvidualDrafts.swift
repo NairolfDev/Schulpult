@@ -46,7 +46,7 @@ struct EduvidualDraftStore {
     func load(profile key: String, account: String, assignment: Int, kind: String) -> EduvidualDraft? {
         let url = file(key, assignment: assignment, kind: kind)
         guard let sealed = try? Data(contentsOf: url) else { return nil }
-        guard let box = try? AES.GCM.SealedBox(combined: sealed), let plain = try? AES.GCM.open(box, using: key),
+        guard let box = try? AES.GCM.SealedBox(combined: sealed), let plain = try? AES.GCM.open(box, using: self.key),
               let envelope = try? JSONDecoder().decode(Envelope.self, from: plain), envelope.account == account else {
             try? FileManager.default.removeItem(at: url)
             return nil

@@ -20,6 +20,7 @@ actor FirebaseLanguageClient {
     private var refreshToken = ""
     private var expiresAt = Date.distantPast
     private var syncState = LanguageSync.State()
+    private var absenceState = AbsenceSettingsSync.State()
     private var running = false
 
     func disconnect() {
@@ -28,10 +29,11 @@ actor FirebaseLanguageClient {
         session = nil
         uid = ""; idToken = ""; refreshToken = ""; expiresAt = .distantPast
         syncState = LanguageSync.State()
+        absenceState = AbsenceSettingsSync.State()
         running = false
     }
 
-    func connect(email: String, password: String, local: LanguageSync.Language) async throws -> LanguageSync.Language {
+    func connect(email: String, password: String, local: LanguageSync.Language, absence: AbsenceSettings) async throws -> (LanguageSync.Language, AbsenceSettings) {
         disconnect()
         let current = generation
         let body: [String: Any] = ["email": email.trimmingCharacters(in: .whitespacesAndNewlines), "password": password, "returnSecureToken": true]
@@ -43,26 +45,31 @@ actor FirebaseLanguageClient {
               let refresh = object["refreshToken"] as? String, !refresh.isEmpty else { throw ClientError.invalidResponse }
         uid = newUID; idToken = token; refreshToken = refresh
         expiresAt = expiry(object["expiresIn"])
-        do { return try await sync(local: local) }
+        do { return try await sync(local: local, absence: absence) }
         catch {
             if generation == current { disconnect() }
             throw error
         }
     }
 
-    func sync(local: LanguageSync.Language) async throws -> LanguageSync.Language {
+    func sync(local: LanguageSync.Language, absence: AbsenceSettings) async throws -> (LanguageSync.Language, AbsenceSettings) {
         guard !uid.isEmpty else { throw ClientError.disconnected }
         guard !running else { throw ClientError.busy }
         running = true
         let current = generation
         defer { if current == generation { running = false } }
         let mine = syncState.prepare(local, now: Int64(Date().timeIntervalSince1970 * 1000))
+        let mineAbsence = absenceState.prepare(absence, now: Int64(Date().timeIntervalSince1970 * 1000))
         let merged = try await mergeDocument("settings", generation: current) { document, name in
             let remote = LanguageSync.read(document: document)
             let merged = LanguageSync.merge(local: mine, remote: remote)
-            return (merged, LanguageSync.commit(name: name, document: document, merged: merged, remote: remote))
+            let remoteAbsence = AbsenceSettingsSync.read(document: document)
+            let mergedAbsence = AbsenceSettingsSync.merge(local: mineAbsence, remote: remoteAbsence)
+            var changes = AbsenceSettingsSync.changes(merged: mergedAbsence, remote: remoteAbsence)
+            if let merged, merged != remote { changes["languageCode"] = merged }
+            return ((merged, mergedAbsence), SettingsWire.commit(name: name, document: document, changes: changes))
         }
-        return syncState.finish(merged, fallback: local)
+        return (syncState.finish(merged.0, fallback: local), absenceState.finish(merged.1, fallback: absence))
     }
 
     func syncProfile(id: String, local: [String: String], editedAt: [String: Int64]) async throws -> [String: String] {
