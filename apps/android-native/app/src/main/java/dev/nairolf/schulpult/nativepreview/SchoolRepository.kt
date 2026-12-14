@@ -88,7 +88,7 @@ class SchoolRepository {
         if(e != null) { if(e.optInt("code") == -8520 && retry) { loginSync(c); return rpc(method,params,false) }; error("WebUntis request failed") }
         return response.opt("result")
     }
-    private fun loginSync(c: Credentials) {
+    @Synchronized private fun loginSync(c: Credentials) {
         credentials = c; cookie = ""; bearer = null
         personId = 0; personType = 5
         val host = base(c.server)
@@ -149,6 +149,22 @@ class SchoolRepository {
         }
     }
     suspend fun login(c: Credentials) = withContext(Dispatchers.IO) { loginSync(c) }
+    /** A report is sent once, bound to the session the user confirmed; never renew or replay it. */
+    internal suspend fun reportAbsence(confirmed: Credentials, report: NativeAbsenceReport.Data): NativeAbsenceReport.Result = withContext(Dispatchers.IO) {
+        synchronized(this@SchoolRepository) {
+            if (!report.valid()) return@synchronized NativeAbsenceReport.Result.INVALID
+            val c = credentials
+            if (c == null || c.server != confirmed.server || c.school != confirmed.school || c.username != confirmed.username ||
+                c.password != confirmed.password || c.secret != confirmed.secret || personId <= 0 || personType != 5 || cookie.isBlank())
+                return@synchronized NativeAbsenceReport.Result.AUTH
+            val headers = mutableMapOf("Accept" to "application/json", "Cookie" to cookie)
+            bearer?.let { headers["Authorization"] = "Bearer $it" }
+            try {
+                val response = request("${base(c.server)}/WebUntis/api/classreg/absences/students", report.json(personId).toString(), headers = headers, singleSend = true)
+                NativeAbsenceReport.classify(response.status, response.text)
+            } catch (_: Exception) { NativeAbsenceReport.Result.UNCERTAIN }
+        }
+    }
     suspend fun timetable(start: LocalDate, end: LocalDate): List<Lesson> = withContext(Dispatchers.IO) {
         val fmt=DateTimeFormatter.BASIC_ISO_DATE
         val options=JSONObject().put("element",JSONObject().put("id",personId).put("type",personType)).put("startDate",start.format(fmt).toInt()).put("endDate",end.format(fmt).toInt()).put("showInfo",true).put("showSubstText",true).put("subjectFields",JSONArray(listOf("id","name","longname"))).put("roomFields",JSONArray(listOf("id","name","longname"))).put("teacherFields",JSONArray(listOf("id","name","longname")))

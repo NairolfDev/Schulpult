@@ -35,6 +35,8 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
     var limit by remember(profile) { mutableIntStateOf(preferences.getInt("absenceThresholdHours:$profile", 32)) }
     var deadlineDays by remember(profile) { mutableIntStateOf(preferences.getInt("excuseDeadlineDays:$profile", 7)) }
     var showSettings by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
+    var showReport by remember { mutableStateOf(false) }
 
     LaunchedEffect(credentials, online, refresh) {
         if (!online) return@LaunchedEffect
@@ -81,6 +83,8 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                 TextButton(onClick = { refresh++ }, enabled = online && !loading) { Text(t("Aktualisieren", "Refresh")) }
                 TextButton(onClick = { showSettings = true }) { Text(t("Grenze und Frist", "Limit and deadline")) }
             }
+            if (rows != null) TextButton(onClick = { showExport = true }) { Text(t("Exportieren", "Export")) }
+            TextButton(onClick = { showReport = true }, enabled = online && !loading) { Text(t("Abwesenheit melden", "Report absence")) }
         }
         if (rows != null) {
             item {
@@ -118,6 +122,11 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                 }
             }
         }
+    }
+    if (showExport) NativeAbsenceExportDialog(displayed.map { it.first }, calendar, english) { showExport = false }
+    if (showReport) NativeAbsenceReportDialog(repository, credentials, english) { sent ->
+        showReport = false
+        if (sent) refresh++
     }
     if (showSettings) {
         var proposedLimit by remember { mutableStateOf(limit.toString()) }
