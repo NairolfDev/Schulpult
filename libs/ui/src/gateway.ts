@@ -144,6 +144,12 @@ export interface SchoolGateway {
     assignmentId: number,
     expectedStatement: string | null,
   ): Promise<void>;
+  /** Desktop only: version of the running app, for the update notice. */
+  appVersion?(): Promise<string>;
+  /** Desktop only: opens a GitHub release page in the system browser. */
+  openExternal?(url: string): Promise<void>;
+  /** Desktop only: language of the native menu. */
+  setLanguage?(code: "de" | "en"): Promise<void>;
   getAutoStart?(): Promise<boolean>;
   setAutoStart?(value: boolean): Promise<void>;
   syncDocuments?(): Promise<DocumentSyncReport | null>;

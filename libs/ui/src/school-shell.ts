@@ -14,6 +14,8 @@ import {
   indexedDbKv,
   type FileKv,
 } from "./edu-files";
+import { menuCommand, shortcutFor, type ShortcutCommand } from "./shortcuts";
+import { RELEASES_API, newerRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
   buildExcuseHtml,
@@ -243,6 +245,23 @@ const words = {
     excuseDeadlineSetting: "Entschuldigungsfrist (Tage)",
     defaultTimetableView: "Standardansicht des Stundenplans",
     startTab: "Startseite der App",
+    shortcutsTitle: "Tastenkürzel",
+    shortcutList: [
+      ["1 – 9", "Bereiche wechseln"],
+      ["R", "Aktualisieren"],
+      ["T", "Zu heute springen"],
+      ["[  ]", "Woche zurück / vor"],
+      ["P", "Entschuldigung drucken"],
+      ["?", "Diese Übersicht"],
+    ] as string[][],
+    updateAuto: "Beim Start nach Updates suchen",
+    updateCheck: "Jetzt nach Updates suchen",
+    updateChecking: "Suche nach Updates …",
+    updateNone: "Die App ist aktuell.",
+    updateFailed: "Die Updateprüfung ist fehlgeschlagen.",
+    updateAvailable: "Neue Version verfügbar",
+    updateOpen: "Release-Seite öffnen",
+    updateNote: "Es wird nichts automatisch installiert.",
     startTabs: {
       "/home": "Startseite",
       "/timetable": "Stundenplan",
@@ -483,6 +502,23 @@ const words = {
     excuseDeadlineSetting: "Excuse deadline (days)",
     defaultTimetableView: "Default timetable view",
     startTab: "Start page of the app",
+    shortcutsTitle: "Keyboard shortcuts",
+    shortcutList: [
+      ["1 – 9", "Switch sections"],
+      ["R", "Refresh"],
+      ["T", "Jump to today"],
+      ["[  ]", "Previous / next week"],
+      ["P", "Print excuse note"],
+      ["?", "This overview"],
+    ] as string[][],
+    updateAuto: "Check for updates at startup",
+    updateCheck: "Check for updates now",
+    updateChecking: "Checking for updates …",
+    updateNone: "The app is up to date.",
+    updateFailed: "The update check failed.",
+    updateAvailable: "New version available",
+    updateOpen: "Open release page",
+    updateNote: "Nothing is installed automatically.",
     startTabs: {
       "/home": "Home",
       "/timetable": "Timetable",
@@ -553,6 +589,10 @@ const words = {
   selector: "school-shell",
   standalone: true,
   imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel],
+  host: {
+    "(document:keydown)": "onKey($event)",
+    "(window:schulpult-command)": "onCommand($any($event).detail)",
+  },
   templateUrl: "./school-shell.html",
   styleUrl: "./school-shell.css",
 })
@@ -918,6 +958,100 @@ export class SchoolShell {
   courseError = false;
   private courseRequest = 0;
   autoStart: boolean | undefined;
+  showShortcuts = false;
+  appVersion = "";
+  updateNotice: ReleaseNotice | null = null;
+  updateStatus: "" | "checking" | "none" | "failed" = "";
+  get updateAutoCheck(): boolean {
+    return this.localStorage()?.getItem("schulpult.checkUpdates") !== "off";
+  }
+  toggleUpdateAuto() {
+    try {
+      this.localStorage()?.setItem(
+        "schulpult.checkUpdates",
+        this.updateAutoCheck ? "off" : "on",
+      );
+    } catch {
+      /* The choice only applies to this run. */
+    }
+  }
+  /** Reads only GitHub's releases/latest; the user opens the page themselves. */
+  async checkUpdate(silent: boolean) {
+    if (!this.gateway.appVersion || this.updateStatus === "checking") return;
+    this.updateStatus = silent ? "" : "checking";
+    try {
+      this.appVersion = await this.gateway.appVersion();
+      const response = await globalThis.fetch(RELEASES_API, {
+        headers: { Accept: "application/vnd.github+json" },
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(15_000),
+      });
+      const notice =
+        response.status === 404
+          ? null
+          : response.ok
+            ? newerRelease(await response.json(), this.appVersion)
+            : (() => {
+                throw new Error("status");
+              })();
+      this.updateNotice = notice;
+      this.updateStatus = silent || notice ? "" : "none";
+    } catch {
+      this.updateStatus = silent ? "" : "failed";
+    }
+    this.changeDetector.markForCheck();
+  }
+  async openUpdatePage() {
+    if (this.updateNotice && this.gateway.openExternal)
+      await this.gateway.openExternal(this.updateNotice.url).catch(() => undefined);
+  }
+  onKey(event: KeyboardEvent) {
+    const target = event.target as HTMLElement | null;
+    const typing =
+      !!target &&
+      (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+        target.isContentEditable);
+    const command = shortcutFor({ ...event, typing }, this.visibleViews);
+    if (command && this.runCommand(command)) event.preventDefault();
+  }
+  onCommand(id: unknown) {
+    const command = typeof id === "string" ? menuCommand(id) : null;
+    if (command) this.runCommand(command);
+  }
+  private runCommand(command: ShortcutCommand): boolean {
+    if (!this.inApp) return false;
+    switch (command.kind) {
+      case "go":
+        if (!(this.visibleViews as string[]).includes(command.view)) return false;
+        void this.navigate(command.view as View);
+        return true;
+      case "refresh":
+        void this.refresh();
+        return true;
+      case "print-excuse":
+        void this.navigate("absences");
+        return true;
+      case "today":
+        void this.goToday();
+        return true;
+      case "week":
+        void this.changeWeek(command.offset);
+        return true;
+      case "settings":
+        void this.navigate("settings");
+        return true;
+      case "shortcuts":
+        this.showShortcuts = true;
+        void this.navigate("settings");
+        return true;
+      case "check-update":
+        void this.navigate("settings").then(() => this.checkUpdate(false));
+        return true;
+    }
+  }
   start = this.monday(new Date());
   timetableDay = Math.min((new Date().getDay() + 6) % 7, 4);
 
@@ -926,6 +1060,8 @@ export class SchoolShell {
     const applySystemTheme = () => this.changeDetector.markForCheck();
     this.darkPreference?.addEventListener("change", applySystemTheme);
     this.document.documentElement.lang = this.language;
+    void this.gateway.setLanguage?.(this.language).catch(() => undefined);
+    if (this.updateAutoCheck) void this.checkUpdate(true);
     const window = this.document.defaultView;
     const timer = window?.setInterval(() => {
       if (this.document.visibilityState === "visible") void this.syncSettings();
@@ -1244,6 +1380,7 @@ export class SchoolShell {
   private applyPreferences(settings: SyncSettings) {
     this.preferences = settings;
     this.document.documentElement.lang = this.language;
+    void this.gateway.setLanguage?.(this.language).catch(() => undefined);
     try {
       this.document.defaultView?.localStorage.setItem(
         preferencesKey,

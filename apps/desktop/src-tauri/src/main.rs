@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuBuilder, MenuItem, MenuItemBuilder, SubmenuBuilder},
     tray::TrayIconBuilder,
-    Manager,
+    Emitter, Manager,
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
@@ -1224,6 +1224,83 @@ fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     }
     .map_err(safe_error)
 }
+/// Entries of the application menu: id, German label, English label, accelerator.
+/// An empty id is a separator. Plain keys (1-9, R, P, ...) are handled by the
+/// web interface itself, so the menu only carries modified accelerators.
+const MENU: &[(&str, &str, &str, &str, &str, &str)] = &[
+    // (submenu de, submenu en, id, label de, label en, accelerator)
+    ("Datei", "File", "refresh", "Aktualisieren", "Refresh", "CmdOrCtrl+R"),
+    ("Datei", "File", "print-excuse", "Entschuldigung drucken", "Print excuse note", "CmdOrCtrl+P"),
+    ("Datei", "File", "settings", "Einstellungen", "Settings", "CmdOrCtrl+,"),
+    ("Gehen zu", "Go to", "today", "Heute", "Today", "CmdOrCtrl+T"),
+    ("Gehen zu", "Go to", "week:-1", "Woche zurück", "Previous week", "CmdOrCtrl+["),
+    ("Gehen zu", "Go to", "week:1", "Woche vor", "Next week", "CmdOrCtrl+]"),
+    ("Gehen zu", "Go to", "go:home", "Startseite", "Home", "CmdOrCtrl+1"),
+    ("Gehen zu", "Go to", "go:timetable", "Stundenplan", "Timetable", "CmdOrCtrl+2"),
+    ("Gehen zu", "Go to", "go:exams", "Prüfungen", "Exams", "CmdOrCtrl+3"),
+    ("Gehen zu", "Go to", "go:homeworks", "Hausübungen", "Homework", "CmdOrCtrl+4"),
+    ("Gehen zu", "Go to", "go:planner", "Planer und Noten", "Planner and grades", "CmdOrCtrl+5"),
+    ("Gehen zu", "Go to", "go:absences", "Fehlzeiten", "Absences", "CmdOrCtrl+6"),
+    ("Gehen zu", "Go to", "go:messages", "Mitteilungen", "Messages", "CmdOrCtrl+7"),
+    ("Gehen zu", "Go to", "go:eduvidual", "Eduvidual", "Eduvidual", "CmdOrCtrl+8"),
+    ("Hilfe", "Help", "shortcuts", "Tastenkürzel", "Keyboard shortcuts", ""),
+    ("Hilfe", "Help", "check-update", "Nach Updates suchen", "Check for updates", ""),
+];
+const MENU_PREFIX: &str = "cmd:";
+fn build_menu(app: &tauri::AppHandle, english: bool) -> tauri::Result<Menu<tauri::Wry>> {
+    let pick = |de: &'static str, en: &'static str| if english { en } else { de };
+    let mut menu = MenuBuilder::new(app);
+    let mut index = 0;
+    while index < MENU.len() {
+        let group = MENU[index];
+        let mut submenu = SubmenuBuilder::new(app, pick(group.0, group.1));
+        while index < MENU.len() && MENU[index].0 == group.0 {
+            let (_, _, id, de, en, accelerator) = MENU[index];
+            let mut item = MenuItemBuilder::with_id(format!("{MENU_PREFIX}{id}"), pick(de, en));
+            if !accelerator.is_empty() {
+                item = item.accelerator(accelerator);
+            }
+            submenu = submenu.item(&item.build(app)?);
+            index += 1;
+        }
+        if group.0 == "Datei" {
+            submenu = submenu.separator().quit_with_text(pick("Beenden", "Quit"));
+        }
+        menu = menu.item(&submenu.build()?);
+    }
+    menu.build()
+}
+/// The menu command for an event id, or None for ids that are not ours.
+fn menu_command(id: &str) -> Option<&str> {
+    id.strip_prefix(MENU_PREFIX)
+        .filter(|command| MENU.iter().any(|entry| entry.2 == *command))
+}
+#[tauri::command]
+fn set_menu_language(app: tauri::AppHandle, code: String) -> Result<(), String> {
+    let menu = build_menu(&app, code == "en").map_err(safe_error)?;
+    app.set_menu(menu).map_err(safe_error)?;
+    Ok(())
+}
+/// Only release pages of this repository may be opened; the URL is passed as a
+/// single argument without a shell.
+fn release_url_allowed(url: &str) -> bool {
+    url.starts_with("https://github.com/NairolfDev/Schulpult/releases/")
+        && url.len() < 300
+        && url.chars().all(|c| c.is_ascii_graphic() && !"\"'<>`\\^|".contains(c))
+}
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    if !release_url_allowed(&url) {
+        return Err("Dieser Link darf nicht geöffnet werden.".into());
+    }
+    #[cfg(target_os = "windows")]
+    let mut command = std::process::Command::new("explorer.exe");
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(&url).spawn().map(|_| ()).map_err(safe_error)
+}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1235,7 +1312,17 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(SchoolState::default())
+        .on_menu_event(|app, event| {
+            if let Some(command) = menu_command(event.id.as_ref()) {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                let _ = app.emit_to("main", "schulpult-command", command);
+            }
+        })
         .setup(|app| {
+            app.set_menu(build_menu(app.handle(), false)?)?;
             let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
@@ -1290,7 +1377,9 @@ fn main() {
             edu_submit,
             sync_documents,
             autostart_enabled,
-            set_autostart
+            set_autostart,
+            set_menu_language,
+            open_external
         ])
         .run(tauri::generate_context!())
         .expect("Schulpult konnte nicht gestartet werden");
@@ -1397,6 +1486,26 @@ mod tests {
         assignment["requiresubmissionstatement"] = json!(0);
         assert!(submission_acceptance(&assignment, Some(accepted)).is_err());
         assert_eq!(submission_acceptance(&assignment, None), Ok(false));
+    }
+
+    #[test]
+    fn menu_ids_and_release_links_are_checked() {
+        assert_eq!(menu_command("cmd:refresh"), Some("refresh"));
+        assert_eq!(menu_command("cmd:go:absences"), Some("go:absences"));
+        assert_eq!(menu_command("cmd:rm"), None);
+        assert_eq!(menu_command("open"), None);
+        assert!(release_url_allowed(
+            "https://github.com/NairolfDev/Schulpult/releases/tag/v4.3.0"
+        ));
+        for bad in [
+            "http://github.com/NairolfDev/Schulpult/releases/tag/v1",
+            "https://github.com/Other/Schulpult/releases/tag/v1",
+            "https://github.com/NairolfDev/Schulpult/releases/x y",
+            "https://github.com/NairolfDev/Schulpult/releases/x\"&calc",
+            "file:///C:/Windows/System32/calc.exe",
+        ] {
+            assert!(!release_url_allowed(bad), "{bad}");
+        }
     }
 
     #[test]

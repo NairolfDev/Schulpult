@@ -1,5 +1,7 @@
 import { bootstrapApplication } from "@angular/platform-browser";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { SCHOOL_GATEWAY, SchoolShell } from "@schulpult/ui";
 import type {
   AbsenceReport,
@@ -28,6 +30,9 @@ const gateway: SchoolGateway = {
   reportAbsence: (report: AbsenceReport) =>
     invoke<void>("report_absence", { report }),
   messages: () => invoke<SchoolItem[]>("messages"),
+  appVersion: () => getVersion(),
+  openExternal: (url: string) => invoke<void>("open_external", { url }),
+  setLanguage: (code) => invoke<void>("set_menu_language", { code }),
   getAutoStart: () => invoke<boolean>("autostart_enabled"),
   setAutoStart: (value: boolean) =>
     invoke<void>("set_autostart", { enabled: value }),
@@ -68,6 +73,13 @@ const gateway: SchoolGateway = {
     invoke<void>("edu_submit", { courseId, assignmentId, expectedStatement }),
   syncDocuments: () => invoke<DocumentSyncReport | null>("sync_documents"),
 };
+
+// The native menu sends its commands to the shared shell.
+void listen<string>("schulpult-command", (event) =>
+  window.dispatchEvent(
+    new CustomEvent("schulpult-command", { detail: event.payload }),
+  ),
+);
 
 bootstrapApplication(SchoolShell, {
   providers: [{ provide: SCHOOL_GATEWAY, useValue: gateway }],

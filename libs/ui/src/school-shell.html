@@ -208,6 +208,13 @@
             >{{ t[module] }}<span *ngIf="!last">, </span></span
           >
         </div>
+        <div *ngIf="updateNotice" class="notice" role="status">
+          {{ t.updateAvailable }}: {{ updateNotice.tag }} ({{ appVersion }}) · {{ t.updateNote }}
+          <button *ngIf="gateway.openExternal" type="button" class="text-button" (click)="openUpdatePage()">
+            {{ t.updateOpen }}
+          </button>
+          <button type="button" class="text-button" (click)="updateNotice = null" aria-label="×">×</button>
+        </div>
         <section *ngIf="active==='home'" class="page">
           <div class="page-heading">
             <div><h1>{{ t.home }}</h1></div>
@@ -1058,6 +1065,30 @@
                 [value]="excuseDays"
                 (change)="setNumberSetting('excuseDeadlineDays', $any($event.target).value)"
             /></label>
+            <div class="setting-row" *ngIf="showShortcuts">
+              <div>
+                <strong>{{ t.shortcutsTitle }}</strong>
+                <p *ngFor="let row of t.shortcutList"><kbd>{{ row[0] }}</kbd> {{ row[1] }}</p>
+              </div>
+              <button type="button" (click)="showShortcuts = false">×</button>
+            </div>
+            <button type="button" class="text-button" *ngIf="!showShortcuts" (click)="showShortcuts = true">
+              {{ t.shortcutsTitle }}
+            </button>
+            <ng-container *ngIf="gateway.appVersion">
+              <label class="setting-row"
+                ><strong>{{ t.updateAuto }}</strong
+                ><input type="checkbox" [checked]="updateAutoCheck" (change)="toggleUpdateAuto()"
+              /></label>
+              <div class="setting-row">
+                <div>
+                  <button type="button" (click)="checkUpdate(false)" [disabled]="updateStatus === 'checking'">
+                    {{ t.updateCheck }}
+                  </button>
+                  <p *ngIf="updateStatus">{{ updateStatus === 'checking' ? t.updateChecking : updateStatus === 'none' ? t.updateNone : t.updateFailed }}</p>
+                </div>
+              </div>
+            </ng-container>
             <label class="setting-row" *ngIf="autoStart !== undefined"
               ><strong>{{ t.autoStart }}</strong
               ><input
