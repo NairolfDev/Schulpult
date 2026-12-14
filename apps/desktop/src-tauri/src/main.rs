@@ -64,7 +64,14 @@ fn school_item(
     let desc = first(description_keys)
         .and_then(Value::as_str)
         .unwrap_or("");
-    json!({"id": value.get("id").filter(|v|v.is_number() || v.is_string()).cloned().unwrap_or(json!(0)),"title":title,"date":first(date_keys).cloned().unwrap_or(Value::Null),"description":desc})
+    let mut item = json!({"id": value.get("id").filter(|v|v.is_number() || v.is_string()).cloned().unwrap_or(json!(0)),"title":title,"date":first(date_keys).cloned().unwrap_or(Value::Null),"description":desc});
+    if let Some(read) = ["isMessageRead", "isRead"]
+        .iter()
+        .find_map(|k| value.get(k).and_then(Value::as_bool))
+    {
+        item["isRead"] = json!(read);
+    }
+    item
 }
 async fn establish(login: &UntisLogin, state: &SchoolState) -> Result<(), String> {
     if login

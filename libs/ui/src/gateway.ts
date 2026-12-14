@@ -18,6 +18,15 @@ export interface SchoolItem {
   isExcused?: boolean | null;
   excuseStatus?: string;
   deadline?: string | number | null;
+  /** Messages: false while unread. Missing when the source does not tell. */
+  isRead?: boolean;
+}
+
+/** Teacher, room or class of a lesson; `orgName` is the planned entry that was replaced. */
+export interface LessonEntity {
+  name: string;
+  longName?: string;
+  orgName?: string;
 }
 
 export interface CourseSection {
@@ -32,10 +41,18 @@ export interface Lesson {
   date: number;
   startTime: number;
   endTime: number;
-  subjects: { name: string }[];
-  rooms: { name: string }[];
-  teachers: { name: string }[];
+  subjects: LessonEntity[];
+  rooms: LessonEntity[];
+  teachers: LessonEntity[];
+  classes?: LessonEntity[];
   code?: string | null;
+  /** WebUntis lesson type, e.g. `ex` for an exam. */
+  lstype?: string | null;
+  substText?: string | null;
+  /** Topic of the lesson (Lehrstoff). */
+  lessonText?: string | null;
+  info?: string | null;
+  studentGroup?: string | null;
 }
 
 export interface SchoolSummary {
