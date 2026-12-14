@@ -66,8 +66,23 @@ internal class NativeGradeBookStore(private val storage: Storage, credentials: C
         val rows = entries().filterNot { it.optString("id") == entry.optString("id") } + entry
         it.put("entries", JSONArray(rows))
     }
+    /** Mehrere Einträge in einer Änderung (Notenimport). */
+    fun upsertAll(rows: List<JSONObject>) {
+        if (rows.isEmpty()) return
+        change { book ->
+            val ids = rows.map { it.optString("id") }.toSet()
+            book.put("entries", JSONArray(entries().filterNot { it.optString("id") in ids } + rows))
+        }
+    }
+    /** Wie GradeEntry-Löschen in Flutter: eine aus einer Prüfung entstandene Zeile merkt sich die Prüfung, damit sie nicht wiederkommt. */
     fun delete(id: String) = change { book ->
+        val removed = entries().firstOrNull { it.optString("id") == id }
         book.put("entries", JSONArray(entries().filterNot { it.optString("id") == id }))
+        if (removed != null && removed.has("examId") && !removed.isNull("examId")) {
+            val dismissed = book.optJSONArray("dismissedExamIds") ?: JSONArray()
+            val ids = (0 until dismissed.length()).map { dismissed.optLong(it) }
+            if (removed.optLong("examId") !in ids) book.put("dismissedExamIds", JSONArray(ids + removed.optLong("examId")))
+        }
     }
     fun weights(subject: String? = null): List<Double> {
         val subjectWeights = subject?.let { data.optJSONObject("subjectWeights")?.optJSONObject(it) }

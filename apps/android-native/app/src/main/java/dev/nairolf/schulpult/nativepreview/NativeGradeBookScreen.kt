@@ -28,7 +28,7 @@ private fun gradeDate(raw: String, english: Boolean): String = runCatching {
 }.getOrDefault(raw.take(10))
 
 @Composable
-internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean, syncedRevision: Int, onChanged: () -> Unit = {}) {
+internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean, syncedRevision: Int, onChanged: () -> Unit = {}, lessons: List<Lesson> = emptyList()) {
     fun t(de: String, en: String) = if (english) en else de
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
@@ -38,6 +38,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
     var failed by remember(store) { mutableStateOf(false) }
     var subjectSettings by remember(store) { mutableStateOf(false) }
     var csvError by remember(store) { mutableStateOf(false) }
+    var later by remember(store) { mutableStateOf(emptySet<String>()) }
     val context = LocalContext.current
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) csvError = runCatching {
@@ -62,6 +63,16 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Notenbuch", "Grade book"), style = MaterialTheme.typography.headlineSmall)
         if (failed) Text(t("Die Änderung konnte nicht gespeichert werden.", "The change could not be saved."), color = MaterialTheme.colorScheme.error)
+        val prompt = remember(store, revision, syncedRevision, lessons, later) {
+            NativeGradeImport.pending(store.entries(), lessons, java.time.LocalDateTime.now()).firstOrNull { it.entry.optString("id") !in later }
+        }
+        prompt?.let { p ->
+            GradePromptCard(p, english, store.cutoffs(p.entry.optString("subject")),
+                onAnswer = { grade, percent -> persist { store.upsert(NativeGradeImport.answer(p.entry, p.isResult, grade, percent)) } },
+                onNotYet = { persist { store.upsert(NativeGradeImport.notReturned(p.entry, LocalDate.now())) } },
+                onLater = { later = later + p.entry.optString("id") },
+                onSkip = { persist { store.upsert(NativeGradeImport.skip(p.entry)) } })
+        }
         Row { Button(onClick = { editing = NativeGradeBookStore.newEntry() }) { Text(t("Note hinzufügen", "Add grade")) }; TextButton(onClick = { settings = true }) { Text(t("Einstellungen", "Settings")) }
             if (entries.isNotEmpty()) TextButton(onClick = { csvLauncher.launch("units-noten.csv") }) { Text(t("CSV", "CSV")) } }
         if (csvError) Text(t("CSV konnte nicht gespeichert werden.", "Could not save CSV."), color = MaterialTheme.colorScheme.error)
@@ -170,4 +181,32 @@ private fun GradeSettingsEditor(weights: List<Double>, cutoffs: List<Double>, en
         c.forEachIndexed { i, value -> OutlinedTextField(value, { v -> c = c.toMutableList().also { it[i] = v } }, label = { Text("${t("Note", "Grade")} ${i + 1} %") }, singleLine = true) }
         if (!valid) Text(t("Bitte gültige, absteigende Werte eingeben.", "Enter valid descending thresholds and non-negative weights."), color = MaterialTheme.colorScheme.error)
     } }, confirmButton = { TextButton(enabled = valid, onClick = { save(parsedW.filterNotNull(), parsedC.filterNotNull()) }) { Text(t("Speichern", "Save")) } }, dismissButton = { Row { reset?.let { TextButton(onClick = it) { Text(t("Zurücksetzen", "Reset")) } }; TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel")) } } })
+}
+
+/** Prüfungsfragen wie grade_prompt_sheet.dart: „Wie ist es gelaufen?“ nach der Prüfung, „Schon zurück?“ nach einer weiteren Stunde. */
+@Composable
+private fun GradePromptCard(prompt: NativeGradeImport.Prompt, english: Boolean, cutoffs: List<Double>, onAnswer: (Double?, Double?) -> Unit, onNotYet: () -> Unit, onLater: () -> Unit, onSkip: () -> Unit) {
+    fun t(de: String, en: String) = if (english) en else de
+    val entry = prompt.entry
+    val title = entry.optString("title").ifBlank { entry.optString("subject") }
+    var grade by remember(entry.optString("id"), prompt.isResult) { mutableStateOf("") }
+    var percent by remember(entry.optString("id"), prompt.isResult) { mutableStateOf("") }
+    val g = parseGradeNumber(grade); val p = parseGradeNumber(percent)
+    val valid = (grade.isBlank() || g != null && g in 1.0..5.0) && (percent.isBlank() || p != null && p in 0.0..100.0) && (g != null || p != null)
+    ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(if (prompt.isResult) t("Schon zurück?", "Already back?") else t("Wie ist es gelaufen?", "How did it go?"), style = MaterialTheme.typography.titleMedium)
+        Text("${entry.optString("subject")} · $title · ${gradeDate(entry.optString("date"), english)}")
+        Text(if (prompt.isResult) t("Hast du „$title“ schon zurückbekommen? Wie war es wirklich?", "Did you get “$title” back? What was the real result?") else t("Wie schätzt du „$title“ ein?", "How do you rate “$title”?"))
+        if (prompt.isResult) {
+            val estimate = listOfNotNull(NativeGradeMath.number(entry, "estimateGrade")?.let { formatGrade(it, english) }, NativeGradeMath.number(entry, "estimatePercent")?.let { "${formatGrade(it, english)} %" }).joinToString(" · ")
+            if (estimate.isNotEmpty()) Text(t("Deine Einschätzung: $estimate", "Your estimate: $estimate"), style = MaterialTheme.typography.bodySmall)
+        }
+        OutlinedTextField(grade, { grade = it }, label = { Text(t("Note 1–5", "Grade 1–5")) }, isError = grade.isNotBlank() && g?.let { it in 1.0..5.0 } != true, singleLine = true)
+        OutlinedTextField(percent, { percent = it }, label = { Text("0–100 %") }, isError = percent.isNotBlank() && p?.let { it in 0.0..100.0 } != true, singleLine = true)
+        if (g == null && p != null && p in 0.0..100.0) Text(t("Entspricht Note ${formatGrade(NativeGradeMath.grade(p, cutoffs), english)}", "Equals grade ${formatGrade(NativeGradeMath.grade(p, cutoffs), english)}"), style = MaterialTheme.typography.bodySmall)
+        Row { Button(enabled = valid, onClick = { onAnswer(g, p) }) { Text(t("Speichern", "Save")) }
+            if (prompt.isResult) TextButton(onClick = onNotYet) { Text(t("Noch nicht", "Not yet")) }
+            TextButton(onClick = onLater) { Text(t("Später", "Later")) } }
+        TextButton(onClick = onSkip) { Text(t("Nicht bewerten", "Don't track")) }
+    } }
 }

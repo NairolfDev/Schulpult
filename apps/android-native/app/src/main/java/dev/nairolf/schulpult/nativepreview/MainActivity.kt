@@ -130,6 +130,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var reminderLessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var plannerRevision by remember { mutableIntStateOf(0) }
     var noteLesson by remember { mutableStateOf<Lesson?>(null) }
+    var gradeImports by remember { mutableIntStateOf(0) }
     val plannerPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val key = pendingPlannerPermission
         pendingPlannerPermission = null
@@ -643,7 +644,16 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }
                 } else if (section == SchoolSection.GRADES) {
                     profileStores?.let { stores ->
-                        NativeGradeBookScreen(stores.book, english, syncedRevision, ::requestSync)
+                        // Notenimport und Prüfungsfragen aus dem gespeicherten WebUntis-Stand, auch offline.
+                        LaunchedEffect(stores, reminderRefresh, section) {
+                            val upcoming = ModuleSnapshots.load(context, "exams")?.optJSONArray("items")
+                            val year = ModuleSnapshots.load(context, "examsYear")?.optJSONArray("items")
+                            val exams = org.json.JSONArray().also { all -> listOfNotNull(year, upcoming).forEach { a -> for (i in 0 until a.length()) all.put(a.get(i)) } }
+                            val names = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName }
+                            val changes = NativeGradeImport.changes(stores.book, exams, ModuleSnapshots.load(context, "grades")?.optJSONArray("items"), java.time.LocalDateTime.now(), names)
+                            if (changes.isNotEmpty() && runCatching { stores.book.upsertAll(changes) }.isSuccess) { gradeImports++; requestSync() }
+                        }
+                        NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons)
                     }
                 } else if (section == SchoolSection.ABSENCES) {
                     profile?.let { NativeAbsenceScreen(repository, it, authenticated, english) { plannerRevision++ } }
