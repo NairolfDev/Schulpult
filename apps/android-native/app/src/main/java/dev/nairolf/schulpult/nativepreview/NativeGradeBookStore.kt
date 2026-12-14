@@ -84,6 +84,18 @@ internal class NativeGradeBookStore(private val storage: Storage, credentials: C
         gradeCategories.forEachIndexed { index, category -> configured.put(category, weights[index]) }
         book.put("defaultWeights", configured).put("gradeKey", JSONArray(cutoffs))
     }
+    fun hasSubjectConfig(subject: String) = data.optJSONObject("subjectWeights")?.has(subject) == true || data.optJSONObject("subjectGradeKeys")?.has(subject) == true
+    /** Fachbezogene Gewichte und Notenschlüssel wie GradeBook.subjectWeights/subjectGradeKeys. */
+    fun configureSubject(subject: String, weights: List<Double>, cutoffs: List<Double>) = change { book ->
+        val configured = JSONObject()
+        gradeCategories.forEachIndexed { index, category -> configured.put(category, weights[index]) }
+        book.put("subjectWeights", (book.optJSONObject("subjectWeights") ?: JSONObject()).put(subject, configured))
+        book.put("subjectGradeKeys", (book.optJSONObject("subjectGradeKeys") ?: JSONObject()).put(subject, JSONArray(cutoffs)))
+    }
+    fun resetSubject(subject: String) = change { book ->
+        book.optJSONObject("subjectWeights")?.remove(subject)
+        book.optJSONObject("subjectGradeKeys")?.remove(subject)
+    }
     fun target(subject: String) = data.optJSONObject("targetGrades")?.optInt(subject, 2) ?: 2
     fun setTarget(subject: String, value: Int) = change { book ->
         val targets = book.optJSONObject("targetGrades") ?: JSONObject()
