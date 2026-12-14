@@ -11,6 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 COPY --from=build /src/server/light-rs/target/release/schulpult-light /app/schulpult-light
 COPY --from=build /src/server/light-rs/target/release/school_fetch /app/school-fetch
-ENV TZ=Europe/Vienna SCHULPULT_STATE=/state
+ENV TZ=Europe/Vienna SCHULPULT_STATE=/state SCHULPULT_BIND=0.0.0.0:8790
+EXPOSE 8790
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/schulpult-light", "healthcheck"]
 USER 1000:1000
 ENTRYPOINT ["/app/schulpult-light"]

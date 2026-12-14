@@ -73,6 +73,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("Admin-Panel konnte nicht gestartet werden.", "The admin panel could not be started."),
     ("Admin-Panel wurde beendet.", "The admin panel has stopped."),
     ("Google-Verbindung konnte nicht erstellt werden.", "The Google connection could not be created."),
+    ("SCHULPULT_BIND ist keine gültige Adresse.", "SCHULPULT_BIND is not a valid address."),
     ("Ungültiger Google-Aufruf.", "Invalid Google request."),
     ("Google ist nicht erreichbar.", "Google is not reachable."),
     ("Google hat den Aufruf abgelehnt.", "Google rejected the request."),
@@ -165,26 +166,91 @@ struct Session {
     expires: i64,
 }
 
+const DEFAULT_BIND: &str = "127.0.0.1:8790";
+
+/// Listen address: `SCHULPULT_BIND` (z. B. `0.0.0.0:8790` im Container), sonst nur lokal.
+fn bind_addr() -> Result<std::net::SocketAddr> {
+    let value = std::env::var("SCHULPULT_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
+    value
+        .parse()
+        .map_err(|_| Error::Message("SCHULPULT_BIND ist keine gültige Adresse."))
+}
+
+fn router(state: State) -> Router {
+    Router::new()
+        .route("/", get(index))
+        .route("/health", get(|| async { StatusCode::NO_CONTENT }))
+        .route("/{action}", post(action))
+        .layer(DefaultBodyLimit::max(12_000))
+        .with_state(state)
+}
+
+/// Endet bei SIGTERM (Container-Stopp) oder Strg+C.
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut term) => {
+                term.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { _ = ctrl_c => (), _ = term => () }
+}
+
+async fn serve_on(
+    listener: tokio::net::TcpListener,
+    state: State,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<()> {
+    axum::serve(listener, router(state))
+        .with_graceful_shutdown(shutdown)
+        .await
+        .map_err(|_| Error::Message("Admin-Panel wurde beendet."))
+}
+
 pub(super) fn serve(state: State) -> Result<()> {
     secret("admin")?;
+    let addr = bind_addr()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(|_| Error::Message("Admin-Panel konnte nicht gestartet werden."))?;
     runtime.block_on(async move {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 8790))
+        let listener = tokio::net::TcpListener::bind(addr)
             .await
             .map_err(|_| Error::Message("Admin-Panel konnte nicht gestartet werden."))?;
-        let router = Router::new()
-            .route("/", get(index))
-            .route("/health", get(|| async { StatusCode::NO_CONTENT }))
-            .route("/{action}", post(action))
-            .layer(DefaultBodyLimit::max(12_000))
-            .with_state(state);
-        axum::serve(listener, router)
-            .await
-            .map_err(|_| Error::Message("Admin-Panel wurde beendet."))
+        serve_on(listener, state, shutdown_signal()).await
     })
+}
+
+/// `schulpult-light healthcheck`: für Docker HEALTHCHECK (das Image hat kein curl).
+pub(super) fn healthcheck() -> Result<()> {
+    use std::io::{Read, Write as _};
+    const FAIL: &str = "Admin-Panel antwortet nicht.";
+    let mut addr = bind_addr()?;
+    if addr.ip().is_unspecified() {
+        addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
+    }
+    let mut stream =
+        std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(3)).map_err(|_| FAIL)?;
+    stream.set_read_timeout(Some(Duration::from_secs(3))).ok();
+    stream
+        .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .map_err(|_| FAIL)?;
+    let mut head = [0u8; 12];
+    stream.read_exact(&mut head).map_err(|_| FAIL)?;
+    if &head == b"HTTP/1.1 204" {
+        Ok(())
+    } else {
+        Err(FAIL.into())
+    }
 }
 
 fn page(lang: Lang, status: StatusCode, body: &str) -> Response {
@@ -771,5 +837,51 @@ mod tests {
         ] {
             assert!(!official_untis_host(invalid));
         }
+    }
+
+    #[test]
+    fn health_answers_and_server_stops_on_shutdown_signal() {
+        let dir = std::env::temp_dir().join(format!("light-health-{}", std::process::id()));
+        let state = State::open(dir.clone(), true).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+            let server = tokio::spawn(serve_on(listener, state, async {
+                let _ = stopped.await;
+            }));
+            let reply = tokio::task::spawn_blocking(move || {
+                use std::io::{Read, Write};
+                let mut s = std::net::TcpStream::connect(addr).unwrap();
+                s.write_all(b"GET /health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                    .unwrap();
+                let mut out = String::new();
+                s.read_to_string(&mut out).unwrap();
+                out
+            })
+            .await
+            .unwrap();
+            assert!(reply.starts_with("HTTP/1.1 204"), "{reply}");
+            stop.send(()).unwrap();
+            let done = tokio::time::timeout(Duration::from_secs(5), server).await;
+            assert!(done.expect("Server beendet sich").unwrap().is_ok());
+        });
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn bind_address_defaults_to_loopback_and_rejects_garbage() {
+        // Nur dieser Test liest SCHULPULT_BIND.
+        std::env::remove_var("SCHULPULT_BIND");
+        assert_eq!(bind_addr().unwrap().to_string(), "127.0.0.1:8790");
+        std::env::set_var("SCHULPULT_BIND", "0.0.0.0:8790");
+        assert!(bind_addr().unwrap().ip().is_unspecified());
+        std::env::set_var("SCHULPULT_BIND", "nonsense");
+        assert!(bind_addr().is_err());
+        std::env::remove_var("SCHULPULT_BIND");
     }
 }

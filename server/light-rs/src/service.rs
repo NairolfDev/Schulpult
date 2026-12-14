@@ -89,9 +89,12 @@ pub(super) fn escape(value: &str) -> String {
 }
 
 pub(super) fn run(mode: Option<&str>) -> Result<()> {
+    if mode == Some("healthcheck") {
+        return panel::healthcheck();
+    }
     let cmd = mode
         .filter(|cmd| matches!(*cmd, "init" | "web" | "worker" | "dispatch" | "oauth"))
-        .ok_or("Aufruf: schulpult-light init|web|worker|dispatch|oauth oder import-mappings <Pfad zu sync.sqlite3>")?;
+        .ok_or("Aufruf: schulpult-light init|web|worker|dispatch|oauth|healthcheck oder import-mappings <Pfad zu sync.sqlite3>")?;
     let state = State::open(state_path(), cmd == "init")?;
     match cmd {
         "init" => state.init(),
