@@ -177,6 +177,16 @@
           <div class="card-icon">↗</div>
           <h2>{{ t.loginTitle }}</h2>
           <p class="muted">{{ t.loginIntro }}</p>
+          <div *ngIf="knownProfiles.length" class="profile-pick" role="group" [attr.aria-label]="t.profilePick">
+            <button
+              *ngFor="let profile of knownProfiles"
+              type="button"
+              class="text-button"
+              (click)="useProfile(profile)"
+            >
+              {{ profileLabel(profile) }}
+            </button>
+          </div>
           <label
             >{{ t.server }}<input
               name="server"
@@ -1349,6 +1359,56 @@
               </button>
             </div>
           </div>
+          <section class="card edu-form" *ngIf="!eduOnly">
+            <h2>{{ t.profilesTitle }}</h2>
+            <p class="muted">{{ t.profilesHint }}</p>
+            <p *ngIf="!knownProfiles.length" class="muted">{{ t.profilesNone }}</p>
+            <div class="setting-row" *ngFor="let profile of knownProfiles">
+              <div>
+                <strong>{{ profileLabel(profile) }}</strong>
+                <small *ngIf="profile.id === activeProfileId"> · {{ t.profileActive }}</small>
+                <p class="muted">{{ profile.server }}</p>
+                <p *ngIf="profileRemoving === profile.id" role="alert">{{ t.profileRemoveAsk }}</p>
+              </div>
+              <span>
+                <button
+                  *ngIf="profile.id !== activeProfileId && profileRemoving !== profile.id"
+                  type="button"
+                  [disabled]="busy"
+                  (click)="switchProfile(profile)"
+                >
+                  {{ t.profileSwitch }}
+                </button>
+                <button
+                  *ngIf="profileRemoving !== profile.id"
+                  type="button"
+                  class="secondary"
+                  [disabled]="busy"
+                  (click)="profileRemoving = profile.id"
+                >
+                  {{ t.profileRemove }}
+                </button>
+                <button
+                  *ngIf="profileRemoving === profile.id"
+                  type="button"
+                  class="primary"
+                  [disabled]="busy"
+                  (click)="removeProfile(profile.id)"
+                >
+                  {{ t.profileRemoveDo }}
+                </button>
+                <button
+                  *ngIf="profileRemoving === profile.id"
+                  type="button"
+                  class="text-button"
+                  (click)="profileRemoving = ''"
+                >
+                  {{ t.detailsClose }}
+                </button>
+              </span>
+            </div>
+            <button type="button" [disabled]="busy" (click)="switchProfile()">{{ t.profileAdd }}</button>
+          </section>
           <section class="card edu-form sync-card">
             <h2>{{ t.deviceSync }}</h2>
             <p class="muted">{{ t.deviceSyncHint }}</p>

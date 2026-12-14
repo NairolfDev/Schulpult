@@ -1169,3 +1169,10 @@ h2 {
 .legend-item[data-kind="additional"] {
   border-color: #0d9488;
 }
+
+.profile-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}

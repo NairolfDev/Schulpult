@@ -9,6 +9,7 @@ import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
 import { PersonalWorkspace } from "./personal-workspace";
+import { ProfileRegistry, type KnownProfile } from "./profile-registry";
 import {
   EduFileStore,
   indexedDbKv,
@@ -311,6 +312,17 @@ const words = {
     } as Record<string, string>,
     homeUp: "Nach oben",
     homeDown: "Nach unten",
+    profilesTitle: "Profile",
+    profilesHint:
+      "Jede Schule und jedes Konto hat eigene Noten, Notizen und Entwürfe. Das Passwort wird nie gespeichert.",
+    profilesNone: "Noch kein Profil gespeichert.",
+    profileActive: "Aktiv",
+    profileSwitch: "Wechseln",
+    profileAdd: "Profil hinzufügen",
+    profileRemove: "Entfernen",
+    profileRemoveAsk: "Alle lokalen Daten dieses Profils auf diesem Gerät löschen? Daten im Geräte-Sync bleiben erhalten.",
+    profileRemoveDo: "Ja, löschen",
+    profilePick: "Bekannte Profile",
     homeShow: "Anzeigen",
     homeChanges: "Änderungen",
     homeChangesEmpty: "Keine Änderungen in den nächsten Tagen",
@@ -669,6 +681,17 @@ const words = {
     } as Record<string, string>,
     homeUp: "Move up",
     homeDown: "Move down",
+    profilesTitle: "Profiles",
+    profilesHint:
+      "Each school and account has its own grades, notes and drafts. The password is never stored.",
+    profilesNone: "No profile saved yet.",
+    profileActive: "Active",
+    profileSwitch: "Switch",
+    profileAdd: "Add profile",
+    profileRemove: "Remove",
+    profileRemoveAsk: "Delete all local data of this profile on this device? Data in the device sync is kept.",
+    profileRemoveDo: "Yes, delete",
+    profilePick: "Known profiles",
     homeShow: "Show",
     homeChanges: "Changes",
     homeChangesEmpty: "No changes in the next days",
@@ -1563,6 +1586,43 @@ export class SchoolShell {
     return this.displayDate(new Date(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate()), true);
   }
 
+  // --- Profiles: data is stored per profile id; this lists, switches and removes them.
+  private readonly profiles = new ProfileRegistry(this.localStorage());
+  knownProfiles: KnownProfile[] = this.profiles.list();
+  profileRemoving = "";
+  get activeProfileId(): string {
+    return this.workspace?.id ?? "";
+  }
+  profileLabel(profile: KnownProfile): string {
+    return `${profile.username} · ${profile.school}`;
+  }
+  /** Fills the sign-in form; the password is always typed again. */
+  useProfile(profile?: KnownProfile) {
+    this.login = {
+      server: profile?.server ?? "",
+      school: profile?.school ?? "",
+      username: profile?.username ?? "",
+      password: "",
+    };
+  }
+  async switchProfile(profile?: KnownProfile) {
+    if (this.connected) await this.signOut();
+    if (!this.connected) this.useProfile(profile);
+  }
+  async removeProfile(id: string) {
+    if (this.workspace?.id === id) {
+      await this.signOut();
+      if (this.connected) return;
+    }
+    this.profiles.remove(id);
+    const kv = indexedDbKv(this.document.defaultView?.indexedDB);
+    await (kv ? new EduFileStore(kv, id, "").clearProfile() : Promise.resolve()).catch(() => undefined);
+    this.knownProfiles = this.profiles.list();
+    this.savedEdu = this.findSavedEdu();
+    this.profileRemoving = "";
+    this.changeDetector.markForCheck();
+  }
+
   readonly localFlags = LOCAL_FLAGS;
   readonly deviceFlags = DEVICE_FLAGS;
   readonly deviceNumbers = DEVICE_NUMBERS;
@@ -1781,6 +1841,10 @@ export class SchoolShell {
       /* Local memory remains available. */
     }
     this.workspace = new PersonalWorkspace(id, storage);
+    if (this.login.server && this.login.school && this.login.username) {
+      this.profiles.remember({ id, server: this.login.server, school: this.login.school, username: this.login.username });
+      this.knownProfiles = this.profiles.list();
+    }
     this.eduProfile = id;
     this.eduCache = new EduvidualCache(id, storage);
     this.eduDrafts = new EduDraftStore(id, storage);
