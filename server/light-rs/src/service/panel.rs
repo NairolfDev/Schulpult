@@ -50,42 +50,103 @@ fn t(lang: Lang, de: &'static str, en: &'static str) -> &'static str {
     }
 }
 
-/// Übersetzt die festen Fehlermeldungen, die im Panel erscheinen können.
+const PAIRS: &[(&str, &str)] = &[
+    ("Ein Abgleich läuft. Bitte erneut versuchen.", "A sync is running. Please try again."),
+    ("Der Dienstzustand ist nicht verfügbar.", "The service state is unavailable."),
+    ("Bitte zuerst eine aktuelle Vorschau erstellen.", "Please create a current preview first."),
+    ("Diese Aktion ist derzeit nicht verfügbar.", "This action is currently unavailable."),
+    ("Im System-Schlüsselbund fehlt ein erforderlicher Eintrag.", "A required entry is missing in the system keyring."),
+    ("Ein Eintrag im System-Schlüsselbund ist ungültig.", "An entry in the system keyring is invalid."),
+    ("Die Anfrage konnte nicht verarbeitet werden.", "The request could not be processed."),
+    ("Zuerst mindestens eine Schulquelle einrichten.", "Set up at least one school source first."),
+    ("Google-Konto noch nicht verbunden.", "Google account not connected yet."),
+    ("Vorschau fehlt oder ist älter als 30 Minuten.", "The preview is missing or older than 30 minutes."),
+    ("Seit der Vorschau haben sich Daten geändert. Bitte eine neue Vorschau erstellen.", "Data has changed since the preview. Please create a new preview."),
+    ("Google hat keine Eintragskennung zurückgegeben.", "Google did not return an entry ID."),
+    ("WebUntis konnte nicht geladen werden.", "WebUntis could not be loaded."),
+    ("Eduvidual konnte nicht geladen werden.", "Eduvidual could not be loaded."),
+    ("Eine Schulquelle konnte nicht geladen werden.", "A school source could not be loaded."),
+    ("Schulquellen konnten nicht verarbeitet werden.", "School sources could not be processed."),
+    ("Vorhandener Altbestand erkannt. Eine sichere Migration ist noch nicht verfügbar.", "Existing legacy data detected. A safe migration is not available yet."),
+    ("Zuerst schulpult-light init ausführen.", "Run schulpult-light init first."),
+    ("Sichere Zufallsquelle nicht verfügbar.", "Secure random source unavailable."),
+    ("Admin-Panel konnte nicht gestartet werden.", "The admin panel could not be started."),
+    ("Admin-Panel wurde beendet.", "The admin panel has stopped."),
+    ("Google-Verbindung konnte nicht erstellt werden.", "The Google connection could not be created."),
+    ("Ungültiger Google-Aufruf.", "Invalid Google request."),
+    ("Google ist nicht erreichbar.", "Google is not reachable."),
+    ("Google hat den Aufruf abgelehnt.", "Google rejected the request."),
+    ("Google-Antwort konnte nicht gelesen werden.", "The Google response could not be read."),
+    ("Ungültige Google-Antwort.", "Invalid Google response."),
+    ("Erforderliches Google-Feld fehlt.", "A required Google field is missing."),
+    ("Ungültiger Google-Pfad.", "Invalid Google path."),
+    ("Google-Zugriffstoken fehlt.", "Google access token is missing."),
+    ("Google-Refresh-Token fehlt.", "Google refresh token is missing."),
+    ("Erwartet wird ein eigener beschreibbarer Kalender „Schule“ und höchstens eine Aufgabenliste „Schule“.", "Expected a dedicated writable calendar \"Schule\" and at most one task list \"Schule\"."),
+    ("Google-Ziele haben sich geändert. Bitte den Abgleich erneut starten.", "Google targets have changed. Please start the sync again."),
+    ("Die Aufgabenliste fehlt.", "The task list is missing."),
+    ("Ungültiges Ereignisdatum.", "Invalid event date."),
+    ("Ungültiges Google-Ziel.", "Invalid Google target."),
+    ("Benachrichtigungsadresse ist ungültig.", "The notification address is invalid."),
+    ("Benachrichtigung konnte nicht zugestellt werden.", "A notification could not be delivered."),
+    ("Schulpult Light eingerichtet.", "Schulpult Light set up."),
+    ("Schulzugänge aktualisiert. Eine neue Vorschau ist erforderlich.", "School accounts updated. A new preview is required."),
+    ("Google verbunden. Eine neue Vorschau ist erforderlich.", "Google connected. A new preview is required."),
+];
+
+fn digits(message: &str) -> Vec<&str> {
+    message
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// Übersetzt feste Fehler- und Protokolltexte (auch mit Zahlen oder `Fehler:`-Präfix) ins Englische.
+/// Unbekannte Texte bleiben unverändert.
 fn localize(lang: Lang, message: &str) -> String {
-    const PAIRS: [(&str, &str); 7] = [
-        (
-            "Ein Abgleich läuft. Bitte erneut versuchen.",
-            "A sync is running. Please try again.",
-        ),
-        (
-            "Der Dienstzustand ist nicht verfügbar.",
-            "The service state is unavailable.",
-        ),
-        (
-            "Bitte zuerst eine aktuelle Vorschau erstellen.",
-            "Please create a current preview first.",
-        ),
-        (
-            "Diese Aktion ist derzeit nicht verfügbar.",
-            "This action is currently unavailable.",
-        ),
-        (
-            "Im System-Schlüsselbund fehlt ein erforderlicher Eintrag.",
-            "A required entry is missing in the system keyring.",
-        ),
-        (
-            "Ein Eintrag im System-Schlüsselbund ist ungültig.",
-            "An entry in the system keyring is invalid.",
-        ),
-        (
-            "Die Anfrage konnte nicht verarbeitet werden.",
-            "The request could not be processed.",
-        ),
-    ];
-    match PAIRS.iter().find(|(de, _)| *de == message) {
-        Some((_, en)) if lang == Lang::En => (*en).to_owned(),
-        _ => message.to_owned(),
+    if lang == Lang::De {
+        return message.to_owned();
     }
+    if let Some((_, en)) = PAIRS.iter().find(|(de, _)| *de == message) {
+        return (*en).to_owned();
+    }
+    if let Some(rest) = message.strip_prefix("Fehler: ") {
+        return format!("Error: {}", localize_list(lang, rest));
+    }
+    let numbers = digits(message);
+    if message.starts_with("Vorschau: ") && message.ends_with(" zur Prüfung.") && numbers.len() == 3
+    {
+        return format!(
+            "Preview: {} new, {} to adopt, {} to review.",
+            numbers[0], numbers[1], numbers[2]
+        );
+    }
+    if let (Some(at), true) = (
+        message.find(" Einträge geschrieben. "),
+        message.contains(" unverändert."),
+    ) {
+        if numbers.len() >= 3 {
+            let mut en = format!(
+                "{} entries written. {} unclear cases, {} unchanged.",
+                numbers[0], numbers[1], numbers[2]
+            );
+            if let Some(partial) = message[at..].split_once(" Teilabgleich: ") {
+                en.push_str(&format!(
+                    " Partial sync: {}",
+                    localize_list(lang, partial.1)
+                ));
+            }
+            return en;
+        }
+    }
+    message.to_owned()
+}
+
+fn localize_list(lang: Lang, list: &str) -> String {
+    list.split("; ")
+        .map(|part| localize(lang, part))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 fn login_form(lang: Lang) -> String {
@@ -582,7 +643,7 @@ fn dashboard(conn: &Connection, csrf: &str, lang: Lang) -> Result<String> {
             body,
             "<li>{} · {}</li>",
             escape(stamp.get(..19).unwrap_or(&stamp)),
-            escape(&message)
+            escape(&localize(lang, &message))
         );
         any = true;
     }
@@ -618,6 +679,63 @@ mod tests {
             "Ein Abgleich läuft. Bitte erneut versuchen."
         );
         assert!(login_form(Lang::En).contains("Sign in"));
+    }
+
+    #[test]
+    fn dynamic_log_lines_and_prefixed_errors_are_translated() {
+        let en = |m| localize(Lang::En, m);
+        assert_eq!(
+            en("Vorschau: 3 neu, 2 zu übernehmen, 1 zur Prüfung."),
+            "Preview: 3 new, 2 to adopt, 1 to review."
+        );
+        assert_eq!(
+            en("5 Einträge geschrieben. 1 unklare Fälle, 7 unverändert. Teilabgleich: WebUntis konnte nicht geladen werden."),
+            "5 entries written. 1 unclear cases, 7 unchanged. Partial sync: WebUntis could not be loaded."
+        );
+        assert_eq!(
+            en("Fehler: Google ist nicht erreichbar."),
+            "Error: Google is not reachable."
+        );
+        assert_eq!(en("Unbekannt"), "Unbekannt");
+        assert_eq!(
+            localize(Lang::De, "Fehler: Google ist nicht erreichbar."),
+            "Fehler: Google ist nicht erreichbar."
+        );
+    }
+
+    #[test]
+    fn every_static_message_in_the_service_has_an_english_text() {
+        let sources = [
+            include_str!("worker.rs"),
+            include_str!("state.rs"),
+            include_str!("google.rs"),
+            include_str!("deliver.rs"),
+            include_str!("panel.rs"),
+        ];
+        let mut missing = Vec::new();
+        for source in sources {
+            // Nur Produktionscode, nicht die Testmodule.
+            let code = source.split("#[cfg(test)]").next().unwrap();
+            for marker in ["Message(", "log(conn, ", "log(&transaction, ", "ok_or("] {
+                for chunk in code.split(marker).skip(1) {
+                    let chunk = chunk.trim_start();
+                    let Some(rest) = chunk.strip_prefix('"') else {
+                        continue;
+                    };
+                    let literal = rest.split('"').next().unwrap();
+                    if literal.contains('{') || literal.len() < 8 {
+                        continue;
+                    }
+                    let literal = literal.replace("\\\"", "\"");
+                    if localize(Lang::En, &literal) == literal {
+                        missing.push(literal);
+                    }
+                }
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]
