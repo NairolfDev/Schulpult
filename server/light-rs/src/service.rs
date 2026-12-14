@@ -1,3 +1,4 @@
+mod deliver;
 mod google;
 mod migration;
 mod oauth;

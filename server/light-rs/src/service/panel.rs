@@ -20,9 +20,83 @@ use std::{collections::HashMap, fmt::Write, time::Duration};
 const SESSION_SECONDS: i64 = 8 * 60 * 60;
 const CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";
 
-const LOGIN: &str = r#"<section><form method="post" action="/login">
-<label>Admin-Passwort <input required name="password" type="password" autocomplete="current-password"></label>
-<button>Anmelden</button></form></section>"#;
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Lang {
+    De,
+    En,
+}
+
+/// Wählt Deutsch (Standard) oder Englisch nach dem ersten Eintrag von `Accept-Language`.
+fn lang(headers: &HeaderMap) -> Lang {
+    let first = headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split([',', ';']).next())
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    if first == "en" || first.starts_with("en-") {
+        Lang::En
+    } else {
+        Lang::De
+    }
+}
+
+fn t(lang: Lang, de: &'static str, en: &'static str) -> &'static str {
+    if lang == Lang::En {
+        en
+    } else {
+        de
+    }
+}
+
+/// Übersetzt die festen Fehlermeldungen, die im Panel erscheinen können.
+fn localize(lang: Lang, message: &str) -> String {
+    const PAIRS: [(&str, &str); 7] = [
+        (
+            "Ein Abgleich läuft. Bitte erneut versuchen.",
+            "A sync is running. Please try again.",
+        ),
+        (
+            "Der Dienstzustand ist nicht verfügbar.",
+            "The service state is unavailable.",
+        ),
+        (
+            "Bitte zuerst eine aktuelle Vorschau erstellen.",
+            "Please create a current preview first.",
+        ),
+        (
+            "Diese Aktion ist derzeit nicht verfügbar.",
+            "This action is currently unavailable.",
+        ),
+        (
+            "Im System-Schlüsselbund fehlt ein erforderlicher Eintrag.",
+            "A required entry is missing in the system keyring.",
+        ),
+        (
+            "Ein Eintrag im System-Schlüsselbund ist ungültig.",
+            "An entry in the system keyring is invalid.",
+        ),
+        (
+            "Die Anfrage konnte nicht verarbeitet werden.",
+            "The request could not be processed.",
+        ),
+    ];
+    match PAIRS.iter().find(|(de, _)| *de == message) {
+        Some((_, en)) if lang == Lang::En => (*en).to_owned(),
+        _ => message.to_owned(),
+    }
+}
+
+fn login_form(lang: Lang) -> String {
+    format!(
+        r#"<section><form method="post" action="/login">
+<label>{} <input required name="password" type="password" autocomplete="current-password"></label>
+<button>{}</button></form></section>"#,
+        t(lang, "Admin-Passwort", "Admin password"),
+        t(lang, "Anmelden", "Sign in")
+    )
+}
 
 #[derive(Deserialize, Serialize)]
 struct Session {
@@ -52,9 +126,9 @@ pub(super) fn serve(state: State) -> Result<()> {
     })
 }
 
-fn page(status: StatusCode, body: &str) -> Response {
+fn page(lang: Lang, status: StatusCode, body: &str) -> Response {
     let html = format!(
-        r#"<!doctype html><html lang="de"><meta charset="utf-8">
+        r#"<!doctype html><html lang="{}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Schulpult Light</title>
 <style>
@@ -67,7 +141,8 @@ button{{cursor:pointer;background:#1D4ED8}} label{{display:block}}
 button:focus-visible,input:focus-visible{{outline:2px solid #0D9488;outline-offset:2px}}
 table{{border-collapse:collapse;width:100%}}td,th{{text-align:left;padding:8px;border-bottom:1px solid #354858}}
 .muted{{color:#adc0ce}} .inline{{display:inline}} a{{color:#b4dce8}}
-</style><main><h1>Schulpult Light</h1>{body}</main></html>"#
+</style><main><h1>Schulpult Light</h1>{body}</main></html>"#,
+        t(lang, "de", "en")
     );
     let mut response = (status, Html(html)).into_response();
     let headers = response.headers_mut();
@@ -87,10 +162,15 @@ table{{border-collapse:collapse;width:100%}}td,th{{text-align:left;padding:8px;b
     response
 }
 
-fn failure(status: StatusCode, message: &str) -> Response {
+fn failure(lang: Lang, status: StatusCode, message: &str) -> Response {
     page(
+        lang,
         status,
-        &format!("<p>{}</p><a href='/'>Zurück</a>", escape(message)),
+        &format!(
+            "<p>{}</p><a href='/'>{}</a>",
+            escape(&localize(lang, message)),
+            t(lang, "Zurück", "Back")
+        ),
     )
 }
 
@@ -121,12 +201,13 @@ fn session(conn: &Connection, headers: &HeaderMap) -> Result<Option<String>> {
     Ok(valid.then(|| digest(&format!("csrf:{token}"))))
 }
 
-async fn blocking(run: impl FnOnce() -> Result<Response> + Send + 'static) -> Response {
+async fn blocking(lang: Lang, run: impl FnOnce() -> Result<Response> + Send + 'static) -> Response {
     match tokio::task::spawn_blocking(run).await {
         Ok(Ok(response)) => response,
-        Ok(Err(Error::Busy)) => failure(StatusCode::CONFLICT, &Error::Busy.to_string()),
-        Ok(Err(error)) => failure(StatusCode::SERVICE_UNAVAILABLE, &error.to_string()),
+        Ok(Err(Error::Busy)) => failure(lang, StatusCode::CONFLICT, &Error::Busy.to_string()),
+        Ok(Err(error)) => failure(lang, StatusCode::SERVICE_UNAVAILABLE, &error.to_string()),
         Err(_) => failure(
+            lang,
             StatusCode::INTERNAL_SERVER_ERROR,
             "Die Anfrage konnte nicht verarbeitet werden.",
         ),
@@ -134,12 +215,13 @@ async fn blocking(run: impl FnOnce() -> Result<Response> + Send + 'static) -> Re
 }
 
 async fn index(AxumState(state): AxumState<State>, headers: HeaderMap) -> Response {
-    blocking(move || {
+    let lang = lang(&headers);
+    blocking(lang, move || {
         let conn = state.db()?;
         let Some(csrf) = session(&conn, &headers)? else {
-            return Ok(page(StatusCode::OK, LOGIN));
+            return Ok(page(lang, StatusCode::OK, &login_form(lang)));
         };
-        Ok(page(StatusCode::OK, &dashboard(&conn, &csrf)?))
+        Ok(page(lang, StatusCode::OK, &dashboard(&conn, &csrf, lang)?))
     })
     .await
 }
@@ -156,21 +238,31 @@ async fn action(
     ) {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let lang = lang(&headers);
     let Ok(Form(form)) = form else {
-        return failure(StatusCode::BAD_REQUEST, "Ungültige Formulardaten.");
+        return failure(
+            lang,
+            StatusCode::BAD_REQUEST,
+            t(lang, "Ungültige Formulardaten.", "Invalid form data."),
+        );
     };
     if action == "login" {
         tokio::time::sleep(Duration::from_millis(250)).await;
-        return blocking(move || login(&state, field(&form, "password"))).await;
+        return blocking(lang, move || login(lang, &state, field(&form, "password"))).await;
     }
-    blocking(move || {
+    blocking(lang, move || {
         let mut conn = state.db()?;
         if !session(&conn, &headers)?
             .is_some_and(|csrf| matches_secret(&csrf, field(&form, "csrf")))
         {
             return Ok(failure(
+                lang,
                 StatusCode::FORBIDDEN,
-                "Die Anmeldung ist abgelaufen oder die Anfrage ungültig.",
+                t(
+                    lang,
+                    "Die Anmeldung ist abgelaufen oder die Anfrage ungültig.",
+                    "The session has expired or the request is invalid.",
+                ),
             ));
         }
         let _lock = state.try_lock()?;
@@ -178,15 +270,22 @@ async fn action(
             let server = field(&form, "server").trim().to_ascii_lowercase();
             if !server.is_empty() && !official_untis_host(&server) {
                 return Ok(failure(
+                    lang,
                     StatusCode::BAD_REQUEST,
-                    "Bitte einen offiziellen WebUntis-Hostnamen angeben.",
+                    t(
+                        lang,
+                        "Bitte einen offiziellen WebUntis-Hostnamen angeben.",
+                        "Please enter an official WebUntis host name.",
+                    ),
                 ));
             }
             update_sources(&mut conn, &form, &server)?;
         } else {
             match enqueue_manual(&conn, &action, form.get("preview_id").map(String::as_str)) {
                 Ok(()) => (),
-                Err(Error::Message(message)) => return Ok(failure(StatusCode::CONFLICT, message)),
+                Err(Error::Message(message)) => {
+                    return Ok(failure(lang, StatusCode::CONFLICT, message))
+                }
                 Err(error) => return Err(error),
             }
         }
@@ -195,10 +294,14 @@ async fn action(
     .await
 }
 
-fn login(state: &State, input: &str) -> Result<Response> {
+fn login(lang: Lang, state: &State, input: &str) -> Result<Response> {
     let password = secret("admin")?;
     if !matches_secret(input, password.as_str()) {
-        return Ok(failure(StatusCode::FORBIDDEN, "Anmeldung fehlgeschlagen."));
+        return Ok(failure(
+            lang,
+            StatusCode::FORBIDDEN,
+            t(lang, "Anmeldung fehlgeschlagen.", "Sign-in failed."),
+        ));
     }
     let token = random_token::<32>()?;
     let session = Session {
@@ -295,7 +398,8 @@ fn input(name: &str, label: &str, value: &str, kind: &str) -> String {
     )
 }
 
-fn dashboard(conn: &Connection, csrf: &str) -> Result<String> {
+fn dashboard(conn: &Connection, csrf: &str, lang: Lang) -> Result<String> {
+    let t = |de, en| t(lang, de, en);
     let config: Value = if setting::<bool>(conn, "sources_saved")?.unwrap_or_default() {
         read_secret("sources")?
     } else {
@@ -305,27 +409,44 @@ fn dashboard(conn: &Connection, csrf: &str) -> Result<String> {
     let connected = setting::<bool>(conn, "google_connected")?.unwrap_or_default();
     let preview = setting::<Preview>(conn, "preview")?;
     let state_text = if active {
-        "Automatischer Abgleich aktiv"
+        t("Automatischer Abgleich aktiv", "Automatic sync active")
     } else {
-        "Erster Schreibzugriff wartet auf Freigabe"
+        t(
+            "Erster Schreibzugriff wartet auf Freigabe",
+            "First write access is waiting for approval",
+        )
     };
     let google_text = if connected {
-        "Verbunden"
+        t("Verbunden", "Connected")
     } else {
-        "Einrichtung per SSH-OAuth erforderlich"
+        t(
+            "Einrichtung per SSH-OAuth erforderlich",
+            "Setup via SSH OAuth required",
+        )
     };
     let hidden = format!("<input type='hidden' name='csrf' value='{csrf}'>");
-    let mut body = format!("<p class='muted'>{state_text}</p><section><strong>Google</strong> · {google_text}<p>Kalender und Aufgabenliste: Schule</p>");
+    let mut body = format!("<p class='muted'>{state_text}</p><section><strong>Google</strong> · {google_text}<p>{}</p>", t("Kalender und Aufgabenliste: Schule", "Calendar and task list: Schule"));
     let mut action = |name, label, extra| {
         let _ = write!(body, "<form class='inline' method='post' action='/{name}'>{hidden}{extra}<button>{label}</button></form> ");
     };
-    action("preview", "Vorschau erstellen", String::new());
+    action(
+        "preview",
+        t("Vorschau erstellen", "Create preview"),
+        String::new(),
+    );
     if active {
-        action("sync", "Jetzt synchronisieren", String::new());
+        action(
+            "sync",
+            t("Jetzt synchronisieren", "Sync now"),
+            String::new(),
+        );
     } else if let Some(preview) = preview.as_ref().filter(|preview| preview.ready()) {
         action(
             "approve",
-            "Vorschau freigeben und starten",
+            t(
+                "Vorschau freigeben und starten",
+                "Approve preview and start",
+            ),
             format!(
                 "<input type='hidden' name='preview_id' value='{}'>",
                 escape(&preview.id)
@@ -339,72 +460,100 @@ fn dashboard(conn: &Connection, csrf: &str) -> Result<String> {
     let jobs = recent_jobs
         .map(|row| row.map(|(mode, status)| format!("{} · {}", escape(&mode), escape(&status))))
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let _ = write!(body, "<p class='muted'>{}</p></section><section><h2>Schulzugänge</h2><form method='post' action='/sources'>{hidden}<h3>WebUntis</h3>", jobs.join(", "));
+    let _ = write!(
+        body,
+        "<p class='muted'>{}</p></section><section><h2>{}</h2><form method='post' action='/sources'>{hidden}<h3>WebUntis</h3>",
+        jobs.join(", "),
+        t("Schulzugänge", "School accounts")
+    );
     let untis = &config["webuntis"];
     body.push_str(&input(
         "server",
-        "Server, z. B. htbla-grieskirchen.webuntis.com",
+        t(
+            "Server, z. B. htbla-grieskirchen.webuntis.com",
+            "Server, e.g. htbla-grieskirchen.webuntis.com",
+        ),
         text(untis, "server"),
         "text",
     ));
     body.push_str(&input(
         "school",
-        "Schulkennung",
+        t("Schulkennung", "School ID"),
         text(untis, "school"),
         "text",
     ));
     body.push_str(&input(
         "untis_user",
-        "Benutzername",
+        t("Benutzername", "Username"),
         text(untis, "username"),
         "text",
     ));
     body.push_str(&input(
         "untis_pass",
-        "Passwort (leer behält vorhandenes)",
+        t(
+            "Passwort (leer behält vorhandenes)",
+            "Password (leave empty to keep the current one)",
+        ),
         "",
         "password",
     ));
     body.push_str(&input(
         "untis_secret",
-        "Optionaler TOTP-Schlüssel (leer behält vorhandenen)",
+        t(
+            "Optionaler TOTP-Schlüssel (leer behält vorhandenen)",
+            "Optional TOTP key (leave empty to keep the current one)",
+        ),
         "",
         "password",
     ));
     body.push_str("<h3>Eduvidual</h3>");
     body.push_str(&input(
         "edu_user",
-        "Benutzername",
+        t("Benutzername", "Username"),
         text(&config["eduvidual"], "username"),
         "text",
     ));
     body.push_str(&input(
         "edu_pass",
-        "Passwort (leer behält vorhandenes)",
+        t(
+            "Passwort (leer behält vorhandenes)",
+            "Password (leave empty to keep the current one)",
+        ),
         "",
         "password",
     ));
-    body.push_str("<button>Speichern</button></form></section><section><h2>Vorschau</h2>");
+    let _ = write!(
+        body,
+        "<button>{}</button></form></section><section><h2>{}</h2>",
+        t("Speichern", "Save"),
+        t("Vorschau", "Preview")
+    );
     if let Some(preview) = preview {
         let _ = write!(
             body,
-            "<p>{} Übereinstimmungen · {} unklare Fälle</p>",
+            "<p>{} {} · {} {}</p>",
             preview
                 .counts
                 .get("adopt")
                 .and_then(Value::as_u64)
                 .unwrap_or_default(),
+            t("Übereinstimmungen", "matches"),
             preview
                 .counts
                 .get("review")
                 .and_then(Value::as_u64)
-                .unwrap_or_default()
+                .unwrap_or_default(),
+            t("unklare Fälle", "unclear cases")
         );
         for error in &preview.errors {
             let _ = write!(body, "<p>{}</p>", escape(error));
         }
-        body.push_str(
-            "<table><thead><tr><th>Aktion</th><th>Eintrag</th><th>Datum</th></tr></thead><tbody>",
+        let _ = write!(
+            body,
+            "<table><thead><tr><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>",
+            t("Aktion", "Action"),
+            t("Eintrag", "Entry"),
+            t("Datum", "Date")
         );
         for row in &preview.entries {
             let item = &row["item"];
@@ -418,7 +567,11 @@ fn dashboard(conn: &Connection, csrf: &str) -> Result<String> {
         }
         body.push_str("</tbody></table>");
     }
-    body.push_str("</section><section><h2>Letzte Läufe</h2><ul>");
+    let _ = write!(
+        body,
+        "</section><section><h2>{}</h2><ul>",
+        t("Letzte Läufe", "Recent runs")
+    );
     let mut statement = conn.prepare("SELECT stamp,message FROM log ORDER BY id DESC LIMIT 25")?;
     let mut rows = statement.query([])?;
     let mut any = false;
@@ -434,7 +587,7 @@ fn dashboard(conn: &Connection, csrf: &str) -> Result<String> {
         any = true;
     }
     if !any {
-        body.push_str("<li>Keine Läufe</li>");
+        let _ = write!(body, "<li>{}</li>", t("Keine Läufe", "No runs"));
     }
     body.push_str("</ul></section>");
     Ok(body)
@@ -443,6 +596,48 @@ fn dashboard(conn: &Connection, csrf: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_follows_first_accept_language_entry() {
+        let with = |value: &'static str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::ACCEPT_LANGUAGE, HeaderValue::from_static(value));
+            lang(&headers)
+        };
+        assert_eq!(lang(&HeaderMap::new()), Lang::De);
+        assert_eq!(with("en-US,de;q=0.8"), Lang::En);
+        assert_eq!(with("EN"), Lang::En);
+        assert_eq!(with("de-AT,en;q=0.5"), Lang::De);
+        assert_eq!(with("fr"), Lang::De);
+        assert_eq!(
+            localize(Lang::En, "Ein Abgleich läuft. Bitte erneut versuchen."),
+            "A sync is running. Please try again."
+        );
+        assert_eq!(
+            localize(Lang::De, "Ein Abgleich läuft. Bitte erneut versuchen."),
+            "Ein Abgleich läuft. Bitte erneut versuchen."
+        );
+        assert!(login_form(Lang::En).contains("Sign in"));
+    }
+
+    #[test]
+    fn dashboard_is_english_on_request() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(super::super::state::SCHEMA).unwrap();
+        let en = dashboard(&conn, "x", Lang::En).unwrap();
+        let de = dashboard(&conn, "x", Lang::De).unwrap();
+        for word in [
+            "Create preview",
+            "School accounts",
+            "Recent runs",
+            "No runs",
+            "Save",
+        ] {
+            assert!(en.contains(word), "{word}");
+        }
+        assert!(de.contains("Vorschau erstellen") && de.contains("Keine Läufe"));
+        assert!(!en.contains("Vorschau") && !en.contains("Läufe"));
+    }
 
     #[test]
     fn only_webuntis_subdomains_are_accepted() {
