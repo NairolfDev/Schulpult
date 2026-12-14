@@ -49,12 +49,19 @@ private fun base(server: String): String {
 }
 private class EduvidualInvalidToken : IllegalStateException()
 private data class HttpResult(val status: Int, val text: String, val cookies: List<String>)
-private fun request(url: String, body: String? = null, contentType: String? = null, headers: Map<String,String> = emptyMap()): HttpResult {
+private fun request(url: String, body: String? = null, contentType: String? = null, headers: Map<String,String> = emptyMap(), singleSend: Boolean = false): HttpResult {
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 25000
     try {
         headers.forEach { (k,v) -> connection.setRequestProperty(k,v) }
-        if(body != null) { connection.requestMethod = "POST"; connection.doOutput = true; connection.setRequestProperty("Content-Type", contentType ?: "application/json"); connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
+        if (body != null) {
+            val payload = body.toByteArray(Charsets.UTF_8)
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", contentType ?: "application/json")
+            if (singleSend) connection.setFixedLengthStreamingMode(payload.size)
+            connection.outputStream.use { it.write(payload) }
+        }
         val status = connection.responseCode
         val text = (if(status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         val cookies = connection.headerFields.entries.filter { it.key?.equals("Set-Cookie", true) == true }.flatMap { it.value }.map { it.substringBefore(';') }
@@ -235,9 +242,59 @@ class SchoolRepository {
         return EduvidualSession(token, userId, names)
     }
 
-    suspend fun eduActivities(list: EduvidualList, id: Long): List<EduvidualItem> = eduRead { session ->
-        require(id > 0 || list == EduvidualList.NOTIFICATIONS)
-        EduvidualActivities.parse(list, eduCall(session, list.function, list.parameters(id, session.userId)), id)
+    internal suspend fun eduActivities(list: EduvidualList, id: Long, courseId: Long): EduActivityPage {
+        val page = eduRead { session ->
+            require(id > 0 || list == EduvidualList.NOTIFICATIONS)
+            val response = eduCall(session, list.function, list.parameters(id, session.userId))
+            val action = when (list) {
+                EduvidualList.POSTS -> EduSocialAction.REPLY
+                EduvidualList.NOTIFICATIONS -> EduSocialAction.READ
+                else -> null
+            }
+            val actionIds = action?.takeIf { it.function in session.functions }?.available(response).orEmpty()
+            EduActivityPage(EduvidualActivities.parse(list, response, id), actionIds)
+        }
+        if (list != EduvidualList.DISCUSSIONS || courseId <= 0) return page
+        return try {
+            val action = EduSocialAction.TOPIC
+            val allowed = eduRead { current ->
+                action.function in current.functions && id in action.available(
+                    eduCall(current, action.source.function, action.source.parameters(courseId, current.userId))
+                )
+            }
+            if (allowed) page.copy(actionIds = setOf(id)) else page
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            page
+        }
+    }
+
+    internal suspend fun eduSocialWrite(action: EduSocialAction, scopeId: Long, id: Long, subject: String = "", text: String = "") {
+        val fields = action.parameters(id, subject, text)
+        require(scopeId > 0 || action == EduSocialAction.READ)
+        eduWrites.withLock {
+            val connection = eduvidual ?: throw EduvidualUnavailable()
+            val session = eduRead { current ->
+                if (action.function !in current.functions) throw EduvidualUnavailable()
+                val source = action.source
+                val response = eduCall(current, source.function, source.parameters(scopeId, current.userId))
+                if (id !in action.available(response)) throw EduvidualUnavailable()
+                current
+            }
+            if (connection !== eduvidual) throw EduvidualUnavailable()
+            try {
+                withContext(Dispatchers.IO) {
+                    check(connection === eduvidual)
+                    val response = eduCall(session.token, action.function, fields, singleSend = true)
+                    check(action.confirms(response, id) && connection === eduvidual)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                throw EduWriteUncertain()
+            }
+        }
     }
 
     suspend fun eduSubmission(id: Long): EduvidualSubmission = eduRead { session ->
@@ -311,9 +368,9 @@ class SchoolRepository {
         return eduCall(session.token, function, parameters)
     }
 
-    private fun eduCall(token: String, function: String, parameters: Map<String, String> = emptyMap()): Any {
+    private fun eduCall(token: String, function: String, parameters: Map<String, String> = emptyMap(), singleSend: Boolean = false): Any {
         val fields = mapOf("wstoken" to token, "wsfunction" to function, "moodlewsrestformat" to "json") + parameters
-        val response = request("https://www.eduvidual.at/webservice/rest/server.php", form(fields), "application/x-www-form-urlencoded")
+        val response = request("https://www.eduvidual.at/webservice/rest/server.php", form(fields), "application/x-www-form-urlencoded", singleSend = singleSend)
         if (response.status == 401) throw EduvidualInvalidToken()
         if (response.status == 403 || response.status == 404) throw EduvidualUnavailable()
         check(response.status in 200..299) { "Eduvidual request failed" }

@@ -25,6 +25,13 @@ private data class EduvidualPage(
     val courseId: Long = 0,
 )
 
+private data class EduForumDraft(
+    val action: EduSocialAction,
+    val id: Long,
+    val subject: String = "",
+    val text: String = "",
+)
+
 @Composable
 internal fun EduvidualScreen(
     repository: SchoolRepository,
@@ -41,10 +48,10 @@ internal fun EduvidualScreen(
     val scope = rememberCoroutineScope()
     var history by remember { mutableStateOf(emptyList<EduvidualPage>()) }
     val page = history.lastOrNull()
+    var unknownActions by remember(cache) { mutableStateOf(emptySet<Pair<EduvidualPage, Long>>()) }
     fun t(de: String, en: String) = if (english) en else de
     fun push(next: EduvidualPage) { history = history + next }
     fun back() { history = history.dropLast(1) }
-    BackHandler(enabled = page != null) { back() }
 
     key(page) {
         val savedRows = remember(page, cache) { page?.list?.let { cache?.activities(it, page.id) } }
@@ -64,15 +71,68 @@ internal fun EduvidualScreen(
         var message by remember { mutableStateOf("") }
         var confirm by remember { mutableStateOf(false) }
         var accepted by remember { mutableStateOf(false) }
+        var actionIds by remember { mutableStateOf(emptySet<Long>()) }
+        val unknownIds = unknownActions.filter { it.first == page }.map { it.second }.toSet()
+        var forumDraft by remember { mutableStateOf<EduForumDraft?>(null) }
+        var socialMessage by remember { mutableStateOf("") }
+        var socialFailed by remember { mutableStateOf(false) }
+        BackHandler(enabled = page != null) { if (!writing) back() }
+
+        fun sendSocial(action: EduSocialAction, id: Long, subject: String = "", text: String = "") {
+            val current = page ?: return
+            if (writing || loading || stale || id !in actionIds || id in unknownIds) return
+            val scopeId = if (action == EduSocialAction.TOPIC) current.courseId else current.id
+            writing = true
+            socialMessage = ""
+            scope.launch {
+                try {
+                    repository.eduSocialWrite(action, scopeId, id, subject, text)
+                    socialFailed = false
+                    socialMessage = when (action) {
+                        EduSocialAction.TOPIC -> t("Diskussion auf Eduvidual erstellt.", "Discussion started on Eduvidual.")
+                        EduSocialAction.REPLY -> t("Antwort auf Eduvidual veröffentlicht.", "Reply posted on Eduvidual.")
+                        EduSocialAction.READ -> t("Benachrichtigung als gelesen markiert.", "Notification marked as read.")
+                    }
+                    if (action == EduSocialAction.READ) {
+                        actionIds = actionIds - id
+                        rows = rows?.map { if (it.id == id) it.copy(state = "read") else it }
+                        rows?.let { cache?.saveActivities(EduvidualList.NOTIFICATIONS, current.id, it) }
+                    } else {
+                        forumDraft = null
+                        refresh++
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: EduWriteUncertain) {
+                    unknownActions = unknownActions + (current to id)
+                    socialFailed = true
+                    socialMessage = t(
+                        "Ergebnis unklar. Prüfe den Eintrag auf Eduvidual, bevor du es erneut versuchst.",
+                        "Outcome unknown. Check the entry on Eduvidual before trying again.",
+                    )
+                } catch (_: EduvidualUnavailable) {
+                    actionIds = actionIds - id
+                    socialFailed = true
+                    socialMessage = t("Diese Aktion ist derzeit nicht verfügbar.", "This action is currently unavailable.")
+                } catch (_: Exception) {
+                    socialFailed = true
+                    socialMessage = t("Die Aktion konnte nicht vorbereitet werden.", "Could not prepare this action.")
+                } finally {
+                    writing = false
+                }
+            }
+        }
         LaunchedEffect(page, cache, refresh) {
             if (page == null || page.list == null && page.assignment == null) return@LaunchedEffect
             failure = null
             loading = true
+            actionIds = emptySet()
             try {
                 if (page.list != null) {
-                    val loaded = repository.eduActivities(page.list, page.id)
-                    cache?.saveActivities(page.list, page.id, loaded)
-                    rows = loaded
+                    val loaded = repository.eduActivities(page.list, page.id, page.courseId)
+                    cache?.saveActivities(page.list, page.id, loaded.items)
+                    rows = loaded.items
+                    actionIds = loaded.actionIds
                 }
                 if (page.assignment != null) {
                     val loaded = repository.eduSubmission(page.id)
@@ -137,7 +197,7 @@ internal fun EduvidualScreen(
                 }
             } else {
                 item {
-                    TextButton(onClick = ::back) { Text(t("Zurück", "Back")) }
+                    TextButton(onClick = ::back, enabled = !writing) { Text(t("Zurück", "Back")) }
                     Text(plain(page.title), style = MaterialTheme.typography.headlineSmall)
                 }
                 if (page.assignment != null) {
@@ -231,7 +291,18 @@ internal fun EduvidualScreen(
                         if (failure != null && loadedAt == null) {
                             Text(t("Diese Daten wurden noch nie geladen.", "This data has never been loaded."))
                         }
-                        if (!loading) TextButton(onClick = { refresh++ }) { Text(t("Aktualisieren", "Refresh")) }
+                        if (!loading) TextButton(onClick = { refresh++ }, enabled = !writing) { Text(t("Aktualisieren", "Refresh")) }
+                    }
+                }
+                if (socialMessage.isNotEmpty()) item {
+                    Text(socialMessage, color = if (socialFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                }
+                if (page.list == EduvidualList.DISCUSSIONS && !loading && !stale && page.id in actionIds) {
+                    item {
+                        OutlinedButton(
+                            onClick = { socialMessage = ""; forumDraft = EduForumDraft(EduSocialAction.TOPIC, page.id) },
+                            enabled = !writing && page.id !in unknownIds,
+                        ) { Text(t("Neue Diskussion", "New discussion")) }
                     }
                 }
                 val data = rows
@@ -241,13 +312,35 @@ internal fun EduvidualScreen(
                     items(data, key = { it.id }) { row ->
                         val target = when (list) {
                             EduvidualList.ASSIGNMENTS -> EduvidualPage(row.title, row.id, assignment = row, courseId = page.id)
-                            EduvidualList.FORUMS -> EduvidualPage(row.title, row.id, EduvidualList.DISCUSSIONS)
+                            EduvidualList.FORUMS -> EduvidualPage(row.title, row.id, EduvidualList.DISCUSSIONS, courseId = page.id)
                             EduvidualList.DISCUSSIONS -> EduvidualPage(row.title, row.id, EduvidualList.POSTS)
                             EduvidualList.QUIZZES -> EduvidualPage(row.title, row.id, EduvidualList.ATTEMPTS)
                             else -> null
                         }
                         if (target == null) {
-                            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { Details(row, list, english) } }
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Details(row, list, english)
+                                    if (!loading && !stale && row.id in actionIds) {
+                                        when (list) {
+                                            EduvidualList.POSTS -> TextButton(
+                                                onClick = {
+                                                    val original = plain(row.title)
+                                                    val subject = if (original.startsWith("Re:", ignoreCase = true)) original else "Re: $original"
+                                                    socialMessage = ""
+                                                    forumDraft = EduForumDraft(EduSocialAction.REPLY, row.id, subject.take(255))
+                                                },
+                                                enabled = !writing && row.id !in unknownIds,
+                                            ) { Text(t("Antworten", "Reply")) }
+                                            EduvidualList.NOTIFICATIONS -> TextButton(
+                                                onClick = { sendSocial(EduSocialAction.READ, row.id) },
+                                                enabled = !writing && row.id !in unknownIds,
+                                            ) { Text(t("Als gelesen markieren", "Mark as read")) }
+                                            else -> Unit
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                             Card(onClick = { push(target) }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(14.dp)) { Details(row, list, english) }
@@ -256,6 +349,41 @@ internal fun EduvidualScreen(
                     }
                 }
             }
+        }
+        forumDraft?.let { draft ->
+            AlertDialog(
+                onDismissRequest = { if (!writing) forumDraft = null },
+                title = { Text(if (draft.action == EduSocialAction.TOPIC) t("Neue Diskussion", "New discussion") else t("Antwort schreiben", "Write a reply")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = draft.subject,
+                            onValueChange = { forumDraft = draft.copy(subject = it) },
+                            label = { Text(t("Betreff", "Subject")) },
+                            singleLine = true,
+                            enabled = !writing,
+                        )
+                        OutlinedTextField(
+                            value = draft.text,
+                            onValueChange = { forumDraft = draft.copy(text = it) },
+                            label = { Text(t("Nachricht", "Message")) },
+                            minLines = 4,
+                            enabled = !writing,
+                        )
+                        if (socialFailed && socialMessage.isNotEmpty()) Text(socialMessage, color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { sendSocial(draft.action, draft.id, draft.subject, draft.text) },
+                        enabled = !writing && !loading && !stale && draft.id in actionIds && draft.id !in unknownIds &&
+                            draft.subject.isNotBlank() && draft.subject.trim().length <= 255 && draft.text.isNotBlank() && draft.text.length <= 12000,
+                    ) {
+                        Text(if (draft.action == EduSocialAction.TOPIC) t("Diskussion starten", "Start discussion") else t("Antwort veröffentlichen", "Post reply"))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { forumDraft = null }, enabled = !writing) { Text(t("Schließen", "Close")) } },
+            )
         }
     }
 }
