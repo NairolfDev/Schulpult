@@ -7,10 +7,12 @@ struct AbsenceYearView: View {
     var schoolName = ""
     var username = ""
     let language: String
+    var report: ((AbsenceReport) async throws -> Void)? = nil
     @AppStorage("absenceThresholdHours") private var threshold = 32
     @AppStorage("excuseDeadlineDays") private var excuseDays = 7
     @State private var filter: Filter = .open
     @State private var showExcuse = false
+    @State private var showReport = false
 
     private enum Filter: String, CaseIterable, Identifiable {
         case open, excused, all
@@ -79,6 +81,7 @@ struct AbsenceYearView: View {
                     }
                 }
                 Button(tr("Entschuldigung ausgeben", "Create excuse note")) { showExcuse = true }
+                if report != nil { Button(tr("Abwesenheit melden", "Report absence")) { showReport = true } }
                 Picker(tr("Filter", "Filter"), selection: $filter) {
                     ForEach(Filter.allCases) { Text(label($0)).tag($0) }
                 }.pickerStyle(.segmented)
@@ -97,6 +100,9 @@ struct AbsenceYearView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showReport) {
+            if let report { AbsenceReportView(language: language, submit: report) }
         }
         .sheet(isPresented: $showExcuse) {
             ExcuseView(entries: entries.filter { year.contains($0.start) }, school: school, schoolName: schoolName,

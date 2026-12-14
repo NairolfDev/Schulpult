@@ -27,7 +27,8 @@ struct UntisModulesView: View {
             if let plannerError { Text(plannerError).font(.footnote).foregroundStyle(.red) }
             if loading { ProgressView() }
             else if let error { Text(error).foregroundStyle(.secondary) }
-            else if module == .absences { AbsenceYearView(entries: absenceEntries, school: schoolCalendar, schoolName: schoolName, username: username, language: language) }
+            else if module == .absences { AbsenceYearView(entries: absenceEntries, school: schoolCalendar, schoolName: schoolName, username: username, language: language,
+                                                      report: { report in try await client.reportAbsence(report); await load() }) }
             else if items.isEmpty { Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).foregroundStyle(.secondary) }
             else {
                 ForEach(items) { item in

@@ -124,6 +124,11 @@ actor SchoolClient {
             let otp = try UntisQR.totp(secret, seconds: UInt64(now))
             let body = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": "1", "method": "getUserData2017", "params": [["auth": ["clientTime": Int64(now * 1000), "user": login.username, "otp": otp]]]])
             var request = URLRequest(url: destination)
+            if let body {
+                request.httpMethod = "POST"
+                request.httpBody = body
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
             request.httpMethod = "POST"; request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -222,11 +227,17 @@ actor SchoolClient {
         return try UntisGradeParser.collect(try await untisRequest(path: "/WebUntis/api/classreg/grade/gradeList", query: query))
     }
 
-    private func untisRequest(path: String, query: [URLQueryItem]) async throws -> Data {
+    /// Meldet eine Abwesenheit; 403 und 405 gelten als fehlende Berechtigung.
+    func reportAbsence(_ report: AbsenceReport) async throws {
+        guard report.isValid else { throw ClientError.requestFailed }
+        _ = try await untisRequest(path: "/WebUntis/api/classreg/absences/students", query: [], body: try report.body(studentID: personID))
+    }
+
+    private func untisRequest(path: String, query: [URLQueryItem], body: Data? = nil) async throws -> Data {
         guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
         guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
         url.path = path
-        url.queryItems = query
+        url.queryItems = query.isEmpty ? nil : query
         guard let destination = url.url else { throw ClientError.invalidServer }
         for attempt in 0...1 {
             guard let cookie = sessionID else { throw ClientError.notSignedIn }
@@ -246,6 +257,11 @@ actor SchoolClient {
                 }
             }
             var request = URLRequest(url: destination)
+            if let body {
+                request.httpMethod = "POST"
+                request.httpBody = body
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.setValue("JSESSIONID=\(cookie)", forHTTPHeaderField: "Cookie")
             if let untisBearer { request.setValue("Bearer \(untisBearer)", forHTTPHeaderField: "Authorization") }
@@ -257,7 +273,7 @@ actor SchoolClient {
                 try await signIn(login)
                 continue
             }
-            if http.statusCode == 403 { throw UntisModuleError.permission }
+            if http.statusCode == 403 || (body != nil && http.statusCode == 405) { throw UntisModuleError.permission }
             if http.statusCode == 404 || http.statusCode == 501 { throw UntisModuleError.unavailable }
             guard (200...299).contains(http.statusCode) else { throw ClientError.requestFailed }
             return data
