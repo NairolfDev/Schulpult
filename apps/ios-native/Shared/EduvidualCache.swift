@@ -8,8 +8,8 @@ struct EduvidualCache {
     }
 
     final class Scope {
-        private let profile: String
-        private let account: String
+        let profile: String
+        let account: String
         private let cache: EduvidualCache
         private var active = true
 
@@ -20,6 +20,9 @@ struct EduvidualCache {
         }
 
         func invalidate() { active = false }
+
+        /// Profil und Konto, solange der Zugang gilt; danach `nil`, damit nichts mehr gelesen oder geschrieben wird.
+        var identity: (profile: String, account: String)? { active ? (profile, account) : nil }
 
         func load<T: Codable>(_ type: T.Type, resource: String) -> Snapshot<T>? {
             guard active else { return nil }

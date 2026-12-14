@@ -16,10 +16,13 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
     private var pendingPayload: String?
     private var lastTimestamp = Date.distantPast
     private var extras = WatchExtras()
+    private static let pendingClearKey = "watch_pending_clear"
 
     override private init() {
         session = WCSession.isSupported() ? .default : nil
         super.init()
+        // Ein nicht zugestelltes Löschen überlebt einen Neustart der App.
+        pendingPayload = UserDefaults.standard.string(forKey: Self.pendingClearKey)
         session?.delegate = self
         session?.activate()
     }
@@ -48,19 +51,22 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
 
     func clear(language: String) {
         extras = WatchExtras()
-        enqueue(days: [], language: language)
+        enqueue(days: [], language: language, cleared: true)
     }
 
-    private func enqueue(days: [WatchDay], language: String) {
+    private func enqueue(days: [WatchDay], language: String, cleared: Bool = false) {
         let timestamp = max(Date(), lastTimestamp.addingTimeInterval(0.002))
         lastTimestamp = timestamp
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let payload = WatchPayload(v: WatchPayload.version, at: formatter.string(from: timestamp),
-                                   lang: language, profile: nil, days: days, abs: extras.abs, exam: extras.exam, due: extras.due)
+                                   lang: language, profile: nil, days: days, abs: extras.abs, exam: extras.exam, due: extras.due,
+                                   cleared: cleared ? true : nil)
         guard let data = try? JSONEncoder().encode(payload), data.count < 90_000,
               let text = String(data: data, encoding: .utf8) else { return }
         pendingPayload = text
+        if cleared { UserDefaults.standard.set(text, forKey: Self.pendingClearKey) }
+        else { UserDefaults.standard.removeObject(forKey: Self.pendingClearKey) }
         flush()
     }
 
@@ -69,6 +75,9 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
               session.isPaired, session.isWatchAppInstalled, let pendingPayload else { return }
         do {
             try session.updateApplicationContext(["units": pendingPayload])
+            if pendingPayload == UserDefaults.standard.string(forKey: Self.pendingClearKey) {
+                UserDefaults.standard.removeObject(forKey: Self.pendingClearKey)
+            }
             self.pendingPayload = nil
         } catch {
             // Retry the latest snapshot when the watch session changes.

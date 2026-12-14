@@ -160,7 +160,7 @@ struct SchoolView: View {
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
-            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage) }
+            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, schoolName: school, username: username) }
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
@@ -407,8 +407,19 @@ struct SchoolView: View {
         } header: {
             Text(tr("Schulpult-Gerätesync", "Schulpult device sync"))
         } footer: {
-            Text(tr("Gleicht Sprache, Aufgaben, Noten und Notizen mit deinen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language, tasks, grades and notes with your devices. Sign-in lasts for this session."))
+            Text(tr("Gleicht Sprache, Fehlzeiten-Einstellungen, Aufgaben, Noten und Notizen mit deinen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language, absence settings, tasks, grades and notes with your devices. Sign-in lasts for this session."))
         }
+    }
+
+    private var absenceSettings: AbsenceSettings {
+        AbsenceSettings(thresholdHours: absenceThresholdHours, excuseDays: excuseDeadlineDays, remindExcuse: remindExcuse)
+    }
+
+    private func apply(_ settings: AbsenceSettings) {
+        let value = settings.clamped()
+        if absenceThresholdHours != value.thresholdHours { absenceThresholdHours = value.thresholdHours }
+        if excuseDeadlineDays != value.excuseDays { excuseDeadlineDays = value.excuseDays }
+        if remindExcuse != value.remindExcuse { remindExcuse = value.remindExcuse }
     }
 
     private func connectLanguageSync() async {
@@ -418,7 +429,9 @@ struct SchoolView: View {
         defer { syncBusy = false; syncPassword = "" }
         do {
             let current = LanguageSync.Language(rawValue: language) ?? .de
-            language = try await settingsSync.connect(email: syncEmail, password: syncPassword, local: current).rawValue
+            let synced = try await settingsSync.connect(email: syncEmail, password: syncPassword, local: current, absence: absenceSettings)
+            language = synced.0.rawValue
+            apply(synced.1)
             syncConnected = true
             do {
                 try await syncSchoolProfile()
@@ -438,7 +451,9 @@ struct SchoolView: View {
             syncAgain = false
             do {
                 let current = LanguageSync.Language(rawValue: language) ?? .de
-                language = try await settingsSync.sync(local: current).rawValue
+                let synced = try await settingsSync.sync(local: current, absence: absenceSettings)
+                language = synced.0.rawValue
+                apply(synced.1)
                 try await syncSchoolProfile()
                 syncStatus = .updated
             } catch { syncStatus = .updateFailed }
@@ -509,6 +524,7 @@ struct SchoolView: View {
         defer { busy = false; signingOut = false }
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
+            try DraftKeyVault.store()?.clear(profile: eduvidualProfile)
             try EduvidualVault.clear(profile: eduvidualProfile)
             try CredentialVault.clear()
         }
@@ -579,6 +595,7 @@ struct SchoolView: View {
             let exams = try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))
             let homework = try? await client.untisModule(.homeworks, from: today, through: Self.dateNumber(examsEnd))
             let absences = try? await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
+            let school = await client.untisSchoolCalendar()
             let deadlines = try? await client.eduvidualOpenDeadlines()
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             if let exams { reminderExams = exams }
@@ -587,7 +604,7 @@ struct SchoolView: View {
             if let deadlines { reminderDeadlines = deadlines }
             await refreshExtraReminders()
             guard !Task.isCancelled, current == profileSyncGeneration, syncToWatch else { return }
-            let summary = AbsenceStats.summary(reminderAbsences ?? [], year: year, calendar: calendar)
+            let summary = AbsenceStats.summary(reminderAbsences ?? [], year: year, calendar: calendar, school: school)
             let extras = WatchExtras(
                 exam: UntisModuleParser.nextWatchExam(reminderExams, from: today),
                 abs: reminderAbsences == nil ? nil : WatchAbsence(hours: summary.openHours, limit: absenceThresholdHours),
@@ -723,10 +740,17 @@ struct SchoolView: View {
         defer { busy = false }
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
+            try DraftKeyVault.store()?.clear(profile: eduvidualProfile)
             try EduvidualVault.clear(profile: eduvidualProfile)
             courseCacheScope?.invalidate()
             await client.disconnectEduvidual()
             resetEduvidualView()
+            // Abgaben des getrennten Kontos dürfen weder erinnern noch auf der Uhr stehen bleiben.
+            reminderDeadlines = []
+            await refreshExtraReminders()
+            if syncToWatch, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
+                refreshUpcoming(currentLessons: lessons, currentWeek: week)
+            }
         } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
     }
 
@@ -1072,7 +1096,12 @@ private struct MoodleSubmissionView: View {
                 if let grade = submission.grade, !grade.isEmpty { LabeledContent(tr("Bewertung", "Grade"), value: grade) }
             }
             NavigationLink(tr("Online-Text", "Online text")) {
-                EduvidualOnlineTextView(client: client, courseID: courseID, assignmentID: item.id, language: language) {
+                EduvidualOnlineTextView(client: client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
+                    submissionRevision += 1
+                }
+            }
+            NavigationLink(tr("Dateien", "Files")) {
+                EduvidualFilesView(client: client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
                     submissionRevision += 1
                 }
             }

@@ -12,6 +12,24 @@ struct AbsenceEntry: Equatable {
     let deadline: Int?
 }
 
+/// Eine Stunde des WebUntis-Zeitrasters, in Minuten seit Mitternacht.
+struct TimegridSlot: Equatable {
+    let start: Int
+    let end: Int
+}
+
+/// Schulfreier Zeitraum (yyyymmdd, beide Tage eingeschlossen).
+struct SchoolHoliday: Equatable {
+    let start: Int
+    let end: Int
+}
+
+/// Zeitraster und Ferien der Schule. Leer bedeutet: Näherung mit 50-Minuten-Einheiten.
+struct SchoolCalendar: Equatable {
+    var grid: [TimegridSlot] = []
+    var holidays: [SchoolHoliday] = []
+}
+
 struct AbsenceSummary: Equatable {
     var excusedHours = 0
     var openHours = 0
@@ -88,9 +106,9 @@ enum AbsenceStats {
         return (year * 10000 + 901)...((year + 1) * 10000 + 715)
     }
 
-    /// Unterrichtseinheiten einer Abwesenheit. Ohne Zeitraster zählen 50 Minuten zwischen 8 und 17 Uhr als eine Einheit.
-    /// ponytail: Zeitraster und Ferien fehlen noch; Obergrenze: Mehrtagesabwesenheiten über Ferien werden zu hoch gezählt.
-    static func units(_ entry: AbsenceEntry, calendar: Calendar = .current) -> Int {
+    /// Unterrichtseinheiten einer Abwesenheit. Mit Zeitraster zählt eine Stunde, wenn mindestens die Hälfte versäumt wurde;
+    /// Wochenenden und Ferien zählen nicht. Ohne Zeitraster zählen 50 Minuten zwischen 8 und 17 Uhr als eine Einheit (wie die Flutter-App).
+    static func units(_ entry: AbsenceEntry, calendar: Calendar = .current, school: SchoolCalendar = SchoolCalendar()) -> Int {
         guard let first = dayDate(entry.start, calendar), let last = dayDate(entry.end, calendar) else { return 0 }
         var day = first
         var total = 0
@@ -98,11 +116,11 @@ enum AbsenceStats {
         while day <= last, guardCount < 400 {
             guardCount += 1
             let weekday = calendar.component(.weekday, from: day)
-            if weekday != 1 && weekday != 7 {
+            let number = self.number(day, calendar)
+            if weekday != 1 && weekday != 7 && !school.holidays.contains(where: { $0.start <= number && number <= $0.end }) {
                 let from = day == first ? entry.from : 0
                 let until = day == last ? entry.until : 1440
-                let overlap = min(until, 1020) - max(from, 480)
-                if overlap > 0 { total += max(1, Int((Double(overlap) / 50).rounded())) }
+                total += units(from: from, until: until, grid: school.grid)
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
@@ -110,10 +128,50 @@ enum AbsenceStats {
         return total
     }
 
-    static func summary(_ entries: [AbsenceEntry], year: ClosedRange<Int>, calendar: Calendar = .current) -> AbsenceSummary {
+    private static func units(from: Int, until: Int, grid: [TimegridSlot]) -> Int {
+        guard until > from else { return 0 }
+        if grid.isEmpty {
+            let overlap = min(until, 1020) - max(from, 480)
+            return overlap > 0 ? max(1, Int((Double(overlap) / 50).rounded())) : 0
+        }
+        return grid.filter {
+            let overlap = min(until, $0.end) - max(from, $0.start)
+            return overlap > 0 && overlap * 2 >= $0.end - $0.start
+        }.count
+    }
+
+    /// `getTimegridUnits`: Liste von Tagen mit `timeUnits` (oder direkt Stunden). Doppelte Stunden zählen einmal.
+    static func timegrid(from result: Any?) -> [TimegridSlot] {
+        var seen = Set<String>()
+        var slots: [TimegridSlot] = []
+        func add(_ unit: [String: Any]) {
+            func time(_ key: String) -> Int? {
+                let raw = (unit[key] as? NSNumber)?.intValue ?? Int(unit[key] as? String ?? "")
+                return raw.flatMap { (0...2359).contains($0) && $0 % 100 < 60 ? $0 / 100 * 60 + $0 % 100 : nil }
+            }
+            guard let start = time("startTime"), let end = time("endTime"), end > start,
+                  seen.insert("\(unit["name"] as? String ?? "")|\(start)|\(end)").inserted else { return }
+            slots.append(TimegridSlot(start: start, end: end))
+        }
+        for entry in result as? [[String: Any]] ?? [] {
+            if let units = entry["timeUnits"] as? [[String: Any]] { units.forEach(add) }
+            else if entry["startTime"] != nil { add(entry) }
+        }
+        return slots.sorted { $0.start < $1.start }
+    }
+
+    /// `getHolidays`: Zeiträume mit `startDate` und `endDate` (yyyymmdd).
+    static func holidays(from result: Any?) -> [SchoolHoliday] {
+        (result as? [[String: Any]] ?? []).compactMap { item in
+            guard let start = date(item["startDate"]), let end = date(item["endDate"]), end >= start else { return nil }
+            return SchoolHoliday(start: start, end: end)
+        }.sorted { $0.start < $1.start }
+    }
+
+    static func summary(_ entries: [AbsenceEntry], year: ClosedRange<Int>, calendar: Calendar = .current, school: SchoolCalendar = SchoolCalendar()) -> AbsenceSummary {
         var result = AbsenceSummary()
         for entry in entries where year.contains(entry.start) {
-            let count = units(entry, calendar: calendar)
+            let count = units(entry, calendar: calendar, school: school)
             switch entry.status {
             case .excused: result.excusedHours += count
             case .open: result.openHours += count; result.openEntries += 1
