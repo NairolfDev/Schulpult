@@ -202,18 +202,37 @@ actor SchoolClient {
     }
 
     private func untisModuleData(_ module: UntisModule, from: Int, through: Int) async throws -> Data {
-        guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
-        guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
-        switch module {
-        case .exams: url.path = "/WebUntis/api/exams"
-        case .homeworks: url.path = "/WebUntis/api/homeworks/lessons"
-        case .absences: url.path = "/WebUntis/api/classreg/absences/students"
-        }
         var query = [URLQueryItem(name: "startDate", value: String(from)), URLQueryItem(name: "endDate", value: String(through))]
+        let path: String
+        switch module {
+        case .exams: path = "/WebUntis/api/exams"
+        case .homeworks: path = "/WebUntis/api/homeworks/lessons"
+        case .absences: path = "/WebUntis/api/classreg/absences/students"
+        }
         if module != .homeworks { query.append(URLQueryItem(name: "studentId", value: String(personID))) }
         if module == .exams { query += [URLQueryItem(name: "klasseId", value: "-1"), URLQueryItem(name: "withGrades", value: "true")] }
         if module == .absences { query.append(URLQueryItem(name: "excuseStatusId", value: "-1")) }
-        url.queryItems = query
+        return try await untisRequest(path: path, query: query)
+    }
+
+    /// Freigegebene Noten (`classreg/grade/gradeList`, undokumentiert).
+    func untisGrades(from: Int, through: Int) async throws -> [UntisGrade] {
+        let query = [URLQueryItem(name: "personId", value: String(personID)), URLQueryItem(name: "startDate", value: String(from)),
+                     URLQueryItem(name: "endDate", value: String(through))]
+        return try UntisGradeParser.collect(try await untisRequest(path: "/WebUntis/api/classreg/grade/gradeList", query: query))
+    }
+
+    /// Meldet eine Abwesenheit; 403 und 405 gelten als fehlende Berechtigung.
+    func reportAbsence(_ report: AbsenceReport) async throws {
+        guard report.isValid else { throw ClientError.requestFailed }
+        _ = try await untisRequest(path: "/WebUntis/api/classreg/absences/students", query: [], body: try report.body(studentID: personID))
+    }
+
+    private func untisRequest(path: String, query: [URLQueryItem], body: Data? = nil) async throws -> Data {
+        guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
+        guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
+        url.path = path
+        url.queryItems = query.isEmpty ? nil : query
         guard let destination = url.url else { throw ClientError.invalidServer }
         for attempt in 0...1 {
             guard let cookie = sessionID else { throw ClientError.notSignedIn }
@@ -233,6 +252,11 @@ actor SchoolClient {
                 }
             }
             var request = URLRequest(url: destination)
+            if let body {
+                request.httpMethod = "POST"
+                request.httpBody = body
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.setValue("JSESSIONID=\(cookie)", forHTTPHeaderField: "Cookie")
             if let untisBearer { request.setValue("Bearer \(untisBearer)", forHTTPHeaderField: "Authorization") }
@@ -244,7 +268,7 @@ actor SchoolClient {
                 try await signIn(login)
                 continue
             }
-            if http.statusCode == 403 { throw UntisModuleError.permission }
+            if http.statusCode == 403 || (body != nil && http.statusCode == 405) { throw UntisModuleError.permission }
             if http.statusCode == 404 || http.statusCode == 501 { throw UntisModuleError.unavailable }
             guard (200...299).contains(http.statusCode) else { throw ClientError.requestFailed }
             return data

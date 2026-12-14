@@ -102,6 +102,7 @@ struct SchoolView: View {
                 }
             } catch { self.error = tr("Anmeldung konnte nicht geladen werden.", "Could not load the saved sign-in.") }
         }
+        .onChange(of: profileSyncRevision) { _, _ in Task { await refreshPlannerReminders() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, syncConnected { Task { await syncLanguage() } }
         }
@@ -163,11 +164,11 @@ struct SchoolView: View {
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }.tag(0)
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }.tag(1)
-            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username) { Task { await syncLanguage() } } }
+            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username) { Task { await syncLanguage(); await refreshPlannerReminders() } } }
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }.tag(2)
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
-                            profileRevision: profileSyncRevision) { Task { await syncLanguage() } }
+                            profileRevision: profileSyncRevision, lessons: lessons + reminderLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
             }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }.tag(3)
             NavigationStack { settingsView }
                 .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }.tag(4)
@@ -610,12 +611,16 @@ struct SchoolView: View {
             let homework = try? await client.untisModule(.homeworks, from: today, through: Self.dateNumber(examsEnd))
             let absences = try? await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
             let deadlines = try? await client.eduvidualOpenDeadlines()
+            let pastExams = try? await client.untisModule(.exams, from: year.lowerBound, through: today)
+            let released = try? await client.untisGrades(from: year.lowerBound, through: today)
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             if let exams { reminderExams = exams }
+            if pastExams != nil || released != nil { importGrades(exams: pastExams ?? [], grades: released ?? []) }
             if let homework { reminderHomework = homework }
             if let absences { reminderAbsences = absences }
             if let deadlines { reminderDeadlines = deadlines }
             await refreshExtraReminders()
+            await refreshSchoolReminders()
             guard !Task.isCancelled, current == profileSyncGeneration, syncToWatch else { return }
             let summary = AbsenceStats.summary(reminderAbsences ?? [], year: year, calendar: calendar, school: school)
             let extras = WatchExtras(
@@ -626,12 +631,34 @@ struct SchoolView: View {
         }
     }
 
+    /// Legt Einträge für beendete Prüfungen an und füllt freigegebene Noten ein (wie Flutter `_updateGradeBookFromSync`).
+    private func importGrades(exams: [UntisModuleItem], grades: [UntisGrade]) {
+        let store = GradeBookStore()
+        guard let book = try? store.load(server: server, school: school, username: username) else { return }
+        let next = book.syncingExams(exams, now: .now).applyingUntisGrades(grades + exams.compactMap(UntisGradeParser.fromExam))
+        guard next != book, (try? store.save(next, server: server, school: school, username: username)) != nil else { return }
+        profileSyncRevision += 1
+        Task { await syncLanguage() }
+    }
+
+    private func briefingExtras() -> BriefingExtras {
+        let planner = (try? PlannerStore().load(server: server, school: school, username: username)) ?? PlannerData()
+        return BriefingExtras(exams: reminderExams, homework: reminderHomework, homeworkDone: Set(planner.homeworkDone),
+                              deadlines: reminderDeadlines, todos: planner.todos)
+    }
+
+    /// Erinnerungen neu planen, wenn sich Planerdaten ändern (Morgenübersicht und Hausübungen).
+    private func refreshPlannerReminders() async {
+        await refreshSchoolReminders()
+        await refreshExtraReminders()
+    }
+
     private func refreshSchoolReminders(requestPermission: Bool = false) async {
         guard signedIn, !signingOut else { return }
         let current = profileSyncGeneration
         let plan = TimetableReminder.plan(reminderLessons, after: .now, language: resolvedLanguage,
             briefingMinute: remindBriefing ? remindBriefingMinutes : nil,
-            lead: remindNextLesson ? remindNextLessonLead : nil)
+            lead: remindNextLesson ? remindNextLessonLead : nil, extras: briefingExtras())
         let result = await PlannerReminderScheduler.shared.refreshTimetable(plan, profile: eduvidualProfile, requestPermission: requestPermission)
         if case .replaced = result { return }
         if current == profileSyncGeneration { schoolReminderStatus = result }
@@ -642,8 +669,9 @@ struct SchoolView: View {
         let current = profileSyncGeneration
         let settings = SchoolReminderSettings(exams: remindExams, examDays: remindExamDays, homework: remindHomework,
                                               excuse: remindExcuse, excuseDays: excuseDeadlineDays, eveningMinute: remindEveningMinutes)
+        let done = Set((try? PlannerStore().load(server: server, school: school, username: username).homeworkDone) ?? [])
         let plan = SchoolReminderPlan.plan(exams: reminderExams, homework: reminderHomework, absences: reminderAbsences ?? [],
-                                           deadlines: reminderDeadlines, settings: settings, after: .now, language: resolvedLanguage)
+                                           deadlines: reminderDeadlines, settings: settings, homeworkDone: done, after: .now, language: resolvedLanguage)
         let result = await PlannerReminderScheduler.shared.refreshExtras(plan, profile: eduvidualProfile, requestPermission: requestPermission)
         guard current == profileSyncGeneration else { return }
         switch result {
@@ -761,6 +789,7 @@ struct SchoolView: View {
             // Abgaben des getrennten Kontos dürfen weder erinnern noch auf der Uhr stehen bleiben.
             reminderDeadlines = []
             await refreshExtraReminders()
+            await refreshSchoolReminders()
             if syncToWatch, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
                 refreshUpcoming(currentLessons: lessons, currentWeek: week)
             }

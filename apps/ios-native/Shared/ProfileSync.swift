@@ -132,40 +132,40 @@ enum ProfileSync {
         for id in planner.homeworkDone { result["h:\(id)"] = "true" }
         return result
     }
+    static func decodeWithDefaults<T: Codable>(_ fallback: T, _ text: String, id: String) throws -> T {
+        guard let base = try JSONSerialization.jsonObject(with: JSONEncoder().encode(fallback)) as? [String: Any],
+              var incoming = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Expected object"))
+        }
+        incoming["id"] = id
+        if fallback is GradeEntry {
+            if incoming["date"] == nil { incoming["date"] = "2000-01-01T00:00:00Z" }
+            for key in ["actualGrade", "actualPercent", "estimateGrade", "estimatePercent"] {
+                if let scalar = incoming[key] as? String { incoming[key] = Double(scalar.replacingOccurrences(of: ",", with: ".")) }
+            }
+            if let category = incoming["category"] as? String, GradeCategory(rawValue: category) == nil { incoming["category"] = "other" }
+        }
+        if fallback is PlannerTask, incoming["createdAt"] == nil { incoming["createdAt"] = "2000-01-01T00:00:00Z" }
+        return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: base.merging(incoming) { _, new in new }))
+    }
     /// Decode each item over its native defaults, so older Flutter records remain readable.
     /// Invalid known values throw instead of silently turning into deletions.
     static func apply(_ values: [String: String], currentBook: GradeBook) throws -> (book: GradeBook, planner: PlannerData) {
         func decode<T: Decodable>(_ type: T.Type, _ text: String) throws -> T {
             try JSONDecoder().decode(type, from: Data(text.utf8))
         }
-        func decodeWithDefaults<T: Codable>(_ fallback: T, _ text: String, id: String) throws -> T {
-            guard let base = try JSONSerialization.jsonObject(with: JSONEncoder().encode(fallback)) as? [String: Any],
-                  var incoming = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
-                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Expected object"))
-            }
-            incoming["id"] = id
-            if fallback is GradeEntry {
-                if incoming["date"] == nil { incoming["date"] = "2000-01-01T00:00:00Z" }
-                for key in ["actualGrade", "actualPercent", "estimateGrade", "estimatePercent"] {
-                    if let scalar = incoming[key] as? String { incoming[key] = Double(scalar.replacingOccurrences(of: ",", with: ".")) }
-                }
-                if let category = incoming["category"] as? String, GradeCategory(rawValue: category) == nil { incoming["category"] = "other" }
-            }
-            if fallback is PlannerTask, incoming["createdAt"] == nil { incoming["createdAt"] = "2000-01-01T00:00:00Z" }
-            return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: base.merging(incoming) { _, new in new }))
-        }
         var book = currentBook
         var planner = PlannerData()
         book.entries = []; book.subjectWeights = [:]; book.subjectGradeKeys = [:]; book.targetGrades = [:]; book.dismissedExamIds = []
         for (key, value) in values.sorted(by: { $0.key < $1.key }) where isField(key) {
-            if key.hasPrefix("g:") { book.entries.append(try decodeWithDefaults(GradeEntry(), value, id: String(key.dropFirst(2)))) }
+            if key.hasPrefix("g:") { book.entries.append(try Self.decodeWithDefaults(GradeEntry(), value, id: String(key.dropFirst(2)))) }
             else if key == "gk:gradeKey" { book.gradeKey = try decode([Double].self, value) }
             else if key == "gk:defaultWeights" { book.defaultWeights = try decode([String: Double].self, value) }
             else if key.hasPrefix("gw:") { book.subjectWeights[String(key.dropFirst(3))] = try decode([String: Double].self, value) }
             else if key.hasPrefix("gg:") { book.subjectGradeKeys[String(key.dropFirst(3))] = try decode([Double].self, value) }
             else if key.hasPrefix("gt:") { book.targetGrades[String(key.dropFirst(3))] = try decode(Int.self, value) }
             else if key.hasPrefix("gd:"), let id = Int(key.dropFirst(3)) { book.dismissedExamIds.append(id) }
-            else if key.hasPrefix("t:") { planner.todos.append(try decodeWithDefaults(PlannerTask(), value, id: String(key.dropFirst(2)))) }
+            else if key.hasPrefix("t:") { planner.todos.append(try Self.decodeWithDefaults(PlannerTask(), value, id: String(key.dropFirst(2)))) }
             else if key.hasPrefix("n:") { planner.notes[String(key.dropFirst(2))] = try decode(String.self, value) }
             else if key.hasPrefix("h:"), let id = Int(key.dropFirst(2)) { planner.homeworkDone.append(id) }
         }
