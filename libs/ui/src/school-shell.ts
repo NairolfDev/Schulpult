@@ -4,6 +4,7 @@ import {
   absenceUnits,
   type AbsenceCalendar,
 } from "./absence-calendar";
+import { EduDraftStore } from "./edu-drafts";
 import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
@@ -491,6 +492,7 @@ export class SchoolShell {
   eduRestoreAttempted = false;
   eduLastSync: Date | null = null;
   private eduCache?: EduvidualCache;
+  eduDrafts?: EduDraftStore;
   eduAccount = "";
   eduOffline = false;
   courseSaved?: number;
@@ -1017,6 +1019,7 @@ export class SchoolShell {
     }
     this.workspace = new PersonalWorkspace(id, storage);
     this.eduCache = new EduvidualCache(id, storage);
+    this.eduDrafts = new EduDraftStore(id, storage);
     if (this.syncConnected) void this.syncSettings();
   }
 
@@ -1836,6 +1839,7 @@ export class SchoolShell {
       this.eduItems = [];
       this.eduAccount = "";
       this.eduCache = undefined;
+      this.eduDrafts = undefined;
       this.eduOffline = false;
       this.resetEduReads();
       this.documentsReport = null;

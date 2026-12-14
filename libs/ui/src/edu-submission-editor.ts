@@ -10,6 +10,7 @@ import {
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { SCHOOL_GATEWAY } from "./gateway";
+import type { EduDraftStore } from "./edu-drafts";
 
 const messages = {
   de: {
@@ -50,6 +51,9 @@ const messages = {
     fileTooMany: "Zu viele Dateien für diese Aufgabe.",
     filesSave: "Dateien als Entwurf speichern",
     filesDiscard: "Änderungen verwerfen",
+    restored: "Lokaler Entwurf wiederhergestellt. Er ist noch nicht in Eduvidual gespeichert.",
+    offline:
+      "Eduvidual ist nicht erreichbar. Dein Text bleibt als Entwurf nur auf diesem Gerät und ist weder gespeichert noch abgegeben.",
     filesNone: "Noch keine Dateien abgegeben. Die Dateien werden erst nach „Endgültig abgeben“ eingereicht.",
   },
   en: {
@@ -89,6 +93,9 @@ const messages = {
     fileTooMany: "Too many files for this assignment.",
     filesSave: "Save files as draft",
     filesDiscard: "Discard changes",
+    restored: "Local draft restored. It is not saved in Eduvidual yet.",
+    offline:
+      "Eduvidual is unreachable. Your text stays as a draft on this device only; it is neither saved nor submitted.",
     filesNone: "No files submitted yet. Files are only submitted after \"Submit for grading\".",
   },
 } as const;
@@ -130,9 +137,16 @@ function plainText(document: Document, html: string): string {
       <h3 id="edu-editor-heading">{{ t.title }}</h3>
       <p *ngIf="busy" aria-live="polite">{{ t.loading }}</p>
       <p *ngIf="notice" role="status">{{ notice }}</p>
-      <p *ngIf="!busy && !loaded && !notice" role="alert">
+      <p *ngIf="!busy && !loaded && !notice && !offlineDraft" role="alert">
         {{ t.unavailable }}
       </p>
+      <ng-container *ngIf="offlineDraft && !loaded">
+        <p role="status">{{ t.offline }}</p>
+        <label
+          >{{ t.text
+          }}<textarea rows="8" [ngModel]="text" (ngModelChange)="onText($event)"></textarea>
+        </label>
+      </ng-container>
       <p *ngIf="loaded && !canEdit">{{ t.locked }}</p>
       <ng-container *ngIf="loaded && canEdit">
         <p>{{ t.formatting }}</p>
@@ -140,7 +154,8 @@ function plainText(document: Document, html: string): string {
           >{{ t.text
           }}<textarea
             rows="8"
-            [(ngModel)]="text"
+            [ngModel]="text"
+            (ngModelChange)="onText($event)"
             [disabled]="busy || uncertain"
           ></textarea>
         </label>
@@ -248,6 +263,9 @@ export class EduSubmissionEditor implements OnChanges {
   @Input({ required: true }) courseId = 0;
   @Input({ required: true }) assignmentId = 0;
   @Input() locale: "de" | "en" = "de";
+  /** Optional local draft store and the Eduvidual account that scopes it. */
+  @Input() drafts?: EduDraftStore;
+  @Input() account = "";
   @Output() changed = new EventEmitter<void>();
   readonly gateway = inject(SCHOOL_GATEWAY);
   private readonly document = inject(DOCUMENT);
@@ -260,6 +278,7 @@ export class EduSubmissionEditor implements OnChanges {
   canAddFile = false;
   selectedFile: File | null = null;
   canEditFiles = false;
+  offlineDraft = false;
   existing: { name: string; size: number }[] = [];
   removed = new Set<string>();
   pending: { name: string; file: File }[] = [];
@@ -274,6 +293,17 @@ export class EduSubmissionEditor implements OnChanges {
   confirming = false;
   get t() {
     return messages[this.locale];
+  }
+  onText(value: string) {
+    this.text = value;
+    this.keepDraft();
+  }
+  private keepDraft() {
+    if (!this.drafts || !this.account) return;
+    this.drafts.set(this.account, this.courseId, this.assignmentId, this.text === this.savedText ? "" : this.text);
+  }
+  private dropDraft() {
+    if (this.drafts && this.account) this.drafts.remove(this.account, this.courseId, this.assignmentId);
   }
   get filesDirty(): boolean {
     return this.removed.size > 0 || this.pending.length > 0;
@@ -366,6 +396,7 @@ export class EduSubmissionEditor implements OnChanges {
     this.pending = [];
     this.existing = [];
     this.canEditFiles = false;
+    this.offlineDraft = false;
     try {
       const [data, status] = await Promise.all([
         this.gateway.eduDetail("assignments", this.courseId),
@@ -424,8 +455,20 @@ export class EduSubmissionEditor implements OnChanges {
         if (this.statementText) this.rawStatement = rawStatement;
       }
       this.loaded = true;
+      const local = this.drafts && this.account ? this.drafts.get(this.account, this.courseId, this.assignmentId) : undefined;
+      if (local === this.savedText) this.dropDraft();
+      else if (local !== undefined && this.canEdit) {
+        this.text = local;
+        this.notice = this.t.restored;
+      }
     } catch {
-      if (request === this.request) this.notice = this.t.unavailable;
+      if (request === this.request) {
+        const local = this.drafts && this.account ? this.drafts.get(this.account, this.courseId, this.assignmentId) : undefined;
+        this.offlineDraft = !!this.drafts && !!this.account;
+        this.text = local ?? "";
+        this.savedText = "";
+        this.notice = this.offlineDraft ? "" : this.t.unavailable;
+      }
     } finally {
       if (request === this.request) this.busy = false;
     }
@@ -456,6 +499,7 @@ export class EduSubmissionEditor implements OnChanges {
         this.notice = this.t.uncertain;
         return;
       }
+      this.dropDraft();
       this.notice = this.t.saved;
       this.changed.emit();
     } catch (error) {
@@ -518,6 +562,7 @@ export class EduSubmissionEditor implements OnChanges {
       if (request !== this.request) return;
       this.canEdit = false;
       this.canSubmit = false;
+      this.dropDraft();
       this.notice = this.t.submitted;
       this.changed.emit();
     } catch (error) {
