@@ -71,7 +71,7 @@ const flagSettings = [
   "remindBriefing", "remindNextLesson", "remindExams", "remindHomework", "remindTodos", "remindExcuse", "liveLesson",
 ];
 export const rangeSettings: Record<string, { min: number; max: number; fallback: number }> = {
-  accentHue: { min: 0, max: 359, fallback: 265 },
+  accentHue: { min: 0, max: 359, fallback: 221 },
   remindBriefingMinutes: { min: 0, max: 1439, fallback: 405 },
   remindNextLessonLead: { min: 1, max: 30, fallback: 5 },
   remindExamDays: { min: 1, max: 7, fallback: 1 },
