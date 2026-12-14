@@ -126,7 +126,7 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
             }
         }
     }
-    if (showExport) NativeAbsenceExportDialog(displayed.map { it.first }, calendar, english) { showExport = false }
+    if (showExport) NativeAbsenceExportDialog(displayed.map { it.first }, calendar, english, NativeProfileDetails.from(basis?.optJSONObject("appData"), basis?.optJSONObject("pageConfig")), profile, credentials.school) { showExport = false }
     if (showReport) NativeAbsenceReportDialog(repository, credentials, english) { sent ->
         showReport = false
         if (sent) refresh++

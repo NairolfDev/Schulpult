@@ -32,11 +32,19 @@ internal object NativeAbsenceExport {
         return "\uFEFF" + (listOf(header) + lines).joinToString("\r\n", postfix = "\r\n") { row -> row.joinToString(";") { csvCell(it) } }
     }
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;").replace("\n", "<br>")
-    fun excuse(entries: List<NativeAbsenceStats.Entry>, calendar: NativeAbsenceStats.Calendar, name: String, className: String, school: String, teacher: String, reason: String, selfAuthorized: Boolean): String {
-        val rows = entries.sortedBy { it.start }.joinToString("") { e ->
-            val dates = e.start.format(dateFormat) + if (e.start != e.end) " – ${e.end.format(dateFormat)}" else ""
-            "<tr><td>${escape(dates)}</td><td>${NativeAbsenceStats.units(e, calendar)}</td><td>${escape(reason.ifBlank { e.reason }.ifBlank { "________________________" })}</td></tr>"
-        }.ifEmpty { "<tr><td>________________</td><td>_____</td><td>${escape(reason.ifBlank { "________________________" })}</td></tr>" }
+    data class DayRow(val day: LocalDate, val units: Int, val reason: String)
+
+    /** Eine Zeile pro Schultag (mehrtägige Einträge einzeln); [only] schränkt auf gewählte Tage ein, null = alle. */
+    fun dayRows(entries: List<NativeAbsenceStats.Entry>, calendar: NativeAbsenceStats.Calendar, only: Set<LocalDate>? = null): List<DayRow> =
+        entries.flatMap { e -> NativeAbsenceStats.days(e, calendar).filter { only == null || it in only }.map { Triple(it, NativeAbsenceStats.unitsOn(e, it, calendar), e.reason.ifBlank { e.note }) } }
+            .groupBy { it.first }.toSortedMap().map { (day, rows) -> DayRow(day, rows.sumOf { it.second }, rows.map { it.third }.filter { it.isNotBlank() }.distinct().joinToString(", ")) }
+
+    fun excuse(entries: List<NativeAbsenceStats.Entry>, calendar: NativeAbsenceStats.Calendar, name: String, className: String, school: String, teacher: String, reason: String, selfAuthorized: Boolean, only: Set<LocalDate>? = null): String {
+        val days = dayRows(entries, calendar, only)
+        val rows = days.joinToString("") { d ->
+            "<tr><td>${d.day.format(dateFormat)}</td><td>${d.units}</td><td>${escape(reason.ifBlank { d.reason }.ifBlank { "________________________" })}</td></tr>"
+        }.ifEmpty { "<tr><td>________________</td><td>_____</td><td>${escape(reason.ifBlank { "________________________" })}</td></tr>" } +
+            if (days.size > 1) "<tr><th>Summe</th><th>${days.sumOf { it.units }}</th><th></th></tr>" else ""
         val signature = if (selfAuthorized) "Unterschrift (eigenberechtigt)" else "Unterschrift Erziehungsberechtigte/r"
         return """<!doctype html><html lang="de"><head><meta charset="utf-8"><style>
             body { font-family: serif; margin: 32px; font-size: 12pt; } h2 { text-align:center; font-size:16pt; }
@@ -67,16 +75,19 @@ internal object NativeAbsenceExport {
 }
 
 @Composable
-internal fun NativeAbsenceExportDialog(entries: List<NativeAbsenceStats.Entry>, calendar: NativeAbsenceStats.Calendar, english: Boolean, onDismiss: () -> Unit) {
+internal fun NativeAbsenceExportDialog(entries: List<NativeAbsenceStats.Entry>, calendar: NativeAbsenceStats.Calendar, english: Boolean, details: NativeProfileDetails.Details, profile: String, schoolFallback: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     fun t(de: String, en: String) = if (english) en else de
-    var name by remember { mutableStateOf("") }
-    var className by remember { mutableStateOf("") }
-    var school by remember { mutableStateOf("") }
-    var teacher by remember { mutableStateOf("") }
+    // Eigeneingaben gewinnen vor den erkannten Schuldaten, wie in Flutter (studentNameOverride usw.).
+    val preferences = remember(context) { context.getSharedPreferences("native_settings", Context.MODE_PRIVATE) }
+    fun saved(field: String) = preferences.getString("excuse:$profile:$field", "").orEmpty()
+    var name by remember { mutableStateOf(NativeProfileDetails.effective(saved("name"), details.studentName)) }
+    var className by remember { mutableStateOf(NativeProfileDetails.effective(saved("class"), details.className)) }
+    var school by remember { mutableStateOf(NativeProfileDetails.effective(saved("school"), details.schoolName, schoolFallback)) }
+    var teacher by remember { mutableStateOf(NativeProfileDetails.effective(saved("teacher"), details.classTeacher)) }
     var reason by remember { mutableStateOf("") }
-    var selfAuthorized by remember { mutableStateOf(false) }
-    var selection by remember { mutableStateOf<LocalDate?>(null) }
+    var selfAuthorized by remember { mutableStateOf(preferences.getBoolean("excuse:$profile:self", false)) }
+    var selection by remember { mutableStateOf(emptySet<LocalDate>()) }
     var blank by remember { mutableStateOf(false) }
     var csvError by remember { mutableStateOf(false) }
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -91,9 +102,10 @@ internal fun NativeAbsenceExportDialog(entries: List<NativeAbsenceStats.Entry>, 
             OutlinedButton(onClick = { csvLauncher.launch("Fehlzeiten.csv") }) { Text(t("CSV speichern", "Save CSV")) }
             if (csvError) Text(t("CSV konnte nicht gespeichert werden.", "Could not save CSV."), color = MaterialTheme.colorScheme.error)
             Text(t("Entschuldigung drucken oder als PDF speichern", "Print excuse or save as PDF"), style = MaterialTheme.typography.titleSmall)
-            Row { FilterChip(!blank && selection == null, { blank = false; selection = null }, { Text(t("Alle", "All")) }); Spacer(Modifier.width(6.dp)); FilterChip(blank, { blank = true; selection = null }, { Text(t("Leer", "Blank")) }) }
-            entries.map { it.start }.distinct().sortedDescending().forEach { day ->
-                FilterChip(!blank && selection == day, { blank = false; selection = day }, { Text(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))) })
+            Row { FilterChip(!blank && selection.isEmpty(), { blank = false; selection = emptySet() }, { Text(t("Alle Tage", "All days")) }); Spacer(Modifier.width(6.dp)); FilterChip(blank, { blank = true; selection = emptySet() }, { Text(t("Leer", "Blank")) }) }
+            Text(t("Einzelne Tage wählen (auch bei mehrtägigen Einträgen)", "Pick single days (also within multi-day entries)"), style = MaterialTheme.typography.bodySmall)
+            entries.flatMap { NativeAbsenceStats.days(it, calendar) }.distinct().sortedDescending().forEach { day ->
+                FilterChip(!blank && day in selection, { blank = false; selection = if (day in selection) selection - day else selection + day }, { Text(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))) })
             }
             OutlinedTextField(name, { name = it }, label = { Text(t("Name oder Initialen", "Name or initials")) })
             OutlinedTextField(className, { className = it }, label = { Text(t("Klasse", "Class")) })
@@ -104,8 +116,11 @@ internal fun NativeAbsenceExportDialog(entries: List<NativeAbsenceStats.Entry>, 
         }
     }, confirmButton = {
         TextButton(onClick = {
-            val selected = if (blank) emptyList() else entries.filter { selection == null || it.start == selection }
-            NativeAbsenceExport.print(context, NativeAbsenceExport.excuse(selected, calendar, name, className, school, teacher, reason, selfAuthorized))
+            val selected = if (blank) emptyList() else entries
+            fun keep(field: String, value: String, auto: String) { if (value.trim() == auto.trim() || value.isBlank()) preferences.edit().remove("excuse:$profile:$field").apply() else preferences.edit().putString("excuse:$profile:$field", value.trim()).apply() }
+            keep("name", name, details.studentName); keep("class", className, details.className); keep("school", school, details.schoolName.ifBlank { schoolFallback }); keep("teacher", teacher, details.classTeacher)
+            preferences.edit().putBoolean("excuse:$profile:self", selfAuthorized).apply()
+            NativeAbsenceExport.print(context, NativeAbsenceExport.excuse(selected, calendar, name, className, school, teacher, reason, selfAuthorized, selection.takeIf { it.isNotEmpty() }))
             onDismiss()
         }) { Text(t("Drucken / PDF", "Print / PDF")) }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text(t("Schließen", "Close")) } })

@@ -15,7 +15,7 @@ import java.time.LocalDateTime
 
 /** Mount while a profile is selected. */
 @Composable
-internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), onChanged: () -> Unit) {
+internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), exams: List<NativeStudyPlan.Exam> = emptyList(), classbook: List<NativeStudyPlan.ClassbookEntry> = emptyList(), materials: List<Pair<SchoolEntry, List<EduvidualItem>>> = emptyList(), onChanged: () -> Unit) {
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
     var deleted by remember(store) { mutableStateOf<JSONObject?>(null) }
@@ -38,7 +38,17 @@ internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, sy
     } ?: (if (english) "Subject " else "Fach ") + key.removePrefix("S:")
     fun t(de: String, en: String) = if (english) en else de
     val tasks = remember(store, revision, syncedRevision) { store.tasks().sortedWith(compareBy({ it.optBoolean("done") }, { it.optString("due").ifBlank { "9999" } }, { it.optString("title") })) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var tab by remember(store) { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+    ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+        listOf(t("Aufgaben", "Tasks"), t("Prüfungen", "Exams"), t("Unterlagen", "Materials"), t("Klassenbuch", "Class register")).forEachIndexed { i, label ->
+            Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+        }
+    }
+    if (tab == 1) PlannerExamsTab(store, exams, english, syncedRevision + revision) { revision++; onChanged() }
+    else if (tab == 2) PlannerMaterialsTab(materials, english)
+    else if (tab == 3) PlannerClassbookTab(classbook, english)
+    else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Meine Aufgaben", "My tasks"), style = MaterialTheme.typography.headlineSmall)
         Button(onClick = { editing = NativePlannerStore.newTask() }) { Text(t("Aufgabe hinzufügen", "Add task")) }
         if (deleted != null) TextButton(onClick = { deleted?.let(store::upsert); deleted = null; revision++; onChanged() }) { Text(t("Löschen rückgängig", "Undo delete")) }
@@ -97,6 +107,7 @@ internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, sy
                 TextButton(onClick = { store.setNoteKey(key, ""); if (key == activeKey) { noteText = ""; noteDirty = false }; revision++; onChanged() }) { Text(t("Löschen", "Delete")) }
             }
         }
+    }
     }
     editing?.let { task ->
         PlannerTaskEditor(task, english, onDismiss = { editing = null }, onSave = { updated -> store.upsert(updated); revision++; onChanged(); editing = null })

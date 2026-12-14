@@ -54,21 +54,22 @@ internal object NativeAbsenceStats {
             item.optString("reason").ifBlank { item.optString("reasonName") }, item.optString("text"), date(item.opt("deadline")))
     }.sortedByDescending { it.start }
 
-    fun units(entry: Entry, calendar: Calendar): Int {
-        var day = entry.start
-        var count = 0
-        var total = 0
-        while (!day.isAfter(entry.end) && count++ < 400) {
-            if (day.dayOfWeek != DayOfWeek.SATURDAY && day.dayOfWeek != DayOfWeek.SUNDAY && calendar.holidays.none { day in it }) {
-                val from = if (day == entry.start) entry.from else 0
-                val until = if (day == entry.end) entry.until else 1440
-                if (calendar.slots.isEmpty()) {
-                    val overlap = minOf(until, 1020) - maxOf(from, 480)
-                    if (overlap > 0) total += (overlap / 50.0).roundToInt().coerceAtLeast(1)
-                } else total += calendar.slots.count { (a, b) -> (minOf(until, b) - maxOf(from, a)) * 2 >= b - a }
-            }
-            day = day.plusDays(1)
+    /** Fehlstunden dieses Eintrags an genau einem Tag; 0 an Wochenenden, in den Ferien und außerhalb des Eintrags. */
+    fun unitsOn(entry: Entry, day: LocalDate, calendar: Calendar): Int {
+        if (day.isBefore(entry.start) || day.isAfter(entry.end)) return 0
+        if (day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY || calendar.holidays.any { day in it }) return 0
+        val from = if (day == entry.start) entry.from else 0
+        val until = if (day == entry.end) entry.until else 1440
+        if (calendar.slots.isEmpty()) {
+            val overlap = minOf(until, 1020) - maxOf(from, 480)
+            return if (overlap > 0) (overlap / 50.0).roundToInt().coerceAtLeast(1) else 0
         }
-        return total
+        return calendar.slots.count { (a, b) -> (minOf(until, b) - maxOf(from, a)) * 2 >= b - a }
     }
+
+    /** Alle Schultage mit Fehlstunden, die der Eintrag abdeckt (mehrtägige Einträge einzeln). */
+    fun days(entry: Entry, calendar: Calendar): List<LocalDate> =
+        generateSequence(entry.start) { it.plusDays(1) }.takeWhile { !it.isAfter(entry.end) }.take(400).filter { unitsOn(entry, it, calendar) > 0 }.toList()
+
+    fun units(entry: Entry, calendar: Calendar): Int = days(entry, calendar).sumOf { unitsOn(entry, it, calendar) }
 }

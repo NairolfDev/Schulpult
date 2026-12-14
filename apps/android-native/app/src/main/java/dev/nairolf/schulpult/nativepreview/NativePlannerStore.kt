@@ -34,6 +34,8 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
         NativeProfileSync.stamp(data, next, isBook = false)
         applySynced(next)
     }
+    /** Sicherungsimport: übernimmt die Felder und stempelt Unterschiede für den Abgleich. */
+    fun importFrom(next: JSONObject) = change { planner -> next.keys().forEach { if (it != "_nativeEditedAt") planner.put(it, next.get(it)) } }
     fun tasks(): List<JSONObject> {
         val rows = data.optJSONArray("todos") ?: return emptyList()
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.let { obj -> JSONObject(obj.toString()) } }
@@ -45,6 +47,12 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
         if (index < 0) rows.add(task) else rows[index] = task
         change { it.put("todos", JSONArray(rows)) }
     }
+    /** Lernplan: alle Schritte auf einmal, ein Abgleich-Zeitstempel. */
+    fun addTasks(added: List<JSONObject>) {
+        if (added.isEmpty()) return
+        change { it.put("todos", JSONArray(tasks() + added)) }
+    }
+    fun deleteStudyPlan(examId: Long) = change { it.put("todos", JSONArray(tasks().filterNot { t -> t.has("examId") && t.optLong("examId") == examId })) }
     fun delete(id: String): JSONObject? {
         val rows = tasks(); val removed = rows.firstOrNull { it.optString("id") == id } ?: return null
         change { it.put("todos", JSONArray(rows.filterNot { row -> row.optString("id") == id })) }; return removed

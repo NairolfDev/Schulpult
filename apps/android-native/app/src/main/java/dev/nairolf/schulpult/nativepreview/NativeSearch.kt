@@ -13,7 +13,7 @@ import org.json.JSONObject
 /** Globale Suche wie lib/core/services/search_index.dart: Umlaute normalisiert, jedes Wort muss treffen, Rang exakt > Präfix > Wortanfang > Teilstring. */
 internal object NativeSearch {
     /** Reihenfolge der Gruppen wie SearchKind in Flutter. */
-    enum class Kind { TODO, COURSE, SUBJECT, TEACHER, ROOM, NOTE, GRADE, SETTING }
+    enum class Kind { TODO, EXAM, HOMEWORK, COURSE, SUBJECT, TEACHER, ROOM, MESSAGE, NOTE, GRADE, SETTING }
     /** [target] ist ein Bereich der App (timetable, courses, planner, grades, absences); [date] springt im Stundenplan zur Woche. */
     data class Hit(val kind: Kind, val title: String, val subtitle: String, val score: Int, val target: String, val date: Int? = null, val id: String = "")
     data class Todo(val id: String, val title: String, val subject: String, val note: String, val done: Boolean)
@@ -21,6 +21,7 @@ internal object NativeSearch {
     data class Sources(
         val todos: List<Todo> = emptyList(), val lessons: List<Lesson> = emptyList(), val courses: List<SchoolEntry> = emptyList(),
         val notes: Map<String, String> = emptyMap(), val grades: List<JSONObject> = emptyList(), val shortcuts: List<Shortcut> = emptyList(),
+        val exams: List<NativeStudyPlan.Exam> = emptyList(), val homework: List<JSONObject> = emptyList(), val messages: List<JSONObject> = emptyList(),
     )
 
     fun normalize(text: String): String = buildString {
@@ -68,6 +69,23 @@ internal object NativeSearch {
         sources.todos.forEach { t ->
             add(listOf(t.title, t.subject, names[t.subject.uppercase()].orEmpty(), t.note), if (t.done) 0 else 5) { Hit(Kind.TODO, t.title, label(t.subject), it, "planner", id = t.id) }
         }
+        sources.exams.forEach { e ->
+            val subject = e.subject.uppercase()
+            add(listOf(e.title, e.subject, names[subject].orEmpty(), e.text)) {
+                Hit(Kind.EXAM, e.title.ifBlank { e.subject }, listOf(e.date.toString(), e.text).filter { s -> s.isNotBlank() }.joinToString(" · "), it, "planner", e.date.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE).toInt(), e.id.toString())
+            }
+        }
+        sources.homework.forEach { h ->
+            val subject = h.optString("subject")
+            add(listOf(h.optString("text"), subject, names[subject.uppercase()].orEmpty(), h.optString("remark"))) {
+                Hit(Kind.HOMEWORK, listOf(label(subject), h.optString("text")).filter { s -> s.isNotBlank() }.joinToString(" · "), h.optString("dueDate"), it, "planner", id = h.optString("id"))
+            }
+        }
+        sources.messages.forEach { m ->
+            add(listOf(m.optString("subject"), NativeHome.sender(m), NativeHome.plain(m.optString("contentPreview").ifBlank { m.optString("content").ifBlank { m.optString("body") } }))) {
+                Hit(Kind.MESSAGE, NativeHome.plain(m.optString("subject")).ifBlank { NativeHome.sender(m) }, NativeHome.sender(m), it + if (NativeHome.unread(m)) 5 else 0, "home", id = m.optString("id"))
+            }
+        }
         sources.courses.forEach { c -> add(listOf(c.title, c.detail)) { Hit(Kind.COURSE, c.title, c.detail, it, "courses", id = c.id.toString()) } }
         sources.lessons.distinctBy { it.subject }.filter { it.subject.isNotBlank() }.forEach { l ->
             add(listOf(l.subject, l.longName)) { Hit(Kind.SUBJECT, l.longName.ifEmpty { l.subject }, l.subject, it, "timetable") }
@@ -98,7 +116,8 @@ internal fun NativeSearchScreen(sources: NativeSearch.Sources, english: Boolean,
     var query by remember { mutableStateOf("") }
     val hits = remember(query, sources) { NativeSearch.search(query, sources) }
     fun group(kind: NativeSearch.Kind) = when (kind) {
-        NativeSearch.Kind.TODO -> t("Aufgaben", "Tasks"); NativeSearch.Kind.COURSE -> t("Kurse", "Courses"); NativeSearch.Kind.SUBJECT -> t("Fächer", "Subjects")
+        NativeSearch.Kind.TODO -> t("Aufgaben", "Tasks"); NativeSearch.Kind.EXAM -> t("Prüfungen", "Exams"); NativeSearch.Kind.HOMEWORK -> t("Hausübungen", "Homework")
+        NativeSearch.Kind.MESSAGE -> t("Nachrichten", "Messages"); NativeSearch.Kind.COURSE -> t("Kurse", "Courses"); NativeSearch.Kind.SUBJECT -> t("Fächer", "Subjects")
         NativeSearch.Kind.TEACHER -> t("Lehrkräfte", "Teachers"); NativeSearch.Kind.ROOM -> t("Räume", "Rooms"); NativeSearch.Kind.NOTE -> t("Notizen", "Notes")
         NativeSearch.Kind.GRADE -> t("Noten", "Grades"); NativeSearch.Kind.SETTING -> t("Bereiche", "Sections")
     }

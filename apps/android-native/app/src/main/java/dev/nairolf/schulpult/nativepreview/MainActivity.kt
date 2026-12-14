@@ -129,6 +129,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var pendingPlannerPermission by remember { mutableStateOf<String?>(null) }
     var reminderLessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var plannerRevision by remember { mutableIntStateOf(0) }
+    var noteLesson by remember { mutableStateOf<Lesson?>(null) }
+    var gradeImports by remember { mutableIntStateOf(0) }
     val plannerPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val key = pendingPlannerPermission
         pendingPlannerPermission = null
@@ -593,6 +595,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             lessons + reminderLessons, ModuleSnapshots.load(context, "exams")?.optJSONArray("items"), ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
                             profileStores?.planner?.snapshot()?.optJSONArray("homeworkDone")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty(),
                             java.time.LocalDateTime.now(), english,
+                            news = ModuleSnapshots.load(context, "news")?.optJSONArray("items"),
+                            holidays = ModuleSnapshots.load(context, "holidays")?.optJSONArray("items"),
+                            messages = ModuleSnapshots.load(context, "messages")?.optJSONArray("items"),
                         )
                     }
                     NativeHomeScreen(homeCards, content, english, homeRevision, onOpen = { target ->
@@ -604,6 +609,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             NativeSearch.Sources(
                                 todos = stores.planner.tasks().map { NativeSearch.Todo(it.optString("id"), it.optString("title"), it.optString("subject"), it.optString("note"), it.optBoolean("done")) },
                                 lessons = lessons, courses = courses.orEmpty(), notes = stores.planner.notes().filterKeys(NativeNotes::isNote), grades = stores.book.entries(),
+                                exams = NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")),
+                                homework = ModuleSnapshots.load(context, "homework")?.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty(),
+                                messages = ModuleSnapshots.load(context, "messages")?.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty(),
                                 shortcuts = listOf(
                                     NativeSearch.Shortcut(text("Stundenplan", "Timetable"), "timetable"), NativeSearch.Shortcut("Eduvidual", "courses"),
                                     NativeSearch.Shortcut(text("Planer", "Planner"), "planner", "aufgaben tasks notizen notes"),
@@ -615,7 +623,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         NativeSearchScreen(sources, english) { hit ->
                             section = when (hit.target) {
                                 "courses" -> SchoolSection.COURSES; "planner" -> SchoolSection.PLANNER
-                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; else -> SchoolSection.TIMETABLE
+                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; "home" -> SchoolSection.HOME; else -> SchoolSection.TIMETABLE
                             }
                             val day = hit.date?.let { runCatching { LocalDate.parse(it.toString(), java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
                             if (day != null && section == SchoolSection.TIMETABLE) {
@@ -632,11 +640,26 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }
                 } else if (section == SchoolSection.PLANNER) {
                     profileStores?.let { stores ->
-                        NativePlannerScreen(stores.planner, english, syncedRevision, lessons) { plannerRevision++; requestSync() }
+                        val examRows = remember(reminderRefresh, lessons) { NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")) }
+                        val classbookRows = remember(reminderRefresh, lessons) { NativeStudyPlan.classbook(ModuleSnapshots.load(context, "classreg")?.optJSONArray("items")) }
+                        val materialRows = remember(courses, eduCacheScope, section) { courses.orEmpty().map { it to eduCacheScope?.activities(EduvidualList.MATERIALS, it.id)?.value.orEmpty() } }
+                        NativePlannerScreen(
+                            stores.planner, english, syncedRevision, lessons,
+                            exams = examRows, classbook = classbookRows, materials = materialRows,
+                        ) { plannerRevision++; requestSync() }
                     }
                 } else if (section == SchoolSection.GRADES) {
                     profileStores?.let { stores ->
-                        NativeGradeBookScreen(stores.book, english, syncedRevision, ::requestSync)
+                        // Notenimport und Prüfungsfragen aus dem gespeicherten WebUntis-Stand, auch offline.
+                        LaunchedEffect(stores, reminderRefresh, section) {
+                            val upcoming = ModuleSnapshots.load(context, "exams")?.optJSONArray("items")
+                            val year = ModuleSnapshots.load(context, "examsYear")?.optJSONArray("items")
+                            val exams = org.json.JSONArray().also { all -> listOfNotNull(year, upcoming).forEach { a -> for (i in 0 until a.length()) all.put(a.get(i)) } }
+                            val names = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName }
+                            val changes = NativeGradeImport.changes(stores.book, exams, ModuleSnapshots.load(context, "grades")?.optJSONArray("items"), java.time.LocalDateTime.now(), names)
+                            if (changes.isNotEmpty() && runCatching { stores.book.upsertAll(changes) }.isSuccess) { gradeImports++; requestSync() }
+                        }
+                        NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons)
                     }
                 } else if (section == SchoolSection.ABSENCES) {
                     profile?.let { NativeAbsenceScreen(repository, it, authenticated, english) { plannerRevision++ } }
@@ -736,7 +759,15 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         if (!exportLesson(context, lesson)) {
                             error = text("Kalender konnte nicht geöffnet werden.", "Could not open the calendar.")
                         }
-                    })
+                    }, hasNote = { lesson -> plannerRevision >= 0 && profileStores?.planner?.noteFor(NativeNotes.lesson(lesson))?.isNotEmpty() == true },
+                        onNote = if (profileStores != null) ({ lesson -> noteLesson = lesson }) else null)
+                    val noteStore = profileStores?.planner
+                    noteLesson?.let { lesson ->
+                        if (noteStore != null) LessonNoteDialog(noteStore, lesson, english) { changed ->
+                            noteLesson = null
+                            if (changed) { plannerRevision++; requestSync() }
+                        }
+                    }
                 }
             }
         }
@@ -891,6 +922,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         LanguageSyncStatus.UPDATE_FAILED -> Text(text("Der Geräteabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Device sync failed. You can try again."), color = MaterialTheme.colorScheme.error)
                         null -> Unit
                     }
+                    profileStores?.let { stores ->
+                        HorizontalDivider()
+                        BackupSection(stores, english) { plannerRevision++; gradeImports++; requestSync() }
+                    }
                 }
             },
             confirmButton = {
@@ -974,7 +1009,7 @@ private fun SchoolField(
 }
 
 @Composable
-private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: Boolean, onWeek: (LocalDate) -> Unit, onExportWeek: () -> Unit, onCalendar: (Lesson) -> Unit) {
+private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: Boolean, onWeek: (LocalDate) -> Unit, onExportWeek: () -> Unit, onCalendar: (Lesson) -> Unit, hasNote: (Lesson) -> Boolean = { false }, onNote: ((Lesson) -> Unit)? = null) {
     val date = DateTimeFormatter.ofPattern("EEE, d. MMM", text.locale)
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -999,6 +1034,9 @@ private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: 
                         Text(listOfNotNull(day?.format(date), time, lesson.room.ifBlank { null }).joinToString(" · "))
                         if (lesson.status == "cancelled") Text(text("Entfallen", "Cancelled"))
                         else TextButton(onClick = { onCalendar(lesson) }) { Text(text("In Kalender öffnen", "Open in calendar")) }
+                        if (onNote != null && lesson.subject.isNotBlank()) TextButton(onClick = { onNote(lesson) }) {
+                            Text(text("Notiz", "Note") + if (hasNote(lesson)) " ✓" else "")
+                        }
                     }
                 }
             }

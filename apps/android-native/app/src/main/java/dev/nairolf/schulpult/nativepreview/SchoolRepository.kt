@@ -259,10 +259,31 @@ class SchoolRepository {
         val end = if (absenceOnly) maxOf(start, minOf(today, calendar.end)) else today
         val absences = if (personId <= 0) null else fetch("classreg/absences/students", mapOf("startDate" to start.format(format), "endDate" to end.format(format), "studentId" to personId.toString(), "excuseStatusId" to "-1"), listOf("absences", "items", "rows"))
         if (absenceOnly) {
+            // Schuldaten für die Entschuldigung (Name, Schule, Klasse, Klassenlehrkraft); jeder Teil ist freiwillig.
+            fun object_(path: String, params: Map<String, String> = emptyMap()): JSONObject? = try {
+                rest(path, params).takeIf { it.status in 200..299 }?.let { org.json.JSONTokener(it.text).nextValue() as? JSONObject }
+            } catch (_: Exception) { null }
             val context = JSONObject().put("year", schoolYear).put("grid", grid).put("holidays", holidays)
+                .put("appData", object_("rest/view/v1/app/data"))
+                .put("pageConfig", object_("public/timetable/weekly/pageconfig", mapOf("type" to "1", "date" to today.toString(), "isMyTimetableSelected" to "true")))
             return@withContext mapOf("absence_ledger" to absences, "absence_calendar" to JSONArray().put(context))
         }
-        mapOf("exams" to exams, "homework" to homework, "absences" to absences)
+        // Klassenbuch wie WebUntisClient.getClassRegEvents in Flutter: JSON-RPC, 30 Tage zurück bis 7 Tage voraus; null = nicht angeboten.
+        val classreg = try {
+            rpc("getClassregEvents", JSONObject().put("startDate", today.minusDays(30).format(format).toInt()).put("endDate", today.plusDays(7).format(format).toInt())) as? JSONArray
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
+        // Notenimport wie in Flutter: Prüfungen mit Noten ab Schuljahresbeginn und die freigegebene Notenliste (undokumentiert, tolerant gelesen; als Wurzel in einem Array).
+        val yearExams = fetch("exams", mapOf("startDate" to defaultYear.format(format), "endDate" to today.format(format), "klasseId" to "-1", "withGrades" to "true") + (if (personId > 0) mapOf("studentId" to personId.toString()) else emptyMap()), listOf("exams", "items", "rows"))
+        val grades = try {
+            val result = rest("classreg/grade/gradeList", mapOf("personId" to personId.toString(), "startDate" to defaultYear.format(format), "endDate" to today.format(format)))
+            if (result.status !in 200..299) null else JSONArray().put(org.json.JSONTokener(result.text).nextValue())
+        } catch (_: Exception) { null }
+        // Startkarten Nachrichten, Ferien und Neuigkeiten wie in Flutter (getMessages, getHolidays, getNews); jede Quelle ist freiwillig.
+        val messages = fetch("rest/view/v1/messages", emptyMap(), listOf("incomingMessages", "messages", "items", "rows"))
+        val schoolHolidays = try { rpc("getHolidays", JSONObject()) as? JSONArray } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
+        val news = fetch("public/news/newsWidgetData", mapOf("date" to today.format(format)), listOf("messagesOfDay", "messages", "items"))
+        mapOf("exams" to exams, "homework" to homework, "absences" to absences, "classreg" to classreg, "examsYear" to yearExams, "grades" to grades,
+            "messages" to messages, "holidays" to schoolHolidays, "news" to news)
     }
     suspend fun eduLogin(username: String, password: String) {
         eduvidual = EduvidualConnection(username, password)

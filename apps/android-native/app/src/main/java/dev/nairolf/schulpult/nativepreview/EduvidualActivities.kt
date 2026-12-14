@@ -27,7 +27,9 @@ enum class EduvidualList(val function: String) {
     QUIZZES("mod_quiz_get_quizzes_by_courses"),
     ATTEMPTS("mod_quiz_get_user_attempts"),
     GRADES("gradereport_user_get_grade_items"),
-    NOTIFICATIONS("message_popup_get_popup_notifications");
+    NOTIFICATIONS("message_popup_get_popup_notifications"),
+    /** Kursinhalte (Dateien, Ordner, Links) für „Unterlagen“; nur Namen, nie Download-Adressen. */
+    MATERIALS("core_course_get_contents");
 
     fun parameters(id: Long, userId: Long): Map<String, String> = when (this) {
         ASSIGNMENTS, FORUMS, QUIZZES -> mapOf("courseids[0]" to id.toString())
@@ -35,6 +37,7 @@ enum class EduvidualList(val function: String) {
         POSTS -> mapOf("discussionid" to id.toString())
         ATTEMPTS -> mapOf("quizid" to id.toString(), "status" to "all")
         GRADES -> mapOf("courseid" to id.toString(), "userid" to userId.toString())
+        MATERIALS -> mapOf("courseid" to id.toString())
         NOTIFICATIONS -> mapOf("useridto" to userId.toString(), "limit" to "50", "offset" to "0", "newestfirst" to "1")
     }
 }
@@ -43,6 +46,7 @@ internal class EduvidualUnavailable : IllegalStateException()
 
 internal object EduvidualActivities {
     fun parse(list: EduvidualList, response: Any, id: Long): List<EduvidualItem> {
+        if (list == EduvidualList.MATERIALS) return materials(response as? JSONArray ?: error("Invalid course contents"))
         val rows = when (list) {
             EduvidualList.FORUMS -> response as? JSONArray ?: error("Invalid forum response")
             EduvidualList.ASSIGNMENTS -> {
@@ -58,6 +62,7 @@ internal object EduvidualActivities {
             EduvidualList.GRADES -> (response as JSONObject).getJSONArray("usergrades").optJSONObject(0)
                 ?.getJSONArray("gradeitems") ?: JSONArray()
             EduvidualList.NOTIFICATIONS -> (response as JSONObject).getJSONArray("notifications")
+            EduvidualList.MATERIALS -> JSONArray()
         }
         val items = rows.rows().mapIndexedNotNull { index, row ->
             val idKey = if (list == EduvidualList.DISCUSSIONS) "discussion" else "id"
@@ -92,10 +97,45 @@ internal object EduvidualActivities {
                     rowId, row.text("subject"), row.text("smallmessage").ifBlank { row.text("fullmessage") },
                     row.instant("timecreated"), state = if (row.optBoolean("read")) "read" else "unread",
                 )
+                EduvidualList.MATERIALS -> null
             }
         }.distinctBy { it.id }
         return if (list == EduvidualList.POSTS) items.sortedWith(compareBy({ it.at }, { it.id })) else items
     }
+
+    /** Module, die als Unterlage zählen (wie materialsOf in Flutter): Datei, Ordner, Link. */
+    private val materialModules = setOf("resource", "folder", "url")
+
+    /**
+     * Unterlagen eines Kurses wie materialsOf in Flutter, neueste Datei zuerst, Links zuletzt.
+     * [EduvidualItem.state] trägt den Modultyp, [EduvidualItem.module] die Modul-ID für den Browserlink.
+     */
+    fun materials(sections: JSONArray): List<EduvidualItem> {
+        val out = mutableListOf<EduvidualItem>()
+        for (section in sections.rows()) {
+            val sectionName = section.text("name")
+            for (module in (section.optJSONArray("modules") ?: JSONArray()).rows()) {
+                val kind = module.text("modname")
+                val cmid = module.optLong("id")
+                if (kind !in materialModules || cmid <= 0) continue
+                val files = module.optJSONArray("contents").rows().filter { it.text("type") == "file" && it.text("filename").isNotBlank() }
+                fun file(row: JSONObject, title: String, where: List<String>, index: Int) =
+                    EduvidualItem(cmid * 1000 + index, title, where.filter(String::isNotBlank).joinToString(" › "), row.instant("timemodified"), state = kind, module = cmid)
+                when (kind) {
+                    "resource" -> files.firstOrNull()?.let { out += file(it, module.text("name").ifBlank { it.text("filename") }, listOf(sectionName), 0) }
+                    "folder" -> files.forEachIndexed { i, f ->
+                        val path = f.text("filepath").split('/').filter(String::isNotBlank)
+                        out += file(f, f.text("filename"), listOf(sectionName, module.text("name")) + path, i)
+                    }
+                    else -> out += EduvidualItem(cmid * 1000, module.text("name"), sectionName, null, state = kind, module = cmid)
+                }
+            }
+        }
+        return out.sortedWith(compareByDescending<EduvidualItem> { it.at ?: Instant.EPOCH }.thenBy { it.title.lowercase() })
+    }
+
+    /** Seite des Moduls auf Eduvidual für den Browser; nie mit Token. Null bei unbekanntem Typ. */
+    fun moduleUrl(kind: String, module: Long): String? = if (module > 0 && kind in materialModules) "${EduFiles.HOST}/mod/$kind/view.php?id=$module" else null
 
     /** Quizzes cannot be taken in the app; this is the browser start page. Null without a known module. */
     fun quizUrl(module: Long): String? = if (module > 0) "https://www.eduvidual.at/mod/quiz/view.php?id=$module" else null
@@ -110,7 +150,7 @@ internal object EduvidualActivities {
         )
     }
 
-    private fun JSONArray.rows() = (0 until length()).mapNotNull(::optJSONObject)
+    private fun JSONArray?.rows() = if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
     private fun JSONObject.text(key: String) = if (isNull(key)) "" else optString(key).trim()
     private fun JSONObject.instant(key: String) = optLong(key).takeIf { it > 0 }?.let(Instant::ofEpochSecond)
     private fun JSONObject.fileNames(key: String) = optJSONArray(key)?.rows().orEmpty().map { it.text("filename") }.filter(String::isNotBlank)

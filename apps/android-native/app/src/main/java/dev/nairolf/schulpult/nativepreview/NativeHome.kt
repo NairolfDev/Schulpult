@@ -69,7 +69,51 @@ internal object NativeHome {
     private fun rows(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
     private fun label(l: Lesson) = l.longName.ifBlank { l.subject } + if (l.room.isBlank()) "" else " · ${l.room}"
 
-    fun build(lessons: List<Lesson>, exams: JSONArray?, homework: JSONArray?, homeworkDone: Set<String>, now: LocalDateTime, english: Boolean): Map<String, List<String>> {
+    /** Nachrichtentext ohne HTML, für Karten und Suche. */
+    fun plain(html: String) = html.replace(Regex("<[^>]*>"), " ").replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace(Regex("\\s+"), " ").trim()
+    fun sender(row: JSONObject): String = when (val v = row.opt("sender")) { is JSONObject -> v.optString("displayName").ifBlank { v.optString("name") }; is String -> v; else -> "" }
+    fun unread(row: JSONObject) = !(if (row.has("isMessageRead")) row.optBoolean("isMessageRead") else row.optBoolean("isRead"))
+
+    /** Wie PlannerLogic.schoolDaysBetween: Wochentage von heute (einschließlich) bis [until] (ausschließlich) außerhalb der Ferien. */
+    fun schoolDaysBetween(today: LocalDate, until: LocalDate, holidays: List<ClosedRange<LocalDate>>): Int =
+        generateSequence(today) { it.plusDays(1) }.takeWhile { it.isBefore(until) }.take(800).count { it.dayOfWeek.value <= 5 && holidays.none { h -> it in h } }
+
+    fun holidayRanges(holidays: JSONArray?): List<Triple<String, LocalDate, LocalDate>> = rows(holidays).mapNotNull { r ->
+        val start = date(r.opt("startDate")?.toString().orEmpty()) ?: return@mapNotNull null
+        val end = date(r.opt("endDate")?.toString().orEmpty())?.takeUnless { it.isBefore(start) } ?: return@mapNotNull null
+        Triple(r.optString("longName").ifBlank { r.optString("name") }, start, end)
+    }
+
+    /** Laufende oder nächste Ferien wie HolidayCard; nichts, wenn sie erst in über 60 Tagen beginnen. */
+    fun holidayLines(holidays: JSONArray?, today: LocalDate, english: Boolean): List<String> {
+        val all = holidayRanges(holidays)
+        val best = all.filter { !it.third.isBefore(today) }.minByOrNull { it.second } ?: return listOf(if (english) "No holidays in sight." else "Keine Ferien in Sicht.")
+        val (name, start, end) = best
+        val fmt = DateTimeFormatter.ofPattern("dd.MM.")
+        if (!start.isAfter(today)) return listOf(name + if (english) " · until " else " · bis " + end.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
+        if (java.time.temporal.ChronoUnit.DAYS.between(today, start) > 60) return listOf(if (english) "No holidays in sight." else "Keine Ferien in Sicht.")
+        val days = schoolDaysBetween(today, start, all.map { it.second..it.third })
+        val left = when {
+            english -> if (days == 0) "Free from tomorrow" else if (days == 1) "1 school day left" else "$days school days left"
+            else -> if (days == 0) "Ab morgen frei" else if (days == 1) "Noch 1 Schultag" else "Noch $days Schultage"
+        }
+        return listOf("$name · $left · ${start.format(fmt)} – ${end.format(fmt)}")
+    }
+
+    fun messageLines(messages: JSONArray?, english: Boolean): List<String> {
+        val open = rows(messages).filter(::unread)
+        if (open.isEmpty()) return listOf(if (english) "No unread messages." else "Keine ungelesenen Nachrichten.")
+        val head = if (english) (if (open.size == 1) "1 unread message" else "${open.size} unread messages") else (if (open.size == 1) "1 ungelesene Nachricht" else "${open.size} ungelesene Nachrichten")
+        return listOf(head) + open.take(3).map { listOf(sender(it), plain(it.optString("subject"))).filter { s -> s.isNotBlank() }.joinToString(" · ") }
+    }
+
+    fun newsLines(news: JSONArray?, english: Boolean): List<String> {
+        val items = rows(news).map { listOf(plain(it.optString("subject")), plain(it.optString("text"))).filter { s -> s.isNotBlank() }.joinToString(": ").take(160) }.filter { it.isNotBlank() }
+        return items.take(3).ifEmpty { listOf(if (english) "No news today." else "Heute keine Neuigkeiten.") }
+    }
+
+    fun build(lessons: List<Lesson>, exams: JSONArray?, homework: JSONArray?, homeworkDone: Set<String>, now: LocalDateTime, english: Boolean,
+              news: JSONArray? = null, holidays: JSONArray? = null, messages: JSONArray? = null): Map<String, List<String>> {
         val today = now.toLocalDate(); val todayNumber = today.format(DateTimeFormatter.BASIC_ISO_DATE).toInt(); val clock = now.hour * 100 + now.minute
         val all = lessons.distinctBy { listOf(it.id, it.date, it.start) }.sortedWith(compareBy({ it.date }, { it.start }))
         val day = all.filter { it.date == todayNumber }
@@ -93,7 +137,11 @@ internal object NativeHome {
         val homeworkLines = rows(homework).filter { !it.optBoolean("completed") && it.optString("id") !in homeworkDone }
             .mapNotNull { r -> date(r.optString("dueDate").ifBlank { r.optString("date") })?.takeUnless { it.isBefore(today) }?.let { it to r } }
             .sortedBy { it.first }.take(5).map { (d, r) -> "${d.format(DateTimeFormatter.ofPattern("dd.MM."))} · " + listOf(subject(r), r.optString("text")).filter { it.isNotBlank() }.joinToString(" · ") }
-        return mapOf("now" to nowLines, "day" to dayLines, "changes" to changes, "exams" to examLines, "homework" to homeworkLines)
+        // Karten ohne gespeicherten Stand bleiben leer und zeigen „noch nicht verfügbar“.
+        return mapOf("now" to nowLines, "day" to dayLines, "changes" to changes, "exams" to examLines, "homework" to homeworkLines) +
+            listOfNotNull(
+                news?.let { "news" to newsLines(it, english) }, holidays?.let { "holidays" to holidayLines(it, today, english) }, messages?.let { "messages" to messageLines(it, english) },
+            ).toMap()
     }
 }
 

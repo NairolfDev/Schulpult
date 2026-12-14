@@ -367,7 +367,7 @@ internal fun EduvidualScreen(
                         )
                     }
                 } else if (page.list == null) {
-                    val categories = listOf(EduvidualList.ASSIGNMENTS, EduvidualList.FORUMS, EduvidualList.QUIZZES, EduvidualList.GRADES)
+                    val categories = listOf(EduvidualList.ASSIGNMENTS, EduvidualList.FORUMS, EduvidualList.QUIZZES, EduvidualList.GRADES, EduvidualList.MATERIALS)
                     items(categories) { category ->
                         val title = category.label(english)
                         OutlinedButton(onClick = { push(EduvidualPage(title, page.id, category)) }, modifier = Modifier.fillMaxWidth()) {
@@ -434,6 +434,11 @@ internal fun EduvidualScreen(
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(14.dp)) {
                                     Details(row, list, english)
+                                    if (list == EduvidualList.MATERIALS) EduvidualActivities.moduleUrl(row.state, row.module)?.let { url ->
+                                        TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }) {
+                                            Text(t("Auf Eduvidual öffnen", "Open on Eduvidual"))
+                                        }
+                                    }
                                     if (!loading && !stale && row.id in actionIds) {
                                         when (list) {
                                             EduvidualList.POSTS -> TextButton(
@@ -529,7 +534,7 @@ private fun Details(row: EduvidualItem, list: EduvidualList, english: Boolean, t
         }
         Text(date)
     }
-    if (row.state.isNotBlank()) Text(when (row.state) {
+    if (row.state.isNotBlank() && list != EduvidualList.MATERIALS) Text(when (row.state) {
         "read" -> t("Gelesen", "Read")
         "unread" -> t("Ungelesen", "Unread")
         "finished" -> t("Abgeschlossen", "Finished")
@@ -548,6 +553,7 @@ private fun EduvidualList.label(english: Boolean) = when (this) {
     EduvidualList.FORUMS -> if (english) "Forums" else "Foren"
     EduvidualList.QUIZZES -> if (english) "Quizzes" else "Tests"
     EduvidualList.GRADES -> if (english) "Grades" else "Noten"
+    EduvidualList.MATERIALS -> if (english) "Materials" else "Unterlagen"
     else -> error("Not a course category")
 }
 
