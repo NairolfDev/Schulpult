@@ -1,0 +1,36 @@
+package dev.nairolf.schulpult.nativepreview
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.*
+
+class PlannerRemindersTest {
+    private val now = ZonedDateTime.parse("2026-03-27T08:00:00+01:00[Europe/Vienna]")
+    @Test fun plansFutureGroupedRemindersAcrossDst() {
+        val due = LocalDate.of(2026, 3, 30)
+        val input = PlannerReminders.Input(now, true, PlannerReminders.Settings(exams = true, homework = true, todos = true), exams = listOf(PlannerReminders.Exam("1", due, "Math")), homework = listOf(PlannerReminders.Homework("a", due, "Math", "Page 1"), PlannerReminders.Homework("b", due, "English"), PlannerReminders.Homework("c", due, "Math", done = true)), todos = listOf(PlannerReminders.Todo("t", "Read", now.plusDays(1)), PlannerReminders.Todo("done", "Done", now.plusDays(1), done = true)))
+        val result = PlannerReminders.plan(input)
+        assertEquals(3, result.size)
+        val hw = result.single { it.kind == PlannerReminders.Kind.HOMEWORK }
+        assertEquals(ZonedDateTime.parse("2026-03-29T18:00:00+02:00[Europe/Vienna]").toInstant(), hw.at)
+        assertEquals("Homework: Math, English", hw.title)
+        assertEquals(result, PlannerReminders.plan(input))
+    }
+    @Test fun mapsSnapshotsAndFiltersLocallyCompletedHomework() {
+        val exams = org.json.JSONArray("""[{"id":9,"date":20260330,"subject":{"name":"Math"}}]""")
+        val homework = org.json.JSONArray("""[{"id":3,"dueDate":20260330,"subject":"Math","text":"page 1"},{"id":4,"dueDate":20260330,"subject":"Art"}]""")
+        val planner = org.json.JSONObject("""{"homeworkDone":[3],"todos":[{"id":"t","title":"Study","remindAt":"2026-03-28T10:00","checklist":[{"done":true},{"done":false}]}]}""")
+        val input = PlannerReminderInput.build(now, true, PlannerReminders.Settings(exams = true, homework = true, todos = true), emptyList(), exams, homework, planner)
+        val result = PlannerReminders.plan(input)
+        assertEquals(3, result.size)
+        assertEquals("Homework: Art", result.single { it.kind == PlannerReminders.Kind.HOMEWORK }.title)
+        assertEquals("1/2", result.single { it.kind == PlannerReminders.Kind.TODO }.body)
+    }
+    @Test fun limitsPlanAndKeepsThirtyTodos() {
+        val todos = (1..40).map { PlannerReminders.Todo("$it", "Task $it", now.plusMinutes(it.toLong())) }
+        val exams = (1..50).map { PlannerReminders.Exam("$it", now.toLocalDate().plusDays(2), "Exam $it") }
+        val result = PlannerReminders.plan(PlannerReminders.Input(now, false, PlannerReminders.Settings(todos = true, exams = true), exams = exams, todos = todos))
+        assertEquals(60, result.size)
+        assertEquals(30, result.count { it.kind == PlannerReminders.Kind.TODO })
+    }
+}

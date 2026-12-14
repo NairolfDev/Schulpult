@@ -13,9 +13,9 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** Mount while a profile is selected. Reminder times are stored but are not scheduled yet. */
+/** Mount while a profile is selected. */
 @Composable
-internal fun NativePlannerScreen(credentials: Credentials, english: Boolean) {
+internal fun NativePlannerScreen(credentials: Credentials, english: Boolean, onChanged: () -> Unit) {
     val context = LocalContext.current
     val store = remember(credentials.server, credentials.school, credentials.username) { NativePlannerStore(context, credentials) }
     var revision by remember(store) { mutableIntStateOf(0) }
@@ -28,14 +28,14 @@ internal fun NativePlannerScreen(credentials: Credentials, english: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Meine Aufgaben", "My tasks"), style = MaterialTheme.typography.headlineSmall)
         Button(onClick = { editing = NativePlannerStore.newTask() }) { Text(t("Aufgabe hinzufügen", "Add task")) }
-        if (deleted != null) TextButton(onClick = { deleted?.let(store::upsert); deleted = null; revision++ }) { Text(t("Löschen rückgängig", "Undo delete")) }
+        if (deleted != null) TextButton(onClick = { deleted?.let(store::upsert); deleted = null; revision++; onChanged() }) { Text(t("Löschen rückgängig", "Undo delete")) }
         if (tasks.isEmpty()) Text(t("Noch keine Aufgaben.", "No tasks yet."))
         tasks.forEach { task ->
             val id = task.optString("id")
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Row {
-                        Checkbox(checked = task.optBoolean("done"), onCheckedChange = { store.toggle(id); revision++ })
+                        Checkbox(checked = task.optBoolean("done"), onCheckedChange = { store.toggle(id); revision++; onChanged() })
                         Column(Modifier.weight(1f)) {
                             Text(task.optString("title"), style = MaterialTheme.typography.titleMedium)
                             val detail = listOf(task.optString("subject"), task.optString("due").take(10)).filter { it.isNotBlank() }.joinToString(" · ")
@@ -47,13 +47,13 @@ internal fun NativePlannerScreen(credentials: Credentials, english: Boolean) {
                     for (i in 0 until checklist.length()) {
                         val item = checklist.optJSONObject(i) ?: continue
                         Row {
-                            Checkbox(checked = item.optBoolean("done"), onCheckedChange = { store.toggleChecklist(id, i); revision++ })
+                            Checkbox(checked = item.optBoolean("done"), onCheckedChange = { store.toggleChecklist(id, i); revision++; onChanged() })
                             Text(item.optString("text"), Modifier.padding(top = 12.dp))
                         }
                     }
                     Row {
                         TextButton(onClick = { editing = task }) { Text(t("Bearbeiten", "Edit")) }
-                        TextButton(onClick = { deleted = store.delete(id); revision++ }) { Text(t("Löschen", "Delete")) }
+                        TextButton(onClick = { deleted = store.delete(id); revision++; onChanged() }) { Text(t("Löschen", "Delete")) }
                     }
                 }
             }
@@ -63,10 +63,10 @@ internal fun NativePlannerScreen(credentials: Credentials, english: Boolean) {
         OutlinedTextField(value = noteSubject, onValueChange = { noteSubject = it }, label = { Text(t("Fach", "Subject")) }, singleLine = true)
         TextButton(onClick = { if (noteSubject.isNotBlank()) noteText = store.note(noteSubject) }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz laden", "Load note")) }
         OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text(t("Notiz", "Note")) }, modifier = Modifier.fillMaxWidth())
-        Button(onClick = { store.setNote(noteSubject, noteText); revision++ }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz speichern", "Save note")) }
+        Button(onClick = { store.setNote(noteSubject, noteText); revision++; onChanged() }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz speichern", "Save note")) }
     }
     editing?.let { task ->
-        PlannerTaskEditor(task, english, onDismiss = { editing = null }, onSave = { updated -> store.upsert(updated); revision++; editing = null })
+        PlannerTaskEditor(task, english, onDismiss = { editing = null }, onSave = { updated -> store.upsert(updated); revision++; onChanged(); editing = null })
     }
 }
 
@@ -88,7 +88,7 @@ private fun PlannerTaskEditor(task: JSONObject, english: Boolean, onDismiss: () 
             OutlinedTextField(subject, { subject = it }, label = { Text(t("Fach", "Subject")) }, singleLine = true)
             OutlinedTextField(due, { due = it }, label = { Text(t("Fällig (JJJJ-MM-TT)", "Due (YYYY-MM-DD)")) }, isError = !validDue, singleLine = true)
             OutlinedTextField(reminder, { reminder = it }, label = { Text(t("Erinnerungszeit (JJJJ-MM-TTThh:mm)", "Reminder time (YYYY-MM-DDThh:mm)")) }, isError = !validReminder, singleLine = true)
-            Text(t("Erinnerungszeit wird gespeichert; Benachrichtigungen sind noch nicht verfügbar.", "Reminder time is saved; notifications are not yet available."), style = MaterialTheme.typography.bodySmall)
+            Text(t("Aktiviere Aufgaben-Erinnerungen in den Einstellungen.", "Enable task reminders in settings."), style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(note, { note = it }, label = { Text(t("Notiz", "Note")) })
             OutlinedTextField(checklist, { checklist = it }, label = { Text(t("Checkliste (eine Zeile pro Punkt)", "Checklist (one item per line)")) })
         }

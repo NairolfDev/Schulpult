@@ -1,0 +1,91 @@
+package dev.nairolf.schulpult.nativepreview
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import java.util.UUID
+
+/** Local alarms for the currently authenticated school profile. */
+internal object PlannerReminderScheduler {
+    private const val PREFS = "planner_reminders"
+    private const val PENDING = "pending"
+    private const val GENERATION = "generation"
+    const val OPEN_PLANNER = "dev.nairolf.schulpult.nativepreview.OPEN_PLANNER"
+    private const val ACTION = "dev.nairolf.schulpult.nativepreview.PLANNER_REMINDER"
+    private const val CHANNEL = "units_planner_reminders"
+    private const val TAG = "planner_reminder:"
+    private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
+
+    @Synchronized fun reschedule(context: Context, input: PlannerReminders.Input) {
+        clearAlarms(context)
+        if (!canNotify(context)) return
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val plan = PlannerReminders.plan(input)
+        val generation = UUID.randomUUID().toString()
+        // Persist membership before registration so a near-future alarm cannot race delivery.
+        if (!prefs(context).edit().putStringSet(PENDING, plan.map { it.id.toString() }.toSet())
+                .putString(GENERATION, generation).commit()) return
+        plan.forEach { reminder ->
+            val intent = alarmIntent(context, reminder.id.toString())
+                .putExtra("title", reminder.title).putExtra("body", reminder.body)
+                .putExtra(GENERATION, generation).putExtra("english", input.english)
+                .putExtra("at", reminder.at.toEpochMilli())
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at.toEpochMilli(), PendingIntent.getBroadcast(context, 0, intent, FLAGS))
+        }
+    }
+    @Synchronized fun clear(context: Context) {
+        clearAlarms(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.tag?.startsWith(TAG) == true }.forEach { manager.cancel(it.tag, it.id) }
+    }
+    @Synchronized fun deliver(context: Context, intent: Intent) {
+        if (intent.action != ACTION) return
+        val key = intent.data?.lastPathSegment ?: return
+        val generation = intent.getStringExtra(GENERATION) ?: return
+        if (prefs(context).getString(GENERATION, null) != generation) return
+        val pending = pending(context)
+        if (key !in pending) return
+        prefs(context).edit().putStringSet(PENDING, pending - key).apply()
+        if (!canNotify(context)) return
+        // Avoid surfacing obsolete alarms after prolonged shutdown or doze.
+        val at = intent.getLongExtra("at", 0)
+        if (at <= 0 || System.currentTimeMillis() - at > 24 * 60 * 60 * 1000L) return
+        val title = intent.getStringExtra("title") ?: return
+        val body = intent.getStringExtra("body").orEmpty()
+        val english = intent.getBooleanExtra("english", false)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, if (english) "Planner reminders" else "Planer-Erinnerungen", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = Intent(context, MainActivity::class.java).setAction(OPEN_PLANNER)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val activity = PendingIntent.getActivity(context, key.toIntOrNull() ?: return, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(activity).setAutoCancel(true).build()
+        try { manager.notify(TAG + key, 0, notification) } catch (_: SecurityException) { }
+    }
+    private fun clearAlarms(context: Context) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        pending(context).forEach { key ->
+            PendingIntent.getBroadcast(context, 0, alarmIntent(context, key), FLAGS or PendingIntent.FLAG_NO_CREATE)?.let { alarms.cancel(it); it.cancel() }
+        }
+        prefs(context).edit().remove(PENDING).remove(GENERATION).commit()
+    }
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun pending(context: Context) = prefs(context).getStringSet(PENDING, emptySet()).orEmpty().toSet()
+    private fun canNotify(context: Context) = (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) && context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    private fun alarmIntent(context: Context, key: String) = Intent(context, PlannerReminderReceiver::class.java).setAction(ACTION).setData(Uri.Builder().scheme("units").authority("planner-reminder").appendPath(key).build())
+}
+class PlannerReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = PlannerReminderScheduler.deliver(context, intent)
+}

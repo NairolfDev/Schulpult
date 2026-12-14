@@ -52,14 +52,16 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private var timetableRequest by mutableIntStateOf(0)
+    private var plannerRequest by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action == PlannerReminderScheduler.OPEN_PLANNER) plannerRequest++
         val repository = SchoolRepository()
         val vault = CredentialVault(this)
         setContent {
             MaterialTheme(colorScheme = schulpultLightColors) {
-                SchoolApp(repository, vault, timetableRequest)
+                SchoolApp(repository, vault, timetableRequest, plannerRequest)
             }
         }
     }
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++
+        if (intent.action == PlannerReminderScheduler.OPEN_PLANNER) plannerRequest++
     }
 }
 
@@ -81,7 +84,7 @@ private enum class SchoolSection { TIMETABLE, COURSES, PLANNER }
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 @Composable
-private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int) {
+private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -99,6 +102,20 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
     var nextLessonReminders by remember { mutableStateOf(NextLessonReminderScheduler.enabled(context)) }
     var reminderRefresh by remember { mutableIntStateOf(0) }
+    val plannerKeys = remember { listOf("briefing", "exams", "homework", "todos") }
+    var plannerEnabled by remember { mutableStateOf(plannerKeys.associateWith { preferences.getBoolean("plannerReminder_$it", false) }) }
+    var pendingPlannerPermission by remember { mutableStateOf<String?>(null) }
+    var reminderLessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
+    var plannerRevision by remember { mutableIntStateOf(0) }
+    val plannerPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val key = pendingPlannerPermission
+        pendingPlannerPermission = null
+        if (granted && key != null) {
+            preferences.edit().putBoolean("plannerReminder_$key", true).apply()
+            plannerEnabled = plannerEnabled + (key to true)
+        }
+    }
+    var handledPlannerRequest by remember { mutableIntStateOf(0) }
     var handledTimetableRequest by remember { mutableIntStateOf(0) }
     val nextLessonPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         NextLessonReminderScheduler.setEnabled(context, granted)
@@ -236,6 +253,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 val modules = repository.modules(today)
                 if (profile !== credentials) return
                 ModuleSnapshots.save(context, credentials, modules)
+                reminderLessons = lessons + following
+                reminderRefresh++
                 try {
                     val snapshot = PlatformHooks.buildWearPayload(lessons + following, modules["exams"], if (english) "en" else "de", today)
                     PlatformHooks.publishTimetable(context, snapshot, PlatformHooks.buildWeeklyPayload(lessons))
@@ -375,6 +394,37 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
+    LaunchedEffect(plannerEnabled, authenticated, profile, busy, english, reminderRefresh, plannerRevision) {
+        if (!authenticated || busy) return@LaunchedEffect
+        val selected = profile ?: return@LaunchedEffect
+        if (plannerEnabled.values.none { it }) {
+            PlannerReminderScheduler.clear(context)
+            return@LaunchedEffect
+        }
+        try {
+            val settings = PlannerReminders.Settings(
+                briefing = plannerEnabled["briefing"] == true, exams = plannerEnabled["exams"] == true,
+                homework = plannerEnabled["homework"] == true, todos = plannerEnabled["todos"] == true,
+            )
+            val input = PlannerReminderInput.build(java.time.ZonedDateTime.now(), english, settings, reminderLessons,
+                ModuleSnapshots.load(context, "exams")?.optJSONArray("items"),
+                ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
+                NativePlannerStore(context, selected).snapshot())
+            PlannerReminderScheduler.reschedule(context, input)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Preserve the last successful plan when refresh fails.
+        }
+    }
+
+    LaunchedEffect(plannerRequest, busy) {
+        if (plannerRequest != handledPlannerRequest && !busy) {
+            handledPlannerRequest = plannerRequest
+            section = SchoolSection.PLANNER
+        }
+    }
+
     LaunchedEffect(timetableRequest, busy) {
         if (timetableRequest == handledTimetableRequest || busy) return@LaunchedEffect
         handledTimetableRequest = timetableRequest
@@ -433,6 +483,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         lessonNotifications = false
                         NextLessonReminderScheduler.setEnabled(context, false)
                         nextLessonReminders = false
+                        PlannerReminderScheduler.clear(context)
+                        reminderLessons = emptyList()
+                        pendingPlannerPermission = null
+                        plannerEnabled = plannerKeys.associateWith { false }
+                        preferences.edit().also { edit -> plannerKeys.forEach { edit.remove("plannerReminder_$it") } }.apply()
                         PlatformHooks.cancelSync(context)
                         ModuleSnapshots.clear(context)
                         PlatformHooks.clearTimetable(context)
@@ -456,7 +511,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (section == SchoolSection.PLANNER) {
-                    profile?.let { NativePlannerScreen(it, english) }
+                    profile?.let { NativePlannerScreen(it, english) { plannerRevision++ } }
                 } else if (section == SchoolSection.COURSES) {
                     if (!eduConnected) {
                         if (eduFailed) Text(
@@ -603,6 +658,27 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         label = { Text(text("$minutes Min.", "$minutes min")) },
                                     )
                                 }
+                            }
+                        }
+                        HorizontalDivider()
+                        val plannerLabels = listOf(
+                            text("Tagesübersicht", "Daily briefing"), text("Prüfungen", "Exams"),
+                            text("Hausaufgaben", "Homework"), text("Aufgaben", "Tasks"),
+                        )
+                        plannerKeys.forEachIndexed { index, key ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(plannerLabels[index], Modifier.weight(1f))
+                                Switch(checked = plannerEnabled[key] == true, onCheckedChange = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                                        androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                        pendingPlannerPermission = key
+                                        plannerPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        preferences.edit().putBoolean("plannerReminder_$key", enabled).apply()
+                                        if (!enabled) PlannerReminderScheduler.clear(context)
+                                        plannerEnabled = plannerEnabled + (key to enabled)
+                                    }
+                                })
                             }
                         }
                         HorizontalDivider()
