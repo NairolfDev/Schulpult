@@ -28,4 +28,9 @@ class EduWriteTest {
         val missing = JSONObject("""{"courses":[{"id":7,"assignments":[{"id":41}]}]}""")
         assertThrows(IllegalStateException::class.java) { EduWrite.parse(missing, status, 7, 41) }
     }
+    @Test fun localOfflineTextBeatsServerCopyOnlyWhenPresent() {
+        assertEquals("offline", EduWrite.initialDraft("offline", "server"))
+        assertEquals("server", EduWrite.initialDraft("  ", "server"))
+        assertEquals("server", EduWrite.initialDraft(null, "server"))
+    }
 }
