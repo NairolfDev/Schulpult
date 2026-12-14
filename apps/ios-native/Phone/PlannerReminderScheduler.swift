@@ -9,6 +9,7 @@ final class PlannerReminderScheduler: NSObject, UNUserNotificationCenterDelegate
         case ready(Int), permissionRequired, failed, replaced
     }
 
+    private static let scopes = ["school.", "extras."]
     private let center = UNUserNotificationCenter.current()
     private var revision: [String: UUID] = [:]
     private var additions: [String: (id: UUID, task: Task<Void, Error>)] = [:]
@@ -29,22 +30,27 @@ final class PlannerReminderScheduler: NSObject, UNUserNotificationCenterDelegate
             TimetableReminder(id: $0.taskID, at: $0.at, title: title, detail: $0.title)
         }
         // The original task identifiers have no category prefix.
-        return await schedule(planned, profile: profile, school: false, requestPermission: requestPermission)
+        return await schedule(planned, profile: profile, scope: nil, requestPermission: requestPermission)
+    }
+
+    /// Prüfungen, Hausübungen, Entschuldigungsfristen und Eduvidual-Abgaben.
+    func refreshExtras(_ planned: [TimetableReminder], profile: String, requestPermission: Bool) async -> Result {
+        await schedule(planned, profile: profile, scope: "extras.", requestPermission: requestPermission)
     }
 
     func refreshTimetable(_ planned: [TimetableReminder], profile: String, requestPermission: Bool) async -> Result {
-        await schedule(planned, profile: profile, school: true, requestPermission: requestPermission)
+        await schedule(planned, profile: profile, scope: "school.", requestPermission: requestPermission)
     }
 
-    private func schedule(_ planned: [TimetableReminder], profile: String, school: Bool, requestPermission: Bool) async -> Result {
+    private func schedule(_ planned: [TimetableReminder], profile: String, scope: String?, requestPermission: Bool) async -> Result {
         guard !Task.isCancelled, activeProfile == profile else { return .replaced }
         let version = UUID()
         let key = scopePrefix(profile)
-        let category = key + (school ? "school." : "")
+        let category = key + (scope ?? "")
         revision[category] = version
         if let pending = additions[category] { _ = await pending.task.result }
         func owns(_ identifier: String) -> Bool {
-            school ? identifier.hasPrefix(category) : identifier.hasPrefix(key) && !identifier.hasPrefix(key + "school.")
+            scope != nil ? identifier.hasPrefix(category) : identifier.hasPrefix(key) && !Self.scopes.contains { identifier.hasPrefix(key + $0) }
         }
         do {
             var status = await center.notificationSettings().authorizationStatus
@@ -85,7 +91,7 @@ final class PlannerReminderScheduler: NSObject, UNUserNotificationCenterDelegate
     func clear(profile: String) async {
         let version = UUID()
         let key = scopePrefix(profile)
-        let categories = [key, key + "school."]
+        let categories = [key] + Self.scopes.map { key + $0 }
         categories.forEach { revision[$0] = version }
         if activeProfile == profile { activeProfile = nil }
         for category in categories {
