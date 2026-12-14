@@ -19,62 +19,81 @@ final class PlannerReminderScheduler: NSObject, UNUserNotificationCenterDelegate
         center.delegate = self
     }
 
-    private func prefix(_ profile: String) -> String { "schulpult.planner.\(profile)." }
+    private func scopePrefix(_ profile: String) -> String { "schulpult.planner.\(profile)." }
 
     func activate(profile: String) { activeProfile = profile }
 
     func refresh(tasks: [PlannerTask], profile: String, language: String, requestPermission: Bool) async -> Result {
+        let title = language == "en" ? "Task reminder" : "Aufgabenerinnerung"
+        let planned = PlannerReminder.plan(tasks, after: .now).map {
+            TimetableReminder(id: $0.taskID, at: $0.at, title: title, detail: $0.title)
+        }
+        // The original task identifiers have no category prefix.
+        return await schedule(planned, profile: profile, school: false, requestPermission: requestPermission)
+    }
+
+    func refreshTimetable(_ planned: [TimetableReminder], profile: String, requestPermission: Bool) async -> Result {
+        await schedule(planned, profile: profile, school: true, requestPermission: requestPermission)
+    }
+
+    private func schedule(_ planned: [TimetableReminder], profile: String, school: Bool, requestPermission: Bool) async -> Result {
         guard !Task.isCancelled, activeProfile == profile else { return .replaced }
         let version = UUID()
-        revision[profile] = version
-        if let pending = additions[profile] { _ = await pending.task.result }
-        let planned = PlannerReminder.plan(tasks, after: .now)
+        let key = scopePrefix(profile)
+        let category = key + (school ? "school." : "")
+        revision[category] = version
+        if let pending = additions[category] { _ = await pending.task.result }
+        func owns(_ identifier: String) -> Bool {
+            school ? identifier.hasPrefix(category) : identifier.hasPrefix(key) && !identifier.hasPrefix(key + "school.")
+        }
         do {
             var status = await center.notificationSettings().authorizationStatus
-            if status == .notDetermined, requestPermission, !planned.isEmpty, revision[profile] == version {
+            if status == .notDetermined, requestPermission, revision[category] == version {
                 _ = try await center.requestAuthorization(options: [.alert, .sound])
                 status = await center.notificationSettings().authorizationStatus
             }
-            guard !Task.isCancelled, revision[profile] == version else { return .replaced }
-            let key = prefix(profile)
-            let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(key) }
-            guard !Task.isCancelled, revision[profile] == version else { return .replaced }
+            guard !Task.isCancelled, revision[category] == version else { return .replaced }
+            let pending = await center.pendingNotificationRequests().filter { owns($0.identifier) }
+            guard !Task.isCancelled, revision[category] == version else { return .replaced }
             let allowed = status == .authorized || status == .provisional || status == .ephemeral
-            let plannedIDs = allowed ? Set(planned.map { key + $0.taskID }) : Set<String>()
+            let plannedIDs = allowed ? Set(planned.map { category + $0.id }) : Set<String>()
             center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { !plannedIDs.contains($0) })
             if !allowed { return planned.isEmpty ? .ready(0) : .permissionRequired }
             var scheduled = 0
             for entry in planned {
-                guard !Task.isCancelled, revision[profile] == version else { return .replaced }
+                guard !Task.isCancelled, revision[category] == version else { return .replaced }
                 let delay = entry.at.timeIntervalSinceNow
                 if delay < 1 { continue }
                 let content = UNMutableNotificationContent()
-                content.title = language == "en" ? "Task reminder" : "Aufgabenerinnerung"
-                content.body = String(entry.title.prefix(160))
+                content.title = entry.title
+                content.body = String(entry.detail.prefix(160))
                 content.sound = .default
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
-                let request = UNNotificationRequest(identifier: key + entry.taskID, content: content, trigger: trigger)
+                let request = UNNotificationRequest(identifier: category + entry.id, content: content, trigger: trigger)
                 let id = UUID()
                 let addition = Task { try await center.add(request) }
-                additions[profile] = (id, addition)
+                additions[category] = (id, addition)
                 let result = await addition.result
-                if additions[profile]?.id == id { additions[profile] = nil }
+                if additions[category]?.id == id { additions[category] = nil }
                 try result.get()
-                if revision[profile] == version { scheduled += 1 }
+                if revision[category] == version { scheduled += 1 }
             }
-            return revision[profile] == version ? .ready(scheduled) : .replaced
-        } catch { return revision[profile] == version ? .failed : .replaced }
+            return revision[category] == version ? .ready(scheduled) : .replaced
+        } catch { return revision[category] == version ? .failed : .replaced }
     }
 
     func clear(profile: String) async {
         let version = UUID()
-        revision[profile] = version
+        let key = scopePrefix(profile)
+        let categories = [key, key + "school."]
+        categories.forEach { revision[$0] = version }
         if activeProfile == profile { activeProfile = nil }
-        if let pending = additions[profile] { _ = await pending.task.result }
-        let key = prefix(profile)
+        for category in categories {
+            if let pending = additions[category] { _ = await pending.task.result }
+        }
         let pending = await center.pendingNotificationRequests()
         let visible = await center.deliveredNotifications()
-        guard revision[profile] == version else { return }
+        guard categories.allSatisfy({ revision[$0] == version }) else { return }
         center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(key) })
         center.removeDeliveredNotifications(withIdentifiers: visible.map(\.request.identifier).filter { $0.hasPrefix(key) })
     }

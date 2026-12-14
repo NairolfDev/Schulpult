@@ -36,4 +36,19 @@ final class PlannerStoreTests: XCTestCase {
         XCTAssertEqual(PlannerReminder.plan(tasks, after: now, limit: 2).map(\.taskID), ["first", "second"])
         XCTAssertEqual(PlannerReminder.plan(tasks, after: now).first?.at, now.addingTimeInterval(60))
     }
+
+    func testTimetableRemindersMergeAdjacentLessonsAndSkipCancelledLessons() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Vienna"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-29T04:00:00Z"))
+        let lessons = [
+            SchoolLesson(id: 1, date: 20260329, startTime: 800, endTime: 850, subject: "DBI", room: "R1", teacher: "T", code: nil),
+            SchoolLesson(id: 2, date: 20260329, startTime: 900, endTime: 950, subject: "DBI", room: "R1", teacher: "T", code: nil),
+            SchoolLesson(id: 3, date: 20260329, startTime: 1000, endTime: 1050, subject: "AM", room: "R2", teacher: "S", code: "cancelled")
+        ]
+        let result = TimetableReminder.plan(lessons, after: now, calendar: calendar, language: "en", briefingMinute: 405, lead: 5)
+        XCTAssertEqual(result.map(\.title), ["Morning briefing", "Next lesson"])
+        XCTAssertEqual(result.last?.at, ISO8601DateFormatter().date(from: "2026-03-29T05:55:00Z"))
+        XCTAssertEqual(result.last?.detail, "DBI · R1")
+    }
 }

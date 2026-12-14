@@ -8,6 +8,10 @@ struct SchoolView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("language") private var language = "de"
     @AppStorage("syncToWatch") private var syncToWatch = true
+    @AppStorage("remindNextLesson") private var remindNextLesson = false
+    @AppStorage("remindNextLessonLead") private var remindNextLessonLead = 5
+    @AppStorage("remindBriefing") private var remindBriefing = false
+    @AppStorage("remindBriefingMinutes") private var remindBriefingMinutes = 405
     @State private var server = ""
     @State private var school = ""
     @State private var username = ""
@@ -51,6 +55,8 @@ struct SchoolView: View {
     @State private var profileSyncGeneration = UUID()
     @State private var profileSyncRevision = 0
     @State private var watchRefresh: Task<Void, Never>?
+    @State private var reminderLessons: [SchoolLesson] = []
+    @State private var schoolReminderStatus: PlannerReminderScheduler.Result?
 
     private enum SyncStatus { case updated, signInFailed, updateFailed }
 
@@ -278,14 +284,46 @@ struct SchoolView: View {
                 Toggle(tr("Stundenplan an die Uhr senden", "Send timetable to the watch"), isOn: $syncToWatch)
                     .onChange(of: syncToWatch) { _, enabled in
                         if enabled, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
-                            refreshWatch(currentLessons: lessons, currentWeek: week)
+                            refreshUpcoming(currentLessons: lessons, currentWeek: week)
                         } else if !enabled {
-                            watchRefresh?.cancel()
                             WatchPublisher.shared.clear(language: resolvedLanguage)
                         }
                     }
             }
+            timetableReminderSettings
         }.navigationTitle(tr("Einstellungen", "Settings"))
+    }
+
+    private var timetableReminderSettings: some View {
+        Section(tr("Erinnerungen zum Stundenplan", "Timetable reminders")) {
+            Toggle(tr("Morgenübersicht", "Morning briefing"), isOn: $remindBriefing)
+                .onChange(of: remindBriefing) { _, enabled in Task { await refreshSchoolReminders(requestPermission: enabled) } }
+            if remindBriefing {
+                let minutes = Binding<Date>(get: {
+                    Calendar.current.date(bySettingHour: remindBriefingMinutes / 60, minute: remindBriefingMinutes % 60, second: 0, of: .now) ?? .now
+                }, set: { value in
+                    let parts = Calendar.current.dateComponents([.hour, .minute], from: value)
+                    remindBriefingMinutes = (parts.hour ?? 6) * 60 + (parts.minute ?? 45)
+                    Task { await refreshSchoolReminders() }
+                })
+                DatePicker(tr("Uhrzeit", "Time"), selection: minutes, displayedComponents: .hourAndMinute)
+            }
+            Toggle(tr("Nächste Stunde", "Next lesson"), isOn: $remindNextLesson)
+                .onChange(of: remindNextLesson) { _, enabled in Task { await refreshSchoolReminders(requestPermission: enabled) } }
+            if remindNextLesson {
+                Picker(tr("Vorlauf", "Advance notice"), selection: $remindNextLessonLead) {
+                    ForEach([2, 5, 10, 15], id: \.self) { Text("\($0) min").tag($0) }
+                }.onChange(of: remindNextLessonLead) { _, _ in Task { await refreshSchoolReminders() } }
+            }
+            if let schoolReminderStatus {
+                switch schoolReminderStatus {
+                case .ready(let count): Text(tr("Geplant", "Scheduled") + " · \(count)")
+                case .permissionRequired: Text(tr("Aktiviere Schulpult-Mitteilungen in den iOS-Einstellungen.", "Enable Schulpult notifications in iOS Settings."))
+                case .failed: Text(tr("Erinnerungen konnten nicht geplant werden.", "Could not schedule reminders.")).foregroundStyle(.red)
+                case .replaced: EmptyView()
+                }
+            }
+        }
     }
 
     private var languagePicker: some View {
@@ -448,6 +486,8 @@ struct SchoolView: View {
         courseCacheScope?.invalidate()
         profileSyncGeneration = UUID()
         watchRefresh?.cancel()
+        reminderLessons = []
+        schoolReminderStatus = nil
         await PlannerReminderScheduler.shared.clear(profile: eduvidualProfile)
         await client.signOut()
         connected = false; cachedAt = nil
@@ -475,7 +515,7 @@ struct SchoolView: View {
             guard requestedWeek == week else { return }
             lessons = result; cachedAt = nil
             if remember { timetableCache.save(result, server: server, school: school, username: username, week: weekNumber) }
-            if requestedWeek == Self.startOfWeek(Date()), syncToWatch { refreshWatch(currentLessons: result, currentWeek: requestedWeek) }
+            if requestedWeek == Self.startOfWeek(Date()) { refreshUpcoming(currentLessons: result, currentWeek: requestedWeek) }
         } catch {
             if requestedWeek == week {
                 self.error = snapshot == nil ? tr("Stundenplan konnte nicht geladen werden.", "Could not load the timetable.") : tr("Aktualisierung fehlgeschlagen. Gespeicherter Stand wird angezeigt.", "Update failed. Showing the saved snapshot.")
@@ -483,24 +523,39 @@ struct SchoolView: View {
         }
     }
 
-    private func refreshWatch(currentLessons: [SchoolLesson], currentWeek: Date) {
+    private func refreshUpcoming(currentLessons: [SchoolLesson], currentWeek: Date) {
         watchRefresh?.cancel()
         let calendar = Calendar.current
         let today = Self.dateNumber(Date())
         let current = profileSyncGeneration
         let visible = currentLessons.filter { $0.date >= today }
-        WatchPublisher.shared.publish(lessons: visible, language: resolvedLanguage)
+        reminderLessons = visible
+        if syncToWatch { WatchPublisher.shared.publish(lessons: visible, language: resolvedLanguage) }
         watchRefresh = Task {
             guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: currentWeek),
                   let nextEnd = calendar.date(byAdding: .day, value: 6, to: nextWeek),
                   let examsEnd = calendar.date(byAdding: .day, value: 45, to: Date()) else { return }
             let following = (try? await client.timetable(from: Self.dateNumber(nextWeek), through: Self.dateNumber(nextEnd))) ?? []
-            guard !Task.isCancelled, signedIn, current == profileSyncGeneration, syncToWatch else { return }
+            guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
+            reminderLessons = visible + following
+            await refreshSchoolReminders()
+            guard !Task.isCancelled, current == profileSyncGeneration, syncToWatch else { return }
             let exams = (try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))) ?? []
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration, syncToWatch else { return }
             let exam = UntisModuleParser.nextWatchExam(exams, from: today)
             WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, exam: exam)
         }
+    }
+
+    private func refreshSchoolReminders(requestPermission: Bool = false) async {
+        guard signedIn, !signingOut else { return }
+        let current = profileSyncGeneration
+        let plan = TimetableReminder.plan(reminderLessons, after: .now, language: resolvedLanguage,
+            briefingMinute: remindBriefing ? remindBriefingMinutes : nil,
+            lead: remindNextLesson ? remindNextLessonLead : nil)
+        let result = await PlannerReminderScheduler.shared.refreshTimetable(plan, profile: eduvidualProfile, requestPermission: requestPermission)
+        if case .replaced = result { return }
+        if current == profileSyncGeneration { schoolReminderStatus = result }
     }
 
     private func prepareEduvidualRestore() -> EduvidualCredentials? {
