@@ -443,6 +443,64 @@ mod tests {
         assert!(url.ends_with("id%20%2F1"));
     }
     #[test]
+    fn calendar_changes_are_create_or_patch_only_like_python() {
+        let t = Targets {
+            calendar: "cal".into(),
+            tasks: None,
+        };
+        // Terminiert: dateTime mit Zeitzone; bei Update kein "id"-Feld, Ziel ist der bestehende Eintrag.
+        let mut timed = item("event");
+        timed["start"] = json!("2027-01-11T08:00:00+01:00");
+        timed["end"] = json!("2027-01-11T09:00:00+01:00");
+        let (url, created) = write_request(&t, &timed, None).unwrap();
+        assert!(url.ends_with("/calendars/cal/events"));
+        assert_eq!(created["start"]["timeZone"], "Europe/Vienna");
+        assert_eq!(created["start"]["dateTime"], "2027-01-11T08:00:00+01:00");
+        assert_eq!(
+            created["extendedProperties"]["private"]["schulpult"],
+            "untis-exam:1"
+        );
+        let (url, updated) = write_request(&t, &timed, Some("abc")).unwrap();
+        assert!(url.ends_with("/calendars/cal/events/abc"));
+        assert!(updated.get("id").is_none());
+        // Ende nicht nach Beginn: ganztägig statt ungültiger Zeitspanne.
+        timed["end"] = timed["start"].clone();
+        let (_, all_day) = write_request(&t, &timed, None).unwrap();
+        assert_eq!(all_day["start"], json!({"date":"2027-01-11"}));
+        assert_eq!(all_day["end"], json!({"date":"2027-01-12"}));
+        // Die stabile Kennung hängt am Kalender: dieselbe Eingabe ergibt dieselbe Kennung.
+        let (_, again) = write_request(&t, &item("event"), None).unwrap();
+        let (_, first) = write_request(&t, &item("event"), None).unwrap();
+        assert_eq!(again["id"], first["id"]);
+        // Unbekanntes Ziel wird abgelehnt, nichts wird gelöscht oder verschoben.
+        assert!(write_request(&t, &item("other"), None).is_err());
+    }
+
+    #[test]
+    fn priority_and_category_are_appended_to_the_description() {
+        let t = Targets {
+            calendar: "cal".into(),
+            tasks: None,
+        };
+        let mut with = item("event");
+        with["detail"] = json!("Info");
+        with["priority"] = json!("hoch");
+        with["suggested_category"] = json!("Test");
+        let (_, payload) = write_request(&t, &with, None).unwrap();
+        assert_eq!(
+            payload["description"],
+            "Info\nPriorität: hoch · Kategorie: Test\n\nSchulpult-ID: untis-exam:1"
+        );
+        with.as_object_mut().unwrap().remove("priority");
+        with["suggested_category"] = json!("Test");
+        let (_, payload) = write_request(&t, &with, None).unwrap();
+        assert!(payload["description"]
+            .as_str()
+            .unwrap()
+            .contains("Priorität: normal · Kategorie: Test"));
+    }
+
+    #[test]
     fn pagination_and_creation_are_explicit() {
         let m = Mock::default();
         m.reply(json!({"access_token":"dummy"}));
