@@ -486,12 +486,13 @@
             </div>
           </div>
           <form
-            *ngIf="!eduLoaded"
+            *ngIf="!eduLoaded || eduOffline"
             class="card edu-form"
             (ngSubmit)="connectEdu()"
             #eduForm="ngForm"
           >
             <h2>{{ t.eduTitle }}</h2>
+            <p *ngIf="eduOffline">{{ t.eduReconnect }}</p>
             <label
               >{{ t.username }}<input
                 name="eduUser"
@@ -523,7 +524,7 @@
           <ng-container *ngIf="eduLoaded">
             <div class="card edu-form">
               <p>
-                {{ t.eduConnectionStatus }}: {{ eduUser }}
+                {{ eduOffline ? t.eduOffline : t.eduConnectionStatus }}: {{ eduAccount }}
                 <span *ngIf="eduLastSync"
                   >· {{ t.eduLastSync }}: {{ eduLastSync | date:'short' }}</span
                 >
@@ -532,7 +533,7 @@
                 *ngIf="gateway.disconnectEduvidual"
                 type="button"
                 (click)="disconnectEdu()"
-                [disabled]="busy"
+                [disabled]="busy || eduForumBusy || eduNotificationBusy > 0 || documentsBusy"
               >
                 {{ t.eduDisconnect }}
               </button>
@@ -543,11 +544,13 @@
               <button
                 type="button"
                 class="text-button"
+                *ngIf="!eduOffline"
                 (click)="loadEduNotifications()"
                 [disabled]="eduNotificationsBusy || eduNotificationBusy > 0"
               >
                 {{ eduNotificationsBusy ? t.loading : t.refresh }}
               </button>
+              <p *ngIf="eduNotificationsSaved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
               <p *ngIf="eduNotificationsError" role="alert">
                 {{ t[eduNotificationsError] }}
               </p>
@@ -562,11 +565,11 @@
                 <p *ngIf="notification.text">{{ notification.text }}</p>
                 <time
                   *ngIf="notification.date as date"
-                  [attr.datetime]="date.toISOString()"
+                  [attr.datetime]="date | date:'yyyy-MM-ddTHH:mm:ssZZZZZ'"
                   >{{ eduNotificationDate(date) }}</time
                 >
                 <button
-                  *ngIf="!notification.read"
+                  *ngIf="!notification.read && !eduOffline && !eduNotificationsSaved"
                   type="button"
                   class="text-button"
                   [disabled]="eduNotificationBusy > 0 || eduForumBusy || eduNotificationsBusy"
@@ -576,7 +579,7 @@
                 </button>
               </article>
             </section>
-            <section class="card edu-form sync-card" *ngIf="canSyncDocuments">
+            <section class="card edu-form sync-card" *ngIf="canSyncDocuments && !eduOffline">
               <button
                 type="button"
                 class="primary"
@@ -623,6 +626,7 @@
               <section *ngFor="let group of eduGroups">
                 <h3>{{ group.title }}</h3>
                 <p *ngIf="group.loading">{{ t.loading }}</p>
+                <p *ngIf="group.saved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
                 <p *ngIf="group.error" role="alert">{{ t.eduUnavailable }}</p>
                 <p *ngIf="!group.loading && !group.error && !group.rows.length">
                   {{ t.eduEmpty }}
@@ -657,7 +661,7 @@
                   {{ t.eduDiscussions }}
                 </button>
                 <ng-container
-                  *ngIf="eduDetailKind === 'discussions' && !eduDetailBusy && !eduDetailError"
+                  *ngIf="eduDetailKind === 'discussions' && !eduOffline && !eduDetailSaved && !eduDetailBusy && !eduDetailError"
                 >
                   <ng-container *ngFor="let group of eduGroups">
                     <ng-container *ngIf="group.kind === 'forums'">
@@ -681,6 +685,7 @@
                   {{ t.eduEmpty }}
                 </p>
                 <p *ngIf="eduDetailBusy">{{ t.loading }}</p>
+                <p *ngIf="eduDetailSaved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
                 <p *ngIf="eduDetailError" role="alert">
                   {{ t.eduUnavailable }}
                 </p>
@@ -756,7 +761,7 @@
                   {{ t[eduForumStatus] }}
                 </p>
                 <schulpult-edu-submission-editor
-                  *ngIf="eduDetailKind === 'submission' && eduCourseId > 0 && eduDetailId > 0"
+                  *ngIf="eduDetailKind === 'submission' && !eduOffline && !eduDetailSaved && eduCourseId > 0 && eduDetailId > 0"
                   [courseId]="eduCourseId"
                   [assignmentId]="eduDetailId"
                   [locale]="language"
@@ -764,12 +769,14 @@
                 />
               </section>
               <h3>{{ t.courseContents }}</h3>
+              <p *ngIf="courseSaved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
               <p *ngIf="courseBusy" aria-live="polite">{{ t.loading }}</p>
               <p *ngIf="courseError" role="alert">
                 {{ t.courseError }}
                 <button
                   type="button"
                   class="text-button"
+                  *ngIf="!eduOffline"
                   (click)="openCourse(selectedCourse)"
                 >
                   {{ t.courseRetry }}

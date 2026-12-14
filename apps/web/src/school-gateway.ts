@@ -337,6 +337,11 @@ export class BrowserSchoolGateway implements SchoolGateway {
     return [...courses.values()];
   }
 
+  async disconnectEduvidual(): Promise<void> {
+    this.eduToken = undefined;
+    this.eduUserId = 0;
+  }
+
   async courseContents(id: number): Promise<CourseSection[]> {
     if (!this.eduToken) throw new SchoolRequestError("auth");
     if (!Number.isSafeInteger(id) || id <= 0)

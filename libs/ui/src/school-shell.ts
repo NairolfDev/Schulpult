@@ -4,6 +4,7 @@ import {
   absenceUnits,
   type AbsenceCalendar,
 } from "./absence-calendar";
+import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
 import { PersonalWorkspace } from "./personal-workspace";
@@ -135,10 +136,13 @@ const words = {
       "Verbinde deinen Eduvidual-Account, um verfügbare Einträge abzurufen.",
     eduRemember: "Auf diesem Gerät angemeldet bleiben",
     eduConnectionStatus: "Verbunden",
+    eduOffline: "Lokal gespeicherte Kurse",
+    eduSaved: "Lokal gespeichert",
+    eduReconnect: "Zum Aktualisieren erneut anmelden.",
     eduLastSync: "Letzter Abgleich",
     eduDisconnect: "Verbindung trennen",
     eduDisconnectConfirm:
-      "Eduvidual-Verbindung und gespeicherte Zugangsdaten für dieses Schulprofil entfernen?",
+      "Eduvidual-Verbindung sowie gespeicherte Daten und Zugangsdaten für dieses Schulprofil entfernen?",
     eduAuthError: "Anmeldung fehlgeschlagen. Bitte Zugangsdaten prüfen.",
     eduNetworkError: "Eduvidual ist nicht erreichbar. Bitte Verbindung prüfen.",
     eduMaintenanceError: "Eduvidual ist derzeit nicht verfügbar.",
@@ -324,10 +328,13 @@ const words = {
     eduHint: "Connect your Eduvidual account to retrieve your courses.",
     eduRemember: "Stay signed in on this device",
     eduConnectionStatus: "Connected",
+    eduOffline: "Saved courses",
+    eduSaved: "Saved on this device",
+    eduReconnect: "Sign in again to refresh.",
     eduLastSync: "Last sync",
     eduDisconnect: "Disconnect",
     eduDisconnectConfirm:
-      "Remove the Eduvidual connection and saved credentials for this school profile?",
+      "Remove the Eduvidual connection, saved data and credentials for this school profile?",
     eduAuthError: "Sign-in failed. Check your credentials.",
     eduNetworkError: "Cannot reach Eduvidual. Check your connection.",
     eduMaintenanceError: "Eduvidual is currently unavailable.",
@@ -483,6 +490,12 @@ export class SchoolShell {
   eduRemember = false;
   eduRestoreAttempted = false;
   eduLastSync: Date | null = null;
+  private eduCache?: EduvidualCache;
+  eduAccount = "";
+  eduOffline = false;
+  courseSaved?: number;
+  eduDetailSaved?: number;
+  eduNotificationsSaved?: number;
   documentsBusy = false;
   documentsReport: DocumentSyncReport | null = null;
   summary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
@@ -652,6 +665,7 @@ export class SchoolShell {
     rows: { id: number; title: string; detail: string; canStart?: boolean }[];
     error: boolean;
     loading: boolean;
+    saved?: number;
   }[] = [];
   eduDetailRows: {
     id: number;
@@ -664,13 +678,7 @@ export class SchoolShell {
   eduForumPost?: EduForumPost;
   eduForumBusy = false;
   eduForumStatus?: "eduPostSent" | "eduWritePermission" | "eduPostUnconfirmed";
-  eduNotifications: {
-    id: number;
-    title: string;
-    text: string;
-    read: boolean;
-    date?: Date;
-  }[] = [];
+  eduNotifications: EduNotification[] = [];
   eduUnread = 0;
   eduNotificationsBusy = false;
   eduNotificationBusy = 0;
@@ -1008,6 +1016,7 @@ export class SchoolShell {
       /* Local memory remains available. */
     }
     this.workspace = new PersonalWorkspace(id, storage);
+    this.eduCache = new EduvidualCache(id, storage);
     if (this.syncConnected) void this.syncSettings();
   }
 
@@ -1120,8 +1129,7 @@ export class SchoolShell {
     if (
       view === "eduvidual" &&
       !this.eduLoaded &&
-      !this.eduRestoreAttempted &&
-      this.gateway.restoreEduvidual
+      !this.eduRestoreAttempted
     )
       await this.restoreEdu();
     else if (view === "absences" || view === "messages") await this.refresh();
@@ -1213,19 +1221,58 @@ export class SchoolShell {
         this.eduPassword,
         this.eduRemember,
       );
-      this.eduItems = courses.map((course) => ({
-        ...course,
-        description: this.descriptionText(course.description ?? ""),
-      }));
-      this.eduLoaded = true;
-      this.eduLastSync = new Date();
-      void this.loadEduNotifications();
+      this.acceptEduCourses(this.eduUser.trim(), courses);
     } catch (error) {
       this.error = this.eduError(error);
     } finally {
       this.eduPassword = "";
       this.finish();
     }
+  }
+
+  private acceptEduCourses(account: string, courses: SchoolItem[]): void {
+    this.resetEduReads();
+    this.eduAccount = account;
+    this.eduUser = account;
+    this.eduItems = courses.map((course) => ({
+      id: course.id,
+      title: this.eduText(course.title),
+      description: this.eduText(course.description),
+    }));
+    this.eduLoaded = true;
+    this.eduOffline = false;
+    this.eduLastSync = new Date();
+    this.eduCache?.save(account, "courses", this.eduItems.map((course) => ({
+      id: course.id,
+      title: cacheEduText(course.title),
+      description: cacheEduText(course.description ?? ""),
+    })));
+    void this.loadEduNotifications();
+  }
+
+  private showSavedEdu(): void {
+    const account = this.eduCache?.account;
+    if (!account) return;
+    const saved = this.eduCache?.load(account, "courses");
+    if (!saved) return;
+    this.eduAccount = account;
+    this.eduUser = account;
+    this.eduItems = saved.value;
+    this.eduLoaded = true;
+    this.eduOffline = true;
+    this.eduLastSync = new Date(saved.savedAt);
+    void this.loadEduNotifications();
+  }
+
+  private resetEduReads(): void {
+    ++this.eduNotificationsRequest;
+    this.eduNotifications = [];
+    this.eduNotificationsBusy = false;
+    this.eduNotificationBusy = 0;
+    this.eduNotificationsSaved = undefined;
+    this.eduNotificationsError = undefined;
+    this.eduUnread = 0;
+    this.closeCourse();
   }
 
   private eduError(error: unknown): string {
@@ -1246,24 +1293,24 @@ export class SchoolShell {
   }
   private async restoreEdu() {
     const restore = this.gateway.restoreEduvidual;
-    if (!restore || this.busy) return;
+    if (this.busy) return;
     this.eduRestoreAttempted = true;
     this.busy = true;
     const workspace = this.workspace;
     try {
-      const restored = await restore();
-      if (!restored || this.workspace !== workspace || !this.connected) return;
-      this.eduUser = restored.username;
-      this.eduRemember = true;
-      this.eduItems = restored.courses.map((course) => ({
-        ...course,
-        description: this.descriptionText(course.description ?? ""),
-      }));
-      this.eduLoaded = true;
-      this.eduLastSync = new Date();
-      void this.loadEduNotifications();
+      const restored = await restore?.();
+      if (this.workspace !== workspace || !this.connected) return;
+      if (restored) {
+        this.eduRemember = true;
+        this.acceptEduCourses(restored.username, restored.courses);
+      } else {
+        this.showSavedEdu();
+      }
     } catch (error) {
-      if (this.workspace === workspace) this.error = this.eduError(error);
+      if (this.workspace === workspace) {
+        this.error = this.eduError(error);
+        this.showSavedEdu();
+      }
     } finally {
       this.finish();
     }
@@ -1271,6 +1318,9 @@ export class SchoolShell {
   async disconnectEdu() {
     if (
       this.busy ||
+      this.eduForumBusy ||
+      this.eduNotificationBusy ||
+      this.documentsBusy ||
       !this.gateway.disconnectEduvidual ||
       !this.document.defaultView?.confirm(this.t.eduDisconnectConfirm)
     )
@@ -1278,7 +1328,11 @@ export class SchoolShell {
     this.busy = true;
     this.error = "";
     try {
-      await this.gateway.disconnectEduvidual();
+      try {
+        this.eduCache?.clear();
+      } finally {
+        await this.gateway.disconnectEduvidual();
+      }
     } catch (error) {
       this.error = this.eduError(error);
     } finally {
@@ -1288,10 +1342,9 @@ export class SchoolShell {
       this.eduPassword = "";
       this.eduRemember = false;
       this.eduLastSync = null;
-      ++this.eduNotificationsRequest;
-      this.eduNotifications = [];
-      this.eduUnread = 0;
-      this.closeCourse();
+      this.eduAccount = "";
+      this.eduOffline = false;
+      this.resetEduReads();
       this.finish();
     }
   }
@@ -1306,7 +1359,9 @@ export class SchoolShell {
     const request = ++this.eduNotificationsRequest;
     this.eduNotificationsBusy = true;
     this.eduNotificationsError = undefined;
+    this.eduNotificationsSaved = undefined;
     try {
+      if (this.eduOffline) throw new Error("offline");
       const data = this.eduRecord(await this.gateway.eduNotifications());
       if (request !== this.eduNotificationsRequest) return;
       if (!Array.isArray(data["notifications"])) throw new Error("response");
@@ -1325,7 +1380,7 @@ export class SchoolShell {
                 Number.isSafeInteger(seconds) &&
                 seconds > 0 &&
                 seconds <= 8_640_000_000_000
-                  ? new Date(seconds * 1000)
+                  ? seconds * 1000
                   : undefined,
             },
           ];
@@ -1338,9 +1393,27 @@ export class SchoolShell {
         unread >= 0
           ? unread
           : this.eduNotifications.filter((item) => !item.read).length;
+      this.eduCache?.save(this.eduAccount, "notifications", {
+        rows: this.eduNotifications.map((row) => ({
+          ...row,
+          title: cacheEduText(row.title),
+          text: cacheEduText(row.text),
+        })),
+        unread: this.eduUnread,
+      });
     } catch {
-      if (request === this.eduNotificationsRequest)
-        this.eduNotificationsError = "eduUnavailable";
+      if (request === this.eduNotificationsRequest) {
+        const saved = this.eduCache?.load(this.eduAccount, "notifications");
+        if (saved) {
+          this.eduNotifications = saved.value.rows;
+          this.eduUnread = saved.value.unread;
+          this.eduNotificationsSaved = saved.savedAt;
+        } else {
+          this.eduNotifications = [];
+          this.eduUnread = 0;
+          this.eduNotificationsError = "eduUnavailable";
+        }
+      }
     } finally {
       if (request === this.eduNotificationsRequest) {
         this.eduNotificationsBusy = false;
@@ -1349,7 +1422,7 @@ export class SchoolShell {
     }
   }
 
-  eduNotificationDate(date: Date): string {
+  eduNotificationDate(date: number): string {
     return new Intl.DateTimeFormat(this.language, {
       dateStyle: "medium",
       timeStyle: "short",
@@ -1358,6 +1431,9 @@ export class SchoolShell {
 
   async markEduNotification(id: number): Promise<void> {
     if (
+      this.busy ||
+      this.eduOffline ||
+      this.eduNotificationsSaved ||
       this.eduNotificationBusy ||
       this.eduNotificationsBusy ||
       !this.eduNotifications.some((item) => item.id === id && !item.read)
@@ -1390,22 +1466,43 @@ export class SchoolShell {
     this.selectedCourse = course;
     this.courseSections = [];
     this.courseError = false;
+    this.courseSaved = undefined;
     this.courseBusy = true;
     this.loadEduGroups(Number(course.id), request);
     try {
+      if (this.eduOffline) throw new Error("offline");
       const sections = await this.gateway.courseContents(Number(course.id));
       if (request === this.courseRequest) {
         this.courseSections = sections.map((section) => ({
-          ...section,
-          description: this.descriptionText(section.description),
+          id: section.id,
+          title: this.eduText(section.title),
+          description: this.eduText(section.description),
           modules: section.modules.map((module) => ({
-            ...module,
-            description: this.descriptionText(module.description),
+            id: module.id,
+            title: this.eduText(module.title),
+            description: this.eduText(module.description),
+            type: module.type,
           })),
         }));
+        this.eduCache?.save(this.eduAccount, "contents", this.courseSections.map((section) => ({
+          ...section,
+          title: cacheEduText(section.title),
+          description: cacheEduText(section.description),
+          modules: section.modules.map((module) => ({
+            ...module,
+            title: cacheEduText(module.title),
+            description: cacheEduText(module.description),
+            type: cacheEduText(module.type),
+          })),
+        })), String(course.id));
       }
     } catch {
-      if (request === this.courseRequest) this.courseError = true;
+      if (request === this.courseRequest) {
+        const saved = this.eduCache?.load(this.eduAccount, "contents", String(course.id));
+        this.courseSections = saved?.value ?? [];
+        this.courseSaved = saved?.savedAt;
+        this.courseError = !saved;
+      }
     } finally {
       if (request === this.courseRequest) this.courseBusy = false;
       this.changeDetector.markForCheck();
@@ -1456,6 +1553,7 @@ export class SchoolShell {
       rows: { id: number; title: string; detail: string; canStart?: boolean }[];
       error: boolean;
       loading: boolean;
+      saved?: number;
     }[] = [
       {
         kind: "assignments",
@@ -1489,8 +1587,11 @@ export class SchoolShell {
     this.eduGroups = groups;
     await Promise.all(
       groups.map(async (group) => {
+        const key = `${group.kind}:${id}`;
         try {
+          if (this.eduOffline) throw new Error("offline");
           const data = await this.gateway.eduDetail(group.kind, id);
+          if (request !== this.courseRequest) return;
           const obj = this.eduRecord(data);
           const valid =
             group.kind === "forums"
@@ -1518,8 +1619,17 @@ export class SchoolShell {
             detail: this.eduText(row["intro"] ?? row["gradeformatted"]),
             canStart: row["cancreatediscussions"] === true,
           }));
+          this.eduCache?.save(this.eduAccount, "group", group.rows.map((row) => ({
+            id: row.id,
+            title: cacheEduText(row.title),
+            detail: cacheEduText(row.detail),
+          })), key);
         } catch {
-          group.error = true;
+          if (request !== this.courseRequest) return;
+          const saved = this.eduCache?.load(this.eduAccount, "group", key);
+          group.rows = saved?.value ?? [];
+          group.saved = saved?.savedAt;
+          group.error = !saved;
         } finally {
           group.loading = false;
           if (request === this.courseRequest)
@@ -1537,15 +1647,21 @@ export class SchoolShell {
     const request = ++this.eduDetailRequest;
     this.eduDetailRows = [];
     this.eduDetailError = false;
+    this.eduDetailSaved = undefined;
     this.eduDetailBusy = true;
     this.eduDetailOpened = true;
     this.eduDetailKind = kind;
     this.eduDetailId = id;
+    const key = `${kind}:${id}`;
     try {
+      if (this.eduOffline) throw new Error("offline");
       const data = await this.gateway.eduDetail(kind, id);
       if (request !== this.eduDetailRequest) return;
       const obj = this.eduRecord(data);
       let rows: Record<string, unknown>[] = [];
+      if (kind !== "submission" && !Array.isArray(obj[kind])) throw new Error("response");
+      if (kind === "submission" && (data === null || typeof data !== "object" || Array.isArray(data)))
+        throw new Error("response");
       if (kind === "discussions")
         rows = this.eduList(obj["discussions"]).sort(
           (a, b) => Number(b["pinned"] === true) - Number(a["pinned"] === true),
@@ -1586,8 +1702,19 @@ export class SchoolShell {
           .filter(Boolean)
           .join(" · "),
       }));
+      this.eduCache?.save(this.eduAccount, "detail", this.eduDetailRows.map((row) => ({
+        ...row,
+        canReply: false,
+        title: cacheEduText(row.title),
+        detail: cacheEduText(row.detail),
+      })), key);
     } catch {
-      if (request === this.eduDetailRequest) this.eduDetailError = true;
+      if (request === this.eduDetailRequest) {
+        const saved = this.eduCache?.load(this.eduAccount, "detail", key);
+        this.eduDetailRows = saved?.value ?? [];
+        this.eduDetailSaved = saved?.savedAt;
+        this.eduDetailError = !saved;
+      }
     } finally {
       if (request === this.eduDetailRequest) {
         this.eduDetailBusy = false;
@@ -1597,7 +1724,8 @@ export class SchoolShell {
   }
 
   startEduPost(id: number, replyTo?: string): void {
-    if (this.eduForumBusy || !id) return;
+    if (this.busy || this.eduOffline || this.eduDetailSaved || this.eduForumBusy || !id)
+      return;
     this.eduForumStatus = undefined;
     this.eduForumPost =
       replyTo === undefined
@@ -1621,8 +1749,10 @@ export class SchoolShell {
 
   async sendEduPost(): Promise<void> {
     const post = this.eduForumPost;
-    if (!post || this.eduForumBusy || !post.subject.trim() || !post.text.trim())
-      return;
+    if (
+      this.busy || this.eduOffline || this.eduDetailSaved || !post ||
+      this.eduForumBusy || !post.subject.trim() || !post.text.trim()
+    ) return;
     this.eduForumBusy = true;
     this.eduForumStatus = undefined;
     const request = this.eduDetailRequest;
@@ -1704,12 +1834,10 @@ export class SchoolShell {
       this.eduRemember = false;
       this.eduLastSync = null;
       this.eduItems = [];
-      ++this.eduNotificationsRequest;
-      this.eduNotifications = [];
-      this.eduNotificationsBusy = false;
-      this.eduNotificationsError = undefined;
-      this.eduUnread = 0;
-      this.closeCourse();
+      this.eduAccount = "";
+      this.eduCache = undefined;
+      this.eduOffline = false;
+      this.resetEduReads();
       this.documentsReport = null;
       this.eduUser = "";
       this.summary = { lessons: [], exams: [], homeworks: [] };

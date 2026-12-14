@@ -110,6 +110,9 @@ test("uses the shared Eduvidual fixtures for direct token login and offset pagin
   const courses = await gateway.connectEduvidual("fixture", "synthetic");
   assert.deepEqual(offsets, ["0", "1"]);
   assert.equal(courses[0].id, 701);
+  await gateway.disconnectEduvidual();
+  await assert.rejects(() => gateway.courseContents(701), { kind: "auth" });
+  await assert.rejects(() => gateway.eduNotifications(), { kind: "auth" });
 });
 
 test("loads read-only Eduvidual course sections without exposing URLs or tokens", async () => {

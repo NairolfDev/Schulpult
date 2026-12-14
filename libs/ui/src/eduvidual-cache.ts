@@ -1,0 +1,121 @@
+import type { CourseSection, SchoolItem } from "./gateway";
+
+export interface EduGroupRow {
+  id: number;
+  title: string;
+  detail: string;
+  canStart?: boolean;
+}
+
+export interface EduDetailRow {
+  id: number;
+  title: string;
+  detail: string;
+  pinned: boolean;
+  canReply: boolean;
+}
+
+export interface EduNotification {
+  id: number;
+  title: string;
+  text: string;
+  read: boolean;
+  date?: number;
+}
+
+type Resources = {
+  courses: SchoolItem[];
+  notifications: { rows: EduNotification[]; unread: number };
+  contents: CourseSection[];
+  group: EduGroupRow[];
+  detail: EduDetailRow[];
+};
+
+type Resource = keyof Resources;
+interface Snapshot<T> {
+  savedAt: number;
+  value: T;
+}
+
+interface StoredProfile {
+  account: string;
+  snapshots: Record<string, Snapshot<unknown>>;
+}
+
+const MAX_LENGTH = 500_000;
+const MAX_ENTRIES = 50;
+const MAX_TEXT_LENGTH = 16_000;
+
+// Callers pass plain text from the rendered view. Remove visible credential URLs
+// and their fragments as well as credentials rendered as standalone parameters.
+export function cacheEduText(value: string): string {
+  return value
+    .replace(/(?:[a-z][a-z\d+.-]*:)?\/\/[^\s<>"']+/gi, "[link]")
+    .replace(
+      /(?<!\S)[^\s<>"']*(?:wstoken|token|password|passwd|authorization|api[_-]?key|sessionid)\s*[:=]\s*(?:(?:bearer|basic)\s+)?[^\s<>"']+/gi,
+      "[redacted]",
+    )
+    .slice(0, MAX_TEXT_LENGTH);
+}
+
+export class EduvidualCache {
+  private readonly key: string;
+  private readonly storage?: Storage;
+
+  constructor(profile: string, storage?: Storage) {
+    this.storage = storage;
+    this.key = `schulpult.eduvidual.v1.${profile}`;
+  }
+
+  private read(): StoredProfile | undefined {
+    try {
+      const raw = this.storage?.getItem(this.key);
+      if (!raw || raw.length > MAX_LENGTH) return;
+      const data = JSON.parse(raw) as StoredProfile;
+      if (
+        typeof data?.account === "string" &&
+        Array.isArray(data.snapshots?.["courses"]?.value)
+      ) return data;
+    } catch {
+      return;
+    }
+  }
+
+  get account(): string | undefined {
+    return this.read()?.account;
+  }
+
+  load<K extends Resource>(account: string, kind: K, id?: string): Snapshot<Resources[K]> | undefined {
+    const data = this.read();
+    if (data?.account !== account) return;
+    return data.snapshots[id ? `${kind}:${id}` : kind] as Snapshot<Resources[K]> | undefined;
+  }
+
+  save<K extends Resource>(account: string, kind: K, value: Resources[K], id?: string): void {
+    const data = this.read();
+    if (data?.account !== account && kind !== "courses") return;
+    const snapshots = data?.account === account ? data.snapshots : {};
+    const resource = id ? `${kind}:${id}` : kind;
+    snapshots[resource] = { savedAt: Date.now(), value };
+    const recent = Object.keys(snapshots)
+      .filter((key) => key !== "courses" && key !== resource)
+      .sort((a, b) => snapshots[b].savedAt - snapshots[a].savedAt);
+    for (const key of recent.splice(MAX_ENTRIES - Number(kind !== "courses")))
+      delete snapshots[key];
+    try {
+      if (data && data.account !== account) this.clear();
+      let raw = JSON.stringify({ account, snapshots });
+      while (raw.length > MAX_LENGTH && recent.length) {
+        delete snapshots[recent.pop()!];
+        raw = JSON.stringify({ account, snapshots });
+      }
+      if (raw.length <= MAX_LENGTH) this.storage?.setItem(this.key, raw);
+    } catch {
+      // Storage quotas and disabled local storage cannot interrupt online reads.
+    }
+  }
+
+  clear(): void {
+    this.storage?.removeItem(this.key);
+  }
+}
