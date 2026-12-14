@@ -58,13 +58,23 @@ struct PlannerStore {
         return directory.appendingPathComponent(digest + ".json")
     }
     func load(server: String, school: String, username: String) throws -> PlannerData {
-        let url = file(server: server, school: school, username: username)
-        guard FileManager.default.fileExists(atPath: url.path) else { return PlannerData() }
-        return try JSONDecoder().decode(PlannerData.self, from: Data(contentsOf: url))
+        try snapshot(server: server, school: school, username: username).value
     }
-    func save(_ data: PlannerData, server: String, school: String, username: String) throws {
+    func snapshot(server: String, school: String, username: String) throws -> ProfileSyncSnapshot<PlannerData> {
+        let url = file(server: server, school: school, username: username)
+        guard FileManager.default.fileExists(atPath: url.path) else { return .init(value: PlannerData()) }
+        return try ProfileSyncSnapshot.decode(Data(contentsOf: url))
+    }
+    func save(_ data: PlannerData, server: String, school: String, username: String, recordEdits: Bool = true) throws {
+        let current = try snapshot(server: server, school: school, username: username)
+        var changes = current.editedAt
+        if recordEdits {
+            let before = try ProfileSync.values(book: GradeBook(), planner: current.value)
+            let after = try ProfileSync.values(book: GradeBook(), planner: data)
+            changes = ProfileSync.recordChanges(before: before, after: after, into: changes, now: Int64(Date().timeIntervalSince1970 * 1000))
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let payload = try JSONEncoder().encode(data)
+        let payload = try JSONEncoder().encode(ProfileSyncSnapshot(value: data, editedAt: changes))
         let target = file(server: server, school: school, username: username)
         #if os(iOS)
         var folder = directory

@@ -15,6 +15,8 @@ struct GradeBookView: View {
     let school: String
     let username: String
     let language: String
+    let profileRevision: Int
+    let profileChanged: () -> Void
     private let store = GradeBookStore()
     @State private var book = GradeBook()
     @State private var ready = false
@@ -58,6 +60,7 @@ struct GradeBookView: View {
         }
         .navigationTitle(tr("Notenbuch", "Gradebook"))
         .task(id: "\(server)|\(school)|\(username)") { load() }
+        .onChange(of: profileRevision) { _, _ in load() }
         .sheet(item: $editing) { entry in
             GradeEntryEditor(entry: entry, language: language) { updated in
                 var next = book
@@ -176,7 +179,7 @@ struct GradeBookView: View {
         ready = false
         do {
             book = try store.load(server: server, school: school, username: username)
-            targetSubject = subjects.first ?? ""
+            if !subjects.contains(targetSubject) { targetSubject = subjects.first ?? "" }
             ready = true
             failed = false
         } catch { failed = true }
@@ -188,6 +191,7 @@ struct GradeBookView: View {
             book = newBook
             if !subjects.contains(targetSubject) { targetSubject = subjects.first ?? "" }
             failed = false
+            profileChanged()
             return true
         } catch {
             failed = true

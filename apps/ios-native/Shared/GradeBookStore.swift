@@ -107,13 +107,23 @@ struct GradeBookStore {
         return directory.appendingPathComponent(digest + ".json")
     }
     func load(server: String, school: String, username: String) throws -> GradeBook {
-        let url = file(server: server, school: school, username: username)
-        guard FileManager.default.fileExists(atPath: url.path) else { return GradeBook() }
-        return try JSONDecoder().decode(GradeBook.self, from: Data(contentsOf: url))
+        try snapshot(server: server, school: school, username: username).value
     }
-    func save(_ book: GradeBook, server: String, school: String, username: String) throws {
+    func snapshot(server: String, school: String, username: String) throws -> ProfileSyncSnapshot<GradeBook> {
+        let url = file(server: server, school: school, username: username)
+        guard FileManager.default.fileExists(atPath: url.path) else { return .init(value: GradeBook()) }
+        return try ProfileSyncSnapshot.decode(Data(contentsOf: url))
+    }
+    func save(_ book: GradeBook, server: String, school: String, username: String, recordEdits: Bool = true) throws {
+        let current = try snapshot(server: server, school: school, username: username)
+        var changes = current.editedAt
+        if recordEdits {
+            let before = try ProfileSync.values(book: current.value, planner: PlannerData())
+            let after = try ProfileSync.values(book: book, planner: PlannerData())
+            changes = ProfileSync.recordChanges(before: before, after: after, into: changes, now: Int64(Date().timeIntervalSince1970 * 1000))
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let data = try JSONEncoder().encode(book)
+        let data = try JSONEncoder().encode(ProfileSyncSnapshot(value: book, editedAt: changes))
         let target = file(server: server, school: school, username: username)
         #if os(iOS)
         var folder = directory

@@ -6,6 +6,8 @@ struct PlannerView: View {
     let school: String
     let username: String
     let language: String
+    let profileRevision: Int
+    let profileChanged: () -> Void
     private let store = PlannerStore()
     @State private var data = PlannerData()
     @State private var loaded = false
@@ -34,7 +36,8 @@ struct PlannerView: View {
             }
             Section {
                 NavigationLink {
-                    GradeBookView(server: server, school: school, username: username, language: language)
+                    GradeBookView(server: server, school: school, username: username, language: language,
+                                  profileRevision: profileRevision, profileChanged: profileChanged)
                 } label: {
                     Label(tr("Notenbuch", "Gradebook"), systemImage: "list.number")
                 }
@@ -89,6 +92,7 @@ struct PlannerView: View {
         }
         .navigationTitle(tr("Planer", "Planner"))
         .task(id: "\(server)|\(school)|\(username)") { load() }
+        .onChange(of: profileRevision) { _, _ in reloadSyncedData() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, loaded { updateReminders(requestPermission: false) }
         }
@@ -103,9 +107,13 @@ struct PlannerView: View {
     }
     private func load() {
         loaded = false; error = nil; deleted = nil; clearNote()
+        reloadSyncedData()
+    }
+    private func reloadSyncedData() {
         do {
             data = try store.load(server: server, school: school, username: username)
             loaded = true
+            error = nil
             updateReminders(requestPermission: false)
         }
         catch { self.error = tr("Planer konnte nicht geladen werden. Bitte erneut öffnen.", "Could not load planner. Please reopen it.") }
@@ -117,6 +125,7 @@ struct PlannerView: View {
             data = next
             error = nil
             if tasksChanged { updateReminders(requestPermission: requestReminderPermission) }
+            profileChanged()
             return true
         }
         catch { self.error = tr("Änderung konnte nicht gespeichert werden.", "Could not save the change."); return false }

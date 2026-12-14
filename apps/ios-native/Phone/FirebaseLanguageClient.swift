@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 private final class FirebaseNoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -56,19 +57,67 @@ actor FirebaseLanguageClient {
         let current = generation
         defer { if current == generation { running = false } }
         let mine = syncState.prepare(local, now: Int64(Date().timeIntervalSince1970 * 1000))
+        let merged = try await mergeDocument("settings", generation: current) { document, name in
+            let remote = LanguageSync.read(document: document)
+            let merged = LanguageSync.merge(local: mine, remote: remote)
+            return (merged, LanguageSync.commit(name: name, document: document, merged: merged, remote: remote))
+        }
+        return syncState.finish(merged, fallback: local)
+    }
+
+    func syncProfile(id: String, local: [String: String], editedAt: [String: Int64]) async throws -> [String: String] {
+        guard !uid.isEmpty else { throw ClientError.disconnected }
+        guard !running else { throw ClientError.busy }
+        guard id.range(of: "^p_[0-9a-f]{20}$", options: .regularExpression) != nil else { throw ClientError.invalidResponse }
+        running = true
+        let current = generation
+        defer { if current == generation { running = false } }
+
+        let path = try profileStatePath(id: id)
+        var state = ProfileSync.State()
+        if FileManager.default.fileExists(atPath: path.path) {
+            state = try JSONDecoder().decode(ProfileSync.State.self, from: Data(contentsOf: path))
+        }
+        let mine = state.prepare(local, now: Int64(Date().timeIntervalSince1970 * 1000), editedAt: editedAt)
+        try writeProfileState(state, to: path)
+        let merged = try await mergeDocument(id, generation: current) { document, name in
+            let remote = ProfileSync.read(document: document)
+            let result = ProfileSync.merge(local: mine, remote: remote)
+            return (result, ProfileSync.commit(name: name, document: document, merged: result, remote: remote))
+        }
+        let values = state.finish(merged)
+        try writeProfileState(state, to: path)
+        return values
+    }
+
+    private func profileStatePath(id: String) throws -> URL {
+        let account = SHA256.hash(data: Data(uid.utf8)).map { String(format: "%02x", $0) }.joined()
+        var directory = URL.applicationSupportDirectory.appendingPathComponent("SchulpultProfileSync-v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var attributes = URLResourceValues()
+        attributes.isExcludedFromBackup = true
+        try directory.setResourceValues(attributes)
+        return directory.appendingPathComponent("\(account)-\(id).json")
+    }
+
+    private func writeProfileState(_ state: ProfileSync.State, to path: URL) throws {
+        try JSONEncoder().encode(state).write(to: path, options: [.atomic, .completeFileProtection])
+    }
+
+    private func mergeDocument<Value>(_ documentID: String, generation current: Int,
+                                      resolve: ([String: Any], String) -> (Value, [String: Any]?)) async throws -> Value {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         guard let escapedUID = uid.addingPercentEncoding(withAllowedCharacters: allowed) else { throw ClientError.invalidResponse }
         let base = "projects/\(Self.project)/databases/(default)/documents"
-        let name = "\(base)/users/\(uid)/schulpult/settings"
-        guard let readURL = URL(string: "https://firestore.googleapis.com/v1/\(base)/users/\(escapedUID)/schulpult/settings"),
+        let name = "\(base)/users/\(uid)/schulpult/\(documentID)"
+        guard let readURL = URL(string: "https://firestore.googleapis.com/v1/\(base)/users/\(escapedUID)/schulpult/\(documentID)"),
               let commitURL = URL(string: "https://firestore.googleapis.com/v1/\(base):commit") else { throw ClientError.invalidResponse }
         for attempt in 0...3 {
             let token = try await token(current)
             let (data, status) = try await request(readURL, token: token, allowNotFound: true, generation: current)
             let document: [String: Any] = status == 404 ? [:] : try json(data)
-            let remote = LanguageSync.read(document: document)
-            let merged = LanguageSync.merge(local: mine, remote: remote)
-            if let body = LanguageSync.commit(name: name, document: document, merged: merged, remote: remote) {
+            let (resolved, commit) = resolve(document, name)
+            if let body = commit {
                 do {
                     _ = try await request(commitURL, method: "POST", body: try JSONSerialization.data(withJSONObject: body), contentType: "application/json", token: token, generation: current)
                 } catch RequestError.conflict {
@@ -77,7 +126,7 @@ actor FirebaseLanguageClient {
                 }
             }
             try check(current)
-            return syncState.finish(merged, fallback: local)
+            return resolved
         }
         throw ClientError.conflict
     }

@@ -44,7 +44,11 @@ struct SchoolView: View {
     @State private var syncPassword = ""
     @State private var syncConnected = false
     @State private var syncBusy = false
+    @State private var syncAgain = false
+    @State private var signingOut = false
     @State private var syncStatus: SyncStatus?
+    @State private var profileSyncGeneration = UUID()
+    @State private var profileSyncRevision = 0
 
     private enum SyncStatus { case updated, signInFailed, updateFailed }
 
@@ -138,7 +142,8 @@ struct SchoolView: View {
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
             NavigationStack {
-                PlannerView(server: server, school: school, username: username, language: resolvedLanguage)
+                PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
+                            profileRevision: profileSyncRevision) { Task { await syncLanguage() } }
             }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }
             NavigationStack { settingsView }
                 .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }
@@ -305,17 +310,17 @@ struct SchoolView: View {
                 Button(tr("Sync-Konto verbinden", "Connect sync account")) { Task { await connectLanguageSync() } }
                     .disabled(syncBusy || syncEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || syncPassword.isEmpty)
             }
-            if syncBusy { ProgressView(tr("Sprache wird abgeglichen …", "Syncing language…")) }
+            if syncBusy { ProgressView(tr("Geräte werden abgeglichen …", "Syncing devices…")) }
             switch syncStatus {
-            case .updated: Text(tr("Sprache abgeglichen.", "Language synced.")).foregroundStyle(.secondary)
+            case .updated: Text(tr("Daten abgeglichen.", "Data synced.")).foregroundStyle(.secondary)
             case .signInFailed: Text(tr("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account.")).foregroundStyle(.red)
-            case .updateFailed: Text(tr("Der Sprachabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Language sync failed. You can try again.")).foregroundStyle(.red)
+            case .updateFailed: Text(tr("Der Geräteabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Device sync failed. You can try again.")).foregroundStyle(.red)
             case nil: EmptyView()
             }
         } header: {
             Text(tr("Schulpult-Gerätesync", "Schulpult device sync"))
         } footer: {
-            Text(tr("Gleicht die Sprache mit deinen anderen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language with your other devices. Sign-in lasts for this session."))
+            Text(tr("Gleicht Sprache, Aufgaben, Noten und Notizen mit deinen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language, tasks, grades and notes with your devices. Sign-in lasts for this session."))
         }
     }
 
@@ -328,20 +333,62 @@ struct SchoolView: View {
             let current = LanguageSync.Language(rawValue: language) ?? .de
             language = try await settingsSync.connect(email: syncEmail, password: syncPassword, local: current).rawValue
             syncConnected = true
-            syncStatus = .updated
+            do {
+                try await syncSchoolProfile()
+                syncStatus = .updated
+            } catch { syncStatus = .updateFailed }
         } catch { syncStatus = .signInFailed }
+        if syncAgain { Task { await syncLanguage() } }
     }
 
     private func syncLanguage() async {
-        guard syncConnected, !syncBusy else { return }
+        guard syncConnected else { return }
+        if syncBusy { syncAgain = true; return }
         syncBusy = true
         syncStatus = nil
         defer { syncBusy = false }
-        do {
-            let current = LanguageSync.Language(rawValue: language) ?? .de
-            language = try await settingsSync.sync(local: current).rawValue
-            syncStatus = .updated
-        } catch { syncStatus = .updateFailed }
+        repeat {
+            syncAgain = false
+            do {
+                let current = LanguageSync.Language(rawValue: language) ?? .de
+                language = try await settingsSync.sync(local: current).rawValue
+                try await syncSchoolProfile()
+                syncStatus = .updated
+            } catch { syncStatus = .updateFailed }
+        } while syncConnected && syncAgain && !Task.isCancelled
+    }
+
+    private func syncSchoolProfile() async throws {
+        guard signedIn, !signingOut else { return }
+        let current = profileSyncGeneration
+        let (host, schoolName, user) = (server, school, username)
+        let id = ProfileSync.profileId(server: host, school: schoolName, user: user)
+        let grades = GradeBookStore()
+        let plan = PlannerStore()
+        let sentGrades = try grades.snapshot(server: host, school: schoolName, username: user)
+        let sentPlan = try plan.snapshot(server: host, school: schoolName, username: user)
+        let sent = try ProfileSync.values(book: sentGrades.value, planner: sentPlan.value)
+        let edited = sentGrades.editedAt.merging(sentPlan.editedAt, uniquingKeysWith: max)
+        let merged = try await settingsSync.syncProfile(id: id, local: sent, editedAt: edited)
+        guard current == profileSyncGeneration, signedIn, syncConnected, !Task.isCancelled else { return }
+        let latestGrades = try grades.snapshot(server: host, school: schoolName, username: user)
+        let latestPlan = try plan.snapshot(server: host, school: schoolName, username: user)
+        if latestGrades.value != sentGrades.value || latestPlan.value != sentPlan.value ||
+            latestGrades.editedAt != sentGrades.editedAt || latestPlan.editedAt != sentPlan.editedAt {
+            syncAgain = true
+            return
+        }
+        let updated = try ProfileSync.apply(merged, currentBook: sentGrades.value)
+        var changed = false
+        defer { if changed { profileSyncRevision += 1 } }
+        if updated.book != latestGrades.value {
+            try grades.save(updated.book, server: host, school: schoolName, username: user, recordEdits: false)
+            changed = true
+        }
+        if updated.planner != latestPlan.value {
+            try plan.save(updated.planner, server: host, school: schoolName, username: user, recordEdits: false)
+            changed = true
+        }
     }
 
     private func signIn() async {
@@ -356,10 +403,12 @@ struct SchoolView: View {
             if remember { try CredentialVault.save(login) } else { try CredentialVault.clear() }
             connected = true
             signedIn = true
+            profileSyncGeneration = UUID()
             PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
             let eduvidual = prepareEduvidualRestore()
             await loadWeek()
             await restoreEduvidual(eduvidual)
+            if syncConnected { await syncLanguage() }
         } catch {
             connected = false
             self.error = tr("Anmeldung fehlgeschlagen.", "Sign-in failed.")
@@ -369,7 +418,8 @@ struct SchoolView: View {
     private func signOut() async {
         guard !busy else { return }
         busy = true
-        defer { busy = false }
+        signingOut = true
+        defer { busy = false; signingOut = false }
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
             try EduvidualVault.clear(profile: eduvidualProfile)
@@ -381,6 +431,7 @@ struct SchoolView: View {
         }
         timetableCache.clear(server: server, school: school, username: username)
         courseCacheScope?.invalidate()
+        profileSyncGeneration = UUID()
         await PlannerReminderScheduler.shared.clear(profile: eduvidualProfile)
         await client.signOut()
         connected = false; cachedAt = nil
