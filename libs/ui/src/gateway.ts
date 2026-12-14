@@ -116,6 +116,7 @@ export interface SchoolGateway {
     assignmentId: number,
     text: string,
   ): Promise<void>;
+  eduAddFirstFile?(courseId: number, assignmentId: number, name: string, bytes: number[]): Promise<void>;
   eduSubmit(
     courseId: number,
     assignmentId: number,

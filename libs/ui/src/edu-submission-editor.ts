@@ -35,6 +35,10 @@ const messages = {
     uncertain:
       "Das Ergebnis ist unklar. Prüfe den Status in Eduvidual, bevor du es erneut versuchst.",
     reload: "Status erneut laden",
+    file: "Erste Datei hinzufügen (max. 5 MB)",
+    fileUnavailable: "Datei-Upload ist nur für Aufgaben ohne vorhandene Dateien verfügbar.",
+    fileSave: "Datei als Entwurf speichern",
+    fileInvalid: "Wähle eine nicht leere Datei bis 5 MB.",
   },
   en: {
     title: "Online text",
@@ -58,6 +62,10 @@ const messages = {
     uncertain:
       "The result is uncertain. Check the status in Eduvidual before trying again.",
     reload: "Reload status",
+    file: "Add the first file (max 5 MB)",
+    fileUnavailable: "File upload is available only for assignments without existing files.",
+    fileSave: "Save file as draft",
+    fileInvalid: "Choose a non-empty file up to 5 MB.",
   },
 } as const;
 
@@ -115,10 +123,18 @@ function plainText(document: Document, html: string): string {
         <button
           type="button"
           (click)="save()"
-          [disabled]="busy || uncertain || text === savedText"
+          [disabled]="busy || uncertain || !!selectedFile || text === savedText"
         >
           {{ t.save }}
         </button>
+      </ng-container>
+      <ng-container *ngIf="loaded && gateway.eduAddFirstFile">
+        <p *ngIf="!canAddFile">{{ t.fileUnavailable }}</p>
+        <div *ngIf="canAddFile">
+          <label>{{ t.file }} <input #fileInput type="file" (change)="selectFile($event)" [disabled]="busy || uncertain || text !== savedText" /></label>
+          <button type="button" (click)="saveFile()" [disabled]="busy || uncertain || text !== savedText || !selectedFile">{{ t.fileSave }}</button>
+          <button *ngIf="selectedFile" type="button" (click)="selectedFile = null; fileInput.value = ''" [disabled]="busy">{{ t.cancel }}</button>
+        </div>
       </ng-container>
       <ng-container *ngIf="loaded && canSubmit">
         <p *ngIf="text !== savedText">{{ t.unsaved }}</p>
@@ -144,6 +160,7 @@ function plainText(document: Document, html: string): string {
             busy ||
             uncertain ||
             text !== savedText ||
+            selectedFile ||
             !statementAccepted
           "
         >
@@ -158,6 +175,7 @@ function plainText(document: Document, html: string): string {
               busy ||
               uncertain ||
               text !== savedText ||
+              selectedFile ||
               !statementAccepted
             "
           >
@@ -172,7 +190,7 @@ function plainText(document: Document, html: string): string {
         *ngIf="!busy"
         type="button"
         (click)="load()"
-        [disabled]="!uncertain && loaded && text !== savedText"
+        [disabled]="!uncertain && loaded && (text !== savedText || !!selectedFile)"
       >
         {{ t.reload }}
       </button>
@@ -184,7 +202,7 @@ export class EduSubmissionEditor implements OnChanges {
   @Input({ required: true }) assignmentId = 0;
   @Input() locale: "de" | "en" = "de";
   @Output() changed = new EventEmitter<void>();
-  private readonly gateway = inject(SCHOOL_GATEWAY);
+  readonly gateway = inject(SCHOOL_GATEWAY);
   private readonly document = inject(DOCUMENT);
   private request = 0;
   private rawStatement: string | null = null;
@@ -192,6 +210,8 @@ export class EduSubmissionEditor implements OnChanges {
   loaded = false;
   uncertain = false;
   canEdit = false;
+  canAddFile = false;
+  selectedFile: File | null = null;
   canSubmit = false;
   requiresStatement = false;
   statement = false;
@@ -219,6 +239,7 @@ export class EduSubmissionEditor implements OnChanges {
     this.rawStatement = null;
     this.uncertain = false;
     this.confirming = false;
+    this.selectedFile = null;
     try {
       const [data, status] = await Promise.all([
         this.gateway.eduDetail("assignments", this.courseId),
@@ -260,6 +281,10 @@ export class EduSubmissionEditor implements OnChanges {
       this.savedText = this.text;
       const drafts = one(assignment["submissiondrafts"]);
       this.canEdit = drafts && enabled && last["canedit"] === true;
+      const fileEnabled = configs.some((c) => c["subtype"] === "assignsubmission" && c["plugin"] === "file" && c["name"] === "enabled" && one(c["value"]));
+      const filePlugin = list(submission["plugins"]).find((p) => p["type"] === "file");
+      const fileArea = list(filePlugin?.["fileareas"]).find((a) => a["area"] === "submission_files");
+      this.canAddFile = drafts && fileEnabled && last["canedit"] === true && Array.isArray(fileArea?.["files"]) && fileArea["files"].length === 0;
       this.canSubmit = drafts && last["cansubmit"] === true;
       this.requiresStatement = one(assignment["requiresubmissionstatement"]);
       const rawStatement = assignment["submissionstatement"];
@@ -280,6 +305,7 @@ export class EduSubmissionEditor implements OnChanges {
       !this.canEdit ||
       this.busy ||
       this.uncertain ||
+      this.selectedFile !== null ||
       this.text === this.savedText
     )
       return;
@@ -290,8 +316,43 @@ export class EduSubmissionEditor implements OnChanges {
     try {
       await this.gateway.eduSaveDraft(this.courseId, this.assignmentId, text);
       if (request !== this.request) return;
-      this.savedText = text;
       await this.load();
+      if (this.request !== request + 1) return;
+      // A successful write response alone does not prove that Moodle stored
+      // the draft. Reload and compare before reporting success.
+      if (!this.loaded || this.savedText !== text) {
+        this.uncertain = true;
+        this.notice = this.t.uncertain;
+        return;
+      }
+      this.notice = this.t.saved;
+      this.changed.emit();
+    } catch (error) {
+      if (request === this.request) this.handleWriteError(error);
+    } finally {
+      if (request === this.request) this.busy = false;
+    }
+  }
+  selectFile(event: Event) {
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    this.selectedFile = file && file.size > 0 && file.size <= 5 * 1024 * 1024 ? file : null;
+    this.notice = file && !this.selectedFile ? this.t.fileInvalid : "";
+  }
+  async saveFile() {
+    const file = this.selectedFile;
+    const upload = this.gateway.eduAddFirstFile;
+    if (!file || !upload || !this.loaded || !this.canAddFile || this.busy || this.uncertain || this.text !== this.savedText) return;
+    const request = this.request;
+    this.busy = true;
+    this.notice = "";
+    try {
+      const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+      if (request !== this.request) return;
+      await upload.call(this.gateway, this.courseId, this.assignmentId, file.name, bytes);
+      if (request !== this.request) return;
+      await this.load();
+      if (this.request !== request + 1) return;
+      if (!this.loaded) { this.uncertain = true; this.notice = this.t.uncertain; return; }
       this.notice = this.t.saved;
       this.changed.emit();
     } catch (error) {
@@ -308,6 +369,7 @@ export class EduSubmissionEditor implements OnChanges {
       this.busy ||
       this.uncertain ||
       this.text !== this.savedText ||
+      this.selectedFile !== null ||
       !this.statementAccepted
     )
       return;

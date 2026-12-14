@@ -551,7 +551,28 @@ async fn edu_detail(
         }
         _ => return Err("Unbekannter Bereich.".into()),
     };
-    result.map_err(safe_error)
+    let mut result = result.map_err(safe_error)?;
+    if kind == "submission" {
+        redact_file_urls(&mut result);
+    }
+    Ok(result)
+}
+
+fn redact_file_urls(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            object.remove("fileurl");
+            for value in object.values_mut() {
+                redact_file_urls(value);
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                redact_file_urls(value);
+            }
+        }
+        _ => {}
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -723,6 +744,102 @@ fn confirmed_write(value: &Value) -> bool {
         .as_array()
         .or_else(|| value.get("warnings").and_then(Value::as_array))
         .is_some_and(|warnings| warnings.is_empty())
+}
+// Require the explicit Moodle file area. Missing data must never be treated
+// as an empty submission, since saving a new file list replaces existing files.
+fn submission_files(status: &Value) -> Option<&Vec<Value>> {
+    let last = status.get("lastattempt")?;
+    let submission = last
+        .get("submission")
+        .or_else(|| last.get("teamsubmission"))?;
+    let plugin = submission
+        .get("plugins")?
+        .as_array()?
+        .iter()
+        .find(|p| p.get("type").and_then(Value::as_str) == Some("file"))?;
+    let area = plugin
+        .get("fileareas")?
+        .as_array()?
+        .iter()
+        .find(|a| a.get("area").and_then(Value::as_str) == Some("submission_files"))?;
+    area.get("files")?.as_array()
+}
+fn file_edit_allowed(assignment: &Value, status: &Value) -> bool {
+    let enabled = assignment
+        .get("configs")
+        .and_then(Value::as_array)
+        .is_some_and(|configs| {
+            configs.iter().any(|c| {
+                c.get("subtype").and_then(Value::as_str) == Some("assignsubmission")
+                    && c.get("plugin").and_then(Value::as_str) == Some("file")
+                    && c.get("name").and_then(Value::as_str) == Some("enabled")
+                    && moodle_one(c.get("value"))
+            })
+        });
+    moodle_one(assignment.get("submissiondrafts"))
+        && enabled
+        && status
+            .pointer("/lastattempt/canedit")
+            .and_then(Value::as_bool)
+            == Some(true)
+        && submission_files(status).is_some_and(|files| files.is_empty())
+}
+#[tauri::command]
+async fn edu_add_first_file(
+    course_id: i64,
+    assignment_id: i64,
+    name: String,
+    bytes: Vec<u8>,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    const MAX_FILE: usize = 5 * 1024 * 1024;
+    if name.is_empty()
+        || name.len() > 255
+        || name == "."
+        || name == ".."
+        || name
+            .chars()
+            .any(|c| c.is_control() || c == '/' || c == '\\')
+        || bytes.is_empty()
+        || bytes.len() > MAX_FILE
+    {
+        return Err("input".into());
+    }
+    let _operation = state.edu_writes.lock().await;
+    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
+    let (assignment, status) = edu_write_context(&client, course_id, assignment_id).await?;
+    if !file_edit_allowed(&assignment, &status) {
+        return Err("permission".into());
+    }
+    let size = bytes.len() as u64;
+    let item = client
+        .upload_draft(vec![(name.clone(), bytes)])
+        .await
+        .map_err(|_| "uncertain")?;
+    let (assignment, status) = edu_write_context(&client, course_id, assignment_id).await?;
+    if !file_edit_allowed(&assignment, &status) {
+        return Err("permission".into());
+    }
+    let response = client
+        .save_submission(assignment_id, None, Some(item))
+        .await
+        .map_err(|_| "uncertain")?;
+    if !confirmed_write(&response) {
+        return Err("uncertain".into());
+    }
+    let status = client
+        .submission_status(assignment_id)
+        .await
+        .map_err(|_| "uncertain")?;
+    let verified = submission_files(&status).is_some_and(|files| {
+        files.len() == 1
+            && files[0].get("filename").and_then(Value::as_str) == Some(name.as_str())
+            && files[0].get("filesize").and_then(Value::as_u64) == Some(size)
+    });
+    if !verified {
+        return Err("uncertain".into());
+    }
+    Ok(())
 }
 #[tauri::command]
 async fn edu_save_draft(
@@ -923,6 +1040,7 @@ fn main() {
             edu_notifications,
             edu_mark_read,
             edu_save_draft,
+            edu_add_first_file,
             edu_submit,
             sync_documents,
             autostart_enabled,
@@ -934,6 +1052,22 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn file_upload_requires_an_explicit_empty_file_area_and_permission() {
+        use super::*;
+        let assignment = json!({"submissiondrafts": 1, "configs": [{"subtype":"assignsubmission", "plugin":"file", "name":"enabled", "value":"1"}]});
+        // Shape mirrors test/eduvidual_write_test.dart's Moodle status fixture.
+        let mut status = json!({"lastattempt":{"canedit":true,"submission":{"plugins":[{"type":"file","fileareas":[{"area":"submission_files","files":[]}]}]}}});
+        assert!(file_edit_allowed(&assignment, &status));
+        status["lastattempt"]["submission"]["plugins"][0]["fileareas"][0]["files"] =
+            json!([{"filename":"alt.pdf", "filesize":3}]);
+        assert!(!file_edit_allowed(&assignment, &status));
+        status["lastattempt"]["submission"]["plugins"][0]["fileareas"][0]["files"] = Value::Null;
+        assert!(!file_edit_allowed(&assignment, &status));
+        status["lastattempt"]["submission"]["plugins"][0]["fileareas"][0]["files"] = json!([]);
+        status["lastattempt"]["canedit"] = json!(false);
+        assert!(!file_edit_allowed(&assignment, &status));
+    }
     use super::*;
 
     #[test]
