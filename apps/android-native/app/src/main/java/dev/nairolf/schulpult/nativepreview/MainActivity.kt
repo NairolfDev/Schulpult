@@ -91,7 +91,7 @@ private data class Copy(val english: Boolean) {
 }
 
 private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
-private enum class SchoolSection { TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES }
+private enum class SchoolSection { TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, SEARCH }
 
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -534,6 +534,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     TextButton(onClick = { section = SchoolSection.ABSENCES }, enabled = !busy) {
                         Text(text("Fehlzeiten", "Absences"))
                     }
+                    TextButton(onClick = { section = SchoolSection.SEARCH }, enabled = !busy) {
+                        Text(text("Suche", "Search"))
+                    }
                     TextButton(enabled = !busy, onClick = {
                         profile?.let { cache.clear(it) }
                         disconnectEduvidual()
@@ -577,9 +580,41 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }) { Text(text("Abmelden", "Sign out")) }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (section == SchoolSection.PLANNER) {
+                if (section == SchoolSection.SEARCH) {
                     profileStores?.let { stores ->
-                        NativePlannerScreen(stores.planner, english, syncedRevision) { plannerRevision++; requestSync() }
+                        val sources = remember(stores, lessons, courses, plannerRevision, syncedRevision, english) {
+                            NativeSearch.Sources(
+                                todos = stores.planner.tasks().map { NativeSearch.Todo(it.optString("id"), it.optString("title"), it.optString("subject"), it.optString("note"), it.optBoolean("done")) },
+                                lessons = lessons, courses = courses.orEmpty(), notes = stores.planner.notes().filterKeys(NativeNotes::isNote), grades = stores.book.entries(),
+                                shortcuts = listOf(
+                                    NativeSearch.Shortcut(text("Stundenplan", "Timetable"), "timetable"), NativeSearch.Shortcut("Eduvidual", "courses"),
+                                    NativeSearch.Shortcut(text("Planer", "Planner"), "planner", "aufgaben tasks notizen notes"),
+                                    NativeSearch.Shortcut(text("Noten", "Grades"), "grades", "notenverlauf csv schluessel"),
+                                    NativeSearch.Shortcut(text("Fehlzeiten", "Absences"), "absences", "entschuldigung"),
+                                ),
+                            )
+                        }
+                        NativeSearchScreen(sources, english) { hit ->
+                            section = when (hit.target) {
+                                "courses" -> SchoolSection.COURSES; "planner" -> SchoolSection.PLANNER
+                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; else -> SchoolSection.TIMETABLE
+                            }
+                            val day = hit.date?.let { runCatching { LocalDate.parse(it.toString(), java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
+                            if (day != null && section == SchoolSection.TIMETABLE) {
+                                val selected = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                                if (selected != week) {
+                                    week = selected
+                                    showCachedWeek(selected)
+                                    busy = true
+                                    error = ""
+                                    scope.launch { try { loadWeek() } finally { busy = false } }
+                                }
+                            }
+                        }
+                    }
+                } else if (section == SchoolSection.PLANNER) {
+                    profileStores?.let { stores ->
+                        NativePlannerScreen(stores.planner, english, syncedRevision, lessons) { plannerRevision++; requestSync() }
                     }
                 } else if (section == SchoolSection.GRADES) {
                     profileStores?.let { stores ->
