@@ -543,6 +543,7 @@ fn local_ollama_endpoint(input: &str) -> Option<reqwest::Url> {
 }
 
 #[cfg(test)]
+#[allow(clippy::type_complexity)]
 mod tests {
     use super::*;
     use crate::service::{google::Transport, state::SCHEMA};

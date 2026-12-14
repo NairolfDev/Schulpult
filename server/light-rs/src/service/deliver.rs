@@ -30,10 +30,12 @@ fn target(input: &str) -> Option<(reqwest::Url, String)> {
 }
 
 pub(super) fn deliver(conn: &Connection) -> Result<()> {
-    let Ok(configured) = std::env::var("SCHULPULT_NTFY_URL") else {
-        return Ok(());
-    };
-    deliver_to(conn, &configured)
+    deliver_configured(conn, std::env::var("SCHULPULT_NTFY_URL").ok().as_deref())
+}
+
+/// Ohne Adresse bleibt alles lokal.
+fn deliver_configured(conn: &Connection, configured: Option<&str>) -> Result<()> {
+    configured.map_or(Ok(()), |url| deliver_to(conn, url))
 }
 
 fn deliver_to(conn: &Connection, configured: &str) -> Result<()> {
@@ -79,13 +81,109 @@ fn deliver_to(conn: &Connection, configured: &str) -> Result<()> {
 }
 
 #[cfg(test)]
+#[allow(clippy::type_complexity)]
 mod tests {
     use super::*;
     use axum::{extract::State, http::StatusCode, routing::post, Json, Router};
     use serde_json::Value;
     use std::sync::{Arc, Mutex};
 
-    type Seen = Arc<Mutex<Vec<Value>>>;
+    /// Lokaler ntfy-Ersatz: merkt sich alle Anfragen und antwortet mit dem eingestellten Status.
+    struct Server {
+        url: String,
+        seen: Arc<Mutex<Vec<Value>>>,
+        status: Arc<Mutex<u16>>,
+        stop: Option<tokio::sync::oneshot::Sender<()>>,
+        thread: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl Server {
+        fn start(status: u16) -> Self {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/thema", listener.local_addr().unwrap());
+            listener.set_nonblocking(true).unwrap();
+            let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+            let status = Arc::new(Mutex::new(status));
+            let (stop, stopped) = tokio::sync::oneshot::channel();
+            let state = (seen.clone(), status.clone());
+            let thread = std::thread::spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(async {
+                        let router = Router::new()
+                            .route(
+                                "/",
+                                post(
+                                    |State((seen, status)): State<(
+                                        Arc<Mutex<Vec<Value>>>,
+                                        Arc<Mutex<u16>>,
+                                    )>,
+                                     Json(body): Json<Value>| async move {
+                                        seen.lock().unwrap().push(body);
+                                        StatusCode::from_u16(*status.lock().unwrap()).unwrap()
+                                    },
+                                ),
+                            )
+                            .with_state(state);
+                        axum::serve(tokio::net::TcpListener::from_std(listener).unwrap(), router)
+                            .with_graceful_shutdown(async {
+                                let _ = stopped.await;
+                            })
+                            .await
+                            .unwrap();
+                    });
+            });
+            Self {
+                url,
+                seen,
+                status,
+                stop: Some(stop),
+                thread: Some(thread),
+            }
+        }
+
+        fn requests(&self) -> Vec<Value> {
+            self.seen.lock().unwrap().clone()
+        }
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.stop.take().unwrap().send(());
+            let _ = self.thread.take().unwrap().join();
+        }
+    }
+
+    fn db(messages: &[(&str, &str)]) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(super::super::state::SCHEMA).unwrap();
+        for (title, message) in messages {
+            conn.execute(
+                "INSERT INTO outbox(title,message) VALUES(?,?)",
+                [title, message],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    fn open(conn: &Connection) -> i64 {
+        conn.query_row("SELECT count(*) FROM outbox WHERE delivered=0", [], |r| {
+            r.get(0)
+        })
+        .unwrap()
+    }
+
+    fn logged(conn: &Connection) -> Vec<String> {
+        conn.prepare("SELECT message FROM log ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
 
     #[test]
     fn target_accepts_https_topics_and_local_http_only() {
@@ -108,85 +206,94 @@ mod tests {
     }
 
     #[test]
-    fn delivers_pending_messages_once_and_retries_failures() {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(super::super::state::SCHEMA).unwrap();
-        conn.execute(
-            "INSERT INTO outbox(title,message) VALUES('Schulpult · Test','Hallo')",
-            [],
-        )
-        .unwrap();
-        let seen: Seen = Arc::default();
-        let fail = Arc::new(Mutex::new(true));
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}/thema", listener.local_addr().unwrap());
-        listener.set_nonblocking(true).unwrap();
-        let (stop, stopped) = tokio::sync::oneshot::channel();
-        let (s, f) = (seen.clone(), fail.clone());
-        let fixture = std::thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(async {
-                    let router = Router::new()
-                        .route(
-                            "/",
-                            post(
-                                |State((seen, fail)): State<(
-                                    Arc<Mutex<Vec<Value>>>,
-                                    Arc<Mutex<bool>>,
-                                )>,
-                                 Json(body): Json<Value>| async move {
-                                    if *fail.lock().unwrap() {
-                                        return StatusCode::INTERNAL_SERVER_ERROR;
-                                    }
-                                    seen.lock().unwrap().push(body);
-                                    StatusCode::OK
-                                },
-                            ),
-                        )
-                        .with_state((s, f));
-                    axum::serve(tokio::net::TcpListener::from_std(listener).unwrap(), router)
-                        .with_graceful_shutdown(async {
-                            let _ = stopped.await;
-                        })
-                        .await
-                        .unwrap();
-                });
-        });
-        deliver_to(&conn, &base).unwrap();
-        let open: i64 = conn
-            .query_row("SELECT count(*) FROM outbox WHERE delivered=0", [], |r| {
-                r.get(0)
-            })
-            .unwrap();
-        assert_eq!(open, 1);
-        *fail.lock().unwrap() = false;
-        deliver_to(&conn, &base).unwrap();
-        deliver_to(&conn, &base).unwrap();
-        stop.send(()).unwrap();
-        fixture.join().unwrap();
-        let seen = seen.lock().unwrap();
-        assert_eq!(seen.len(), 1);
+    fn delivers_in_order_as_ntfy_json_and_only_once() {
+        let server = Server::start(200);
+        let conn = db(&[("Schulpult · Test", "Hallo"), ("Zwei", "Welt")]);
+        deliver_to(&conn, &server.url).unwrap();
+        deliver_to(&conn, &server.url).unwrap();
+        assert_eq!(open(&conn), 0);
         assert_eq!(
-            seen[0],
-            json!({"topic":"thema","title":"Schulpult · Test","message":"Hallo"})
+            server.requests(),
+            [
+                json!({"topic":"thema","title":"Schulpult · Test","message":"Hallo"}),
+                json!({"topic":"thema","title":"Zwei","message":"Welt"}),
+            ]
         );
     }
 
     #[test]
+    fn server_error_keeps_message_open_logs_it_and_retries_next_run() {
+        let server = Server::start(500);
+        let conn = db(&[("a", "1"), ("b", "2")]);
+        deliver_to(&conn, &server.url).unwrap();
+        // Nach dem ersten Fehler wird abgebrochen: genau eine Anfrage, nichts zugestellt.
+        assert_eq!(server.requests().len(), 1);
+        assert_eq!(open(&conn), 2);
+        assert_eq!(
+            logged(&conn),
+            ["Benachrichtigung konnte nicht zugestellt werden."]
+        );
+        *server.status.lock().unwrap() = 204;
+        deliver_to(&conn, &server.url).unwrap();
+        assert_eq!(open(&conn), 0);
+        assert_eq!(server.requests().len(), 3);
+    }
+
+    #[test]
+    fn non_success_statuses_and_redirects_are_not_delivered() {
+        for status in [302, 404, 199] {
+            let server = Server::start(status);
+            let conn = db(&[("a", "1")]);
+            deliver_to(&conn, &server.url).unwrap();
+            assert_eq!(open(&conn), 1, "{status}");
+        }
+    }
+
+    #[test]
+    fn unreachable_server_is_an_error_case_not_a_crash() {
+        let url = {
+            let server = Server::start(200);
+            server.url.clone()
+        }; // Server beendet: Verbindung wird abgelehnt
+        let conn = db(&[("a", "1")]);
+        deliver_to(&conn, &url).unwrap();
+        assert_eq!(open(&conn), 1);
+        assert_eq!(logged(&conn).len(), 1);
+    }
+
+    #[test]
+    fn nothing_is_sent_without_configured_url() {
+        let server = Server::start(200);
+        let conn = db(&[("a", "1")]);
+        deliver_configured(&conn, None).unwrap();
+        assert!(server.requests().is_empty());
+        assert_eq!(open(&conn), 1);
+        assert!(logged(&conn).is_empty());
+        deliver_configured(&conn, Some(&server.url)).unwrap();
+        assert_eq!((server.requests().len(), open(&conn)), (1, 0));
+    }
+
+    #[test]
     fn invalid_address_sends_nothing() {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(super::super::state::SCHEMA).unwrap();
-        conn.execute("INSERT INTO outbox(title,message) VALUES('a','b')", [])
-            .unwrap();
+        let server = Server::start(200);
+        let conn = db(&[("a", "b")]);
+        // Gleicher Host, aber https-Pflicht für Nicht-Lokales: externe http-Adresse wird abgelehnt.
         deliver_to(&conn, "http://example.com/t").unwrap();
-        let open: i64 = conn
-            .query_row("SELECT count(*) FROM outbox WHERE delivered=0", [], |r| {
-                r.get(0)
-            })
-            .unwrap();
-        assert_eq!(open, 1);
+        deliver_to(&conn, &format!("{}?x=1", server.url)).unwrap();
+        assert!(server.requests().is_empty());
+        assert_eq!(open(&conn), 1);
+        assert_eq!(logged(&conn), ["Benachrichtigungsadresse ist ungültig."; 2]);
+    }
+
+    #[test]
+    fn at_most_twenty_messages_per_run() {
+        let server = Server::start(200);
+        let rows: Vec<(String, String)> = (0..25).map(|i| (format!("t{i}"), "m".into())).collect();
+        let conn = db(&rows
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect::<Vec<_>>());
+        deliver_to(&conn, &server.url).unwrap();
+        assert_eq!((server.requests().len(), open(&conn)), (20, 5));
     }
 }

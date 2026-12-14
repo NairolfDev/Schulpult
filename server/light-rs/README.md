@@ -25,7 +25,11 @@ Für die optionale Ollama-Klassifizierung gelten weiterhin `QWEN_MODEL_FILE` und
 
 Meldungen (Fristen, Abendübersicht, Fehler) landen zuerst in der lokalen Warteschlange. Ist `SCHULPULT_NTFY_URL` gesetzt, etwa `https://ntfy.example.org/mein-geheimes-thema`, stellen `worker` und `dispatch` offene Meldungen per ntfy-JSON an diesen Dienst zu. Erlaubt sind `https` oder `http` nur für `localhost`/`127.0.0.1`; Zugangsdaten, Query und Unterpfade werden abgelehnt, Weiterleitungen und Proxys nicht verfolgt. Der Themenname dient als Geheimnis und gehört nicht in Logs oder Berichte. Eine Meldung gilt erst nach einer 2xx-Antwort als zugestellt und wird sonst beim nächsten Lauf erneut versucht. Ohne die Variable verlässt nichts den Rechner. Mitteilungstexte enthalten Schulinhalte; den Zieldienst bewusst wählen.
 
-Das Panel zeigt Englisch, wenn der Browser `en` als bevorzugte Sprache sendet, sonst Deutsch.
+## Kalenderänderungen
+
+Wie in `server/light/` schreibt der Dienst nur in den eigenen Kalender „Schule“ und die Aufgabenliste „Schule“ und kennt genau drei Änderungen: Neu anlegen (mit stabiler, aus Kalender und Schlüssel abgeleiteter Ereigniskennung), Aktualisieren und Übernehmen eines unmarkierten Alteintrags (beides per `PATCH` ohne neue Kennung). Löschen, Verschieben in andere Kalender und das Ändern fremder Einträge gibt es bewusst nicht; unklare Treffer bleiben als „Prüfung“ stehen. Termine mit Beginn vor Ende sind zeitgebunden (Europe/Vienna), alle anderen ganztägig. Priorität und Kategorie stehen in der Beschreibung.
+
+Das Panel zeigt Englisch, wenn der Browser `en` als bevorzugte Sprache sendet, sonst Deutsch. Dasselbe gilt für Fehler- und Protokolltexte; ein Test stellt sicher, dass jeder feste deutsche Text eine englische Entsprechung hat.
 
 ## Vorhandene Zuordnungen übernehmen
 

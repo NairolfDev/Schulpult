@@ -193,6 +193,7 @@ fn numeric_reference(text: &str) -> Option<(usize, Option<char>)> {
         replacement,
     ))
 }
+#[allow(clippy::too_many_arguments)] // ponytail: Parameter bewusst flach, Aufrufe stehen alle in diesem Modul
 fn add(
     items: &mut Vec<Value>,
     source: &str,
