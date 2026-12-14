@@ -81,4 +81,53 @@ class WearPayloadTest {
         assertNull(WearPayload.parse(data.toString(), zone)?.absence)
         assertEquals(first.start, WearPayload.parse(data.toString(), zone)?.lessons?.first()?.start)
     }
+
+    private val noon = LocalDateTime.parse("2026-11-25T12:00").atZone(zone).toInstant().toEpochMilli()
+    private val hour = 3_600_000L
+    private fun snap(extra: String = "", lessons: String = "", at: String = "2026-11-25T08:00") =
+        WearPayload.parse("""{"v":1,"at":"$at","lang":"de","days":[{"date":"2026-11-25","lessons":[$lessons]}]$extra}""", zone)!!
+    private val lesson = """{"s":"2026-11-25T13:00","e":"2026-11-25T13:50","sub":"M","name":"Mathe"}"""
+
+    @Test fun statusCoversCurrentEmptyStaleAndOfflineData() {
+        val full = snap(lessons = lesson)
+        assertEquals(WearStatus.CURRENT, full.status(noon))
+        assertEquals(WearStatus.CURRENT, full.status(noon, true))
+        assertEquals(WearStatus.CURRENT, full.status(noon, null))
+        assertEquals(WearStatus.PHONE_OFFLINE, full.status(noon, false))
+        assertEquals(WearStatus.STALE, full.status(noon + 40 * hour, true))
+        assertEquals(WearStatus.PHONE_OFFLINE, full.status(noon + 40 * hour, false))
+        assertTrue(snap().isCleared)
+        assertFalse(snap(lessons = lesson).isCleared)
+        assertEquals(WearStatus.TRANSFER_OFF, snap(""","off":1""").status(noon, false))
+        assertFalse(snap(""","exam":{"date":"2026-11-30","sub":"M"}""").isCleared)
+    }
+
+    @Test fun notesAndBadgesFollowTheStatusInBothLanguages() {
+        val de = WearTexts("de")
+        val en = WearTexts("en")
+        for (status in WearStatus.values()) {
+            assertEquals(status == WearStatus.CURRENT, de.note(status) == null)
+            assertEquals(status == WearStatus.CURRENT, de.badge(status) == null)
+        }
+        assertEquals("Handy nicht verbunden. Gespeicherter Stand.", de.note(WearStatus.PHONE_OFFLINE))
+        assertEquals("Phone not connected. Saved snapshot.", en.note(WearStatus.PHONE_OFFLINE))
+        assertEquals("Phone offline", en.badge(WearStatus.PHONE_OFFLINE))
+    }
+
+    @Test fun lessonStateIsTheSameForCurrentAndStaleData() {
+        val full = snap(lessons = lesson)
+        val at = LocalDateTime.parse("2026-11-25T13:10").atZone(zone).toInstant().toEpochMilli()
+        assertEquals("M", full.at(at).current?.subject)
+        assertNull(snap().at(at).current)
+        assertNull(snap().at(at).next)
+    }
+
+    @Test fun signOutMarkerReplacesOldDataButOlderMarkerDoesNot() {
+        val old = snap(lessons = lesson, at = "2026-11-25T08:00")
+        val marker = snap(at = "2026-11-25T09:00")
+        assertTrue(WearPayload.accepts(old, marker))
+        assertTrue(marker.isCleared)
+        assertFalse(WearPayload.accepts(marker, snap(lessons = lesson, at = "2026-11-25T07:00")))
+        assertTrue(WearPayload.accepts(marker, snap(lessons = lesson, at = "2026-11-25T10:00")))
+    }
 }
