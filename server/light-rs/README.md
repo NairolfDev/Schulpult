@@ -21,6 +21,12 @@ Den separaten Befehl `schulpult-light dispatch` beispielsweise minütlich durch 
 
 Für die optionale Ollama-Klassifizierung gelten weiterhin `QWEN_MODEL_FILE` und `OLLAMA_URL`. Die Funktion übermittelt Kategorie, Titel, Beschreibung und Datum neuer Einträge an den konfigurierten Dienst über eine lokale oder private IP-Adresse. Der HTTP-Client folgt dabei keinem Proxy und keinen Weiterleitungen.
 
+## Benachrichtigungen zustellen
+
+Meldungen (Fristen, Abendübersicht, Fehler) landen zuerst in der lokalen Warteschlange. Ist `SCHULPULT_NTFY_URL` gesetzt, etwa `https://ntfy.example.org/mein-geheimes-thema`, stellen `worker` und `dispatch` offene Meldungen per ntfy-JSON an diesen Dienst zu. Erlaubt sind `https` oder `http` nur für `localhost`/`127.0.0.1`; Zugangsdaten, Query und Unterpfade werden abgelehnt, Weiterleitungen und Proxys nicht verfolgt. Der Themenname dient als Geheimnis und gehört nicht in Logs oder Berichte. Eine Meldung gilt erst nach einer 2xx-Antwort als zugestellt und wird sonst beim nächsten Lauf erneut versucht. Ohne die Variable verlässt nichts den Rechner. Mitteilungstexte enthalten Schulinhalte; den Zieldienst bewusst wählen.
+
+Das Panel zeigt Englisch, wenn der Browser `en` als bevorzugte Sprache sendet, sonst Deutsch.
+
 ## Vorhandene Zuordnungen übernehmen
 
 Nach `init` und vor der Freigabe mit `schulpult-light import-mappings /pfad/zur/python/sync.sqlite3` Kalender- und Aufgabenzuordnungen übernehmen. `SCHULPULT_STATE` zeigt dabei auf das separate Rust-Verzeichnis. Für den Container die Python-Datenbank samt zugehörigen SQLite-Dateien im Quellverzeichnis schreibgeschützt einbinden. Der Import liest die Zuordnungstabelle, ergänzt fehlende Einträge und verwirft bei neuen Zuordnungen die alte Rust-Vorschau. Bestehende Zieleinträge bleiben erhalten. Die Ausgabe enthält die Anzahl der übernommenen Zuordnungen.

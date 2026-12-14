@@ -1,4 +1,5 @@
 use super::{
+    deliver::deliver,
     digest,
     google::Google,
     now, random_token,
@@ -88,7 +89,10 @@ pub(super) fn run(state: &State) -> Result<()> {
         Err(Error::Busy) => return Ok(()),
         Err(error) => return Err(error),
     };
-    run_locked(&mut state.db()?, now())
+    let mut conn = state.db()?;
+    let result = run_locked(&mut conn, now());
+    deliver(&conn)?;
+    result
 }
 
 fn dispatch_needed(conn: &Connection, time: DateTime<chrono_tz::Tz>) -> Result<bool> {
@@ -122,7 +126,7 @@ pub(super) fn dispatch(state: &State) -> Result<()> {
     if dispatch_needed(&conn, time)? {
         run_locked(&mut conn, time)?;
     }
-    Ok(())
+    deliver(&conn)
 }
 
 fn run_locked(conn: &mut Connection, time: DateTime<chrono_tz::Tz>) -> Result<()> {
