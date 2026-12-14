@@ -9,3 +9,10 @@ Das separate Schulpult-Sync-Konto gleicht die Sprache über das vorhandene Fires
 Auf macOS in diesem Verzeichnis `swift test` für die gemeinsamen Fixtures und `xcodegen generate` für das Xcode-Projekt ausführen. Die Schemes `SchulpultPhone` und `SchulpultWatch` bauen für ihre jeweiligen Simulatoren. Die Bundle-IDs dienen der Vorschau. Die Kopplung auf Geräten setzt eine separate Signaturkonfiguration voraus.
 
 Die Anmeldung liest WebUntis-QR-Codes lokal mit der Kamera oder übernimmt einen eingefügten `untis://setschool`-Link. Der Link enthält einen geheimen App-Schlüssel und sollte vertraulich behandelt werden.
+
+## Runde 2
+
+- Eduvidual-Dateiabgaben: Dateien hinzufügen, ersetzen und entfernen, als Entwurf speichern und nach eigener Bestätigung abgeben. Änderungen und Online-Text bleiben als AES-GCM-verschlüsselter Entwurf auf dem Gerät (Schlüssel im Schlüsselbund, nicht in Sicherungen) und werden nie automatisch hochgeladen. Beim Trennen von Eduvidual oder Abmelden werden die Entwürfe gelöscht.
+- Fehlzeiten zählen mit dem WebUntis-Zeitraster und ohne Ferien; fehlt das Raster, gilt die 50-Minuten-Näherung. Grenze, Frist und Erinnerungsschalter gehen im Format der Flutter-App in das Einstellungsdokument. Die Entschuldigung entsteht lokal als PDF zum Teilen oder Drucken.
+- Die Uhr löscht ihre lokale Kopie, wenn das Telefon abmeldet, den Uhrsync abschaltet oder Eduvidual trennt, und ignoriert danach verspätete ältere Stände.
+- Nichts davon ist mit echten Konten oder auf Geräten geprüft.
