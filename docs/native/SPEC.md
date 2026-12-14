@@ -65,6 +65,8 @@ Stand: Flutter-Referenz auf `main` bei `8edafcecea5c78248e88660da409085a8ece83ed
 
 ## Nachvollziehbarkeit und Abnahme
 
+Die [offenen Abnahmepunkte pro App](PARITY.md) ergänzen den Funktionsvertrag.
+
 Referenz: `lib/features/` für Screens und Aktionen. `lib/l10n/app_de.arb` und `app_en.arb` für Texte. `lib/state/` und `lib/core/services/` für Zustand, Cache, Erinnerungen und Plattformdienste. `packages/schulpult_school/` für Schulmodelle und Clients. `android/app/src/main/`, `apps/wear/`, `ios/UnitsWatch/` für Systemoberflächen. Für jede native Plattform sind die zutreffenden Zeilen mit Online-, Offline-, leerem, Fehler-, fehlender Berechtigung- und Mehrprofilzustand sowie Deutsch/Englisch zu prüfen. Ausnahmen und Betriebssystembeschränkungen müssen in den jeweiligen Implementierungs-PRs explizit nachgewiesen werden.
 
 ## Prüfbarkeit: UserSettings der Flutter-Referenz
