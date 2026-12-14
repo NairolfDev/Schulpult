@@ -31,6 +31,7 @@ struct SchoolView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var lessons: [SchoolLesson] = []
+    @State private var notesLesson: SchoolLesson?
     @State private var cachedAt: Date?
     @State private var connected = false
     private let timetableCache = TimetableCache()
@@ -160,7 +161,7 @@ struct SchoolView: View {
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
-            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, schoolName: school, username: username) }
+            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username) { Task { await syncLanguage() } } }
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
@@ -199,6 +200,7 @@ struct SchoolView: View {
             ForEach(groupedDates, id: \.self) { date in
                 Section(dayLabel(date)) {
                     ForEach(lessons.filter { $0.date == date }.sorted { $0.startTime < $1.startTime }, id: \.id) { lesson in
+                        Button { notesLesson = lesson } label: {
                         HStack(alignment: .top, spacing: 14) {
                             VStack(alignment: .leading) {
                                 Text(timeLabel(lesson.startTime)).bold()
@@ -215,12 +217,16 @@ struct SchoolView: View {
                                     Text(tr("Geändert", "Changed")).font(.caption).foregroundStyle(teal)
                                 }
                             }
-                        }.padding(.vertical, 3)
+                        }.padding(.vertical, 3).contentShape(Rectangle()) }.buttonStyle(.plain)
+                        .accessibilityHint(tr("Notizen zur Stunde öffnen", "Open lesson notes"))
                     }
                 }
             }
         }
         .navigationTitle(tr("Stundenplan", "Timetable"))
+        .sheet(item: $notesLesson) { lesson in
+            LessonNotesView(lesson: lesson, server: server, school: school, username: username, language: resolvedLanguage) { Task { await syncLanguage() } }
+        }
         .refreshable { if !busy { await loadWeek() } }
     }
 

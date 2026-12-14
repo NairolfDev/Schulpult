@@ -3,8 +3,13 @@ import SwiftUI
 struct UntisModulesView: View {
     let client: SchoolClient
     let language: String
+    var server = ""
     var schoolName = ""
     var username = ""
+    var profileChanged: () -> Void = {}
+    private let store = PlannerStore()
+    @State private var planner = PlannerData()
+    @State private var plannerError: String?
     @State private var module: UntisModule = .exams
     @State private var items: [UntisModuleItem] = []
     @State private var absenceEntries: [AbsenceEntry] = []
@@ -19,23 +24,58 @@ struct UntisModulesView: View {
             }.pickerStyle(.segmented)
             Text(module == .absences ? tr("Zeitraum: aktuelles Schuljahr", "Period: current school year") : tr("Zeitraum: sechs Monate vor bis sechs Monate nach heute", "Period: six months before to six months after today"))
                 .font(.caption).foregroundStyle(.secondary)
+            if let plannerError { Text(plannerError).font(.footnote).foregroundStyle(.red) }
             if loading { ProgressView() }
             else if let error { Text(error).foregroundStyle(.secondary) }
             else if module == .absences { AbsenceYearView(entries: absenceEntries, school: schoolCalendar, schoolName: schoolName, username: username, language: language) }
             else if items.isEmpty { Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).foregroundStyle(.secondary) }
             else {
                 ForEach(items) { item in
-                    VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .top) {
+                        if module == .homeworks, item.rawID > 0 { homeworkCheck(item) }
+                        VStack(alignment: .leading, spacing: 4) {
                         Text(item.title.isEmpty ? module.title(language) : item.title).font(.headline)
                         if item.date > 0 { Text(formatted(item.date)).font(.subheadline) }
                         ForEach(Array(item.details.enumerated()), id: \.offset) { _, detail in Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                            if module == .exams, item.rawID > 0, item.date > 0 { studyPlanRow(item) }
+                        }
                     }
                 }
             }
         }
         .navigationTitle(tr("WebUntis", "WebUntis"))
-        .task(id: module) { await load() }
+        .task(id: module) { planner = (try? store.load(server: server, school: schoolName, username: username)) ?? PlannerData(); await load() }
         .refreshable { await load() }
+    }
+    private func homeworkCheck(_ item: UntisModuleItem) -> some View {
+        let done = PlannerLogic.isHomeworkDone(planner, id: item.rawID, completedInUntis: item.completed)
+        return Button { savePlanner(PlannerLogic.settingHomework(planner, id: item.rawID, done: !done)) } label: {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Color(red: 13 / 255, green: 148 / 255, blue: 136 / 255) : .secondary)
+        }
+        .buttonStyle(.plain).disabled(item.completed)
+        .accessibilityLabel(done ? tr("Als offen markieren", "Mark incomplete") : tr("Als erledigt markieren", "Mark complete"))
+    }
+    @ViewBuilder private func studyPlanRow(_ item: UntisModuleItem) -> some View {
+        if PlannerLogic.hasStudyPlan(planner, examID: item.rawID) {
+            Button(tr("Lernplan entfernen", "Remove study plan"), role: .destructive) {
+                savePlanner(PlannerLogic.removingStudyPlan(planner, examID: item.rawID))
+            }.font(.footnote).buttonStyle(.borderless)
+        } else if item.date >= Self.dateNumber(Date()) {
+            Button(tr("Lernplan erstellen", "Create study plan")) {
+                let tasks = PlannerLogic.studyPlan(examID: item.rawID, subject: item.subject.isEmpty ? item.title : item.subject,
+                                                   text: item.details.first ?? "", examDate: item.date, today: Date(), language: language)
+                if tasks.isEmpty { plannerError = tr("Für einen Lernplan ist die Zeit zu knapp.", "Too little time left for a study plan.") }
+                else { var next = planner; next.todos.append(contentsOf: tasks); savePlanner(next) }
+            }.font(.footnote).buttonStyle(.borderless)
+        }
+    }
+    private func savePlanner(_ next: PlannerData) {
+        do { try store.save(next, server: server, school: schoolName, username: username); planner = next; plannerError = nil; profileChanged() }
+        catch { plannerError = tr("Änderung konnte nicht gespeichert werden.", "Could not save the change.") }
+    }
+    private static func dateNumber(_ date: Date) -> Int {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
     }
     private func formatted(_ value: Int) -> String {
         let year = value / 10000, month = value / 100 % 100, day = value % 100
