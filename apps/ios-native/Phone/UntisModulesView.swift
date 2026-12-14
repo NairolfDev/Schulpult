@@ -3,6 +3,8 @@ import SwiftUI
 struct UntisModulesView: View {
     let client: SchoolClient
     let language: String
+    var schoolName = ""
+    var username = ""
     @State private var module: UntisModule = .exams
     @State private var items: [UntisModuleItem] = []
     @State private var absenceEntries: [AbsenceEntry] = []
@@ -19,7 +21,7 @@ struct UntisModulesView: View {
                 .font(.caption).foregroundStyle(.secondary)
             if loading { ProgressView() }
             else if let error { Text(error).foregroundStyle(.secondary) }
-            else if module == .absences { AbsenceYearView(entries: absenceEntries, school: schoolCalendar, language: language) }
+            else if module == .absences { AbsenceYearView(entries: absenceEntries, school: schoolCalendar, schoolName: schoolName, username: username, language: language) }
             else if items.isEmpty { Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).foregroundStyle(.secondary) }
             else {
                 ForEach(items) { item in

@@ -160,7 +160,7 @@ struct SchoolView: View {
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
-            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage) }
+            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, schoolName: school, username: username) }
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
@@ -407,7 +407,7 @@ struct SchoolView: View {
         } header: {
             Text(tr("Schulpult-Gerätesync", "Schulpult device sync"))
         } footer: {
-            Text(tr("Gleicht Sprache, Aufgaben, Noten und Notizen mit deinen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language, tasks, grades and notes with your devices. Sign-in lasts for this session."))
+            Text(tr("Gleicht Sprache, Fehlzeiten-Einstellungen, Aufgaben, Noten und Notizen mit deinen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language, absence settings, tasks, grades and notes with your devices. Sign-in lasts for this session."))
         }
     }
 

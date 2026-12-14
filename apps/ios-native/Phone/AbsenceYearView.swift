@@ -4,10 +4,13 @@ import SwiftUI
 struct AbsenceYearView: View {
     let entries: [AbsenceEntry]
     var school = SchoolCalendar()
+    var schoolName = ""
+    var username = ""
     let language: String
     @AppStorage("absenceThresholdHours") private var threshold = 32
     @AppStorage("excuseDeadlineDays") private var excuseDays = 7
     @State private var filter: Filter = .open
+    @State private var showExcuse = false
 
     private enum Filter: String, CaseIterable, Identifiable {
         case open, excused, all
@@ -75,6 +78,7 @@ struct AbsenceYearView: View {
                         Text(tr("Nächste Frist", "Next deadline") + ": " + formatted(next)).font(.subheadline)
                     }
                 }
+                Button(tr("Entschuldigung ausgeben", "Create excuse note")) { showExcuse = true }
                 Picker(tr("Filter", "Filter"), selection: $filter) {
                     ForEach(Filter.allCases) { Text(label($0)).tag($0) }
                 }.pickerStyle(.segmented)
@@ -93,6 +97,10 @@ struct AbsenceYearView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showExcuse) {
+            ExcuseView(entries: entries.filter { year.contains($0.start) }, school: school, schoolName: schoolName,
+                       username: username, language: language)
         }
     }
 }

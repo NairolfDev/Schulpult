@@ -126,9 +126,22 @@ struct WatchPayload: Codable {
     let exam: WatchExam?
     /// Next open Eduvidual deadline (sub = course, title = assignment).
     let due: WatchExam?
+    /// Gesetzt, wenn die Uhr ihren lokalen letzten Stand löschen soll (Abmeldung, Profilwechsel, Uhrsync aus).
+    var cleared: Bool? = nil
 
     var generatedAt: Date { WatchDate.parse(at) ?? .distantPast }
     var language: String? { lang == "de" || lang == "en" ? lang : nil }
+
+    enum Update: Equatable { case ignore, replace, clear }
+
+    /// Regeln für den lokalen letzten Stand der Uhr. Nur neuere Stände gelten; nach einem Löschen werden auch verspätete ältere
+    /// Stände verworfen, damit die Daten eines abgemeldeten Profils nicht zurückkehren.
+    func update(over current: WatchPayload?, clearedAt: Date?) -> Update {
+        let stamp = generatedAt
+        if let clearedAt, stamp <= clearedAt { return .ignore }
+        if let current, stamp <= current.generatedAt { return .ignore }
+        return cleared == true ? .clear : .replace
+    }
 
     static func decode(_ text: String) -> WatchPayload? {
         guard let data = text.data(using: .utf8),
