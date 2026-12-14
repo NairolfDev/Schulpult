@@ -357,6 +357,69 @@ test("assignment writes enforce Moodle permissions, escape text, and confirm fin
   );
 });
 
+test("first file uploads only to an empty editable Moodle draft and verifies it", async () => {
+  let files: unknown[] | null = [], editable = true, uploadFailure = false, changeDuringUpload = false, saveFailure = false, mismatch = false;
+  const calls: string[] = [];
+  const mock: typeof fetch = async (endpoint, init) => {
+    assert.ok(String(endpoint).startsWith("https://www.eduvidual.at/"));
+    assert.equal(init?.credentials, "omit");
+    assert.equal(init?.redirect, "error");
+    if (String(endpoint).endsWith("/webservice/upload.php")) {
+      calls.push("upload");
+      assert.ok(init?.body instanceof FormData);
+      assert.equal(init.body.get("token"), "synthetic");
+      assert.equal(init.body.get("filearea"), "draft");
+      assert.equal(init.body.get("itemid"), "0");
+      const file = init.body.get("file") as File;
+      assert.equal(file.name, "neu.pdf");
+      assert.equal(await file.text(), "new");
+      if (uploadFailure) throw new TypeError("CORS");
+      if (changeDuringUpload) files = [{ filename: "alt.pdf", filesize: 3 }];
+      return Response.json([{ component: "user", filearea: "draft", itemid: 777, filename: "neu.pdf" }]);
+    }
+    assert.ok(init?.body instanceof URLSearchParams);
+    if (String(endpoint).endsWith("/login/token.php")) return Response.json({ token: "synthetic" });
+    const fn = init.body.get("wsfunction");
+    if (fn === "core_webservice_get_site_info") return Response.json(edu.site_info);
+    if (fn === "core_course_get_enrolled_courses_by_timeline_classification") return Response.json(edu.courses_end);
+    if (fn === "mod_assign_get_assignments") return Response.json({ courses: [{ id: 701, assignments: [{ id: 8, submissiondrafts: 1, requiresubmissionstatement: 0, configs: [{ subtype: "assignsubmission", plugin: "file", name: "enabled", value: "1" }] }] }] });
+    if (fn === "mod_assign_get_submission_status") return Response.json({ lastattempt: { canedit: editable, submission: { plugins: [{ type: "file", fileareas: [{ area: "submission_files", files }] }] } } });
+    if (fn === "mod_assign_save_submission") {
+      calls.push("save");
+      assert.equal(init.body.get("plugindata[files_filemanager]"), "777");
+      if (saveFailure) throw new TypeError("lost response");
+      files = [{ filename: "neu.pdf", filesize: mismatch ? 2 : 3, fileurl: "https://www.eduvidual.at/private?token=secret" }];
+      return Response.json([]);
+    }
+    throw new Error("unexpected call");
+  };
+  const gateway = new BrowserSchoolGateway(mock);
+  await gateway.connectEduvidual("fixture", "synthetic");
+  files = [{ filename: "alt.pdf", filesize: 3 }];
+  await assert.rejects(gateway.eduAddFirstFile(701, 8, "neu.pdf", [110, 101, 119]), { kind: "permission" });
+  files = null;
+  await assert.rejects(gateway.eduAddFirstFile(701, 8, "neu.pdf", [110, 101, 119]), { kind: "permission" });
+  files = []; editable = false;
+  await assert.rejects(gateway.eduAddFirstFile(701, 8, "neu.pdf", [110, 101, 119]), { kind: "permission" });
+  editable = true; uploadFailure = true;
+  await assert.rejects(gateway.eduAddFirstFile(701, 8, "neu.pdf", [110, 101, 119]), /uncertain/);
+  uploadFailure = false; changeDuringUpload = true;
+  await assert.rejects(gateway.eduAddFirstFile(701, 8, "neu.pdf", [110, 101, 119]), { kind: "permission" });
+  assert.deepEqual(calls, ["upload", "upload"]);
+  files = []; changeDuringUpload = false; saveFailure = true;
+  await assert.rejects(gateway.eduAddFirstFile(701, 8, "neu.pdf", [110, 101, 119]), /uncertain/);
+  assert.deepEqual(calls, ["upload", "upload", "upload", "save"]);
+  files = []; saveFailure = false; mismatch = true;
+  await assert.rejects(gateway.eduAddFirstFile(701, 8, "neu.pdf", [110, 101, 119]), /uncertain/);
+  assert.deepEqual(calls, ["upload", "upload", "upload", "save", "upload", "save"]);
+  files = []; mismatch = false;
+  await gateway.eduAddFirstFile(701, 8, "neu.pdf", [110, 101, 119]);
+  const status = await gateway.eduDetail("submission", 8);
+  assert.ok(!JSON.stringify(status).includes("fileurl"));
+  assert.ok(!JSON.stringify(status).includes("secret"));
+  assert.deepEqual(calls, ["upload", "upload", "upload", "save", "upload", "save", "upload", "save"]);
+});
+
 test("Moodle forum actions check current permissions and require confirmed new IDs", async () => {
   const { discussion, reply } = JSON.parse(
     readFileSync(new URL("eduvidual_write.json", fixtures), "utf8"),

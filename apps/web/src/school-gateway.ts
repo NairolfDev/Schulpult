@@ -393,7 +393,9 @@ export class BrowserSchoolGateway implements SchoolGateway {
     const call = calls[kind];
     if (!call || (kind === "grades" && !this.eduUserId))
       throw new SchoolRequestError("input");
-    return this.moodle(this.eduToken, call[0], call[1], this.operations.signal);
+    const result = await this.moodle(this.eduToken, call[0], call[1], this.operations.signal);
+    if (kind === "submission") redactFileUrls(result);
+    return result;
   }
 
   async eduNotifications(): Promise<unknown> {
@@ -537,6 +539,40 @@ export class BrowserSchoolGateway implements SchoolGateway {
     return this.eduExclusive(() =>
       this.saveEduDraft(courseId, assignmentId, text),
     );
+  }
+  async eduAddFirstFile(courseId: number, assignmentId: number, name: string, bytes: number[]): Promise<void> {
+    return this.eduExclusive(() => this.addFirstFile(courseId, assignmentId, name, bytes));
+  }
+  private async addFirstFile(courseId: number, assignmentId: number, name: string, bytes: number[]): Promise<void> {
+    if (!name || name === "." || name === ".." || new TextEncoder().encode(name).length > 255 || /[\x00-\x1f\x7f/\\]/.test(name) || !Array.isArray(bytes) || !bytes.length || bytes.length > 5 * 1024 * 1024 || bytes.some((b) => !Number.isInteger(b) || b < 0 || b > 255))
+      throw new SchoolRequestError("input");
+    const token = this.eduToken;
+    if (!token) throw new SchoolRequestError("auth");
+    const before = await this.eduWriteContext(courseId, assignmentId);
+    if (this.eduToken !== token || !fileEditAllowed(before.assignment, before.last)) throw new SchoolRequestError("permission");
+    const form = new FormData();
+    form.set("token", token);
+    form.set("filearea", "draft");
+    form.set("itemid", "0");
+    form.append("file", new Blob([new Uint8Array(bytes)]), name);
+    let itemId: number;
+    try {
+      const response = await this.send(`${EDUVIDUAL}/webservice/upload.php`, { method: "POST", body: form }, this.operations.signal);
+      const result = await this.json(response);
+      const item = Array.isArray(result) && result.length === 1 ? record(result[0]) : {};
+      itemId = integer(item["itemid"]);
+      if (itemId <= 0 || item["component"] !== "user" || item["filearea"] !== "draft" || item["filename"] !== name) throw new Error("upload");
+    } catch { throw new Error("uncertain"); }
+    const fresh = await this.eduWriteContext(courseId, assignmentId);
+    if (this.eduToken !== token || !fileEditAllowed(fresh.assignment, fresh.last)) throw new SchoolRequestError("permission");
+    await this.eduWrite("mod_assign_save_submission", { assignmentid: assignmentId, "plugindata[files_filemanager]": itemId });
+    try {
+      if (this.eduToken !== token) throw new Error("account");
+      const status = record(await this.eduDetail("submission", assignmentId));
+      if (this.eduToken !== token) throw new Error("account");
+      const files = submissionFiles(record(status["lastattempt"]));
+      if (!files || files.length !== 1 || files[0]["filename"] !== name || integer(files[0]["filesize"]) !== bytes.length) throw new Error("unconfirmed");
+    } catch { throw new Error("uncertain"); }
   }
   private async saveEduDraft(
     courseId: number,
@@ -791,6 +827,25 @@ export class BrowserSchoolGateway implements SchoolGateway {
   }
 }
 
+function submissionFiles(last: Fields): Fields[] | null {
+  const submission = record(last["submission"] ?? last["teamsubmission"]);
+  const plugin = records(submission["plugins"]).find((p) => p["type"] === "file");
+  const area = records(plugin?.["fileareas"]).find((a) => a["area"] === "submission_files");
+  return Array.isArray(area?.["files"]) ? records(area["files"]) : null;
+}
+function fileEditAllowed(assignment: Fields, last: Fields): boolean {
+  const enabled = records(assignment["configs"]).some((c) => c["subtype"] === "assignsubmission" && c["plugin"] === "file" && c["name"] === "enabled" && String(c["value"]) === "1");
+  const files = submissionFiles(last);
+  return integer(assignment["submissiondrafts"]) === 1 && enabled && last["canedit"] === true && files !== null && files.length === 0;
+}
+function redactFileUrls(value: unknown): void {
+  if (Array.isArray(value)) { value.forEach(redactFileUrls); return; }
+  if (value && typeof value === "object") {
+    const object = value as Fields;
+    delete object["fileurl"];
+    Object.values(object).forEach(redactFileUrls);
+  }
+}
 function moodleHtml(text: string): string {
   return text
     .trim()
