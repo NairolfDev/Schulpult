@@ -778,6 +778,105 @@ pub fn text_to_html(text: &str) -> String {
         .collect::<Vec<_>>()
         .join("<br>")
 }
+pub const MAX_SUBMISSION_FILE: usize = 5 * 1024 * 1024;
+pub const MAX_SUBMISSION_FILES: usize = 20;
+
+pub fn valid_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && name.len() <= 255
+        && !name
+            .chars()
+            .any(|c| c.is_control() || c == '/' || c == '\\')
+}
+
+/// (max files, max bytes per file) from the assignment's file plugin config,
+/// never above the client limits.
+pub fn file_limits(assignment: &Value) -> (usize, usize) {
+    let config = |name: &str| {
+        assignment
+            .get("configs")
+            .and_then(Value::as_array)
+            .and_then(|configs| {
+                configs.iter().find(|c| {
+                    c.get("subtype").and_then(Value::as_str) == Some("assignsubmission")
+                        && c.get("plugin").and_then(Value::as_str) == Some("file")
+                        && c.get("name").and_then(Value::as_str) == Some(name)
+                })
+            })
+            .and_then(|c| c.get("value"))
+            .and_then(|v| v.as_u64().or_else(|| v.as_str()?.trim().parse().ok()))
+            .filter(|v| *v > 0)
+            .map(|v| v as usize)
+    };
+    (
+        config("maxfilesubmissions").map_or(MAX_SUBMISSION_FILES, |v| v.min(MAX_SUBMISSION_FILES)),
+        config("maxsubmissionsizebytes")
+            .map_or(MAX_SUBMISSION_FILE, |v| v.min(MAX_SUBMISSION_FILE)),
+    )
+}
+
+/// Existing submission files as (name, size, url). `None` when the file area is
+/// absent: missing data must never be treated as an empty submission.
+pub fn submission_file_list(status: &Value) -> Option<Vec<(String, u64, Option<String>)>> {
+    let last = status.get("lastattempt")?;
+    let submission = last
+        .get("submission")
+        .or_else(|| last.get("teamsubmission"))?;
+    let plugin = submission
+        .get("plugins")?
+        .as_array()?
+        .iter()
+        .find(|p| p.get("type").and_then(Value::as_str) == Some("file"))?;
+    let area = plugin
+        .get("fileareas")?
+        .as_array()?
+        .iter()
+        .find(|a| a.get("area").and_then(Value::as_str) == Some("submission_files"))?;
+    Some(
+        area.get("files")?
+            .as_array()?
+            .iter()
+            .map(|f| {
+                let size = f
+                    .get("filesize")
+                    .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()));
+                (
+                    f.get("filename")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
+                    size.unwrap_or(0),
+                    f.get("fileurl").and_then(Value::as_str).map(str::to_owned),
+                )
+            })
+            .collect(),
+    )
+}
+
+/// The final file list must be non-empty (Moodle offers no empty draft area
+/// through the web service), unique, valid and within the assignment limit.
+pub fn plan_file_set(names: &[String], limit: usize) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    !names.is_empty()
+        && names.len() <= limit.min(MAX_SUBMISSION_FILES)
+        && names
+            .iter()
+            .all(|n| valid_file_name(n) && seen.insert(n.as_str()))
+}
+
+/// True when the stored file area matches the expected (name, size) set exactly.
+pub fn same_file_set(status: &Value, expected: &[(String, u64)]) -> bool {
+    let Some(files) = submission_file_list(status) else {
+        return false;
+    };
+    let mut got: Vec<(String, u64)> = files.into_iter().map(|(n, s, _)| (n, s)).collect();
+    let mut want = expected.to_vec();
+    got.sort();
+    want.sort();
+    got == want
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1351,5 +1450,47 @@ mod detail_fixture_tests {
             assert!(parse_quizzes(&body).is_empty());
             assert!(parse_notifications(&body).is_empty());
         }
+    }
+}
+#[cfg(test)]
+mod file_set_tests {
+    use super::*;
+    fn status(files: Value) -> Value {
+        json!({"lastattempt": {"submission": {"plugins": [{"type": "file", "fileareas": [{"area": "submission_files", "files": files}]}]}}})
+    }
+    #[test]
+    fn plan_requires_unique_valid_names_within_the_limit() {
+        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(plan_file_set(&n(&["a.pdf", "b.pdf"]), 2));
+        assert!(!plan_file_set(&n(&[]), 2));
+        assert!(!plan_file_set(&n(&["a", "a"]), 5));
+        assert!(!plan_file_set(&n(&["a", "b", "c"]), 2));
+        assert!(!plan_file_set(&n(&["../x"]), 5));
+        assert!(!plan_file_set(&n(&[".."]), 5));
+        assert!(!plan_file_set(&n(&["a\nb"]), 5));
+        assert!(!plan_file_set(&vec!["x".to_string(); 21], 99));
+    }
+    #[test]
+    fn limits_follow_the_assignment_but_never_exceed_the_client_maximum() {
+        let cfg = |n: &str, v: &str| json!({"subtype": "assignsubmission", "plugin": "file", "name": n, "value": v});
+        assert_eq!(file_limits(&json!({})), (20, MAX_SUBMISSION_FILE));
+        let a = json!({"configs": [cfg("maxfilesubmissions", "3"), cfg("maxsubmissionsizebytes", "1000")]});
+        assert_eq!(file_limits(&a), (3, 1000));
+        let a = json!({"configs": [cfg("maxfilesubmissions", "99"), cfg("maxsubmissionsizebytes", "99999999")]});
+        assert_eq!(file_limits(&a), (20, MAX_SUBMISSION_FILE));
+    }
+    #[test]
+    fn file_area_is_required_and_compared_exactly() {
+        assert!(submission_file_list(&json!({})).is_none());
+        let s = status(
+            json!([{"filename": "a.pdf", "filesize": 3, "fileurl": "https://x/y"}, {"filename": "b", "filesize": "2"}]),
+        );
+        let list = submission_file_list(&s).unwrap();
+        assert_eq!(list[0], ("a.pdf".into(), 3, Some("https://x/y".into())));
+        assert_eq!(list[1], ("b".into(), 2, None));
+        assert!(same_file_set(&s, &[("b".into(), 2), ("a.pdf".into(), 3)]));
+        assert!(!same_file_set(&s, &[("a.pdf".into(), 3)]));
+        assert!(!same_file_set(&s, &[("a.pdf".into(), 4), ("b".into(), 2)]));
+        assert!(!same_file_set(&json!({}), &[]));
     }
 }

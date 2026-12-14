@@ -841,6 +841,112 @@ async fn edu_add_first_file(
     }
     Ok(())
 }
+/// Replaces the draft file list. Kept files are downloaded and uploaded again
+/// with the new ones because Moodle replaces the whole list on save. Never
+/// submits for grading.
+#[tauri::command]
+async fn edu_set_files(
+    course_id: i64,
+    assignment_id: i64,
+    keep: Vec<String>,
+    added: Vec<(String, Vec<u8>)>,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    use schulpult_core::eduvidual::{
+        file_limits, plan_file_set, same_file_set, submission_file_list, MAX_SUBMISSION_FILE,
+    };
+    let names: Vec<String> = keep
+        .iter()
+        .cloned()
+        .chain(added.iter().map(|(n, _)| n.clone()))
+        .collect();
+    if !plan_file_set(&names, usize::MAX)
+        || added
+            .iter()
+            .any(|(_, b)| b.is_empty() || b.len() > MAX_SUBMISSION_FILE)
+    {
+        return Err("input".into());
+    }
+    let _operation = state.edu_writes.lock().await;
+    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
+    let (assignment, status) = edu_write_context(&client, course_id, assignment_id).await?;
+    let (max_files, max_bytes) = file_limits(&assignment);
+    let current = submission_file_list(&status);
+    if !file_set_allowed(&assignment, &status) || names.len() > max_files {
+        return Err("permission".into());
+    }
+    let current = current.ok_or("permission")?;
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    for name in &keep {
+        let (_, size, url) = current
+            .iter()
+            .find(|(n, _, _)| n == name)
+            .ok_or("permission")?;
+        let url = url.as_deref().ok_or("permission")?;
+        let bytes = client
+            .download_file_bounded(url, max_bytes)
+            .await
+            .map_err(|_| "uncertain")?;
+        if bytes.is_empty() || bytes.len() as u64 != *size {
+            return Err("uncertain".into());
+        }
+        files.push((name.clone(), bytes));
+    }
+    files.extend(added);
+    if files.iter().any(|(_, b)| b.len() > max_bytes) {
+        return Err("input".into());
+    }
+    let expected: Vec<(String, u64)> = files
+        .iter()
+        .map(|(n, b)| (n.clone(), b.len() as u64))
+        .collect();
+    let item = client.upload_draft(files).await.map_err(|_| "uncertain")?;
+    let (assignment, fresh) = edu_write_context(&client, course_id, assignment_id).await?;
+    let unchanged = submission_file_list(&fresh).is_some_and(|f| {
+        f.len() == current.len()
+            && f.iter()
+                .all(|(n, s, _)| current.iter().any(|(cn, cs, _)| cn == n && cs == s))
+    });
+    if !file_set_allowed(&assignment, &fresh) || !unchanged {
+        return Err("permission".into());
+    }
+    let response = client
+        .save_submission(assignment_id, None, Some(item))
+        .await
+        .map_err(|_| "uncertain")?;
+    if !confirmed_write(&response) {
+        return Err("uncertain".into());
+    }
+    let status = client
+        .submission_status(assignment_id)
+        .await
+        .map_err(|_| "uncertain")?;
+    if !same_file_set(&status, &expected) {
+        return Err("uncertain".into());
+    }
+    Ok(())
+}
+// Like `file_edit_allowed`, but existing files are fine: the list is rewritten.
+fn file_set_allowed(assignment: &Value, status: &Value) -> bool {
+    let enabled = assignment
+        .get("configs")
+        .and_then(Value::as_array)
+        .is_some_and(|configs| {
+            configs.iter().any(|c| {
+                c.get("subtype").and_then(Value::as_str) == Some("assignsubmission")
+                    && c.get("plugin").and_then(Value::as_str) == Some("file")
+                    && c.get("name").and_then(Value::as_str) == Some("enabled")
+                    && moodle_one(c.get("value"))
+            })
+        });
+    moodle_one(assignment.get("submissiondrafts"))
+        && enabled
+        && status
+            .pointer("/lastattempt/canedit")
+            .and_then(Value::as_bool)
+            == Some(true)
+        && submission_files(status).is_some()
+}
 #[tauri::command]
 async fn edu_save_draft(
     course_id: i64,
@@ -1041,6 +1147,7 @@ fn main() {
             edu_mark_read,
             edu_save_draft,
             edu_add_first_file,
+            edu_set_files,
             edu_submit,
             sync_documents,
             autostart_enabled,
