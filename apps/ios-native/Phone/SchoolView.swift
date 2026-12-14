@@ -653,6 +653,7 @@ private struct EduvidualReadView<Value: Codable, Content: View>: View {
     let language: String
     let scope: EduvidualCache.Scope?
     let resource: String
+    var refreshRevision = 0
     let fetch: () async throws -> Value
     @ViewBuilder let content: (Value?) -> Content
     @State private var value: Value?
@@ -679,7 +680,7 @@ private struct EduvidualReadView<Value: Codable, Content: View>: View {
             }
             content(value)
         }
-        .task { await load() }
+        .task(id: refreshRevision) { await load() }
         .refreshable { await load() }
     }
 
@@ -762,7 +763,7 @@ private struct MoodleListView: View {
                 ForEach(items) { item in
                     if kind == "assignment" {
                         NavigationLink {
-                            MoodleSubmissionView(item: item, client: client, language: language, cacheScope: cacheScope)
+                            MoodleSubmissionView(item: item, courseID: courseID, client: client, language: language, cacheScope: cacheScope)
                         } label: { row(item) }
                     } else if let childKind {
                         NavigationLink {
@@ -815,20 +816,27 @@ private struct MoodleListView: View {
 
 private struct MoodleSubmissionView: View {
     let item: MoodleItem
+    let courseID: Int
     let client: SchoolClient
     let language: String
     let cacheScope: EduvidualCache.Scope?
+    @State private var submissionRevision = 0
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
-        EduvidualReadView(language: language, scope: cacheScope, resource: "submission-\(item.id)", fetch: {
+        EduvidualReadView(language: language, scope: cacheScope, resource: "submission-\(item.id)", refreshRevision: submissionRevision, fetch: {
             try await client.moodleSubmission(id: item.id)
         }) { submission in
             if !item.detail.isEmpty { LabeledContent(tr("Fällig", "Due"), value: item.detail) }
             if let submission {
                 LabeledContent(tr("Abgabe", "Submission"), value: statusText(submission.state))
                 if let grade = submission.grade, !grade.isEmpty { LabeledContent(tr("Bewertung", "Grade"), value: grade) }
+            }
+            NavigationLink(tr("Online-Text", "Online text")) {
+                EduvidualOnlineTextView(client: client, courseID: courseID, assignmentID: item.id, language: language) {
+                    submissionRevision += 1
+                }
             }
         }.navigationTitle(item.title)
     }

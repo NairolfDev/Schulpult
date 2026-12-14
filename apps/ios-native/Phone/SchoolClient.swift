@@ -17,6 +17,9 @@ actor SchoolClient {
     enum EduvidualError: Error, Equatable {
         case credentialsRejected, sessionExpired, maintenance, accessDenied, unavailable, unexpectedResponse
     }
+    enum OnlineTextError: Error {
+        case statusChanged, resultUnknown
+    }
 
     private struct EduvidualSession {
         let token: String
@@ -29,6 +32,7 @@ actor SchoolClient {
     private var eduvidualUserID: Int?
     private var eduvidualToken: String?
     private var eduvidualGeneration = 0
+    private var eduvidualWrites = Set<Int>()
     private let delegate = NoRedirects()
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -416,6 +420,61 @@ actor SchoolClient {
     }
     func moodleSubmission(id: Int) async throws -> MoodleSubmission {
         try MoodleModels.submission(await moodleRead("mod_assign_get_submission_status", parameters: ["assignid": String(id)]))
+    }
+
+    func moodleOnlineTextStatus(courseID: Int, assignmentID: Int) async throws -> EduvidualOnlineTextStatus {
+        guard courseID > 0, assignmentID > 0 else { throw ClientError.invalidResponse }
+        let generation = eduvidualGeneration
+        let info = try await moodleRead("core_webservice_get_site_info", parameters: [:])
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        let assignments = try await moodleRead("mod_assign_get_assignments", parameters: ["courseids[0]": String(courseID)])
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        let status = try await moodleRead("mod_assign_get_submission_status", parameters: ["assignid": String(assignmentID)])
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        return try EduvidualOnlineTextStatus.parse(assignmentData: assignments, statusData: status, courseID: courseID,
+                                                  assignmentID: assignmentID, functions: EduvidualOnlineTextStatus.functions(in: info),
+                                                  connectionGeneration: generation)
+    }
+
+    func moodleSaveOnlineText(courseID: Int, assignmentID: Int, expected: EduvidualOnlineTextStatus, text: String) async throws -> EduvidualOnlineTextStatus {
+        let html = EduvidualOnlineTextStatus.encode(text)
+        guard expected.canEdit, let savedText = expected.editableText, text != savedText else { throw OnlineTextError.statusChanged }
+        return try await writeOnlineText(courseID: courseID, assignmentID: assignmentID, expected: expected,
+                                         function: EduvidualOnlineTextStatus.saveFunction,
+                                         fields: EduvidualOnlineTextStatus.saveFields(assignmentID: assignmentID, html: html)) {
+            $0.state == "draft" && $0.editableText.map(EduvidualOnlineTextStatus.encode) == html
+        }
+    }
+
+    func moodleSubmitOnlineText(courseID: Int, assignmentID: Int, expected: EduvidualOnlineTextStatus, acceptStatement: Bool) async throws -> EduvidualOnlineTextStatus {
+        guard expected.canSubmit, !expected.statementRequired || acceptStatement else { throw OnlineTextError.statusChanged }
+        return try await writeOnlineText(courseID: courseID, assignmentID: assignmentID, expected: expected,
+                                         function: EduvidualOnlineTextStatus.submitFunction,
+                                         fields: EduvidualOnlineTextStatus.submitFields(assignmentID: assignmentID, acceptStatement: acceptStatement)) {
+            $0.confirmsSubmission(of: expected)
+        }
+    }
+
+    private func writeOnlineText(courseID: Int, assignmentID: Int, expected: EduvidualOnlineTextStatus,
+                                 function: String, fields: [String: String],
+                                 confirm: (EduvidualOnlineTextStatus) -> Bool) async throws -> EduvidualOnlineTextStatus {
+        guard eduvidualWrites.insert(assignmentID).inserted else { throw OnlineTextError.statusChanged }
+        defer { eduvidualWrites.remove(assignmentID) }
+        let generation = eduvidualGeneration
+        let current = try await moodleOnlineTextStatus(courseID: courseID, assignmentID: assignmentID)
+        guard generation == eduvidualGeneration, current == expected else { throw OnlineTextError.statusChanged }
+        try Task.checkCancellation()
+        do {
+            let response = try await moodleCall(function, parameters: fields, readOnly: false)
+            try EduvidualOnlineTextStatus.validateWrite(response)
+            guard generation == eduvidualGeneration else { throw OnlineTextError.resultUnknown }
+            let status = try await moodleOnlineTextStatus(courseID: courseID, assignmentID: assignmentID)
+            guard generation == eduvidualGeneration, confirm(status) else { throw OnlineTextError.resultUnknown }
+            return status
+        } catch {
+            // Only status reads may renew and retry; the write may already have applied.
+            throw OnlineTextError.resultUnknown
+        }
     }
     func moodleForums(courseID: Int) async throws -> [MoodleItem] {
         try MoodleModels.forums(await moodleRead("mod_forum_get_forums_by_courses", parameters: ["courseids[0]": String(courseID)]))

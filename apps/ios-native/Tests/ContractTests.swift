@@ -48,6 +48,45 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(status.grade, "8 / 10")
         XCTAssertThrowsError(try MoodleModels.assignments(Data(#"{"errorcode":"invalidtoken"}"#.utf8)))
     }
+
+    func testEduvidualOnlineTextWriteForms() throws {
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("eduvidual_write")) as? [String: Any])
+        let submission = try XCTUnwrap(root["submission"] as? [String: Any])
+        let expectedSave = try XCTUnwrap(submission["saveFormSubset"] as? [String: String])
+        let expectedSubmit = try XCTUnwrap(submission["submitFormSubset"] as? [String: String])
+        let html = EduvidualOnlineTextStatus.encode("Meine <Lösung>\nZeile 2")
+        let save = EduvidualOnlineTextStatus.saveFields(assignmentID: 41, html: html)
+        let submit = EduvidualOnlineTextStatus.submitFields(assignmentID: 41, acceptStatement: true)
+        XCTAssertEqual(save["assignmentid"], expectedSave["assignmentid"])
+        XCTAssertEqual(save["plugindata[onlinetext_editor][text]"], expectedSave["plugindata[onlinetext_editor][text]"])
+        XCTAssertEqual(save["plugindata[onlinetext_editor][format]"], "1")
+        XCTAssertNil(save["plugindata[files_filemanager]"])
+        XCTAssertEqual(submit["acceptsubmissionstatement"], expectedSubmit["acceptsubmissionstatement"])
+        XCTAssertNoThrow(try EduvidualOnlineTextStatus.validateWrite(Data("[]".utf8)))
+        XCTAssertThrowsError(try EduvidualOnlineTextStatus.validateWrite(Data(#"[{"warningcode":"couldnotsavesubmission"}]"#.utf8)))
+    }
+
+    func testEduvidualOnlineTextUsesCurrentCapabilitiesAndConfirmsSameAttempt() throws {
+        let assignments = Data(#"{"courses":[{"id":7,"assignments":[{"id":41,"submissiondrafts":1,"requiresubmissionstatement":1,"configs":[{"subtype":"assignsubmission","plugin":"onlinetext","name":"enabled","value":"1"}]}]}]}"#.utf8)
+        let offers: Set<String> = [EduvidualOnlineTextStatus.saveFunction, EduvidualOnlineTextStatus.submitFunction]
+        func read(_ state: String, attempt: Int = 0, functions: Set<String>) throws -> EduvidualOnlineTextStatus {
+            let status = Data(#"{"lastattempt":{"canedit":true,"cansubmit":true,"submission":{"id":19,"attemptnumber":\#(attempt),"status":"\#(state)","plugins":[{"type":"onlinetext","editorfields":[{"name":"onlinetext","text":"a &lt; b<br />c"}]}]}}}"#.utf8)
+            return try EduvidualOnlineTextStatus.parse(assignmentData: assignments, statusData: status, courseID: 7, assignmentID: 41, functions: functions)
+        }
+        let draft = try read("draft", functions: offers)
+        XCTAssertTrue(draft.canEdit)
+        XCTAssertTrue(draft.canSubmit)
+        XCTAssertTrue(draft.statementRequired)
+        XCTAssertEqual(draft.editableText, "a < b\nc")
+        XCTAssertFalse(try read("draft", functions: []).canEdit)
+        XCTAssertFalse(try read("draft", functions: []).canSubmit)
+        XCTAssertFalse(draft.confirmsSubmission(of: draft))
+        let submitted = try read("submitted", functions: offers)
+        XCTAssertTrue(submitted.confirmsSubmission(of: draft))
+        XCTAssertFalse(submitted.canSubmit)
+        XCTAssertFalse(try read("submitted", attempt: 1, functions: offers).confirmsSubmission(of: draft))
+    }
+
     func testMoodleGradesAndNotifications() throws {
         XCTAssertEqual(try MoodleModels.siteUserID(fixture("eduvidual")), 1)
         XCTAssertThrowsError(try MoodleModels.siteUserID(Data(#"{"userid":0}"#.utf8)))
