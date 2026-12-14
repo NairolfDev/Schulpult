@@ -39,6 +39,10 @@ internal object WearExtras {
         return JSONObject().put("h", hours).put("max", limit)
     }
 
+    /** Same sum from the absence-only module fetch. */
+    fun absenceFrom(modules: Map<String, JSONArray?>, limit: Int, today: LocalDate): JSONObject? =
+        absenceJson(modules["absence_ledger"], modules["absence_calendar"]?.optJSONObject(0), limit, today)
+
     /** A new timetable snapshot keeps the previous extras until their own sources refresh; expired deadlines are dropped. */
     fun carryOver(previous: JSONObject?, snapshot: JSONObject, today: LocalDate) {
         if (previous == null) return

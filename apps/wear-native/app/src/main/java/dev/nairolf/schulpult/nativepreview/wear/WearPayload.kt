@@ -32,6 +32,9 @@ data class WearExam(val day: LocalDate, val subject: String, val title: String)
 
 data class WearAbsence(val hours: Int, val threshold: Int)
 
+/** What the app, the tile and the complication tell about the data they show. */
+enum class WearStatus { CURRENT, STALE, TRANSFER_OFF }
+
 /** Current and next lesson at one moment. */
 data class WearNow(val current: WearLesson?, val next: WearLesson?)
 
@@ -48,6 +51,8 @@ class WearPayload(
     val exam: WearExam? = null,
     val deadline: WearExam? = null,
     val absence: WearAbsence? = null,
+    /** The phone turned the transfer off: the watch holds no timetable and says so. */
+    val transferOff: Boolean = false,
 ) {
     val texts get() = WearTexts(language)
 
@@ -66,6 +71,13 @@ class WearPayload(
             .distinct()
             .sorted()
             .take(limit)
+
+    /** One status for every surface, so the app, tile and complication never disagree. */
+    fun status(now: Long): WearStatus = when {
+        transferOff -> WearStatus.TRANSFER_OFF
+        isStale(now) -> WearStatus.STALE
+        else -> WearStatus.CURRENT
+    }
 
     fun isToday(epoch: Long, now: Long): Boolean = day(epoch) == day(now)
     fun isStale(now: Long): Boolean = epoch(generatedAt, zone)?.let { now - it >= 36 * 3_600_000L } ?: true
@@ -127,10 +139,19 @@ class WearPayload(
                         val limit = it.optInt("max", -1)
                         if (hours >= 0 && limit > 0) WearAbsence(hours, limit) else null
                     },
+                    transferOff = json.optInt("off", 0) == 1,
                 )
             } catch (e: Exception) {
                 null
             }
+        }
+
+        /** Older data never replaces newer data, except over the "transfer off" marker: switching it on again resends a saved snapshot. */
+        fun accepts(current: WearPayload?, incoming: WearPayload): Boolean {
+            val newAt = try { LocalDateTime.parse(incoming.generatedAt) } catch (_: Exception) { return false }
+            if (current == null || current.transferOff) return true
+            val oldAt = try { LocalDateTime.parse(current.generatedAt) } catch (_: Exception) { return true }
+            return !newAt.isBefore(oldAt)
         }
 
         private fun dateItem(row: JSONObject?): WearExam? {
@@ -165,6 +186,15 @@ class WearTexts(language: String) {
     val nextExam get() = if (de) "Nächste Prüfung" else "Next exam"
     val nextDeadline get() = if (de) "Nächste Eduvidual-Abgabe" else "Next Eduvidual deadline"
     val absences get() = if (de) "Unentschuldigte Fehlstunden" else "Unexcused class periods"
+    val staleShort get() = if (de) "Gespeicherter Stand" else "Saved snapshot"
+    val transferOff get() = if (de) "Übertragung am Handy ausgeschaltet." else "Transfer is turned off on the phone."
+
+    /** Short note for a status; null when the data is current. */
+    fun note(status: WearStatus): String? = when (status) {
+        WearStatus.CURRENT -> null
+        WearStatus.STALE -> stale
+        WearStatus.TRANSFER_OFF -> transferOff
+    }
     val stale get() = if (de) "Gespeicherter Stand. Öffne Schulpult am Handy zum Aktualisieren." else "Saved snapshot. Open Schulpult on your phone to refresh."
 
     fun until(time: String) = if (de) "bis $time" else "until $time"

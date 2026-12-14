@@ -35,6 +35,30 @@ class WearPayloadTest {
         assertNull(WearPayload.parse("""{"v":1,"at":"2026-11-25T07:45","days":[{"date":"2026-11-25","lessons":[{"s":"2026-11-25T09:00","e":"2026-11-25T08:00"}]}]}""", zone))
     }
 
+    @Test fun statusIsTheSameForEverySurface() {
+        val fresh = WearPayload.parse("""{"v":1,"at":"2026-11-25T08:00","lang":"de","days":[]}""", zone)!!
+        val at = LocalDateTime.parse("2026-11-25T09:00").atZone(zone).toInstant().toEpochMilli()
+        assertEquals(WearStatus.CURRENT, fresh.status(at))
+        assertEquals(WearStatus.STALE, fresh.status(at + 37 * 3_600_000L))
+        val off = WearPayload.parse("""{"v":1,"at":"2026-11-25T08:00","lang":"en","days":[],"off":1}""", zone)!!
+        assertTrue(off.transferOff)
+        assertEquals(WearStatus.TRANSFER_OFF, off.status(at))
+        assertNull(off.texts.note(WearStatus.CURRENT))
+        assertEquals("Transfer is turned off on the phone.", off.texts.note(WearStatus.TRANSFER_OFF))
+        assertEquals("Übertragung am Handy ausgeschaltet.", fresh.texts.note(WearStatus.TRANSFER_OFF))
+        assertEquals(fresh.texts.stale, fresh.texts.note(WearStatus.STALE))
+    }
+
+    @Test fun olderDataReplacesOnlyTheTransferOffMarker() {
+        fun payload(at: String, extra: String = "") = WearPayload.parse("""{"v":1,"at":"$at","days":[]$extra}""", zone)!!
+        val current = payload("2026-11-25T08:00")
+        assertFalse(WearPayload.accepts(current, payload("2026-11-25T07:00")))
+        assertTrue(WearPayload.accepts(current, payload("2026-11-25T08:00")))
+        assertTrue(WearPayload.accepts(null, current))
+        val off = payload("2026-11-25T10:00", ""","off":1""")
+        assertTrue(WearPayload.accepts(off, payload("2026-11-25T07:00")))
+    }
+
     @Test fun emptyPayloadCanClearTheWatch() {
         val payload = WearPayload.parse("""{"v":1,"at":"2026-11-25T08:00","lang":"en","days":[]}""", zone)!!
         assertTrue(payload.lessons.isEmpty())

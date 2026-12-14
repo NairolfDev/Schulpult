@@ -38,6 +38,8 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val lessons = repo.timetable(monday, today.plusDays(6)) + repo.timetable(today.plusDays(7), today.plusDays(13))
             val modules = repo.modules(today)
             val snapshot = PlatformHooks.buildWearPayload(lessons, modules["exams"], PlatformHooks.wearLanguage(applicationContext), today)
+            // A failed absence fetch keeps the watch's previous value (carry-over).
+            PlatformHooks.wearAbsence(applicationContext, repo, credentials, today)?.let { snapshot.put("abs", it) }
             // Sign-out or opt-out while the request was in flight must not republish data.
             val current = vault.load()
             if (!PlatformHooks.backgroundEnabled(applicationContext) || current == null ||

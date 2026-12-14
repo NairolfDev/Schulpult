@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         plannerRequestedSection = when (intent?.action) {
             PlannerReminderScheduler.OPEN_PLANNER -> SchoolSection.PLANNER
             PlannerReminderScheduler.OPEN_ABSENCES -> SchoolSection.ABSENCES
+            PlannerReminderScheduler.OPEN_EDUVIDUAL -> SchoolSection.COURSES
             else -> return
         }
         plannerRequest++
@@ -164,6 +165,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var error by remember { mutableStateOf("") }
     var keepLogin by remember { mutableStateOf(false) }
     var background by remember { mutableStateOf(PlatformHooks.backgroundEnabled(context)) }
+    var wearTransfer by remember { mutableStateOf(PlatformHooks.wearTransferEnabled(context)) }
     var section by remember { mutableStateOf(SchoolSection.TIMETABLE) }
     var week by remember { mutableStateOf(currentWeek()) }
     var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
@@ -300,6 +302,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 reminderRefresh++
                 try {
                     val snapshot = PlatformHooks.buildWearPayload(lessons + following, modules["exams"], if (english) "en" else "de", today)
+                    PlatformHooks.wearAbsence(context, repository, credentials, today)?.let { snapshot.put("abs", it) }
                     PlatformHooks.publishTimetable(context, snapshot, PlatformHooks.buildWeeklyPayload(lessons))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -605,7 +608,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(text("Aktuelle Stunde anzeigen", "Show current lesson"))
-                            Text(text("Nur wÃƒÂ¤hrend die App lÃƒÂ¤uft; endet automatisch.", "Only while the app is running; ends automatically."), style = MaterialTheme.typography.bodySmall)
+                            Text(text("Nur während die App läuft; endet automatisch.", "Only while the app is running; ends automatically."), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked = lessonNotifications, onCheckedChange = { enabled ->
                             if (enabled && Build.VERSION.SDK_INT >= 33) {
@@ -614,6 +617,16 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 LessonNotification.setEnabled(context, enabled)
                                 lessonNotifications = enabled
                             }
+                        })
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(text("Daten an die Uhr senden", "Send data to the watch"))
+                            Text(text("Nur auf diesem Gerät. Aus: die Uhr zeigt an, dass die Übertragung ausgeschaltet ist.", "This device only. Off: the watch shows that the transfer is turned off."), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = wearTransfer, onCheckedChange = { enabled ->
+                            wearTransfer = enabled
+                            scope.launch { PlatformHooks.setWearTransfer(context, enabled) }
                         })
                     }
                     if (keepLogin) {
@@ -644,7 +657,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         if (cacheTime != null) {
                             Text(text("Aktualisierung fehlgeschlagen.", "Refresh failed."), Modifier.padding(horizontal = 22.dp))
                         } else {
-                            Text(text("Aktualisierung fehlgeschlagen. FÃƒÂ¼r diese Woche gibt es keinen gespeicherten Stand.", "Refresh failed. There is no saved snapshot for this week."), Modifier.padding(horizontal = 22.dp))
+                            Text(text("Aktualisierung fehlgeschlagen. Für diese Woche gibt es keinen gespeicherten Stand.", "Refresh failed. There is no saved snapshot for this week."), Modifier.padding(horizontal = 22.dp))
                         }
                         TextButton(enabled = !busy, onClick = {
                             busy = true
@@ -668,7 +681,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }
                     }, onCalendar = { lesson ->
                         if (!exportLesson(context, lesson)) {
-                            error = text("Kalender konnte nicht geÃƒÂ¶ffnet werden.", "Could not open the calendar.")
+                            error = text("Kalender konnte nicht geöffnet werden.", "Could not open the calendar.")
                         }
                     })
                 }
@@ -829,7 +842,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             },
             confirmButton = {
                 TextButton(enabled = !syncBusy, onClick = { settingsVisible = false; syncPassword = "" }) {
-                    Text(text("SchlieÃƒÅ¸en", "Close"))
+                    Text(text("Schließen", "Close"))
                 }
             },
         )
@@ -863,7 +876,7 @@ private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean)
             }
             SchoolField(qr, { qr = it }, text("WebUntis-QR-Link", "WebUntis QR link"), secret = true, enabled = !busy)
             if (qr.isNotEmpty() && qrCredentials == null) {
-                Text(text("Der QR-Link ist ungÃƒÂ¼ltig.", "The QR link is invalid."), color = MaterialTheme.colorScheme.error)
+                Text(text("Der QR-Link ist ungültig.", "The QR link is invalid."), color = MaterialTheme.colorScheme.error)
             }
         } else {
             SchoolField(server, { server = it }, "Server", enabled = !busy)
@@ -886,7 +899,7 @@ private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean)
             password = ""
             qr = ""
             onLogin(login, keepLogin)
-        }) { Text(if (busy) text("Verbindung wird hergestellt Ã¢â‚¬Â¦", "Connecting Ã¢â‚¬Â¦") else text("Verbinden", "Connect")) }
+        }) { Text(if (busy) text("Verbindung wird hergestellt …", "Connecting …") else text("Verbinden", "Connect")) }
     }
 }
 
@@ -912,10 +925,10 @@ private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: 
     val date = DateTimeFormatter.ofPattern("EEE, d. MMM", text.locale)
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { onWeek(week.minusWeeks(1)) }, enabled = !busy) { Text("Ã¢â‚¬Â¹") }
+            OutlinedButton(onClick = { onWeek(week.minusWeeks(1)) }, enabled = !busy) { Text("‹") }
             Text(week.format(date))
             TextButton(onClick = { onWeek(currentWeek()) }, enabled = !busy) { Text(text("Heute", "Today")) }
-            OutlinedButton(onClick = { onWeek(week.plusWeeks(1)) }, enabled = !busy) { Text("Ã¢â‚¬Âº") }
+            OutlinedButton(onClick = { onWeek(week.plusWeeks(1)) }, enabled = !busy) { Text("›") }
         }
         TextButton(onClick = onExportWeek, enabled = !busy && lessons.any { it.status != "cancelled" }) {
             Text(text("Woche als Kalenderdatei speichern", "Save week as calendar file"))
@@ -930,9 +943,9 @@ private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: 
                         Text(lesson.subject.ifBlank { lesson.longName }, fontWeight = FontWeight.Bold)
                         val time = "%02d:%02d".format(Locale.ROOT, lesson.start / 100, lesson.start % 100)
                         val day = runCatching { LocalDate.parse(lesson.date.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
-                        Text(listOfNotNull(day?.format(date), time, lesson.room.ifBlank { null }).joinToString(" Ã‚Â· "))
+                        Text(listOfNotNull(day?.format(date), time, lesson.room.ifBlank { null }).joinToString(" · "))
                         if (lesson.status == "cancelled") Text(text("Entfallen", "Cancelled"))
-                        else TextButton(onClick = { onCalendar(lesson) }) { Text(text("In Kalender ÃƒÂ¶ffnen", "Open in calendar")) }
+                        else TextButton(onClick = { onCalendar(lesson) }) { Text(text("In Kalender öffnen", "Open in calendar")) }
                     }
                 }
             }

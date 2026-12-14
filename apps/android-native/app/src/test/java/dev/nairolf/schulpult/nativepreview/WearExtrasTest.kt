@@ -41,6 +41,22 @@ class WearExtrasTest {
         assertNull(WearExtras.absenceJson(null, null, 32, LocalDate.of(2026, 12, 14)))
     }
 
+    @Test fun backgroundAbsenceModulesGiveTheSameSumAsTheAbsenceScreen() {
+        val ledger = JSONArray("""[{"startDate":20261201,"endDate":20261201,"startTime":800,"endTime":850,"isExcused":false}]""")
+        val modules = mapOf<String, JSONArray?>("absence_ledger" to ledger, "absence_calendar" to JSONArray().put(JSONObject()))
+        val today = LocalDate.of(2026, 12, 14)
+        assertEquals(WearExtras.absenceJson(ledger, JSONObject(), 32, today)?.toString(), WearExtras.absenceFrom(modules, 32, today)?.toString())
+        assertEquals(1, WearExtras.absenceFrom(modules, 32, today)!!.getInt("h"))
+        assertNull(WearExtras.absenceFrom(mapOf("absence_ledger" to null), 32, today))
+    }
+
+    @Test fun transferOffPayloadIsEmptyAndMarked() {
+        val at = java.time.LocalDateTime.of(2026, 12, 14, 8, 0)
+        val off = PlatformHooks.emptyWearPayload("en", at, off = true)
+        assertEquals(1, off.getInt("off")); assertEquals(0, off.getJSONArray("days").length()); assertEquals("2026-12-14T08:00", off.getString("at"))
+        assertFalse(PlatformHooks.emptyWearPayload("de", at, off = false).has("off"))
+    }
+
     @Test fun newSnapshotKeepsExtrasButDropsExpiredDeadline() {
         val previous = JSONObject().put("abs", JSONObject().put("h", 3).put("max", 32))
             .put("due", JSONObject().put("date", "2026-12-20").put("title", "x"))

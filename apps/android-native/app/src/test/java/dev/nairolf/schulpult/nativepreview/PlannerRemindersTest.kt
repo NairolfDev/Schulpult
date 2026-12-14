@@ -6,6 +6,12 @@ import java.time.*
 
 class PlannerRemindersTest {
     private val now = ZonedDateTime.parse("2026-03-27T08:00:00+01:00[Europe/Vienna]")
+    @Test fun tapOnReminderOpensItsOwnArea() {
+        assertEquals(PlannerReminderScheduler.OPEN_EDUVIDUAL, PlannerReminderScheduler.openAction(PlannerReminders.Kind.EDU.name))
+        assertEquals(PlannerReminderScheduler.OPEN_ABSENCES, PlannerReminderScheduler.openAction("excuse"))
+        assertEquals(PlannerReminderScheduler.OPEN_PLANNER, PlannerReminderScheduler.openAction(PlannerReminders.Kind.EXAM.name))
+        assertEquals(PlannerReminderScheduler.OPEN_PLANNER, PlannerReminderScheduler.openAction(""))
+    }
     @Test fun plansFutureGroupedRemindersAcrossDst() {
         val due = LocalDate.of(2026, 3, 30)
         val input = PlannerReminders.Input(now, true, PlannerReminders.Settings(exams = true, homework = true, todos = true), exams = listOf(PlannerReminders.Exam("1", due, "Math")), homework = listOf(PlannerReminders.Homework("a", due, "Math", "Page 1"), PlannerReminders.Homework("b", due, "English"), PlannerReminders.Homework("c", due, "Math", done = true)), todos = listOf(PlannerReminders.Todo("t", "Read", now.plusDays(1)), PlannerReminders.Todo("done", "Done", now.plusDays(1), done = true)))

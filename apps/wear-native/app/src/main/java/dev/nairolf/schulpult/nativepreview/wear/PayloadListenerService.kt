@@ -24,11 +24,9 @@ class PayloadListenerService : WearableListenerService() {
             // Reject invalid, oversized and older data without erasing the offline copy.
             if (text.toByteArray(Charsets.UTF_8).size > 100_000) return false
             val incoming = WearPayload.parse(text) ?: return false
-            val incomingAt = try { LocalDateTime.parse(incoming.generatedAt) } catch (_: Exception) { return false }
             val prefs = context.getSharedPreferences(WearPayload.PREFS, Context.MODE_PRIVATE)
             val current = WearPayload.parse(prefs.getString(WearPayload.KEY, null))
-            val currentAt = try { current?.generatedAt?.let(LocalDateTime::parse) } catch (_: Exception) { null }
-            if (currentAt != null && incomingAt.isBefore(currentAt)) return false
+            if (!WearPayload.accepts(current, incoming)) return false
             return prefs.edit().putString(WearPayload.KEY, text).commit()
         }
     }

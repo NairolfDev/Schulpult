@@ -13,6 +13,8 @@ data class EduvidualItem(
     val state: String = "",
     val grade: String = "",
     val files: List<String> = emptyList(),
+    /** Course module id (Moodle "coursemodule"); used to link quizzes to the browser start page. */
+    val module: Long = 0,
 )
 
 data class EduvidualSubmission(val state: String, val grade: String, val gradingState: String)
@@ -76,7 +78,7 @@ internal object EduvidualActivities {
                     rowId, row.text("subject"), row.text("message"), row.instant("timecreated"),
                     row.optJSONObject("author")?.text("fullname").orEmpty(), files = row.fileNames("attachments"),
                 )
-                EduvidualList.QUIZZES -> EduvidualItem(rowId, row.text("name"), row.text("intro"), row.instant("timeclose"))
+                EduvidualList.QUIZZES -> EduvidualItem(rowId, row.text("name"), row.text("intro"), row.instant("timeclose"), module = row.optLong("coursemodule"))
                 EduvidualList.ATTEMPTS -> EduvidualItem(
                     rowId, row.text("attempt"), at = row.instant("timefinish") ?: row.instant("timestart"),
                     state = row.text("state"), grade = row.text("sumgrades"),
@@ -94,6 +96,9 @@ internal object EduvidualActivities {
         }.distinctBy { it.id }
         return if (list == EduvidualList.POSTS) items.sortedWith(compareBy({ it.at }, { it.id })) else items
     }
+
+    /** Quizzes cannot be taken in the app; this is the browser start page. Null without a known module. */
+    fun quizUrl(module: Long): String? = if (module > 0) "https://www.eduvidual.at/mod/quiz/view.php?id=$module" else null
 
     fun submission(response: JSONObject): EduvidualSubmission {
         val attempt = response.optJSONObject("lastattempt")

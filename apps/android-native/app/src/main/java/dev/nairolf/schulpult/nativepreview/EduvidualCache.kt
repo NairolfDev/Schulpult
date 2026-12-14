@@ -49,6 +49,7 @@ internal class EduvidualCache(context: Context) {
                     it.optString("at").takeIf(String::isNotEmpty)?.let(Instant::parse),
                     it.getString("author"), it.getString("state"), it.getString("grade"),
                     (0 until files.length()).map(files::getString),
+                    it.optLong("module"),
                 )
             }
         }
@@ -58,7 +59,7 @@ internal class EduvidualCache(context: Context) {
                 JSONObject().put("id", it.id).put("title", clean(it.title))
                     .put("description", clean(it.description)).put("at", it.at?.toString())
                     .put("author", clean(it.author)).put("state", clean(it.state)).put("grade", clean(it.grade))
-                    .put("files", JSONArray(it.files.map(::clean).filter(String::isNotBlank)))
+                    .put("files", JSONArray(it.files.map(::clean).filter(String::isNotBlank))).put("module", it.module)
             }).toString()
         }
 
