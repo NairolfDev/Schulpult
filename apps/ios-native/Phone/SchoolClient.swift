@@ -124,11 +124,6 @@ actor SchoolClient {
             let otp = try UntisQR.totp(secret, seconds: UInt64(now))
             let body = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": "1", "method": "getUserData2017", "params": [["auth": ["clientTime": Int64(now * 1000), "user": login.username, "otp": otp]]]])
             var request = URLRequest(url: destination)
-            if let body {
-                request.httpMethod = "POST"
-                request.httpBody = body
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            }
             request.httpMethod = "POST"; request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
