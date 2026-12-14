@@ -40,6 +40,7 @@ button:disabled {
   cursor: wait;
 }
 .app {
+  --accent: #2563eb;
   --bg: #f6f8fc;
   --panel: #fff;
   --line: #e6ebf2;
@@ -91,7 +92,7 @@ button:disabled {
   width: 37px;
   height: 37px;
   border-radius: 11px;
-  background: #2563eb;
+  background: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -156,7 +157,7 @@ button:disabled {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #2563eb;
+  background: var(--accent);
 }
 .sidebar-bottom {
   margin-top: auto;
@@ -170,7 +171,7 @@ button:disabled {
 }
 .avatar {
   background: #dcebf8;
-  color: #2563eb;
+  color: var(--accent);
   border-radius: 10px;
   width: 37px;
   height: 37px;
@@ -312,7 +313,7 @@ h2 {
 }
 .blue {
   background: #eaf1ff;
-  color: #2563eb;
+  color: var(--accent);
 }
 .teal {
   background: #e4f7f4;
@@ -352,7 +353,7 @@ h2 {
 .text-button {
   border: 0;
   background: none;
-  color: #2563eb;
+  color: var(--accent);
   font-size: 12px;
   font-weight: 700;
 }
@@ -379,7 +380,7 @@ h2 {
   margin: 7px 0;
 }
 .today-number {
-  color: #2563eb;
+  color: var(--accent);
 }
 .mini-lines {
   display: flex;
@@ -459,7 +460,7 @@ h2 {
   color: var(--ink);
 }
 .day-header.current strong {
-  color: #2563eb;
+  color: var(--accent);
 }
 .lesson {
   background: #edf4ff;
@@ -515,7 +516,7 @@ h2 {
   border-bottom: 0;
 }
 .item-dot {
-  color: #2563eb;
+  color: var(--accent);
   background: #edf4ff;
   border-radius: 9px;
   width: 33px;
@@ -537,7 +538,7 @@ h2 {
   align-items: center;
 }
 .homework-check input {
-  accent-color: #2563eb;
+  accent-color: var(--accent);
 }
 .item-body p {
   color: var(--muted);
@@ -614,7 +615,7 @@ h2 {
 }
 .primary {
   border: 0;
-  background: #2563eb;
+  background: var(--accent);
   color: #fff;
   border-radius: 9px;
   padding: 13px 17px;
@@ -676,7 +677,7 @@ h2 {
   display: grid;
   place-items: center;
   background: #eaf1ff;
-  color: #2563eb;
+  color: var(--accent);
   border-radius: 10px;
   width: 40px;
   height: 40px;
@@ -705,7 +706,7 @@ h2 {
 .login-card input:focus,
 .edu-form input:focus,
 .edu-form select:focus {
-  border-color: #2563eb;
+  border-color: var(--accent);
   box-shadow: 0 0 0 3px #2563eb20;
 }
 .login-card input::placeholder {
@@ -726,7 +727,7 @@ h2 {
   padding: 0;
 }
 .login-language button.chosen {
-  color: #2563eb;
+  color: var(--accent);
   font-weight: 700;
 }
 .edu-form {
@@ -759,7 +760,7 @@ h2 {
 .edu-form .absence-check input {
   width: auto;
   margin: 0;
-  accent-color: #2563eb;
+  accent-color: var(--accent);
 }
 .login-art {
   position: relative;
@@ -995,3 +996,14 @@ h2 {
   width: auto;
   margin: 0;
 }
+
+.app[data-accent="teal"] { --accent: #087c78; }
+.app[data-accent="green"] { --accent: #287c3d; }
+.app[data-accent="orange"] { --accent: #a64e05; }
+.app[data-accent="pink"] { --accent: #b32965; }
+.app.compact .card { padding: 12px; }
+.app.compact .nav-item { min-height: 34px; }
+.app.reduce-motion *, .app.reduce-motion *::before, .app.reduce-motion *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+
+.app.dark.amoled { --bg: #000; --panel: #080808; --soft: #151515; --line: #292929; }
+.lesson.past { opacity: 0.55; }

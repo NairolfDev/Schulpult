@@ -150,6 +150,9 @@ const words = {
     courseRetry: "Erneut versuchen",
     eduButton: "Eduvidual verbinden",
     preferences: "Darstellung und Sprache",
+    accentColor: "Akzentfarbe", compactDensity: "Kompakte Darstellung", reduceMotion: "Bewegungen reduzieren",
+    amoledDark: "AMOLED-Schwarz", dimPastLessons: "Vergangene Stunden abdunkeln", defaultTimetableView: "Standardansicht des Stundenplans", dayView: "Tag", weekView: "Woche",
+    blue: "Blau", teal: "Türkis", green: "Grün", orange: "Orange", pink: "Pink",
     language: "Sprache",
     system: "System",
     deviceSync: "GerÃ¤tesynchronisierung",
@@ -300,6 +303,9 @@ const words = {
     courseRetry: "Try again",
     eduButton: "Connect Eduvidual",
     preferences: "Appearance and language",
+    accentColor: "Accent color", compactDensity: "Compact layout", reduceMotion: "Reduce motion",
+    amoledDark: "AMOLED black", dimPastLessons: "Dim past lessons", defaultTimetableView: "Default timetable view", dayView: "Day", weekView: "Week",
+    blue: "Blue", teal: "Teal", green: "Green", orange: "Orange", pink: "Pink",
     language: "Language",
     system: "System",
     deviceSync: "Device sync",
@@ -455,6 +461,7 @@ export class SchoolShell {
   private courseRequest = 0;
   autoStart: boolean | undefined;
   start = this.monday(new Date());
+  timetableDay = Math.min((new Date().getDay() + 6) % 7, 4);
 
   constructor() {
     if (this.gateway.connectSaved) void this.restoreLogin();
@@ -515,6 +522,14 @@ export class SchoolShell {
     return Array.from({ length: weekend ? 7 : 5 }, (_, i) =>
       this.addDays(this.start, i),
     );
+  }
+  get timetableDays(): Date[] {
+    return this.preferences.defaultTimetableView === "day" ? [this.days[Math.min(this.timetableDay, this.days.length - 1)]] : this.days;
+  }
+  isPastLesson(lesson: Lesson): boolean {
+    const today = this.stamp(new Date());
+    const now = new Date();
+    return lesson.date < today || (lesson.date === today && lesson.endTime <= now.getHours() * 100 + now.getMinutes());
   }
   get currentItems(): SchoolItem[] {
     return this.active === "exams"
@@ -591,6 +606,11 @@ export class SchoolShell {
     void this.syncSettings();
   }
 
+  setAppearance<K extends "accentColor" | "compactDensity" | "reduceMotion" | "amoledDark" | "dimPastLessons" | "defaultTimetableView">(key: K, value: SyncSettings[K]) {
+    this.applyPreferences({ ...this.preferences, [key]: value });
+    void this.syncSettings();
+  }
+
   private readPreferences(): SyncSettings {
     try {
       const saved =
@@ -598,6 +618,13 @@ export class SchoolShell {
       if (saved) {
         const values = JSON.parse(saved);
         return {
+          ...values,
+          accentColor: ["blue", "teal", "green", "orange", "pink", "system"].includes(values.accentColor) ? values.accentColor : "blue",
+          compactDensity: values.compactDensity === true,
+          reduceMotion: values.reduceMotion === true,
+          amoledDark: values.amoledDark === true,
+          dimPastLessons: values.dimPastLessons !== false,
+          defaultTimetableView: values.defaultTimetableView === "day" ? "day" : "week",
           themeMode:
             values.themeMode === "light" || values.themeMode === "dark"
               ? values.themeMode
@@ -611,7 +638,7 @@ export class SchoolShell {
     } catch {
       /* Optional local preference persistence may be unavailable. */
     }
-    return { themeMode: "system", languageCode: "de" };
+    return { themeMode: "system", languageCode: "de", accentColor: "blue", compactDensity: false, reduceMotion: false, amoledDark: false, dimPastLessons: true, defaultTimetableView: "week" };
   }
 
   private applyPreferences(settings: SyncSettings) {
@@ -628,15 +655,14 @@ export class SchoolShell {
   }
 
   private applySyncedPreferences(sent: SyncSettings, remote: SyncSettings) {
-    const themeChanged = this.preferences.themeMode !== sent.themeMode;
-    const languageChanged = this.preferences.languageCode !== sent.languageCode;
-    this.applyPreferences({
-      themeMode: themeChanged ? this.preferences.themeMode : remote.themeMode,
-      languageCode: languageChanged
-        ? this.preferences.languageCode
-        : remote.languageCode,
-    });
-    this.syncAgain ||= themeChanged || languageChanged;
+    const result = { ...remote };
+    for (const key of ["themeMode", "languageCode", "accentColor", "compactDensity", "reduceMotion", "amoledDark", "dimPastLessons", "defaultTimetableView"] as const) {
+      if (this.preferences[key] !== sent[key]) {
+        Object.assign(result, { [key]: this.preferences[key] });
+        this.syncAgain = true;
+      }
+    }
+    this.applyPreferences(result);
   }
 
   async connectSync() {

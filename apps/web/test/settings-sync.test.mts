@@ -222,3 +222,32 @@ test("disconnect aborts an in-flight sign-in", async () => {
   await assert.rejects(connecting, /aborted/);
   await assert.rejects(client.sync(initial), /Not connected/);
 });
+
+test("appearance settings round-trip between clients without touching device-only fields", async () => {
+  const fields: Record<string, unknown> = { appLock: wire(50, "device-only") };
+  let version = 0;
+  const request: typeof fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("signInWithPassword")) return ok({ localId: "uid", idToken: "token", refreshToken: "refresh", expiresIn: "3600" });
+    if (url.includes(":commit")) {
+      const write = JSON.parse(String(init.body)).writes[0];
+      Object.assign(fields, write.update.fields);
+      version++;
+      return ok({});
+    }
+    return ok({ updateTime: `version${version}`, fields });
+  };
+  let now = 100;
+  const a = new SettingsSyncClient({ projectId: "project", apiKey: "key" }, request, () => now);
+  const b = new SettingsSyncClient({ projectId: "project", apiKey: "key" }, request, () => now);
+  const defaults = { ...initial, accentColor: "blue", compactDensity: false, reduceMotion: false, amoledDark: false, dimPastLessons: true, defaultTimetableView: "week" } as const;
+  await a.connect("a", "password", defaults);
+  await b.connect("b", "password", defaults);
+  now = 200;
+  const edited = { ...defaults, accentColor: "teal", compactDensity: true, reduceMotion: true, amoledDark: true, dimPastLessons: false, defaultTimetableView: "day" } as const;
+  await a.sync(edited);
+  assert.deepEqual(await b.sync(defaults), edited);
+  assert.deepEqual(fields.accentColor, wire(200, "teal"));
+  assert.deepEqual(fields.compactDensity, { mapValue: { fields: { t: { integerValue: "200" }, v: { stringValue: "true" } } } });
+  assert.deepEqual(fields.appLock, wire(50, "device-only"));
+});

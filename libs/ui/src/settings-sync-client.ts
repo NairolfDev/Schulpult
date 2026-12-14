@@ -8,11 +8,17 @@ import type {
 export interface SyncSettings {
   themeMode: "system" | "light" | "dark";
   languageCode: "system" | "de" | "en";
+  accentColor?: "blue" | "teal" | "green" | "orange" | "pink" | "system";
+  compactDensity?: boolean;
+  reduceMotion?: boolean;
+  amoledDark?: boolean;
+  dimPastLessons?: boolean;
+  defaultTimetableView?: "week" | "day";
 }
 
 type Key = keyof SyncSettings;
 type Entry = SyncEntry;
-const keys: Key[] = ["themeMode", "languageCode"];
+const keys: Key[] = ["themeMode", "languageCode", "accentColor", "compactDensity", "reduceMotion", "amoledDark", "dimPastLessons", "defaultTimetableView"];
 
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -102,6 +108,7 @@ export class SettingsSyncClient {
     if (!this.uid) throw new Error("Not connected");
     const generation = this.generation;
     for (const key of keys) {
+      if (local[key] === undefined) continue;
       const v = JSON.stringify(local[key]);
       if (!this.observed) this.pending[key] = { t: 0, v };
       else if (local[key] !== this.observed[key])
@@ -124,6 +131,13 @@ export class SettingsSyncClient {
           result.themeMode = value;
         if (key === "languageCode" && ["system", "de", "en"].includes(value))
           result.languageCode = value;
+        if (key === "accentColor" && ["blue", "teal", "green", "orange", "pink", "system"].includes(value))
+          result.accentColor = value;
+        if (key === "compactDensity" && typeof value === "boolean") result.compactDensity = value;
+        if (key === "reduceMotion" && typeof value === "boolean") result.reduceMotion = value;
+        if (key === "amoledDark" && typeof value === "boolean") result.amoledDark = value;
+        if (key === "dimPastLessons" && typeof value === "boolean") result.dimPastLessons = value;
+        if (key === "defaultTimetableView" && ["week", "day"].includes(value)) result.defaultTimetableView = value;
       } catch {
         /* Preserve the local fallback for an unknown wire value. */
       }
