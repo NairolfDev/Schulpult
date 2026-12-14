@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { SCHOOL_GATEWAY, SchoolShell } from "@schulpult/ui";
 import type {
   AbsenceReport,
+  AbsenceContext,
   SchoolGateway,
   UntisLogin,
   SchoolSummary,
@@ -20,6 +21,7 @@ const gateway: SchoolGateway = {
   disconnect: () => invoke<void>("disconnect"),
   week: (start: number, end: number) =>
     invoke<SchoolSummary>("week", { start, end }),
+  absenceContext: () => invoke<AbsenceContext>("absence_context"),
   absences: (start: number, end: number) =>
     invoke<SchoolItem[]>("absences", { start, end }),
   reportAbsence: (report: AbsenceReport) =>

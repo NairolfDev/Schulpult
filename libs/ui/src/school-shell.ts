@@ -1,3 +1,9 @@
+import {
+  absenceCalendar,
+  absenceStamp,
+  absenceUnits,
+  type AbsenceCalendar,
+} from "./absence-calendar";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
 import { PersonalWorkspace } from "./personal-workspace";
@@ -93,7 +99,22 @@ const words = {
     overviewHint: "Ein Überblick über die ausgewählte Woche.",
     examsHint: "Prüfungen in der ausgewählten Woche.",
     homeworksHint: "Hausübungen in der ausgewählten Woche.",
-    absencesHint: "Fehlzeiten in der ausgewählten Woche.",
+    absencesHint: "Fehlzeiten im aktuellen Schuljahr.",
+    absenceYearFallback: "Geschätztes Schuljahr: 1. September bis 15. Juli",
+    absenceGridFallback: "Ersatzberechnung: 08:00–17:00, 50 Minuten je Stunde",
+    absenceHolidaysUnavailable:
+      "Ferientermine nicht verfügbar; Stunden können zu hoch sein.",
+    absenceUnitsLabel: "Fehlstunden",
+    absenceThreshold: "Warngrenze (Standard)",
+    absenceFilter: "Status",
+    absenceAll: "Alle",
+    absenceOpen: "Offen",
+    absenceExcused: "Entschuldigt",
+    absenceUnknown: "Unbekannt",
+    absenceExport: "CSV exportieren",
+    absenceDeadline: "Frist",
+    absenceOverdue: "Überfällig",
+    absenceDefaultDeadline: "Geschätzte Frist (7 Tage)",
     reportTitle: "Fehlzeit melden",
     from: "Von",
     until: "Bis",
@@ -150,9 +171,19 @@ const words = {
     courseRetry: "Erneut versuchen",
     eduButton: "Eduvidual verbinden",
     preferences: "Darstellung und Sprache",
-    accentColor: "Akzentfarbe", compactDensity: "Kompakte Darstellung", reduceMotion: "Bewegungen reduzieren",
-    amoledDark: "AMOLED-Schwarz", dimPastLessons: "Vergangene Stunden abdunkeln", defaultTimetableView: "Standardansicht des Stundenplans", dayView: "Tag", weekView: "Woche",
-    blue: "Blau", teal: "T�rkis", green: "Gr�n", orange: "Orange", pink: "Pink",
+    accentColor: "Akzentfarbe",
+    compactDensity: "Kompakte Darstellung",
+    reduceMotion: "Bewegungen reduzieren",
+    amoledDark: "AMOLED-Schwarz",
+    dimPastLessons: "Vergangene Stunden abdunkeln",
+    defaultTimetableView: "Standardansicht des Stundenplans",
+    dayView: "Tag",
+    weekView: "Woche",
+    blue: "Blau",
+    teal: "Türkis",
+    green: "Grün",
+    orange: "Orange",
+    pink: "Pink",
     language: "Sprache",
     system: "System",
     deviceSync: "Gerätesynchronisierung",
@@ -247,7 +278,23 @@ const words = {
     overviewHint: "An overview of the selected week.",
     examsHint: "Exams in the selected week.",
     homeworksHint: "Homework in the selected week.",
-    absencesHint: "Absences in the selected week.",
+    absencesHint: "Absences in the current school year.",
+    absenceYearFallback: "Estimated school year: 1 September to 15 July",
+    absenceGridFallback:
+      "Fallback calculation: 08:00–17:00, 50 minutes per period",
+    absenceHolidaysUnavailable:
+      "Holiday dates unavailable; period totals may be too high.",
+    absenceUnitsLabel: "Missed periods",
+    absenceThreshold: "Warning threshold (default)",
+    absenceFilter: "Status",
+    absenceAll: "All",
+    absenceOpen: "Open",
+    absenceExcused: "Excused",
+    absenceUnknown: "Unknown",
+    absenceExport: "Export CSV",
+    absenceDeadline: "Deadline",
+    absenceOverdue: "Overdue",
+    absenceDefaultDeadline: "Estimated deadline (7 days)",
     reportTitle: "Report absence",
     from: "From",
     until: "Until",
@@ -303,9 +350,19 @@ const words = {
     courseRetry: "Try again",
     eduButton: "Connect Eduvidual",
     preferences: "Appearance and language",
-    accentColor: "Accent color", compactDensity: "Compact layout", reduceMotion: "Reduce motion",
-    amoledDark: "AMOLED black", dimPastLessons: "Dim past lessons", defaultTimetableView: "Default timetable view", dayView: "Day", weekView: "Week",
-    blue: "Blue", teal: "Teal", green: "Green", orange: "Orange", pink: "Pink",
+    accentColor: "Accent color",
+    compactDensity: "Compact layout",
+    reduceMotion: "Reduce motion",
+    amoledDark: "AMOLED black",
+    dimPastLessons: "Dim past lessons",
+    defaultTimetableView: "Default timetable view",
+    dayView: "Day",
+    weekView: "Week",
+    blue: "Blue",
+    teal: "Teal",
+    green: "Green",
+    orange: "Orange",
+    pink: "Pink",
     language: "Language",
     system: "System",
     deviceSync: "Device sync",
@@ -407,6 +464,151 @@ export class SchoolShell {
   documentsReport: DocumentSyncReport | null = null;
   summary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
   absences: SchoolItem[] = [];
+  absenceFilter: "all" | "open" | "excused" | "unknown" = "all";
+  absenceCalendar?: AbsenceCalendar;
+  absenceTotals: { open: number; excused: number; unknown: number } | null =
+    null;
+  private async loadAbsences() {
+    const previous = this.absenceCalendar;
+    if (
+      !previous ||
+      previous.yearFallback ||
+      previous.gridFallback ||
+      previous.holidaysUnavailable
+    ) {
+      const next = absenceCalendar(await this.gateway.absenceContext());
+      if (previous) {
+        if (next.yearFallback && !previous.yearFallback) {
+          next.year = previous.year;
+          next.yearFallback = false;
+        }
+        if (next.gridFallback && !previous.gridFallback) {
+          next.slots = previous.slots;
+          next.gridFallback = false;
+        }
+        if (next.holidaysUnavailable && !previous.holidaysUnavailable) {
+          next.holidays = previous.holidays;
+          next.holidaysUnavailable = false;
+        }
+      }
+      this.absenceCalendar = next;
+    }
+    const calendar = this.absenceCalendar!;
+    this.absenceTotals = null;
+    this.absences = await this.gateway.absences(
+      absenceStamp(calendar.year.start),
+      absenceStamp(calendar.year.end),
+    );
+    const totals = { open: 0, excused: 0, unknown: 0 };
+    for (const item of this.absences) {
+      const date = Number(item.date);
+      if (
+        date >= absenceStamp(calendar.year.start) &&
+        date <= absenceStamp(calendar.year.end)
+      )
+        totals[this.absenceState(item)] += absenceUnits(item, calendar);
+    }
+    this.absenceTotals = totals;
+  }
+  get absenceYearStart() {
+    const now = new Date();
+    return this.absenceCalendar
+      ? new Date(this.absenceCalendar.year.start).getUTCFullYear()
+      : now.getFullYear() - (now.getMonth() < 8 ? 1 : 0);
+  }
+  absenceYearLabel() {
+    const year = this.absenceCalendar?.year;
+    return year
+      ? `${this.itemDate(absenceStamp(year.start))} – ${this.itemDate(absenceStamp(year.end))}`
+      : "";
+  }
+  absenceState(item: SchoolItem): "open" | "excused" | "unknown" {
+    if (item.isExcused === true) return "excused";
+    if (item.isExcused === false) return "open";
+    const status = (item.excuseStatus || "").trim().toLowerCase();
+    if (["entschuldigt", "excused"].includes(status)) return "excused";
+    if (["offen", "unentschuldigt", "open", "unexcused"].includes(status))
+      return "open";
+    return "unknown";
+  }
+  absenceStateLabel(item: SchoolItem) {
+    const state = this.absenceState(item);
+    return state === "open"
+      ? this.t.absenceOpen
+      : state === "excused"
+        ? this.t.absenceExcused
+        : this.t.absenceUnknown;
+  }
+  absenceDeadline(item: SchoolItem): string {
+    if (this.absenceState(item) !== "open") return "";
+    let date: Date | null = null;
+    let estimated = false;
+    if (item.deadline) {
+      const raw = String(item.deadline);
+      date = /^\d{8}$/.test(raw)
+        ? new Date(+raw.slice(0, 4), +raw.slice(4, 6) - 1, +raw.slice(6, 8))
+        : new Date(raw);
+      if (isNaN(date.getTime())) date = null;
+    }
+    if (
+      !date &&
+      (item.endDate || item.date) &&
+      /^\d{8}$/.test(String(item.endDate || item.date))
+    ) {
+      const raw = String(item.endDate || item.date);
+      date = new Date(+raw.slice(0, 4), +raw.slice(4, 6) - 1, +raw.slice(6, 8));
+      date.setDate(date.getDate() + 7);
+      estimated = true;
+    }
+    if (!date) return "";
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return `${estimated ? this.t.absenceDefaultDeadline : this.t.absenceDeadline}: ${this.displayDate(date, true)}${date < today ? ` · ${this.t.absenceOverdue}` : ""}`;
+  }
+  exportAbsences() {
+    const rows = [
+      [
+        "startDate",
+        "endDate",
+        "startTime",
+        "endTime",
+        "reason",
+        "note",
+        "status",
+        "deadline",
+      ],
+      ...this.absences.map((a) => [
+        a.date,
+        a.endDate,
+        a.startTime,
+        a.endTime,
+        a.title,
+        a.description,
+        this.absenceStateLabel(a),
+        a.deadline,
+      ]),
+    ];
+    const csv = rows
+      .map((row) =>
+        row
+          .map(
+            (value) =>
+              `"${String(value ?? "")
+                .replace(/^[=+@\-\t\r]/, "'$&")
+                .replace(/"/g, '""')}"`,
+          )
+          .join(","),
+      )
+      .join("\r\n");
+    const url = URL.createObjectURL(
+      new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }),
+    );
+    const link = this.document.createElement("a");
+    link.href = url;
+    link.download = `fehlzeiten-${this.absenceYearStart}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
   reportStart = "";
   reportEnd = "";
   reportStartTime = "08:00";
@@ -524,12 +726,18 @@ export class SchoolShell {
     );
   }
   get timetableDays(): Date[] {
-    return this.preferences.defaultTimetableView === "day" ? [this.days[Math.min(this.timetableDay, this.days.length - 1)]] : this.days;
+    return this.preferences.defaultTimetableView === "day"
+      ? [this.days[Math.min(this.timetableDay, this.days.length - 1)]]
+      : this.days;
   }
   isPastLesson(lesson: Lesson): boolean {
     const today = this.stamp(new Date());
     const now = new Date();
-    return lesson.date < today || (lesson.date === today && lesson.endTime <= now.getHours() * 100 + now.getMinutes());
+    return (
+      lesson.date < today ||
+      (lesson.date === today &&
+        lesson.endTime <= now.getHours() * 100 + now.getMinutes())
+    );
   }
   get currentItems(): SchoolItem[] {
     return this.active === "exams"
@@ -537,7 +745,11 @@ export class SchoolShell {
       : this.active === "homeworks"
         ? this.summary.homeworks
         : this.active === "absences"
-          ? this.absences
+          ? this.absences.filter(
+              (item) =>
+                this.absenceFilter === "all" ||
+                this.absenceState(item) === this.absenceFilter,
+            )
           : this.active === "messages"
             ? this.messages
             : this.eduItems;
@@ -606,7 +818,15 @@ export class SchoolShell {
     void this.syncSettings();
   }
 
-  setAppearance<K extends "accentColor" | "compactDensity" | "reduceMotion" | "amoledDark" | "dimPastLessons" | "defaultTimetableView">(key: K, value: SyncSettings[K]) {
+  setAppearance<
+    K extends
+      | "accentColor"
+      | "compactDensity"
+      | "reduceMotion"
+      | "amoledDark"
+      | "dimPastLessons"
+      | "defaultTimetableView",
+  >(key: K, value: SyncSettings[K]) {
     this.applyPreferences({ ...this.preferences, [key]: value });
     void this.syncSettings();
   }
@@ -619,12 +839,22 @@ export class SchoolShell {
         const values = JSON.parse(saved);
         return {
           ...values,
-          accentColor: ["blue", "teal", "green", "orange", "pink", "system"].includes(values.accentColor) ? values.accentColor : "blue",
+          accentColor: [
+            "blue",
+            "teal",
+            "green",
+            "orange",
+            "pink",
+            "system",
+          ].includes(values.accentColor)
+            ? values.accentColor
+            : "blue",
           compactDensity: values.compactDensity === true,
           reduceMotion: values.reduceMotion === true,
           amoledDark: values.amoledDark === true,
           dimPastLessons: values.dimPastLessons !== false,
-          defaultTimetableView: values.defaultTimetableView === "day" ? "day" : "week",
+          defaultTimetableView:
+            values.defaultTimetableView === "day" ? "day" : "week",
           themeMode:
             values.themeMode === "light" || values.themeMode === "dark"
               ? values.themeMode
@@ -638,7 +868,16 @@ export class SchoolShell {
     } catch {
       /* Optional local preference persistence may be unavailable. */
     }
-    return { themeMode: "system", languageCode: "de", accentColor: "blue", compactDensity: false, reduceMotion: false, amoledDark: false, dimPastLessons: true, defaultTimetableView: "week" };
+    return {
+      themeMode: "system",
+      languageCode: "de",
+      accentColor: "blue",
+      compactDensity: false,
+      reduceMotion: false,
+      amoledDark: false,
+      dimPastLessons: true,
+      defaultTimetableView: "week",
+    };
   }
 
   private applyPreferences(settings: SyncSettings) {
@@ -656,7 +895,16 @@ export class SchoolShell {
 
   private applySyncedPreferences(sent: SyncSettings, remote: SyncSettings) {
     const result = { ...remote };
-    for (const key of ["themeMode", "languageCode", "accentColor", "compactDensity", "reduceMotion", "amoledDark", "dimPastLessons", "defaultTimetableView"] as const) {
+    for (const key of [
+      "themeMode",
+      "languageCode",
+      "accentColor",
+      "compactDensity",
+      "reduceMotion",
+      "amoledDark",
+      "dimPastLessons",
+      "defaultTimetableView",
+    ] as const) {
       if (this.preferences[key] !== sent[key]) {
         Object.assign(result, { [key]: this.preferences[key] });
         this.syncAgain = true;
@@ -826,11 +1074,7 @@ export class SchoolShell {
         this.stamp(this.start),
         this.stamp(this.end),
       );
-      if (this.active === "absences")
-        this.absences = await this.gateway.absences(
-          this.stamp(this.start),
-          this.stamp(this.end),
-        );
+      if (this.active === "absences") await this.loadAbsences();
     } catch {
       this.error = this.t.loadError;
     }
@@ -885,10 +1129,7 @@ export class SchoolShell {
         this.messages = await this.gateway.messages();
       else if (this.active === "absences") {
         this.absences = [];
-        this.absences = await this.gateway.absences(
-          this.stamp(this.start),
-          this.stamp(this.end),
-        );
+        await this.loadAbsences();
       } else if (this.active !== "eduvidual" && this.active !== "settings")
         await this.loadWeek();
     } catch {
@@ -1370,6 +1611,8 @@ export class SchoolShell {
       this.eduUser = "";
       this.summary = { lessons: [], exams: [], homeworks: [] };
       this.absences = [];
+      this.absenceCalendar = undefined;
+      this.absenceTotals = null;
       this.reportStart = "";
       this.reportEnd = "";
       this.reportStartTime = "08:00";

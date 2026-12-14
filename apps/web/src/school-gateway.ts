@@ -181,6 +181,16 @@ export class BrowserSchoolGateway implements SchoolGateway {
     };
   }
 
+  async absenceContext() {
+    const session = this.active();
+    const [schoolYear, timegrid, holidays] = await Promise.all(
+      ["getCurrentSchoolyear", "getTimegridUnits", "getHolidays"].map(
+        (method) => this.rpc(session, method, {}).catch(() => null),
+      ),
+    );
+    return { schoolYear, timegrid, holidays };
+  }
+
   async absences(start: number, end: number): Promise<SchoolItem[]> {
     const session = this.active();
     const result = await this.rest(session, "classreg/absences/students", {
@@ -194,6 +204,23 @@ export class BrowserSchoolGateway implements SchoolGateway {
       title: string(item["reason"] ?? item["reasonName"]),
       date: integer(item["startDate"]),
       description: string(item["text"]),
+      endDate: integer(item["endDate"]),
+      startTime: integer(item["startTime"]),
+      endTime: integer(item["endTime"]),
+      isExcused: absenceBoolean(item["isExcused"] ?? item["excused"]),
+      excuseStatus:
+        typeof item["excuseStatus"] === "object" &&
+        item["excuseStatus"] !== null
+          ? string(
+              (item["excuseStatus"] as Record<string, unknown>)["name"] ??
+                (item["excuseStatus"] as Record<string, unknown>)["longname"],
+            )
+          : string(item["excuseStatus"]),
+      deadline:
+        typeof item["deadline"] === "string" ||
+        typeof item["deadline"] === "number"
+          ? item["deadline"]
+          : null,
     }));
   }
 
@@ -883,4 +910,15 @@ export function homeworks(value: unknown): SchoolItem[] {
     date: integer(item["dueDate"]) || integer(item["date"]),
     description: string(item["text"]),
   }));
+}
+
+function absenceBoolean(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "string") {
+    const v = value.toLowerCase();
+    if (v === "true" || v === "1") return true;
+    if (v === "false" || v === "0") return false;
+  }
+  return null;
 }

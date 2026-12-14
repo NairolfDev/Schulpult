@@ -12,6 +12,12 @@ export interface SchoolItem {
   title: string;
   date?: number | string | null;
   description?: string;
+  endDate?: number | null;
+  startTime?: number | null;
+  endTime?: number | null;
+  isExcused?: boolean | null;
+  excuseStatus?: string;
+  deadline?: string | number | null;
 }
 
 export interface CourseSection {
@@ -45,6 +51,12 @@ export interface DocumentSyncReport {
   unchanged: number;
   skipped: number;
   failed: number;
+}
+
+export interface AbsenceContext {
+  schoolYear: unknown;
+  timegrid: unknown;
+  holidays: unknown;
 }
 
 export interface AbsenceReport {
@@ -81,6 +93,7 @@ export interface SchoolGateway {
   disconnect(): Promise<void>;
   week(start: number, end: number): Promise<SchoolSummary>;
   absences(start: number, end: number): Promise<SchoolItem[]>;
+  absenceContext(): Promise<AbsenceContext>;
   reportAbsence(report: AbsenceReport): Promise<void>;
   messages(): Promise<SchoolItem[]>;
   connectEduvidual(username: string, password: string): Promise<SchoolItem[]>;

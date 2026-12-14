@@ -209,6 +209,15 @@ async fn week(start: i64, end: i64, state: tauri::State<'_, SchoolState>) -> Res
     )
 }
 #[tauri::command]
+async fn absence_context(state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let school_year = client.schoolyear().await.ok();
+    let timegrid = client.timegrid().await.ok();
+    let holidays = client.holidays().await.ok();
+    Ok(json!({"schoolYear": school_year, "timegrid": timegrid, "holidays": holidays}))
+}
+#[tauri::command]
 async fn absences(
     start: i64,
     end: i64,
@@ -223,12 +232,45 @@ async fn absences(
     Ok(records(&data, &["absences", "items", "rows"])?
         .iter()
         .map(|x| {
-            school_item(
+            let mut item = school_item(
                 x,
-                &["reason", "reasonName", "text"],
+                &["reason", "reasonName"],
                 &["startDate", "date"],
-                &["text", "excuseStatus"],
-            )
+                &["text"],
+            );
+            for key in ["endDate", "startTime", "endTime", "deadline"] {
+                item[key] = x.get(key).cloned().unwrap_or(Value::Null);
+            }
+            item["isExcused"] = x
+                .get("isExcused")
+                .or_else(|| x.get("excused"))
+                .and_then(|v| {
+                    v.as_bool()
+                        .or_else(|| v.as_f64().map(|n| n != 0.0))
+                        .or_else(|| {
+                            v.as_str()
+                                .and_then(|s| match s.to_ascii_lowercase().as_str() {
+                                    "true" | "1" => Some(true),
+                                    "false" | "0" => Some(false),
+                                    _ => None,
+                                })
+                        })
+                })
+                .map(Value::Bool)
+                .unwrap_or(Value::Null);
+            let status = x
+                .get("excuseStatus")
+                .and_then(|v| {
+                    if v.is_object() {
+                        v.get("name").or_else(|| v.get("longname"))
+                    } else {
+                        Some(v)
+                    }
+                })
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            item["excuseStatus"] = json!(status);
+            item
         })
         .collect())
 }
@@ -751,6 +793,7 @@ fn main() {
             profile_id,
             disconnect,
             week,
+            absence_context,
             absences,
             report_absence,
             messages,

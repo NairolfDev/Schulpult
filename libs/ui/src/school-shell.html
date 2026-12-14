@@ -1,4 +1,11 @@
-<div class="app" [class.dark]="dark" [class.amoled]="dark && preferences.amoledDark" [class.compact]="preferences.compactDensity" [class.reduce-motion]="preferences.reduceMotion" [attr.data-accent]="preferences.accentColor">
+<div
+  class="app"
+  [class.dark]="dark"
+  [class.amoled]="dark && preferences.amoledDark"
+  [class.compact]="preferences.compactDensity"
+  [class.reduce-motion]="preferences.reduceMotion"
+  [attr.data-accent]="preferences.accentColor"
+>
   <aside
     class="sidebar"
     [class.open]="mobileNav"
@@ -278,8 +285,18 @@
               {{ t.closeLessonNote }}
             </button>
           </form>
-          <div *ngIf="preferences.defaultTimetableView === 'day'" class="setting-row">
-            <label>{{ t.dayView }} <select [(ngModel)]="timetableDay"><option *ngFor="let day of days; let i = index" [ngValue]="i">{{ dayName(day) }} {{ day.getDate() }}</option></select></label>
+          <div
+            *ngIf="preferences.defaultTimetableView === 'day'"
+            class="setting-row"
+          >
+            <label
+              >{{ t.dayView }}
+              <select [(ngModel)]="timetableDay">
+                <option *ngFor="let day of days; let i = index" [ngValue]="i">
+                  {{ dayName(day) }} {{ day.getDate() }}
+                </option>
+              </select></label
+            >
           </div>
           <div class="timetable" [style.--days]="timetableDays.length">
             <div *ngFor="let day of timetableDays" class="day-column">
@@ -400,8 +417,48 @@
             </button>
             <p *ngIf="reportStatus" role="status">{{ t[reportStatus] }}</p>
           </form>
+          <div
+            *ngIf="active==='absences' && absenceCalendar && absenceTotals"
+            class="card edu-form"
+          >
+            <h2>{{ t.absenceUnitsLabel }}</h2>
+            <p>{{ absenceYearLabel() }}</p>
+            <p>
+              {{ t.absenceOpen }}: {{ absenceTotals.open }} / 32 · {{
+              t.absenceExcused }}: {{ absenceTotals.excused }} · {{
+              t.absenceUnknown }}: {{ absenceTotals.unknown }}
+            </p>
+            <p
+              [style.color]="absenceTotals.open >= 32 ? '#b91c1c' : absenceTotals.open >= 24 ? '#c2410c' : null"
+            >
+              {{ t.absenceThreshold }}: 32
+            </p>
+            <p *ngIf="absenceCalendar.yearFallback">
+              {{ t.absenceYearFallback }}
+            </p>
+            <p *ngIf="absenceCalendar.gridFallback">
+              {{ t.absenceGridFallback }}
+            </p>
+            <p *ngIf="absenceCalendar.holidaysUnavailable">
+              {{ t.absenceHolidaysUnavailable }}
+            </p>
+          </div>
+          <div *ngIf="active==='absences'" class="card edu-form">
+            <label
+              >{{ t.absenceFilter }}
+              <select [(ngModel)]="absenceFilter">
+                <option value="all">{{ t.absenceAll }}</option>
+                <option value="open">{{ t.absenceOpen }}</option>
+                <option value="excused">{{ t.absenceExcused }}</option>
+                <option value="unknown">{{ t.absenceUnknown }}</option>
+              </select>
+            </label>
+            <button type="button" (click)="exportAbsences()" [disabled]="busy">
+              {{ t.absenceExport }}
+            </button>
+          </div>
           <ng-container
-            *ngIf="active!=='messages'"
+            *ngIf="active!=='messages' && active!=='absences'"
             [ngTemplateOutlet]="weekControls"
           ></ng-container
           ><ng-container *ngTemplateOutlet="itemList"></ng-container>
@@ -760,17 +817,58 @@
             </div>
             <div class="setting-row">
               <strong>{{ t.accentColor }}</strong>
-              <select [ngModel]="preferences.accentColor" (ngModelChange)="setAppearance('accentColor', $event)" [attr.aria-label]="t.accentColor">
-                <option value="system">{{ t.system }}</option><option value="blue">{{ t.blue }}</option>
-                <option value="teal">{{ t.teal }}</option><option value="green">{{ t.green }}</option>
-                <option value="orange">{{ t.orange }}</option><option value="pink">{{ t.pink }}</option>
+              <select
+                [ngModel]="preferences.accentColor"
+                (ngModelChange)="setAppearance('accentColor', $event)"
+                [attr.aria-label]="t.accentColor"
+              >
+                <option value="system">{{ t.system }}</option>
+                <option value="blue">{{ t.blue }}</option>
+                <option value="teal">{{ t.teal }}</option>
+                <option value="green">{{ t.green }}</option>
+                <option value="orange">{{ t.orange }}</option>
+                <option value="pink">{{ t.pink }}</option>
               </select>
             </div>
-            <label class="setting-row"><strong>{{ t.compactDensity }}</strong><input type="checkbox" [checked]="preferences.compactDensity" (change)="setAppearance('compactDensity', $any($event.target).checked)" /></label>
-            <label class="setting-row"><strong>{{ t.reduceMotion }}</strong><input type="checkbox" [checked]="preferences.reduceMotion" (change)="setAppearance('reduceMotion', $any($event.target).checked)" /></label>
-            <label class="setting-row"><strong>{{ t.amoledDark }}</strong><input type="checkbox" [checked]="preferences.amoledDark" (change)="setAppearance('amoledDark', $any($event.target).checked)" /></label>
-            <div class="setting-row"><strong>{{ t.defaultTimetableView }}</strong><select [ngModel]="preferences.defaultTimetableView" (ngModelChange)="setAppearance('defaultTimetableView', $event)" [attr.aria-label]="t.defaultTimetableView"><option value="week">{{ t.weekView }}</option><option value="day">{{ t.dayView }}</option></select></div>
-            <label class="setting-row"><strong>{{ t.dimPastLessons }}</strong><input type="checkbox" [checked]="preferences.dimPastLessons" (change)="setAppearance('dimPastLessons', $any($event.target).checked)" /></label>
+            <label class="setting-row"
+              ><strong>{{ t.compactDensity }}</strong
+              ><input
+                type="checkbox"
+                [checked]="preferences.compactDensity"
+                (change)="setAppearance('compactDensity', $any($event.target).checked)"
+            /></label>
+            <label class="setting-row"
+              ><strong>{{ t.reduceMotion }}</strong
+              ><input
+                type="checkbox"
+                [checked]="preferences.reduceMotion"
+                (change)="setAppearance('reduceMotion', $any($event.target).checked)"
+            /></label>
+            <label class="setting-row"
+              ><strong>{{ t.amoledDark }}</strong
+              ><input
+                type="checkbox"
+                [checked]="preferences.amoledDark"
+                (change)="setAppearance('amoledDark', $any($event.target).checked)"
+            /></label>
+            <div class="setting-row">
+              <strong>{{ t.defaultTimetableView }}</strong
+              ><select
+                [ngModel]="preferences.defaultTimetableView"
+                (ngModelChange)="setAppearance('defaultTimetableView', $event)"
+                [attr.aria-label]="t.defaultTimetableView"
+              >
+                <option value="week">{{ t.weekView }}</option>
+                <option value="day">{{ t.dayView }}</option>
+              </select>
+            </div>
+            <label class="setting-row"
+              ><strong>{{ t.dimPastLessons }}</strong
+              ><input
+                type="checkbox"
+                [checked]="preferences.dimPastLessons"
+                (change)="setAppearance('dimPastLessons', $any($event.target).checked)"
+            /></label>
             <label class="setting-row" *ngIf="autoStart !== undefined"
               ><strong>{{ t.autoStart }}</strong
               ><input
@@ -887,6 +985,14 @@
         <div class="item-body">
           <strong>{{ item.title || t.noTitle }}</strong>
           <p *ngIf="item.description">{{ item.description }}</p>
+          <p *ngIf="active==='absences'">
+            {{ absenceStateLabel(item) }}<span *ngIf="item.excuseStatus">
+              · {{ item.excuseStatus }}</span
+            >
+          </p>
+          <p *ngIf="active==='absences' && absenceDeadline(item)">
+            {{ absenceDeadline(item) }}
+          </p>
           <label
             *ngIf="active==='homeworks' && workspace"
             class="homework-check"
@@ -899,7 +1005,13 @@
             {{ t.completedHomework }}
           </label>
         </div>
-        <time>{{ itemDate(item.date) }}</time>
+        <time
+          >{{ itemDate(item.date) }}<span
+            *ngIf="active==='absences' && item.endDate && item.endDate !== item.date"
+          >
+            – {{ itemDate(item.endDate) }}</span
+          ></time
+        >
       </article>
     </div></ng-template
   >
