@@ -4,3 +4,4 @@ export * from "./settings-sync";
 export * from "./absence-validation";
 
 export * from "./edu-submission-editor";
+export * from "./excuse-document";

@@ -10,6 +10,12 @@ import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
 import { PersonalWorkspace } from "./personal-workspace";
 import { validAbsenceReport } from "./absence-validation";
+import {
+  buildExcuseHtml,
+  excuseFileName,
+  type ExcuseLang,
+  type ExcuseProfile,
+} from "./excuse-document";
 import { CommonModule, DOCUMENT } from "@angular/common";
 import {
   ChangeDetectorRef,
@@ -120,6 +126,22 @@ const words = {
     absenceExcused: "Entschuldigt",
     absenceUnknown: "Unbekannt",
     absenceExport: "CSV exportieren",
+    excuseTitle: "Entschuldigung drucken",
+    excuseScope: "Inhalt",
+    excuseScopeAll: "Alle Abwesenheiten",
+    excuseScopeOpen: "Nur offene",
+    excuseScopeBlank: "Leeres Formular",
+    excuseName: "Name",
+    excuseClass: "Klasse",
+    excuseTeacher: "Klassenlehrkraft",
+    excuseSchool: "Schule",
+    excuseAddress: "Adresse der Schule",
+    excuseSelf: "Eigenberechtigt (volljährig)",
+    excuseReason: "Grund (leer = Grund aus WebUntis)",
+    excuseLang: "Sprache des Formulars",
+    excusePrint: "Drucken / als PDF speichern",
+    excuseDay: "Für diesen Tag drucken",
+    excuseFailed: "Das Formular konnte nicht geöffnet werden.",
     absenceDeadline: "Frist",
     absenceOverdue: "Überfällig",
     absenceDefaultDeadline: "Geschätzte Frist",
@@ -318,6 +340,22 @@ const words = {
     absenceExcused: "Excused",
     absenceUnknown: "Unknown",
     absenceExport: "Export CSV",
+    excuseTitle: "Print excuse note",
+    excuseScope: "Content",
+    excuseScopeAll: "All absences",
+    excuseScopeOpen: "Open only",
+    excuseScopeBlank: "Blank form",
+    excuseName: "Name",
+    excuseClass: "Class",
+    excuseTeacher: "Class teacher",
+    excuseSchool: "School",
+    excuseAddress: "School address",
+    excuseSelf: "Of legal age (signs themselves)",
+    excuseReason: "Reason (empty = reason from WebUntis)",
+    excuseLang: "Form language",
+    excusePrint: "Print / save as PDF",
+    excuseDay: "Print for this day",
+    excuseFailed: "The form could not be opened.",
     absenceDeadline: "Deadline",
     absenceOverdue: "Overdue",
     absenceDefaultDeadline: "Estimated deadline",
@@ -631,6 +669,92 @@ export class SchoolShell {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     return `${estimated ? `${this.t.absenceDefaultDeadline} (${this.excuseDays})` : this.t.absenceDeadline}: ${this.displayDate(date, true)}${date < today ? ` · ${this.t.absenceOverdue}` : ""}`;
+  }
+  excuseProfile: ExcuseProfile = this.readExcuseProfile();
+  excuseScope: "all" | "open" | "blank" = "all";
+  excuseReason = "";
+  excuseLang: ExcuseLang = "de";
+  excuseError = false;
+  private readExcuseProfile(): ExcuseProfile {
+    const empty = {
+      name: "",
+      className: "",
+      classTeacher: "",
+      school: "",
+      address: "",
+      selfAuthorized: false,
+    };
+    try {
+      const v = JSON.parse(
+        this.document.defaultView?.localStorage.getItem("schulpult.excuse") ??
+          "{}",
+      );
+      return Object.fromEntries(
+        Object.entries(empty).map(([k, d]) => [
+          k,
+          typeof v[k] === typeof d ? v[k] : d,
+        ]),
+      ) as unknown as ExcuseProfile;
+    } catch {
+      return empty;
+    }
+  }
+  saveExcuseProfile() {
+    try {
+      this.document.defaultView?.localStorage.setItem(
+        "schulpult.excuse",
+        JSON.stringify(this.excuseProfile),
+      );
+    } catch {
+      /* The form still prints without saved data. */
+    }
+  }
+  printExcuse(day?: SchoolItem) {
+    const calendar = this.absenceCalendar;
+    const items = day
+      ? this.absences.filter((a) => a.date === day.date)
+      : this.excuseScope === "blank"
+        ? []
+        : this.absences.filter(
+            (a) => this.excuseScope === "all" || this.absenceState(a) === "open",
+          );
+    const now = new Date();
+    const year = calendar?.year;
+    const html = buildExcuseHtml({
+      profile: this.excuseProfile,
+      items,
+      unitsOf:
+        calendar && !calendar.gridFallback
+          ? (item) => absenceUnits(item, calendar)
+          : undefined,
+      reason: this.excuseReason,
+      yearStart: year ? absenceStamp(year.start) : this.absenceYearStart * 10000 + 901,
+      yearEnd: year ? absenceStamp(year.end) : (this.absenceYearStart + 1) * 10000 + 715,
+      issued: now,
+      lang: this.excuseLang,
+    });
+    this.saveExcuseProfile();
+    const doc = this.document;
+    const frame = doc.createElement("iframe");
+    frame.style.cssText = "position:fixed;width:0;height:0;border:0";
+    frame.srcdoc = html;
+    frame.onload = () => {
+      const win = frame.contentWindow;
+      if (!win) {
+        this.excuseError = true;
+        frame.remove();
+        return;
+      }
+      win.document.title = excuseFileName(
+        this.excuseProfile.school,
+        now,
+        this.excuseLang,
+      );
+      win.onafterprint = () => frame.remove();
+      win.print();
+    };
+    this.excuseError = false;
+    doc.body.appendChild(frame);
   }
   exportAbsences() {
     const rows = [

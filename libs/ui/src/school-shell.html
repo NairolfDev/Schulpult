@@ -424,6 +424,62 @@
             </button>
             <p *ngIf="reportStatus" role="status">{{ t[reportStatus] }}</p>
           </form>
+          <form
+            *ngIf="active==='absences'"
+            class="card edu-form"
+            (ngSubmit)="printExcuse()"
+          >
+            <h2>{{ t.excuseTitle }}</h2>
+            <label
+              >{{ t.excuseScope }}
+              <select name="excuseScope" [(ngModel)]="excuseScope">
+                <option value="all">{{ t.excuseScopeAll }}</option>
+                <option value="open">{{ t.excuseScopeOpen }}</option>
+                <option value="blank">{{ t.excuseScopeBlank }}</option>
+              </select></label
+            >
+            <label
+              >{{ t.excuseName }}
+              <input name="exName" [(ngModel)]="excuseProfile.name" autocomplete="name"
+            /></label>
+            <label
+              >{{ t.excuseClass }}
+              <input name="exClass" [(ngModel)]="excuseProfile.className"
+            /></label>
+            <label
+              >{{ t.excuseTeacher }}
+              <input name="exTeacher" [(ngModel)]="excuseProfile.classTeacher"
+            /></label>
+            <label
+              >{{ t.excuseSchool }}
+              <input name="exSchool" [(ngModel)]="excuseProfile.school"
+            /></label>
+            <label
+              >{{ t.excuseAddress }}
+              <input name="exAddress" [(ngModel)]="excuseProfile.address"
+            /></label>
+            <label class="absence-check"
+              ><input
+                type="checkbox"
+                name="exSelf"
+                [(ngModel)]="excuseProfile.selfAuthorized"
+              />
+              {{ t.excuseSelf }}</label
+            >
+            <label
+              >{{ t.excuseReason }}
+              <input name="exReason" [(ngModel)]="excuseReason" maxlength="200"
+            /></label>
+            <label
+              >{{ t.excuseLang }}
+              <select name="exLang" [(ngModel)]="excuseLang">
+                <option value="de">Deutsch</option>
+                <option value="en">English</option>
+              </select></label
+            >
+            <button type="submit" class="primary">{{ t.excusePrint }}</button>
+            <p *ngIf="excuseError" role="alert">{{ t.excuseFailed }}</p>
+          </form>
           <div
             *ngIf="active==='absences' && absenceCalendar && absenceTotals"
             class="card edu-form"
@@ -1053,6 +1109,13 @@
           <p *ngIf="active==='absences' && absenceDeadline(item)">
             {{ absenceDeadline(item) }}
           </p>
+          <button
+            *ngIf="active==='absences'"
+            type="button"
+            (click)="printExcuse(item)"
+          >
+            {{ t.excuseDay }}
+          </button>
           <label
             *ngIf="active==='homeworks' && workspace"
             class="homework-check"
