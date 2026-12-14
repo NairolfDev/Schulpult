@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuBuilder, MenuItem, MenuItemBuilder, SubmenuBuilder},
     tray::TrayIconBuilder,
-    Manager,
+    Emitter, Manager,
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
@@ -500,6 +500,86 @@ fn course_sections(data: &Value) -> Result<Vec<Value>, String> {
             "description": section.get("summary").and_then(Value::as_str).unwrap_or(""), "modules": modules})
     }).collect())
 }
+/// File entries (`type == "file"`) of every module, as (module id, entry).
+fn module_files(data: &Value, module: Option<i64>) -> Vec<(i64, Vec<&Value>)> {
+    let sections = data.as_array().into_iter().flatten();
+    sections
+        .flat_map(|s| s.get("modules").and_then(Value::as_array).into_iter().flatten())
+        .filter_map(|m| {
+            let id = m.get("id").and_then(Value::as_i64).unwrap_or(0);
+            if module.is_some_and(|wanted| wanted != id) {
+                return None;
+            }
+            let files: Vec<&Value> = m
+                .get("contents")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|c| {
+                    c.get("type").and_then(Value::as_str) == Some("file")
+                        && c.get("filename").and_then(Value::as_str).is_some_and(|n| !n.is_empty())
+                        && c.get("fileurl").and_then(Value::as_str).is_some()
+                })
+                .collect();
+            (!files.is_empty()).then_some((id, files))
+        })
+        .collect()
+}
+/// Display metadata of course files. URLs never leave the backend.
+fn course_file_list(data: &Value) -> Vec<Value> {
+    module_files(data, None)
+        .into_iter()
+        .flat_map(|(module_id, files)| {
+            files.into_iter().enumerate().map(move |(index, f)| {
+                json!({"moduleId": module_id, "index": index,
+                    "name": f.get("filename").and_then(Value::as_str).unwrap_or(""),
+                    "size": f.get("filesize").and_then(Value::as_i64).unwrap_or(0),
+                    "mime": f.get("mimetype").and_then(Value::as_str).unwrap_or("")})
+            })
+        })
+        .collect()
+}
+fn course_file_url(data: &Value, module: i64, index: usize) -> Option<(String, i64)> {
+    let f = *module_files(data, Some(module)).first()?.1.get(index)?;
+    Some((
+        f.get("fileurl")?.as_str()?.to_owned(),
+        f.get("filesize").and_then(Value::as_i64).unwrap_or(0),
+    ))
+}
+const MAX_MATERIAL_BYTES: usize = 25 * 1024 * 1024;
+#[tauri::command]
+async fn edu_course_files(
+    id: i64,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Vec<Value>, String> {
+    if id <= 0 {
+        return Err("Ungültiger Kurs.".into());
+    }
+    let client = state.eduvidual.lock().await.clone().ok_or("Bitte zuerst Eduvidual verbinden.")?;
+    Ok(course_file_list(&client.course_contents(id).await.map_err(safe_error)?))
+}
+#[tauri::command]
+async fn edu_file(
+    course_id: i64,
+    module_id: i64,
+    index: usize,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<tauri::ipc::Response, String> {
+    if course_id <= 0 {
+        return Err("Ungültiger Kurs.".into());
+    }
+    let client = state.eduvidual.lock().await.clone().ok_or("Bitte zuerst Eduvidual verbinden.")?;
+    let data = client.course_contents(course_id).await.map_err(safe_error)?;
+    let (url, size) = course_file_url(&data, module_id, index).ok_or("Datei nicht gefunden.")?;
+    if size > MAX_MATERIAL_BYTES as i64 {
+        return Err("Datei ist zu groß.".into());
+    }
+    let bytes = client
+        .download_file_bounded(&url, MAX_MATERIAL_BYTES)
+        .await
+        .map_err(safe_error)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
 #[tauri::command]
 async fn course_contents(
     id: i64,
@@ -926,6 +1006,62 @@ async fn edu_set_files(
     }
     Ok(())
 }
+/// Removes every file of the draft, including the last one. A placeholder is
+/// uploaded to get a draft area and deleted from it again before saving.
+/// Never submits for grading.
+#[tauri::command]
+async fn edu_clear_files(
+    course_id: i64,
+    assignment_id: i64,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    use schulpult_core::eduvidual::submission_file_list;
+    let _operation = state.edu_writes.lock().await;
+    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
+    let (assignment, status) = edu_write_context(&client, course_id, assignment_id).await?;
+    if !file_set_allowed(&assignment, &status) {
+        return Err("permission".into());
+    }
+    let current = submission_file_list(&status).ok_or("permission")?;
+    if current.is_empty() {
+        return Err("input".into());
+    }
+    let item = client
+        .upload_draft(vec![("leer.txt".into(), vec![b' '])])
+        .await
+        .map_err(|_| "uncertain")?;
+    let deleted = client
+        .delete_draft_file(item, "leer.txt")
+        .await
+        .map_err(|_| "uncertain")?;
+    if !confirmed_write(&deleted) {
+        return Err("uncertain".into());
+    }
+    let (assignment, fresh) = edu_write_context(&client, course_id, assignment_id).await?;
+    let unchanged = submission_file_list(&fresh).is_some_and(|f| {
+        f.len() == current.len()
+            && f.iter()
+                .all(|(n, s, _)| current.iter().any(|(cn, cs, _)| cn == n && cs == s))
+    });
+    if !file_set_allowed(&assignment, &fresh) || !unchanged {
+        return Err("permission".into());
+    }
+    let response = client
+        .save_submission(assignment_id, None, Some(item))
+        .await
+        .map_err(|_| "uncertain")?;
+    if !confirmed_write(&response) {
+        return Err("uncertain".into());
+    }
+    let status = client
+        .submission_status(assignment_id)
+        .await
+        .map_err(|_| "uncertain")?;
+    if !submission_file_list(&status).is_some_and(|f| f.is_empty()) {
+        return Err("uncertain".into());
+    }
+    Ok(())
+}
 // Like `file_edit_allowed`, but existing files are fine: the list is rewritten.
 fn file_set_allowed(assignment: &Value, status: &Value) -> bool {
     let enabled = assignment
@@ -1088,6 +1224,83 @@ fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     }
     .map_err(safe_error)
 }
+/// Entries of the application menu: id, German label, English label, accelerator.
+/// An empty id is a separator. Plain keys (1-9, R, P, ...) are handled by the
+/// web interface itself, so the menu only carries modified accelerators.
+const MENU: &[(&str, &str, &str, &str, &str, &str)] = &[
+    // (submenu de, submenu en, id, label de, label en, accelerator)
+    ("Datei", "File", "refresh", "Aktualisieren", "Refresh", "CmdOrCtrl+R"),
+    ("Datei", "File", "print-excuse", "Entschuldigung drucken", "Print excuse note", "CmdOrCtrl+P"),
+    ("Datei", "File", "settings", "Einstellungen", "Settings", "CmdOrCtrl+,"),
+    ("Gehen zu", "Go to", "today", "Heute", "Today", "CmdOrCtrl+T"),
+    ("Gehen zu", "Go to", "week:-1", "Woche zurück", "Previous week", "CmdOrCtrl+["),
+    ("Gehen zu", "Go to", "week:1", "Woche vor", "Next week", "CmdOrCtrl+]"),
+    ("Gehen zu", "Go to", "go:home", "Startseite", "Home", "CmdOrCtrl+1"),
+    ("Gehen zu", "Go to", "go:timetable", "Stundenplan", "Timetable", "CmdOrCtrl+2"),
+    ("Gehen zu", "Go to", "go:exams", "Prüfungen", "Exams", "CmdOrCtrl+3"),
+    ("Gehen zu", "Go to", "go:homeworks", "Hausübungen", "Homework", "CmdOrCtrl+4"),
+    ("Gehen zu", "Go to", "go:planner", "Planer und Noten", "Planner and grades", "CmdOrCtrl+5"),
+    ("Gehen zu", "Go to", "go:absences", "Fehlzeiten", "Absences", "CmdOrCtrl+6"),
+    ("Gehen zu", "Go to", "go:messages", "Mitteilungen", "Messages", "CmdOrCtrl+7"),
+    ("Gehen zu", "Go to", "go:eduvidual", "Eduvidual", "Eduvidual", "CmdOrCtrl+8"),
+    ("Hilfe", "Help", "shortcuts", "Tastenkürzel", "Keyboard shortcuts", ""),
+    ("Hilfe", "Help", "check-update", "Nach Updates suchen", "Check for updates", ""),
+];
+const MENU_PREFIX: &str = "cmd:";
+fn build_menu(app: &tauri::AppHandle, english: bool) -> tauri::Result<Menu<tauri::Wry>> {
+    let pick = |de: &'static str, en: &'static str| if english { en } else { de };
+    let mut menu = MenuBuilder::new(app);
+    let mut index = 0;
+    while index < MENU.len() {
+        let group = MENU[index];
+        let mut submenu = SubmenuBuilder::new(app, pick(group.0, group.1));
+        while index < MENU.len() && MENU[index].0 == group.0 {
+            let (_, _, id, de, en, accelerator) = MENU[index];
+            let mut item = MenuItemBuilder::with_id(format!("{MENU_PREFIX}{id}"), pick(de, en));
+            if !accelerator.is_empty() {
+                item = item.accelerator(accelerator);
+            }
+            submenu = submenu.item(&item.build(app)?);
+            index += 1;
+        }
+        if group.0 == "Datei" {
+            submenu = submenu.separator().quit_with_text(pick("Beenden", "Quit"));
+        }
+        menu = menu.item(&submenu.build()?);
+    }
+    menu.build()
+}
+/// The menu command for an event id, or None for ids that are not ours.
+fn menu_command(id: &str) -> Option<&str> {
+    id.strip_prefix(MENU_PREFIX)
+        .filter(|command| MENU.iter().any(|entry| entry.2 == *command))
+}
+#[tauri::command]
+fn set_menu_language(app: tauri::AppHandle, code: String) -> Result<(), String> {
+    let menu = build_menu(&app, code == "en").map_err(safe_error)?;
+    app.set_menu(menu).map_err(safe_error)?;
+    Ok(())
+}
+/// Only release pages of this repository may be opened; the URL is passed as a
+/// single argument without a shell.
+fn release_url_allowed(url: &str) -> bool {
+    url.starts_with("https://github.com/NairolfDev/Schulpult/releases/")
+        && url.len() < 300
+        && url.chars().all(|c| c.is_ascii_graphic() && !"\"'<>`\\^|".contains(c))
+}
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    if !release_url_allowed(&url) {
+        return Err("Dieser Link darf nicht geöffnet werden.".into());
+    }
+    #[cfg(target_os = "windows")]
+    let mut command = std::process::Command::new("explorer.exe");
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(&url).spawn().map(|_| ()).map_err(safe_error)
+}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1099,7 +1312,17 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(SchoolState::default())
+        .on_menu_event(|app, event| {
+            if let Some(command) = menu_command(event.id.as_ref()) {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                let _ = app.emit_to("main", "schulpult-command", command);
+            }
+        })
         .setup(|app| {
+            app.set_menu(build_menu(app.handle(), false)?)?;
             let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
@@ -1141,6 +1364,8 @@ fn main() {
             restore_eduvidual,
             disconnect_eduvidual,
             course_contents,
+            edu_course_files,
+            edu_file,
             edu_detail,
             edu_post_forum,
             edu_notifications,
@@ -1148,10 +1373,13 @@ fn main() {
             edu_save_draft,
             edu_add_first_file,
             edu_set_files,
+            edu_clear_files,
             edu_submit,
             sync_documents,
             autostart_enabled,
-            set_autostart
+            set_autostart,
+            set_menu_language,
+            open_external
         ])
         .run(tauri::generate_context!())
         .expect("Schulpult konnte nicht gestartet werden");
@@ -1258,6 +1486,42 @@ mod tests {
         assignment["requiresubmissionstatement"] = json!(0);
         assert!(submission_acceptance(&assignment, Some(accepted)).is_err());
         assert_eq!(submission_acceptance(&assignment, None), Ok(false));
+    }
+
+    #[test]
+    fn menu_ids_and_release_links_are_checked() {
+        assert_eq!(menu_command("cmd:refresh"), Some("refresh"));
+        assert_eq!(menu_command("cmd:go:absences"), Some("go:absences"));
+        assert_eq!(menu_command("cmd:rm"), None);
+        assert_eq!(menu_command("open"), None);
+        assert!(release_url_allowed(
+            "https://github.com/NairolfDev/Schulpult/releases/tag/v4.3.0"
+        ));
+        for bad in [
+            "http://github.com/NairolfDev/Schulpult/releases/tag/v1",
+            "https://github.com/Other/Schulpult/releases/tag/v1",
+            "https://github.com/NairolfDev/Schulpult/releases/x y",
+            "https://github.com/NairolfDev/Schulpult/releases/x\"&calc",
+            "file:///C:/Windows/System32/calc.exe",
+        ] {
+            assert!(!release_url_allowed(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn course_files_list_metadata_and_resolve_urls() {
+        let data = json!([{"id":1,"modules":[{"id":10,"contents":[
+            {"type":"file","filename":"a.pdf","filesize":5,"mimetype":"application/pdf","fileurl":"https://x.invalid/a"},
+            {"type":"url","filename":"link","fileurl":"https://x.invalid/l"},
+            {"type":"file","filename":"b.txt","filesize":3,"fileurl":"https://x.invalid/b"}]},
+            {"id":11,"contents":[{"type":"content"}]}]}]);
+        let list = course_file_list(&data);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[1], json!({"moduleId":10,"index":1,"name":"b.txt","size":3,"mime":""}));
+        assert!(!serde_json::to_string(&list).unwrap().contains("x.invalid"));
+        assert_eq!(course_file_url(&data, 10, 1), Some(("https://x.invalid/b".into(), 3)));
+        assert_eq!(course_file_url(&data, 10, 2), None);
+        assert_eq!(course_file_url(&data, 11, 0), None);
     }
 
     #[test]

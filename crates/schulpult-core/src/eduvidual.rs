@@ -529,6 +529,15 @@ impl EduvidualClient {
         )
         .await
     }
+    /// Removes one file from a draft area (needed to empty a draft).
+    pub async fn delete_draft_file(&self, item: i64, name: &str) -> Result<Value, Error> {
+        self.call(
+            "core_files_delete_draft_files",
+            delete_draft_params(item, name),
+            true,
+        )
+        .await
+    }
     pub async fn save_submission(
         &self,
         id: i64,
@@ -716,6 +725,9 @@ impl EduvidualClient {
         }
         Ok(r.body)
     }
+}
+fn delete_draft_params(item: i64, name: &str) -> Value {
+    json!({"draftitemid": item, "files": [{"filepath": "/", "filename": name}]})
 }
 /// Flatten Moodle's nested form parameters using PHP bracket notation.
 pub fn flatten(value: &Value, prefix: &str, out: &mut BTreeMap<String, String>) {
@@ -1458,6 +1470,15 @@ mod file_set_tests {
     fn status(files: Value) -> Value {
         json!({"lastattempt": {"submission": {"plugins": [{"type": "file", "fileareas": [{"area": "submission_files", "files": files}]}]}}})
     }
+    #[test]
+    fn delete_draft_file_uses_moodle_bracket_notation() {
+        let mut out = BTreeMap::new();
+        flatten(&delete_draft_params(77, "leer.txt"), "", &mut out);
+        assert_eq!(out["draftitemid"], "77");
+        assert_eq!(out["files[0][filepath]"], "/");
+        assert_eq!(out["files[0][filename]"], "leer.txt");
+    }
+
     #[test]
     fn plan_requires_unique_valid_names_within_the_limit() {
         let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();

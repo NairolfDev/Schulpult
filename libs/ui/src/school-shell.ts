@@ -9,7 +9,20 @@ import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
 import { PersonalWorkspace } from "./personal-workspace";
+import {
+  EduFileStore,
+  indexedDbKv,
+  type FileKv,
+} from "./edu-files";
+import { menuCommand, shortcutFor, type ShortcutCommand } from "./shortcuts";
+import { RELEASES_API, newerRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
+import {
+  buildExcuseHtml,
+  excuseFileName,
+  type ExcuseLang,
+  type ExcuseProfile,
+} from "./excuse-document";
 import { CommonModule, DOCUMENT } from "@angular/common";
 import {
   ChangeDetectorRef,
@@ -21,6 +34,7 @@ import { FormsModule } from "@angular/forms";
 import {
   SCHOOL_GATEWAY,
   AbsenceReport,
+  EduMaterial,
   SchoolGateway,
   SchoolItem,
   CourseSection,
@@ -34,8 +48,12 @@ import {
 import {
   ABSENCE_THRESHOLD,
   EXCUSE_DEADLINE,
+  START_TABS,
+  homeCardOrder,
+  homeHiddenCards,
   SETTINGS_SYNC,
   clampSetting,
+  type StartTab,
   type SyncSettings,
 } from "./settings-sync";
 
@@ -120,6 +138,22 @@ const words = {
     absenceExcused: "Entschuldigt",
     absenceUnknown: "Unbekannt",
     absenceExport: "CSV exportieren",
+    excuseTitle: "Entschuldigung drucken",
+    excuseScope: "Inhalt",
+    excuseScopeAll: "Alle Abwesenheiten",
+    excuseScopeOpen: "Nur offene",
+    excuseScopeBlank: "Leeres Formular",
+    excuseName: "Name",
+    excuseClass: "Klasse",
+    excuseTeacher: "Klassenlehrkraft",
+    excuseSchool: "Schule",
+    excuseAddress: "Adresse der Schule",
+    excuseSelf: "Eigenberechtigt (volljährig)",
+    excuseReason: "Grund (leer = Grund aus WebUntis)",
+    excuseLang: "Sprache des Formulars",
+    excusePrint: "Drucken / als PDF speichern",
+    excuseDay: "Für diesen Tag drucken",
+    excuseFailed: "Das Formular konnte nicht geöffnet werden.",
     absenceDeadline: "Frist",
     absenceOverdue: "Überfällig",
     absenceDefaultDeadline: "Geschätzte Frist",
@@ -193,6 +227,13 @@ const words = {
     courseEmpty: "Keine Kursinhalte vorhanden.",
     courseError: "Kursinhalte konnten nicht geladen werden.",
     courseRetry: "Erneut versuchen",
+    materialsTitle: "Dateien",
+    materialOpen: "Öffnen",
+    materialSave: "Offline speichern",
+    materialSaved: "Offline gespeichert",
+    materialRemove: "Offline-Kopie entfernen",
+    materialFailed: "Die Datei konnte nicht geladen werden.",
+    materialNeedsOnline: "Zum Laden ist eine Verbindung nötig.",
     eduButton: "Eduvidual verbinden",
     preferences: "Darstellung und Sprache",
     accentColor: "Akzentfarbe",
@@ -203,6 +244,43 @@ const words = {
     absenceLimitSetting: "Fehlstunden-Grenze (Einheiten)",
     excuseDeadlineSetting: "Entschuldigungsfrist (Tage)",
     defaultTimetableView: "Standardansicht des Stundenplans",
+    startTab: "Startseite der App",
+    shortcutsTitle: "Tastenkürzel",
+    shortcutList: [
+      ["1 – 9", "Bereiche wechseln"],
+      ["R", "Aktualisieren"],
+      ["T", "Zu heute springen"],
+      ["[  ]", "Woche zurück / vor"],
+      ["P", "Entschuldigung drucken"],
+      ["?", "Diese Übersicht"],
+    ] as string[][],
+    updateAuto: "Beim Start nach Updates suchen",
+    updateCheck: "Jetzt nach Updates suchen",
+    updateChecking: "Suche nach Updates …",
+    updateNone: "Die App ist aktuell.",
+    updateFailed: "Die Updateprüfung ist fehlgeschlagen.",
+    updateAvailable: "Neue Version verfügbar",
+    updateOpen: "Release-Seite öffnen",
+    updateNote: "Es wird nichts automatisch installiert.",
+    startTabs: {
+      "/home": "Startseite",
+      "/timetable": "Stundenplan",
+      "/grades": "Noten",
+      "/absences": "Fehlzeiten",
+      "/tasks": "Aufgaben",
+      "/messages": "Mitteilungen",
+      "/filter": "Filter",
+    } as Record<string, string>,
+    homeCardsTitle: "Startseite anpassen",
+    homeCardNames: {
+      now: "Jetzt",
+      day: "Tagesübersicht",
+      exams: "Prüfungen",
+      homework: "Hausübungen",
+    } as Record<string, string>,
+    homeUp: "Nach oben",
+    homeDown: "Nach unten",
+    homeShow: "Anzeigen",
     dayView: "Tag",
     weekView: "Woche",
     blue: "Blau",
@@ -318,6 +396,22 @@ const words = {
     absenceExcused: "Excused",
     absenceUnknown: "Unknown",
     absenceExport: "Export CSV",
+    excuseTitle: "Print excuse note",
+    excuseScope: "Content",
+    excuseScopeAll: "All absences",
+    excuseScopeOpen: "Open only",
+    excuseScopeBlank: "Blank form",
+    excuseName: "Name",
+    excuseClass: "Class",
+    excuseTeacher: "Class teacher",
+    excuseSchool: "School",
+    excuseAddress: "School address",
+    excuseSelf: "Of legal age (signs themselves)",
+    excuseReason: "Reason (empty = reason from WebUntis)",
+    excuseLang: "Form language",
+    excusePrint: "Print / save as PDF",
+    excuseDay: "Print for this day",
+    excuseFailed: "The form could not be opened.",
     absenceDeadline: "Deadline",
     absenceOverdue: "Overdue",
     absenceDefaultDeadline: "Estimated deadline",
@@ -390,6 +484,13 @@ const words = {
     courseEmpty: "No course contents available.",
     courseError: "Could not load course contents.",
     courseRetry: "Try again",
+    materialsTitle: "Files",
+    materialOpen: "Open",
+    materialSave: "Save offline",
+    materialSaved: "Saved offline",
+    materialRemove: "Remove offline copy",
+    materialFailed: "The file could not be loaded.",
+    materialNeedsOnline: "A connection is needed to download it.",
     eduButton: "Connect Eduvidual",
     preferences: "Appearance and language",
     accentColor: "Accent color",
@@ -400,6 +501,43 @@ const words = {
     absenceLimitSetting: "Absence limit (units)",
     excuseDeadlineSetting: "Excuse deadline (days)",
     defaultTimetableView: "Default timetable view",
+    startTab: "Start page of the app",
+    shortcutsTitle: "Keyboard shortcuts",
+    shortcutList: [
+      ["1 – 9", "Switch sections"],
+      ["R", "Refresh"],
+      ["T", "Jump to today"],
+      ["[  ]", "Previous / next week"],
+      ["P", "Print excuse note"],
+      ["?", "This overview"],
+    ] as string[][],
+    updateAuto: "Check for updates at startup",
+    updateCheck: "Check for updates now",
+    updateChecking: "Checking for updates …",
+    updateNone: "The app is up to date.",
+    updateFailed: "The update check failed.",
+    updateAvailable: "New version available",
+    updateOpen: "Open release page",
+    updateNote: "Nothing is installed automatically.",
+    startTabs: {
+      "/home": "Home",
+      "/timetable": "Timetable",
+      "/grades": "Grades",
+      "/absences": "Absences",
+      "/tasks": "Tasks",
+      "/messages": "Messages",
+      "/filter": "Filter",
+    } as Record<string, string>,
+    homeCardsTitle: "Customize home",
+    homeCardNames: {
+      now: "Now",
+      day: "Day overview",
+      exams: "Exams",
+      homework: "Homework",
+    } as Record<string, string>,
+    homeUp: "Move up",
+    homeDown: "Move down",
+    homeShow: "Show",
     dayView: "Day",
     weekView: "Week",
     blue: "Blue",
@@ -451,6 +589,10 @@ const words = {
   selector: "school-shell",
   standalone: true,
   imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel],
+  host: {
+    "(document:keydown)": "onKey($event)",
+    "(window:schulpult-command)": "onCommand($any($event).detail)",
+  },
   templateUrl: "./school-shell.html",
   styleUrl: "./school-shell.css",
 })
@@ -508,6 +650,12 @@ export class SchoolShell {
   eduRestoreAttempted = false;
   eduLastSync: Date | null = null;
   private eduCache?: EduvidualCache;
+  private eduProfile = "";
+  private fileKv?: FileKv | null;
+  courseFiles: EduMaterial[] = [];
+  savedFiles = new Set<string>();
+  fileBusy = "";
+  fileError = false;
   eduDrafts?: EduDraftStore;
   /** Saved Eduvidual data is open without a WebUntis session. */
   eduOnly = false;
@@ -632,6 +780,92 @@ export class SchoolShell {
     today.setHours(0, 0, 0, 0);
     return `${estimated ? `${this.t.absenceDefaultDeadline} (${this.excuseDays})` : this.t.absenceDeadline}: ${this.displayDate(date, true)}${date < today ? ` · ${this.t.absenceOverdue}` : ""}`;
   }
+  excuseProfile: ExcuseProfile = this.readExcuseProfile();
+  excuseScope: "all" | "open" | "blank" = "all";
+  excuseReason = "";
+  excuseLang: ExcuseLang = "de";
+  excuseError = false;
+  private readExcuseProfile(): ExcuseProfile {
+    const empty = {
+      name: "",
+      className: "",
+      classTeacher: "",
+      school: "",
+      address: "",
+      selfAuthorized: false,
+    };
+    try {
+      const v = JSON.parse(
+        this.document.defaultView?.localStorage.getItem("schulpult.excuse") ??
+          "{}",
+      );
+      return Object.fromEntries(
+        Object.entries(empty).map(([k, d]) => [
+          k,
+          typeof v[k] === typeof d ? v[k] : d,
+        ]),
+      ) as unknown as ExcuseProfile;
+    } catch {
+      return empty;
+    }
+  }
+  saveExcuseProfile() {
+    try {
+      this.document.defaultView?.localStorage.setItem(
+        "schulpult.excuse",
+        JSON.stringify(this.excuseProfile),
+      );
+    } catch {
+      /* The form still prints without saved data. */
+    }
+  }
+  printExcuse(day?: SchoolItem) {
+    const calendar = this.absenceCalendar;
+    const items = day
+      ? this.absences.filter((a) => a.date === day.date)
+      : this.excuseScope === "blank"
+        ? []
+        : this.absences.filter(
+            (a) => this.excuseScope === "all" || this.absenceState(a) === "open",
+          );
+    const now = new Date();
+    const year = calendar?.year;
+    const html = buildExcuseHtml({
+      profile: this.excuseProfile,
+      items,
+      unitsOf:
+        calendar && !calendar.gridFallback
+          ? (item) => absenceUnits(item, calendar)
+          : undefined,
+      reason: this.excuseReason,
+      yearStart: year ? absenceStamp(year.start) : this.absenceYearStart * 10000 + 901,
+      yearEnd: year ? absenceStamp(year.end) : (this.absenceYearStart + 1) * 10000 + 715,
+      issued: now,
+      lang: this.excuseLang,
+    });
+    this.saveExcuseProfile();
+    const doc = this.document;
+    const frame = doc.createElement("iframe");
+    frame.style.cssText = "position:fixed;width:0;height:0;border:0";
+    frame.srcdoc = html;
+    frame.onload = () => {
+      const win = frame.contentWindow;
+      if (!win) {
+        this.excuseError = true;
+        frame.remove();
+        return;
+      }
+      win.document.title = excuseFileName(
+        this.excuseProfile.school,
+        now,
+        this.excuseLang,
+      );
+      win.onafterprint = () => frame.remove();
+      win.print();
+    };
+    this.excuseError = false;
+    doc.body.appendChild(frame);
+  }
   exportAbsences() {
     const rows = [
       [
@@ -724,6 +958,100 @@ export class SchoolShell {
   courseError = false;
   private courseRequest = 0;
   autoStart: boolean | undefined;
+  showShortcuts = false;
+  appVersion = "";
+  updateNotice: ReleaseNotice | null = null;
+  updateStatus: "" | "checking" | "none" | "failed" = "";
+  get updateAutoCheck(): boolean {
+    return this.localStorage()?.getItem("schulpult.checkUpdates") !== "off";
+  }
+  toggleUpdateAuto() {
+    try {
+      this.localStorage()?.setItem(
+        "schulpult.checkUpdates",
+        this.updateAutoCheck ? "off" : "on",
+      );
+    } catch {
+      /* The choice only applies to this run. */
+    }
+  }
+  /** Reads only GitHub's releases/latest; the user opens the page themselves. */
+  async checkUpdate(silent: boolean) {
+    if (!this.gateway.appVersion || this.updateStatus === "checking") return;
+    this.updateStatus = silent ? "" : "checking";
+    try {
+      this.appVersion = await this.gateway.appVersion();
+      const response = await globalThis.fetch(RELEASES_API, {
+        headers: { Accept: "application/vnd.github+json" },
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(15_000),
+      });
+      const notice =
+        response.status === 404
+          ? null
+          : response.ok
+            ? newerRelease(await response.json(), this.appVersion)
+            : (() => {
+                throw new Error("status");
+              })();
+      this.updateNotice = notice;
+      this.updateStatus = silent || notice ? "" : "none";
+    } catch {
+      this.updateStatus = silent ? "" : "failed";
+    }
+    this.changeDetector.markForCheck();
+  }
+  async openUpdatePage() {
+    if (this.updateNotice && this.gateway.openExternal)
+      await this.gateway.openExternal(this.updateNotice.url).catch(() => undefined);
+  }
+  onKey(event: KeyboardEvent) {
+    const target = event.target as HTMLElement | null;
+    const typing =
+      !!target &&
+      (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+        target.isContentEditable);
+    const command = shortcutFor({ ...event, typing }, this.visibleViews);
+    if (command && this.runCommand(command)) event.preventDefault();
+  }
+  onCommand(id: unknown) {
+    const command = typeof id === "string" ? menuCommand(id) : null;
+    if (command) this.runCommand(command);
+  }
+  private runCommand(command: ShortcutCommand): boolean {
+    if (!this.inApp) return false;
+    switch (command.kind) {
+      case "go":
+        if (!(this.visibleViews as string[]).includes(command.view)) return false;
+        void this.navigate(command.view as View);
+        return true;
+      case "refresh":
+        void this.refresh();
+        return true;
+      case "print-excuse":
+        void this.navigate("absences");
+        return true;
+      case "today":
+        void this.goToday();
+        return true;
+      case "week":
+        void this.changeWeek(command.offset);
+        return true;
+      case "settings":
+        void this.navigate("settings");
+        return true;
+      case "shortcuts":
+        this.showShortcuts = true;
+        void this.navigate("settings");
+        return true;
+      case "check-update":
+        void this.navigate("settings").then(() => this.checkUpdate(false));
+        return true;
+    }
+  }
   start = this.monday(new Date());
   timetableDay = Math.min((new Date().getDay() + 6) % 7, 4);
 
@@ -732,6 +1060,8 @@ export class SchoolShell {
     const applySystemTheme = () => this.changeDetector.markForCheck();
     this.darkPreference?.addEventListener("change", applySystemTheme);
     this.document.documentElement.lang = this.language;
+    void this.gateway.setLanguage?.(this.language).catch(() => undefined);
+    if (this.updateAutoCheck) void this.checkUpdate(true);
     const window = this.document.defaultView;
     const timer = window?.setInterval(() => {
       if (this.document.visibilityState === "visible") void this.syncSettings();
@@ -782,6 +1112,7 @@ export class SchoolShell {
     const saved = this.savedEdu;
     if (!saved || this.busy || this.connected) return;
     const storage = this.localStorage();
+    this.eduProfile = saved.profile;
     this.eduCache = new EduvidualCache(saved.profile, storage);
     this.eduDrafts = new EduDraftStore(saved.profile, storage);
     this.eduOnly = true;
@@ -932,10 +1263,57 @@ export class SchoolShell {
       | "dimPastLessons"
       | "defaultTimetableView"
       | "absenceThresholdHours"
-      | "excuseDeadlineDays",
+      | "excuseDeadlineDays"
+      | "startTab"
+      | "homeCardOrder"
+      | "homeHiddenCards",
   >(key: K, value: SyncSettings[K]) {
     this.applyPreferences({ ...this.preferences, [key]: value });
     void this.syncSettings();
+  }
+
+  /** Home cards the web app can show; the others are kept for the sync. */
+  readonly startTabs = START_TABS;
+  readonly homeSupported = ["now", "day", "exams", "homework"];
+  get homeCards(): string[] {
+    return homeCardOrder(this.preferences.homeCardOrder).filter((id) =>
+      this.homeSupported.includes(id),
+    );
+  }
+  homeShown(id: string): boolean {
+    return !homeHiddenCards(this.preferences.homeHiddenCards).includes(id);
+  }
+  homeIndex(id: string): number {
+    return homeCardOrder(this.preferences.homeCardOrder).indexOf(id);
+  }
+  toggleHomeCard(id: string) {
+    const hidden = homeHiddenCards(this.preferences.homeHiddenCards);
+    this.setAppearance(
+      "homeHiddenCards",
+      hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id],
+    );
+  }
+  /** Swaps with the next card in that direction that the web app shows. */
+  moveHomeCard(id: string, step: -1 | 1) {
+    const order = homeCardOrder(this.preferences.homeCardOrder);
+    const from = order.indexOf(id);
+    let to = from + step;
+    while (to >= 0 && to < order.length && !this.homeSupported.includes(order[to]))
+      to += step;
+    if (from < 0 || to < 0 || to >= order.length) return;
+    [order[from], order[to]] = [order[to], order[from]];
+    this.setAppearance("homeCardOrder", order);
+  }
+  private applyStartTab() {
+    const view: Partial<Record<StartTab, View>> = {
+      "/timetable": "timetable",
+      "/filter": "timetable",
+      "/grades": "planner",
+      "/tasks": "planner",
+      "/absences": "absences",
+      "/messages": "messages",
+    };
+    this.active = (this.preferences.startTab && view[this.preferences.startTab]) || "home";
   }
 
   private readPreferences(): SyncSettings {
@@ -962,6 +1340,11 @@ export class SchoolShell {
           dimPastLessons: values.dimPastLessons !== false,
           defaultTimetableView:
             values.defaultTimetableView === "day" ? "day" : "week",
+          startTab: (START_TABS as readonly string[]).includes(values.startTab)
+            ? values.startTab
+            : "/home",
+          homeCardOrder: homeCardOrder(values.homeCardOrder),
+          homeHiddenCards: homeHiddenCards(values.homeHiddenCards),
           absenceThresholdHours: clampSetting(values.absenceThresholdHours, ABSENCE_THRESHOLD),
           excuseDeadlineDays: clampSetting(values.excuseDeadlineDays, EXCUSE_DEADLINE),
           themeMode:
@@ -988,12 +1371,16 @@ export class SchoolShell {
       defaultTimetableView: "week",
       absenceThresholdHours: ABSENCE_THRESHOLD.fallback,
       excuseDeadlineDays: EXCUSE_DEADLINE.fallback,
+      startTab: "/home",
+      homeCardOrder: homeCardOrder(undefined),
+      homeHiddenCards: [],
     };
   }
 
   private applyPreferences(settings: SyncSettings) {
     this.preferences = settings;
     this.document.documentElement.lang = this.language;
+    void this.gateway.setLanguage?.(this.language).catch(() => undefined);
     try {
       this.document.defaultView?.localStorage.setItem(
         preferencesKey,
@@ -1017,8 +1404,11 @@ export class SchoolShell {
       "defaultTimetableView",
       "absenceThresholdHours",
       "excuseDeadlineDays",
+      "startTab",
+      "homeCardOrder",
+      "homeHiddenCards",
     ] as const) {
-      if (this.preferences[key] !== sent[key]) {
+      if (JSON.stringify(this.preferences[key]) !== JSON.stringify(sent[key])) {
         Object.assign(result, { [key]: this.preferences[key] });
         this.syncAgain = true;
       }
@@ -1098,6 +1488,7 @@ export class SchoolShell {
       /* Local memory remains available. */
     }
     this.workspace = new PersonalWorkspace(id, storage);
+    this.eduProfile = id;
     this.eduCache = new EduvidualCache(id, storage);
     this.eduDrafts = new EduDraftStore(id, storage);
     if (this.syncConnected) void this.syncSettings();
@@ -1152,6 +1543,7 @@ export class SchoolShell {
       if (this.connected) {
         this.rememberLogin = true;
         await this.openWorkspace();
+        this.applyStartTab();
         await this.loadWeek();
       }
     } catch (error) {
@@ -1174,6 +1566,7 @@ export class SchoolShell {
       this.connected = true;
       this.eduOnly = false;
       await this.openWorkspace();
+      this.applyStartTab();
       await this.loadWeek();
     } catch (error) {
       this.error =
@@ -1414,6 +1807,7 @@ export class SchoolShell {
     try {
       try {
         this.eduCache?.clear();
+        await this.fileStore()?.clearProfile().catch(() => undefined);
       } finally {
         await this.gateway.disconnectEduvidual();
       }
@@ -1553,6 +1947,7 @@ export class SchoolShell {
     this.courseSaved = undefined;
     this.courseBusy = true;
     this.loadEduGroups(Number(course.id), request);
+    void this.loadCourseFiles(course, request);
     try {
       if (this.eduOffline) throw new Error("offline");
       const sections = await this.gateway.courseContents(Number(course.id));
@@ -1592,10 +1987,104 @@ export class SchoolShell {
       this.changeDetector.markForCheck();
     }
   }
+  private fileStore(): EduFileStore | undefined {
+    if (this.fileKv === undefined)
+      this.fileKv = indexedDbKv(this.document.defaultView?.indexedDB) ?? null;
+    return this.fileKv && this.eduProfile && this.eduAccount
+      ? new EduFileStore(this.fileKv, this.eduProfile, this.eduAccount)
+      : undefined;
+  }
+  private async loadCourseFiles(course: SchoolItem, request: number) {
+    const id = Number(course.id);
+    this.courseFiles = [];
+    this.savedFiles = new Set();
+    this.fileError = false;
+    let files: EduMaterial[] | undefined;
+    try {
+      if (this.eduOffline || !this.gateway.eduCourseFiles) throw new Error("offline");
+      files = await this.gateway.eduCourseFiles(id);
+      this.eduCache?.save(
+        this.eduAccount,
+        "files",
+        files.map((f) => ({ ...f, name: cacheEduText(f.name), mime: cacheEduText(f.mime) })),
+        String(id),
+      );
+    } catch {
+      files = this.eduCache?.load(this.eduAccount, "files", String(id))?.value;
+    }
+    const saved = await this.fileStore()?.saved(id).catch(() => new Set<string>());
+    if (request !== this.courseRequest) return;
+    this.courseFiles = (files ?? []).map((f) => ({ ...f, name: this.eduText(f.name) }));
+    this.savedFiles = saved ?? new Set();
+    this.changeDetector.markForCheck();
+  }
+  isFileSaved(file: EduMaterial) {
+    return this.savedFiles.has(`${file.moduleId}:${file.index}`);
+  }
+  fileSize(bytes: number) {
+    return bytes >= 1048576
+      ? `${(bytes / 1048576).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} kB`;
+  }
+  /** Opens the file, from the offline copy when there is one. */
+  async openMaterial(file: EduMaterial) {
+    await this.materialAction(file, "open");
+  }
+  async saveMaterial(file: EduMaterial) {
+    await this.materialAction(file, "save");
+  }
+  async removeMaterial(file: EduMaterial) {
+    const course = this.selectedCourse;
+    if (!course) return;
+    await this.fileStore()?.remove(Number(course.id), file).catch(() => undefined);
+    this.savedFiles.delete(`${file.moduleId}:${file.index}`);
+    this.changeDetector.markForCheck();
+  }
+  private async materialAction(file: EduMaterial, action: "open" | "save") {
+    const course = this.selectedCourse;
+    if (!course || this.fileBusy) return;
+    const courseId = Number(course.id);
+    const request = this.courseRequest;
+    this.fileBusy = `${file.moduleId}:${file.index}`;
+    this.fileError = false;
+    try {
+      const store = this.fileStore();
+      let bytes = (await store?.get(courseId, file).catch(() => undefined))?.bytes;
+      if (!bytes) {
+        if (this.eduOffline || !this.gateway.eduFile) throw new Error("offline");
+        bytes = await this.gateway.eduFile(courseId, file.moduleId, file.index);
+        if (request !== this.courseRequest) return;
+        if (action === "save") {
+          await store?.put(courseId, file, bytes);
+          this.savedFiles.add(`${file.moduleId}:${file.index}`);
+        }
+      }
+      if (action === "open") this.showMaterial(file, bytes);
+    } catch {
+      this.fileError = true;
+    } finally {
+      this.fileBusy = "";
+      this.changeDetector.markForCheck();
+    }
+  }
+  private showMaterial(file: EduMaterial, bytes: Uint8Array) {
+    const doc = this.document;
+    const url = URL.createObjectURL(
+      new Blob([bytes as BlobPart], { type: file.mime || "application/octet-stream" }),
+    );
+    const link = doc.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    link.rel = "noopener";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
   closeCourse() {
     ++this.courseRequest;
     this.selectedCourse = null;
     this.courseSections = [];
+    this.courseFiles = [];
+    this.savedFiles = new Set();
     this.eduGroups = [];
     ++this.eduDetailRequest;
     this.eduDetailRows = [];

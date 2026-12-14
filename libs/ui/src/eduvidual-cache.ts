@@ -1,4 +1,4 @@
-import type { CourseSection, SchoolItem } from "./gateway";
+import type { CourseSection, EduMaterial, SchoolItem } from "./gateway";
 
 export interface EduGroupRow {
   id: number;
@@ -27,6 +27,7 @@ type Resources = {
   courses: SchoolItem[];
   notifications: { rows: EduNotification[]; unread: number };
   contents: CourseSection[];
+  files: EduMaterial[];
   group: EduGroupRow[];
   detail: EduDetailRow[];
 };

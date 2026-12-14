@@ -316,7 +316,7 @@ export class EduSubmissionEditor implements OnChanges {
   get filesError(): string {
     if (!this.filesDirty) return "";
     const total = this.keptNames.length + this.pending.length;
-    if (total === 0) return this.t.fileLast;
+    if (total === 0) return this.gateway.eduClearFiles ? "" : this.t.fileLast;
     return total > this.maxFiles ? this.t.fileTooMany : "";
   }
   isRemoved(name: string): boolean {
@@ -351,8 +351,9 @@ export class EduSubmissionEditor implements OnChanges {
     this.notice = "";
   }
   async saveFiles() {
-    const upload = this.gateway.eduSetFiles;
-    if (!upload || !this.loaded || !this.canEditFiles || this.busy || this.uncertain || this.text !== this.savedText || !this.filesDirty || this.filesError) return;
+    const clearing = this.keptNames.length + this.pending.length === 0;
+    const upload = clearing ? undefined : this.gateway.eduSetFiles;
+    if ((!upload && !(clearing && this.gateway.eduClearFiles)) || !this.loaded || !this.canEditFiles || this.busy || this.uncertain || this.text !== this.savedText || !this.filesDirty || this.filesError) return;
     const request = this.request;
     const keep = this.keptNames;
     this.busy = true;
@@ -362,7 +363,8 @@ export class EduSubmissionEditor implements OnChanges {
       for (const { name, file } of this.pending)
         added.push({ name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) });
       if (request !== this.request) return;
-      await upload.call(this.gateway, this.courseId, this.assignmentId, keep, added);
+      if (upload) await upload.call(this.gateway, this.courseId, this.assignmentId, keep, added);
+      else await this.gateway.eduClearFiles!(this.courseId, this.assignmentId);
       if (request !== this.request) return;
       await this.load();
       if (this.request !== request + 1) return;

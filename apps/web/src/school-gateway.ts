@@ -1,4 +1,5 @@
 import { validAbsenceReport } from "../../../libs/ui/src/absence-validation.ts";
+import { MAX_MATERIAL_BYTES } from "../../../libs/ui/src/edu-files.ts";
 import { schoolProfileId } from "../../../libs/ui/src/profile-sync.ts";
 import type {
   AbsenceReport,
@@ -7,6 +8,7 @@ import type {
   EduDetail,
   EduFileAdd,
   EduForumPost,
+  EduMaterial,
   SchoolGateway,
   SchoolItem,
   SchoolSummary,
@@ -370,6 +372,31 @@ export class BrowserSchoolGateway implements SchoolGateway {
     });
   }
 
+  async eduCourseFiles(courseId: number): Promise<EduMaterial[]> {
+    return courseFileList(await this.rawCourseContents(courseId));
+  }
+
+  async eduFile(courseId: number, moduleId: number, index: number): Promise<Uint8Array> {
+    const token = this.eduToken;
+    if (!token) throw new SchoolRequestError("auth");
+    const file = courseFileUrl(await this.rawCourseContents(courseId), moduleId, index);
+    if (!file || file.size > MAX_MATERIAL_BYTES) throw new SchoolRequestError("input");
+    const response = await this.send(tokenFileUrl(file.url, token), { method: "GET" }, this.operations.signal);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (/json/i.test(response.headers.get("content-type") ?? "") && /"(?:exception|errorcode)"/.test(new TextDecoder().decode(bytes.subarray(0, 2000))))
+      throw new SchoolRequestError("response");
+    if (bytes.length > MAX_MATERIAL_BYTES) throw new SchoolRequestError("response");
+    return bytes;
+  }
+
+  private async rawCourseContents(id: number): Promise<unknown> {
+    if (!this.eduToken) throw new SchoolRequestError("auth");
+    if (!Number.isSafeInteger(id) || id <= 0) throw new SchoolRequestError("input");
+    const data = await this.moodle(this.eduToken, "core_course_get_contents", { courseid: id }, this.operations.signal);
+    if (!Array.isArray(data)) throw new SchoolRequestError("response");
+    return data;
+  }
+
   async eduDetail(kind: EduDetail, id: number): Promise<unknown> {
     const result = await this.eduFetch(kind, id);
     if (kind === "submission") redactFileUrls(result);
@@ -583,6 +610,53 @@ export class BrowserSchoolGateway implements SchoolGateway {
   async eduSetFiles(courseId: number, assignmentId: number, keep: string[], added: EduFileAdd[]): Promise<void> {
     return this.eduExclusive(() => this.setFiles(courseId, assignmentId, keep, added));
   }
+  /** Uploads files into a new draft area and returns its id; failures are uncertain. */
+  private async uploadDraft(token: string, files: [string, Uint8Array][]): Promise<number> {
+    const form = new FormData();
+    form.set("token", token);
+    form.set("filearea", "draft");
+    form.set("itemid", "0");
+    files.forEach(([name, bytes], i) => form.append(`file_${i + 1}`, new Blob([bytes as BlobPart]), name));
+    let itemId: number;
+    try {
+      const response = await this.send(`${EDUVIDUAL}/webservice/upload.php`, { method: "POST", body: form }, this.operations.signal);
+      const result = await this.json(response);
+      const items = Array.isArray(result) ? result.map(record) : [];
+      itemId = integer(items[0]?.["itemid"]);
+      if (
+        itemId <= 0 ||
+        items.length !== files.length ||
+        !items.every((item, i) => integer(item["itemid"]) === itemId && item["component"] === "user" && item["filearea"] === "draft" && item["filename"] === files[i][0])
+      )
+        throw new Error("upload");
+    } catch { throw new Error("uncertain"); }
+    return itemId;
+  }
+  async eduClearFiles(courseId: number, assignmentId: number): Promise<void> {
+    return this.eduExclusive(() => this.clearFiles(courseId, assignmentId));
+  }
+  // Removes every file of the draft. Moodle needs a draft area id for that, so
+  // a placeholder is uploaded and deleted from the draft again before saving.
+  // This never submits for grading.
+  private async clearFiles(courseId: number, assignmentId: number): Promise<void> {
+    const token = this.eduToken;
+    if (!token) throw new SchoolRequestError("auth");
+    const before = await this.eduWriteContext(courseId, assignmentId);
+    if (!fileSetAllowed(before.assignment, before.last)) throw new SchoolRequestError("permission");
+    const current = submissionFiles(record(record(await this.eduFetch("submission", assignmentId))["lastattempt"]));
+    if (!current?.length) throw new SchoolRequestError("input");
+    const itemId = await this.uploadDraft(token, [["leer.txt", new Uint8Array([32])]]);
+    await this.eduWrite("core_files_delete_draft_files", { draftitemid: itemId, "files[0][filepath]": "/", "files[0][filename]": "leer.txt" });
+    const fresh = await this.eduWriteContext(courseId, assignmentId);
+    if (this.eduToken !== token || !fileSetAllowed(fresh.assignment, fresh.last) || !sameFiles(submissionFiles(fresh.last), current))
+      throw new SchoolRequestError("permission");
+    await this.eduWrite("mod_assign_save_submission", { assignmentid: assignmentId, "plugindata[files_filemanager]": itemId });
+    try {
+      if (this.eduToken !== token) throw new Error("account");
+      const status = record(await this.eduDetail("submission", assignmentId));
+      if (this.eduToken !== token || submissionFiles(record(status["lastattempt"]))?.length !== 0) throw new Error("unconfirmed");
+    } catch { throw new Error("uncertain"); }
+  }
   // Moodle replaces the whole file list on save, so kept files are downloaded
   // and uploaded again together with the new ones. Nothing is written until
   // every kept file was read. This never submits for grading.
@@ -612,24 +686,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
     }
     for (const f of added) files.push([f.name, new Uint8Array(f.bytes)]);
     if (files.some(([, b]) => b.length > limits.bytes)) throw new SchoolRequestError("input");
-    const form = new FormData();
-    form.set("token", token);
-    form.set("filearea", "draft");
-    form.set("itemid", "0");
-    files.forEach(([name, bytes], i) => form.append(`file_${i + 1}`, new Blob([bytes as BlobPart]), name));
-    let itemId: number;
-    try {
-      const response = await this.send(`${EDUVIDUAL}/webservice/upload.php`, { method: "POST", body: form }, this.operations.signal);
-      const result = await this.json(response);
-      const items = Array.isArray(result) ? result.map(record) : [];
-      itemId = integer(items[0]?.["itemid"]);
-      if (
-        itemId <= 0 ||
-        items.length !== files.length ||
-        !items.every((item, i) => integer(item["itemid"]) === itemId && item["component"] === "user" && item["filearea"] === "draft" && item["filename"] === files[i][0])
-      )
-        throw new Error("upload");
-    } catch { throw new Error("uncertain"); }
+    const itemId = await this.uploadDraft(token, files);
     const fresh = await this.eduWriteContext(courseId, assignmentId);
     if (this.eduToken !== token || !fileSetAllowed(fresh.assignment, fresh.last) || !sameFiles(submissionFiles(fresh.last), current))
       throw new SchoolRequestError("permission");
@@ -929,6 +986,27 @@ function fileSetAllowed(assignment: Fields, last: Fields): boolean {
 function sameFiles(a: Fields[] | null, b: Fields[] | null): boolean {
   const key = (files: Fields[] | null) => (files ?? []).map((f) => `${f["filename"]}\n${integer(f["filesize"])}`).sort().join("\0");
   return a !== null && b !== null && key(a) === key(b);
+}
+function moduleFiles(data: unknown, moduleId?: number): { moduleId: number; files: Fields[] }[] {
+  const out: { moduleId: number; files: Fields[] }[] = [];
+  for (const section of records(data))
+    for (const module of records(section["modules"])) {
+      const id = integer(module["id"]);
+      if (moduleId !== undefined && id !== moduleId) continue;
+      const files = records(module["contents"]).filter((c) => c["type"] === "file" && string(c["filename"]) && typeof c["fileurl"] === "string");
+      if (files.length) out.push({ moduleId: id, files });
+    }
+  return out;
+}
+/** File entries of all modules; only display metadata, never URLs. */
+export function courseFileList(data: unknown): EduMaterial[] {
+  return moduleFiles(data).flatMap(({ moduleId, files }) =>
+    files.map((f, index) => ({ moduleId, index, name: string(f["filename"]), size: integer(f["filesize"]), mime: string(f["mimetype"]) })),
+  );
+}
+export function courseFileUrl(data: unknown, moduleId: number, index: number): { url: string; size: number } | undefined {
+  const f = moduleFiles(data, moduleId)[0]?.files[index];
+  return f ? { url: String(f["fileurl"]), size: integer(f["filesize"]) } : undefined;
 }
 /** The Moodle token may only travel to the Eduvidual host over HTTPS. */
 export function tokenFileUrl(input: string, token: string): string {

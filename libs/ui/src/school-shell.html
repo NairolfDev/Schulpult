@@ -208,6 +208,13 @@
             >{{ t[module] }}<span *ngIf="!last">, </span></span
           >
         </div>
+        <div *ngIf="updateNotice" class="notice" role="status">
+          {{ t.updateAvailable }}: {{ updateNotice.tag }} ({{ appVersion }}) · {{ t.updateNote }}
+          <button *ngIf="gateway.openExternal" type="button" class="text-button" (click)="openUpdatePage()">
+            {{ t.updateOpen }}
+          </button>
+          <button type="button" class="text-button" (click)="updateNotice = null" aria-label="×">×</button>
+        </div>
         <section *ngIf="active==='home'" class="page">
           <div class="page-heading">
             <div><h1>{{ t.home }}</h1></div>
@@ -215,19 +222,31 @@
           </div>
 
           <div class="stats">
-            <button class="stat card" (click)="navigate('timetable')">
+            <button
+              *ngIf="homeShown('now')"
+              [style.order]="homeIndex('now')"
+              class="stat card"
+              (click)="navigate('timetable')">
               <span class="stat-icon blue">▦</span
               ><span
                 ><small>{{ t.lessons }}</small
                 ><strong>{{ summary.lessons.length }}</strong></span
               ><span class="arrow">↗</span></button
-            ><button class="stat card" (click)="navigate('exams')">
+            ><button
+              *ngIf="homeShown('exams')"
+              [style.order]="homeIndex('exams')"
+              class="stat card"
+              (click)="navigate('exams')">
               <span class="stat-icon amber">◷</span
               ><span
                 ><small>{{ t.exams }}</small
                 ><strong>{{ summary.exams.length }}</strong></span
               ><span class="arrow">↗</span></button
-            ><button class="stat card" (click)="navigate('homeworks')">
+            ><button
+              *ngIf="homeShown('homework')"
+              [style.order]="homeIndex('homework')"
+              class="stat card"
+              (click)="navigate('homeworks')">
               <span class="stat-icon teal">☑</span
               ><span
                 ><small>{{ t.homeworks }}</small
@@ -235,7 +254,7 @@
               ><span class="arrow">↗</span>
             </button>
           </div>
-          <div class="section-title">
+          <div class="section-title" *ngIf="homeShown('day')">
             <div>
               <h2>{{ t.weekOverview }}</h2>
               <p>{{ t.weekHint }}</p>
@@ -244,7 +263,7 @@
               {{ t.viewAll }} →
             </button>
           </div>
-          <div class="week-preview" [style.--days]="days.length">
+          <div class="week-preview" *ngIf="homeShown('day')" [style.--days]="days.length">
             <button
               *ngFor="let day of days"
               class="preview-day card"
@@ -423,6 +442,62 @@
               {{ reportBusy ? t.loading : t.submitReport }}
             </button>
             <p *ngIf="reportStatus" role="status">{{ t[reportStatus] }}</p>
+          </form>
+          <form
+            *ngIf="active==='absences'"
+            class="card edu-form"
+            (ngSubmit)="printExcuse()"
+          >
+            <h2>{{ t.excuseTitle }}</h2>
+            <label
+              >{{ t.excuseScope }}
+              <select name="excuseScope" [(ngModel)]="excuseScope">
+                <option value="all">{{ t.excuseScopeAll }}</option>
+                <option value="open">{{ t.excuseScopeOpen }}</option>
+                <option value="blank">{{ t.excuseScopeBlank }}</option>
+              </select></label
+            >
+            <label
+              >{{ t.excuseName }}
+              <input name="exName" [(ngModel)]="excuseProfile.name" autocomplete="name"
+            /></label>
+            <label
+              >{{ t.excuseClass }}
+              <input name="exClass" [(ngModel)]="excuseProfile.className"
+            /></label>
+            <label
+              >{{ t.excuseTeacher }}
+              <input name="exTeacher" [(ngModel)]="excuseProfile.classTeacher"
+            /></label>
+            <label
+              >{{ t.excuseSchool }}
+              <input name="exSchool" [(ngModel)]="excuseProfile.school"
+            /></label>
+            <label
+              >{{ t.excuseAddress }}
+              <input name="exAddress" [(ngModel)]="excuseProfile.address"
+            /></label>
+            <label class="absence-check"
+              ><input
+                type="checkbox"
+                name="exSelf"
+                [(ngModel)]="excuseProfile.selfAuthorized"
+              />
+              {{ t.excuseSelf }}</label
+            >
+            <label
+              >{{ t.excuseReason }}
+              <input name="exReason" [(ngModel)]="excuseReason" maxlength="200"
+            /></label>
+            <label
+              >{{ t.excuseLang }}
+              <select name="exLang" [(ngModel)]="excuseLang">
+                <option value="de">Deutsch</option>
+                <option value="en">English</option>
+              </select></label
+            >
+            <button type="submit" class="primary">{{ t.excusePrint }}</button>
+            <p *ngIf="excuseError" role="alert">{{ t.excuseFailed }}</p>
           </form>
           <div
             *ngIf="active==='absences' && absenceCalendar && absenceTotals"
@@ -797,6 +872,42 @@
               <p *ngIf="!courseBusy && !courseError && !courseSections.length">
                 {{ t.courseEmpty }}
               </p>
+              <section *ngIf="courseFiles.length">
+                <h3>{{ t.materialsTitle }}</h3>
+                <p *ngIf="fileError" role="alert">
+                  {{ eduOffline ? t.materialNeedsOnline : t.materialFailed }}
+                </p>
+                <article *ngFor="let file of courseFiles">
+                  <strong>{{ file.name }}</strong>
+                  <p>
+                    {{ fileSize(file.size) }}
+                    <span *ngIf="isFileSaved(file)"> · {{ t.materialSaved }}</span>
+                  </p>
+                  <button
+                    type="button"
+                    (click)="openMaterial(file)"
+                    [disabled]="!!fileBusy"
+                  >
+                    {{ t.materialOpen }}
+                  </button>
+                  <button
+                    type="button"
+                    *ngIf="!isFileSaved(file)"
+                    (click)="saveMaterial(file)"
+                    [disabled]="!!fileBusy"
+                  >
+                    {{ t.materialSave }}
+                  </button>
+                  <button
+                    type="button"
+                    *ngIf="isFileSaved(file)"
+                    (click)="removeMaterial(file)"
+                    [disabled]="!!fileBusy"
+                  >
+                    {{ t.materialRemove }}
+                  </button>
+                </article>
+              </section>
               <section *ngFor="let section of courseSections">
                 <h3>{{ section.title || t.noTitle }}</h3>
                 <p *ngIf="section.description">{{ section.description }}</p>
@@ -894,6 +1005,31 @@
                 (change)="setAppearance('amoledDark', $any($event.target).checked)"
             /></label>
             <div class="setting-row">
+              <strong>{{ t.startTab }}</strong
+              ><select
+                [ngModel]="preferences.startTab"
+                (ngModelChange)="setAppearance('startTab', $event)"
+                [attr.aria-label]="t.startTab"
+              >
+                <option *ngFor="let tab of startTabs" [value]="tab">
+                  {{ t.startTabs[tab] }}
+                </option>
+              </select>
+            </div>
+            <div class="setting-row" *ngFor="let id of homeCards; let first = first; let last = last">
+              <strong>{{ t.homeCardsTitle }}: {{ t.homeCardNames[id] }}</strong>
+              <span>
+                <input
+                  type="checkbox"
+                  [checked]="homeShown(id)"
+                  (change)="toggleHomeCard(id)"
+                  [attr.aria-label]="t.homeShow"
+                />
+                <button type="button" (click)="moveHomeCard(id, -1)" [disabled]="first" [attr.aria-label]="t.homeUp">↑</button>
+                <button type="button" (click)="moveHomeCard(id, 1)" [disabled]="last" [attr.aria-label]="t.homeDown">↓</button>
+              </span>
+            </div>
+            <div class="setting-row">
               <strong>{{ t.defaultTimetableView }}</strong
               ><select
                 [ngModel]="preferences.defaultTimetableView"
@@ -929,6 +1065,30 @@
                 [value]="excuseDays"
                 (change)="setNumberSetting('excuseDeadlineDays', $any($event.target).value)"
             /></label>
+            <div class="setting-row" *ngIf="showShortcuts">
+              <div>
+                <strong>{{ t.shortcutsTitle }}</strong>
+                <p *ngFor="let row of t.shortcutList"><kbd>{{ row[0] }}</kbd> {{ row[1] }}</p>
+              </div>
+              <button type="button" (click)="showShortcuts = false">×</button>
+            </div>
+            <button type="button" class="text-button" *ngIf="!showShortcuts" (click)="showShortcuts = true">
+              {{ t.shortcutsTitle }}
+            </button>
+            <ng-container *ngIf="gateway.appVersion">
+              <label class="setting-row"
+                ><strong>{{ t.updateAuto }}</strong
+                ><input type="checkbox" [checked]="updateAutoCheck" (change)="toggleUpdateAuto()"
+              /></label>
+              <div class="setting-row">
+                <div>
+                  <button type="button" (click)="checkUpdate(false)" [disabled]="updateStatus === 'checking'">
+                    {{ t.updateCheck }}
+                  </button>
+                  <p *ngIf="updateStatus">{{ updateStatus === 'checking' ? t.updateChecking : updateStatus === 'none' ? t.updateNone : t.updateFailed }}</p>
+                </div>
+              </div>
+            </ng-container>
             <label class="setting-row" *ngIf="autoStart !== undefined"
               ><strong>{{ t.autoStart }}</strong
               ><input
@@ -1053,6 +1213,13 @@
           <p *ngIf="active==='absences' && absenceDeadline(item)">
             {{ absenceDeadline(item) }}
           </p>
+          <button
+            *ngIf="active==='absences'"
+            type="button"
+            (click)="printExcuse(item)"
+          >
+            {{ t.excuseDay }}
+          </button>
           <label
             *ngIf="active==='homeworks' && workspace"
             class="homework-check"
