@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -104,6 +105,23 @@ internal fun EduvidualScreen(
         }
         val addPicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { take(it) }
         val replacePicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) take(listOf(uri)) }
+
+        var saving by remember { mutableStateOf<EduvidualItem?>(null) }
+        var saveNote by remember { mutableStateOf("") }
+        val savePicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("*/*")) { uri ->
+            val item = saving
+            saving = null
+            if (uri == null || item == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                saveNote = try {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        (context.contentResolver.openOutputStream(uri) ?: error("no stream")).use { repository.eduSaveMaterial(item, it) }
+                    }
+                    t("Gespeichert.", "Saved.")
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { t("Download nicht möglich.", "Download failed.") }
+            }
+        }
 
         fun sendSocial(action: EduSocialAction, id: Long, subject: String = "", text: String = "") {
             val current = page ?: return
@@ -438,6 +456,12 @@ internal fun EduvidualScreen(
                                         TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }) {
                                             Text(t("Auf Eduvidual öffnen", "Open on Eduvidual"))
                                         }
+                                    }
+                                    if (list == EduvidualList.MATERIALS && !loading && !stale && EduFiles.canDownload(row.fileUrl, row.size)) {
+                                        TextButton(onClick = { saveNote = ""; saving = row; savePicker.launch(EduFiles.saveName(row.fileName)) }) {
+                                            Text(t("Herunterladen", "Download"))
+                                        }
+                                        if (saveNote.isNotEmpty()) Text(saveNote, style = MaterialTheme.typography.bodySmall)
                                     }
                                     if (!loading && !stale && row.id in actionIds) {
                                         when (list) {

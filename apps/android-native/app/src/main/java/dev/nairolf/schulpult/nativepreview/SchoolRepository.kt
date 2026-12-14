@@ -89,6 +89,28 @@ private fun eduDownload(url: String, size: Long): ByteArray {
     } finally { connection.disconnect() }
 }
 
+/** Streams a course file into [out]. No redirects, not a web page or JSON error, never more than [max] bytes. Returns the byte count. */
+private fun eduDownloadTo(url: String, out: java.io.OutputStream, max: Long): Long {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 60000
+    try {
+        check(connection.responseCode == 200 && !Regex("json|html", RegexOption.IGNORE_CASE).containsMatchIn(connection.contentType.orEmpty())) { "Download failed" }
+        var total = 0L
+        val buffer = ByteArray(16 * 1024)
+        connection.inputStream.use { input ->
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                check(total <= max) { "File too large" }
+                out.write(buffer, 0, n)
+            }
+        }
+        check(total > 0) { "Empty file" }
+        return total
+    } finally { connection.disconnect() }
+}
+
 /** One multipart upload of all files into the user's draft area. The host is fixed; the stream is never retried. */
 private fun eduUpload(token: String, files: List<Pair<String, ByteArray>>): Any {
     val boundary = "schulpult" + java.util.UUID.randomUUID().toString().replace("-", "")
@@ -471,6 +493,12 @@ class SchoolRepository {
         } catch (_: Exception) {
             throw EduWriteUncertain()
         }
+    }
+
+    /** Saves one material file into [out]. The token only goes to the Eduvidual host over HTTPS (see [EduFiles.tokenFileUrl]). */
+    internal suspend fun eduSaveMaterial(item: EduvidualItem, out: java.io.OutputStream): Long {
+        require(EduFiles.canDownload(item.fileUrl, item.size))
+        return eduRead { session -> eduDownloadTo(EduFiles.tokenFileUrl(item.fileUrl, session.token), out, EduFiles.MATERIAL_MAX_BYTES) }
     }
 
     private suspend fun <T> eduRead(read: suspend (EduvidualSession) -> T): T {

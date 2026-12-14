@@ -15,6 +15,10 @@ data class EduvidualItem(
     val files: List<String> = emptyList(),
     /** Course module id (Moodle "coursemodule"); used to link quizzes to the browser start page. */
     val module: Long = 0,
+    /** Unterlagen: Moodle-Dateiadresse (ohne Token) und Größe. Nur aus der Live-Antwort, nie im Cache. */
+    val fileUrl: String = "",
+    val size: Long = 0,
+    val fileName: String = "",
 )
 
 data class EduvidualSubmission(val state: String, val grade: String, val gradingState: String)
@@ -28,7 +32,7 @@ enum class EduvidualList(val function: String) {
     ATTEMPTS("mod_quiz_get_user_attempts"),
     GRADES("gradereport_user_get_grade_items"),
     NOTIFICATIONS("message_popup_get_popup_notifications"),
-    /** Kursinhalte (Dateien, Ordner, Links) für „Unterlagen“; nur Namen, nie Download-Adressen. */
+    /** Kursinhalte (Dateien, Ordner, Links) für „Unterlagen“; Adressen nur zur Laufzeit, nie im Cache. */
     MATERIALS("core_course_get_contents");
 
     fun parameters(id: Long, userId: Long): Map<String, String> = when (this) {
@@ -120,7 +124,7 @@ internal object EduvidualActivities {
                 if (kind !in materialModules || cmid <= 0) continue
                 val files = module.optJSONArray("contents").rows().filter { it.text("type") == "file" && it.text("filename").isNotBlank() }
                 fun file(row: JSONObject, title: String, where: List<String>, index: Int) =
-                    EduvidualItem(cmid * 1000 + index, title, where.filter(String::isNotBlank).joinToString(" › "), row.instant("timemodified"), state = kind, module = cmid)
+                    EduvidualItem(cmid * 1000 + index, title, where.filter(String::isNotBlank).joinToString(" › "), row.instant("timemodified"), state = kind, module = cmid, fileUrl = row.text("fileurl"), size = row.optLong("filesize"), fileName = row.text("filename"))
                 when (kind) {
                     "resource" -> files.firstOrNull()?.let { out += file(it, module.text("name").ifBlank { it.text("filename") }, listOf(sectionName), 0) }
                     "folder" -> files.forEachIndexed { i, f ->

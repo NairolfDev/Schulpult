@@ -80,6 +80,15 @@ internal object EduFiles {
         return "https://${url.host}$fixed?${query.joinToString("&")}"
     }
 
+    /** Unterlagen werden gestreamt; wie in Flutter ab 50 MB Obergrenze. */
+    const val MATERIAL_MAX_BYTES = 50L * 1024 * 1024
+
+    /** Ein Dateiname für das Speichern: ohne Pfadzeichen, nie leer. */
+    fun saveName(raw: String) = cleanName(raw).ifBlank { "datei" }
+
+    /** Ob eine Unterlage heruntergeladen werden darf: bekannte Adresse und Größe im Limit (unbekannte Größe 0 ist erlaubt, wird beim Lesen begrenzt). */
+    fun canDownload(url: String, size: Long) = url.isNotBlank() && size in 0..MATERIAL_MAX_BYTES
+
     /** One upload response: every file in order, same positive item id, user draft area. */
     fun uploadItem(response: Any, names: List<String>): Long? {
         val items = (response as? JSONArray).rows()
