@@ -96,7 +96,16 @@ export interface SchoolGateway {
   absenceContext(): Promise<AbsenceContext>;
   reportAbsence(report: AbsenceReport): Promise<void>;
   messages(): Promise<SchoolItem[]>;
-  connectEduvidual(username: string, password: string): Promise<SchoolItem[]>;
+  connectEduvidual(
+    username: string,
+    password: string,
+    remember?: boolean,
+  ): Promise<SchoolItem[]>;
+  restoreEduvidual?(): Promise<{
+    username: string;
+    courses: SchoolItem[];
+  } | null>;
+  disconnectEduvidual?(): Promise<void>;
   courseContents(id: number): Promise<CourseSection[]>;
   eduDetail(kind: EduDetail, id: number): Promise<unknown>;
   eduPostForum(post: EduForumPost): Promise<void>;

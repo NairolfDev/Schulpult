@@ -133,6 +133,16 @@ const words = {
     messagesHint: "Deine Nachrichten aus WebUntis.",
     eduHint:
       "Verbinde deinen Eduvidual-Account, um verfügbare Einträge abzurufen.",
+    eduRemember: "Auf diesem Gerät angemeldet bleiben",
+    eduConnectionStatus: "Verbunden",
+    eduLastSync: "Letzter Abgleich",
+    eduDisconnect: "Verbindung trennen",
+    eduDisconnectConfirm:
+      "Eduvidual-Verbindung und gespeicherte Zugangsdaten für dieses Schulprofil entfernen?",
+    eduAuthError: "Anmeldung fehlgeschlagen. Bitte Zugangsdaten prüfen.",
+    eduNetworkError: "Eduvidual ist nicht erreichbar. Bitte Verbindung prüfen.",
+    eduMaintenanceError: "Eduvidual ist derzeit nicht verfügbar.",
+    eduDeniedError: "Eduvidual verweigert den Zugriff.",
     eduTitle: "Eduvidual verbinden",
     eduConnected: "Eduvidual-Einträge",
     eduDetails: "Kursaktivitäten",
@@ -312,6 +322,16 @@ const words = {
     reportInvalid: "Please check the range and details.",
     messagesHint: "Your messages from WebUntis.",
     eduHint: "Connect your Eduvidual account to retrieve your courses.",
+    eduRemember: "Stay signed in on this device",
+    eduConnectionStatus: "Connected",
+    eduLastSync: "Last sync",
+    eduDisconnect: "Disconnect",
+    eduDisconnectConfirm:
+      "Remove the Eduvidual connection and saved credentials for this school profile?",
+    eduAuthError: "Sign-in failed. Check your credentials.",
+    eduNetworkError: "Cannot reach Eduvidual. Check your connection.",
+    eduMaintenanceError: "Eduvidual is currently unavailable.",
+    eduDeniedError: "Eduvidual denied access.",
     eduTitle: "Connect Eduvidual",
     eduConnected: "Eduvidual courses",
     eduDetails: "Course activities",
@@ -460,6 +480,9 @@ export class SchoolShell {
   eduUser = "";
   eduPassword = "";
   eduLoaded = false;
+  eduRemember = false;
+  eduRestoreAttempted = false;
+  eduLastSync: Date | null = null;
   documentsBusy = false;
   documentsReport: DocumentSyncReport | null = null;
   summary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
@@ -1094,7 +1117,14 @@ export class SchoolShell {
     this.active = view;
     this.mobileNav = false;
     this.error = "";
-    if (view === "absences" || view === "messages") await this.refresh();
+    if (
+      view === "eduvidual" &&
+      !this.eduLoaded &&
+      !this.eduRestoreAttempted &&
+      this.gateway.restoreEduvidual
+    )
+      await this.restoreEdu();
+    else if (view === "absences" || view === "messages") await this.refresh();
     else if (view === "settings" && this.gateway.getAutoStart) {
       this.busy = true;
       try {
@@ -1181,17 +1211,87 @@ export class SchoolShell {
       const courses = await this.gateway.connectEduvidual(
         this.eduUser,
         this.eduPassword,
+        this.eduRemember,
       );
       this.eduItems = courses.map((course) => ({
         ...course,
         description: this.descriptionText(course.description ?? ""),
       }));
       this.eduLoaded = true;
+      this.eduLastSync = new Date();
       void this.loadEduNotifications();
-    } catch {
-      this.error = this.t.loadError;
+    } catch (error) {
+      this.error = this.eduError(error);
     } finally {
       this.eduPassword = "";
+      this.finish();
+    }
+  }
+
+  private eduError(error: unknown): string {
+    switch (error) {
+      case "vault_unavailable":
+        return this.t.vaultError;
+      case "edu_auth":
+        return this.t.eduAuthError;
+      case "edu_network":
+        return this.t.eduNetworkError;
+      case "edu_unavailable":
+        return this.t.eduMaintenanceError;
+      case "edu_denied":
+        return this.t.eduDeniedError;
+      default:
+        return this.t.loadError;
+    }
+  }
+  private async restoreEdu() {
+    const restore = this.gateway.restoreEduvidual;
+    if (!restore || this.busy) return;
+    this.eduRestoreAttempted = true;
+    this.busy = true;
+    const workspace = this.workspace;
+    try {
+      const restored = await restore();
+      if (!restored || this.workspace !== workspace || !this.connected) return;
+      this.eduUser = restored.username;
+      this.eduRemember = true;
+      this.eduItems = restored.courses.map((course) => ({
+        ...course,
+        description: this.descriptionText(course.description ?? ""),
+      }));
+      this.eduLoaded = true;
+      this.eduLastSync = new Date();
+      void this.loadEduNotifications();
+    } catch (error) {
+      if (this.workspace === workspace) this.error = this.eduError(error);
+    } finally {
+      this.finish();
+    }
+  }
+  async disconnectEdu() {
+    if (
+      this.busy ||
+      !this.gateway.disconnectEduvidual ||
+      !this.document.defaultView?.confirm(this.t.eduDisconnectConfirm)
+    )
+      return;
+    this.busy = true;
+    this.error = "";
+    try {
+      await this.gateway.disconnectEduvidual();
+    } catch (error) {
+      this.error = this.eduError(error);
+    } finally {
+      this.eduLoaded = false;
+      this.eduItems = [];
+      this.eduUser = "";
+      this.eduPassword = "";
+      this.eduRemember = false;
+      this.eduLastSync = null;
+      ++this.eduNotificationsRequest;
+      this.eduNotifications = [];
+      this.eduUnread = 0;
+      this.closeCourse();
       this.finish();
     }
   }
@@ -1600,6 +1700,9 @@ export class SchoolShell {
       this.lessonNoteEditor = undefined;
       this.rememberLogin = false;
       this.eduLoaded = false;
+      this.eduRestoreAttempted = false;
+      this.eduRemember = false;
+      this.eduLastSync = null;
       this.eduItems = [];
       ++this.eduNotificationsRequest;
       this.eduNotifications = [];

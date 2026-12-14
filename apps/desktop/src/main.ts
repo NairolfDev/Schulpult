@@ -30,8 +30,13 @@ const gateway: SchoolGateway = {
   getAutoStart: () => invoke<boolean>("autostart_enabled"),
   setAutoStart: (value: boolean) =>
     invoke<void>("set_autostart", { enabled: value }),
-  connectEduvidual: (username: string, password: string) =>
-    invoke<SchoolItem[]>("connect_eduvidual", { username, password }),
+  connectEduvidual: (username: string, password: string, remember = false) =>
+    invoke<SchoolItem[]>("connect_eduvidual", { username, password, remember }),
+  restoreEduvidual: () =>
+    invoke<{ username: string; courses: SchoolItem[] } | null>(
+      "restore_eduvidual",
+    ),
+  disconnectEduvidual: () => invoke<void>("disconnect_eduvidual"),
   courseContents: (id: number) =>
     invoke<CourseSection[]>("course_contents", { id }),
   eduDetail: (kind: EduDetail, id: number) =>

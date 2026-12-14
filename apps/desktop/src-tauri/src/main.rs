@@ -1,8 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod credential_vault;
 mod documents;
+mod eduvidual_vault;
 use schulpult_core::{
-    eduvidual::EduvidualClient,
+    eduvidual::{EduvidualClient, ErrorKind as EduErrorKind},
     sync::profile_document_id,
     webuntis::{self, WebUntisClient},
 };
@@ -79,6 +80,8 @@ async fn establish(login: &UntisLogin, state: &SchoolState) -> Result<(), String
         .login_password(&login.username, &login.password)
         .await
         .map_err(safe_error)?;
+    let _edu_operation = state.edu_writes.lock().await;
+    *state.eduvidual.lock().await = None;
     let mut current = state.untis.lock().await;
     if let Some(mut previous) = current.take() {
         previous.logout().await;
@@ -144,10 +147,18 @@ async fn disconnect(
     let _authentication = state.authentication.lock().await;
     let _edu_operation = state.edu_writes.lock().await;
     let client = state.untis.lock().await.take();
-    *state.profile_id.lock().await = None;
+    let profile = state.profile_id.lock().await.take();
     *state.eduvidual.lock().await = None;
     let vault = credential_vault::Vault::new(&app)?;
-    let removal = tauri::async_runtime::spawn_blocking(move || vault.forget());
+    let edu_vault = profile
+        .as_deref()
+        .map(|id| eduvidual_vault::EduVault::new(&app, id))
+        .transpose()?;
+    let removal = tauri::async_runtime::spawn_blocking(move || {
+        let untis = vault.forget();
+        let edu = edu_vault.map_or(Ok(()), |vault| vault.forget());
+        untis.and(edu)
+    });
     if let Some(mut client) = client {
         client.logout().await;
     }
@@ -361,20 +372,19 @@ async fn messages(state: tauri::State<'_, SchoolState>) -> Result<Vec<Value>, St
             .collect(),
     )
 }
-#[tauri::command]
-async fn connect_eduvidual(
-    username: String,
-    password: String,
-    state: tauri::State<'_, SchoolState>,
-) -> Result<Vec<Value>, String> {
-    let _operation = state.edu_writes.lock().await;
-    let client = Arc::new(EduvidualClient::new("https://www.eduvidual.at").map_err(safe_error)?);
-    client
-        .login_password(&username, &password)
-        .await
-        .map_err(safe_error)?;
-    let courses = client.courses("inprogress").await.map_err(safe_error)?;
-    let items = courses
+fn edu_error(error: schulpult_core::eduvidual::Error) -> String {
+    match error.kind {
+        EduErrorKind::Auth => "edu_auth",
+        EduErrorKind::Network => "edu_network",
+        EduErrorKind::Maintenance | EduErrorKind::Unavailable => "edu_unavailable",
+        EduErrorKind::Denied => "edu_denied",
+        _ => "edu_failure",
+    }
+    .into()
+}
+
+fn edu_courses(courses: &[Value]) -> Vec<Value> {
+    courses
         .iter()
         .map(|x| {
             school_item(
@@ -384,9 +394,97 @@ async fn connect_eduvidual(
                 &["summary"],
             )
         })
-        .collect();
+        .collect()
+}
+
+#[tauri::command]
+async fn connect_eduvidual(
+    username: String,
+    password: String,
+    remember: bool,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Vec<Value>, String> {
+    let _authentication = state.authentication.lock().await;
+    let _operation = state.edu_writes.lock().await;
+    let profile = state.profile_id.lock().await.clone().ok_or("edu_auth")?;
+    let vault = eduvidual_vault::EduVault::new(&app, &profile)?;
+    let client = Arc::new(EduvidualClient::new("https://www.eduvidual.at").map_err(edu_error)?);
+    client
+        .login_password(&username, &password)
+        .await
+        .map_err(edu_error)?;
+    let courses = client.courses("inprogress").await.map_err(edu_error)?;
+    if remember {
+        let credentials = eduvidual_vault::EduCredentials {
+            profile_id: profile,
+            username: username.trim().into(),
+            password,
+        };
+        tauri::async_runtime::spawn_blocking(move || vault.save(&credentials))
+            .await
+            .map_err(safe_error)??;
+    } else {
+        tauri::async_runtime::spawn_blocking(move || vault.forget())
+            .await
+            .map_err(safe_error)??;
+    }
     *state.eduvidual.lock().await = Some(client);
-    Ok(items)
+    Ok(edu_courses(&courses))
+}
+
+#[tauri::command]
+async fn restore_eduvidual(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Option<Value>, String> {
+    let _authentication = state.authentication.lock().await;
+    let _operation = state.edu_writes.lock().await;
+    let profile = state.profile_id.lock().await.clone().ok_or("edu_auth")?;
+    let vault = eduvidual_vault::EduVault::new(&app, &profile)?;
+    let Some(credentials) = tauri::async_runtime::spawn_blocking(move || vault.load())
+        .await
+        .map_err(safe_error)??
+    else {
+        return Ok(None);
+    };
+    if credentials.profile_id != profile {
+        return Err("vault_unavailable".into());
+    }
+    let client = Arc::new(EduvidualClient::new("https://www.eduvidual.at").map_err(edu_error)?);
+    if let Err(error) = client
+        .login_password(&credentials.username, &credentials.password)
+        .await
+    {
+        if error.kind == EduErrorKind::Auth {
+            let vault = eduvidual_vault::EduVault::new(&app, &profile)?;
+            tauri::async_runtime::spawn_blocking(move || vault.forget())
+                .await
+                .map_err(safe_error)??;
+        }
+        return Err(edu_error(error));
+    }
+    let courses = client.courses("inprogress").await.map_err(edu_error)?;
+    let username = credentials.username;
+    *state.eduvidual.lock().await = Some(client);
+    Ok(Some(
+        json!({"username": username, "courses": edu_courses(&courses)}),
+    ))
+}
+
+#[tauri::command]
+async fn disconnect_eduvidual(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<(), String> {
+    let _authentication = state.authentication.lock().await;
+    let _operation = state.edu_writes.lock().await;
+    let profile = state.profile_id.lock().await.clone().ok_or("edu_auth")?;
+    *state.eduvidual.lock().await = None;
+    let vault = eduvidual_vault::EduVault::new(&app, &profile)?;
+    tauri::async_runtime::spawn_blocking(move || vault.forget())
+        .await
+        .map_err(safe_error)?
 }
 
 fn course_sections(data: &Value) -> Result<Vec<Value>, String> {
@@ -798,6 +896,8 @@ fn main() {
             report_absence,
             messages,
             connect_eduvidual,
+            restore_eduvidual,
+            disconnect_eduvidual,
             course_contents,
             edu_detail,
             edu_post_forum,

@@ -505,6 +505,13 @@
                 required
                 type="password"
                 autocomplete="current-password" /></label
+            ><label *ngIf="gateway.restoreEduvidual" class="absence-check"
+              ><input
+                type="checkbox"
+                name="eduRemember"
+                [(ngModel)]="eduRemember"
+              />
+              {{ t.eduRemember }}</label
             ><button
               class="primary"
               type="submit"
@@ -514,6 +521,22 @@
             </button>
           </form>
           <ng-container *ngIf="eduLoaded">
+            <div class="card edu-form">
+              <p>
+                {{ t.eduConnectionStatus }}: {{ eduUser }}
+                <span *ngIf="eduLastSync"
+                  >· {{ t.eduLastSync }}: {{ eduLastSync | date:'short' }}</span
+                >
+              </p>
+              <button
+                *ngIf="gateway.disconnectEduvidual"
+                type="button"
+                (click)="disconnectEdu()"
+                [disabled]="busy"
+              >
+                {{ t.eduDisconnect }}
+              </button>
+            </div>
             <section class="card edu-form" *ngIf="!selectedCourse">
               <h2>{{ t.eduNotifications }}</h2>
               <p *ngIf="eduUnread > 0">{{ t.eduUnread }} · {{ eduUnread }}</p>
