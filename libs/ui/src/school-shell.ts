@@ -4,6 +4,7 @@ import {
   absenceUnits,
   type AbsenceCalendar,
 } from "./absence-calendar";
+import { EduDraftStore } from "./edu-drafts";
 import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
@@ -30,7 +31,13 @@ import {
   Lesson,
   UntisLogin,
 } from "./gateway";
-import { SETTINGS_SYNC, type SyncSettings } from "./settings-sync";
+import {
+  ABSENCE_THRESHOLD,
+  EXCUSE_DEADLINE,
+  SETTINGS_SYNC,
+  clampSetting,
+  type SyncSettings,
+} from "./settings-sync";
 
 type View =
   | "home"
@@ -115,7 +122,7 @@ const words = {
     absenceExport: "CSV exportieren",
     absenceDeadline: "Frist",
     absenceOverdue: "Überfällig",
-    absenceDefaultDeadline: "Geschätzte Frist (7 Tage)",
+    absenceDefaultDeadline: "Geschätzte Frist",
     reportTitle: "Fehlzeit melden",
     from: "Von",
     until: "Bis",
@@ -139,6 +146,9 @@ const words = {
     eduOffline: "Lokal gespeicherte Kurse",
     eduSaved: "Lokal gespeichert",
     eduReconnect: "Zum Aktualisieren erneut anmelden.",
+    eduOpenSaved: "Gespeicherte Eduvidual-Übersicht öffnen",
+    eduSavedHint: "Ohne WebUntis, nur lesend und mit dem Stand der letzten Anmeldung.",
+    eduBackToLogin: "Mit WebUntis anmelden",
     eduLastSync: "Letzter Abgleich",
     eduDisconnect: "Verbindung trennen",
     eduDisconnectConfirm:
@@ -190,6 +200,8 @@ const words = {
     reduceMotion: "Bewegungen reduzieren",
     amoledDark: "AMOLED-Schwarz",
     dimPastLessons: "Vergangene Stunden abdunkeln",
+    absenceLimitSetting: "Fehlstunden-Grenze (Einheiten)",
+    excuseDeadlineSetting: "Entschuldigungsfrist (Tage)",
     defaultTimetableView: "Standardansicht des Stundenplans",
     dayView: "Tag",
     weekView: "Woche",
@@ -308,7 +320,7 @@ const words = {
     absenceExport: "Export CSV",
     absenceDeadline: "Deadline",
     absenceOverdue: "Overdue",
-    absenceDefaultDeadline: "Estimated deadline (7 days)",
+    absenceDefaultDeadline: "Estimated deadline",
     reportTitle: "Report absence",
     from: "From",
     until: "Until",
@@ -331,6 +343,9 @@ const words = {
     eduOffline: "Saved courses",
     eduSaved: "Saved on this device",
     eduReconnect: "Sign in again to refresh.",
+    eduOpenSaved: "Open saved Eduvidual overview",
+    eduSavedHint: "Without WebUntis, read-only and as of your last sign-in.",
+    eduBackToLogin: "Sign in with WebUntis",
     eduLastSync: "Last sync",
     eduDisconnect: "Disconnect",
     eduDisconnectConfirm:
@@ -382,6 +397,8 @@ const words = {
     reduceMotion: "Reduce motion",
     amoledDark: "AMOLED black",
     dimPastLessons: "Dim past lessons",
+    absenceLimitSetting: "Absence limit (units)",
+    excuseDeadlineSetting: "Excuse deadline (days)",
     defaultTimetableView: "Default timetable view",
     dayView: "Day",
     weekView: "Week",
@@ -491,6 +508,10 @@ export class SchoolShell {
   eduRestoreAttempted = false;
   eduLastSync: Date | null = null;
   private eduCache?: EduvidualCache;
+  eduDrafts?: EduDraftStore;
+  /** Saved Eduvidual data is open without a WebUntis session. */
+  eduOnly = false;
+  savedEdu = this.findSavedEdu();
   eduAccount = "";
   eduOffline = false;
   courseSaved?: number;
@@ -575,6 +596,16 @@ export class SchoolShell {
         ? this.t.absenceExcused
         : this.t.absenceUnknown;
   }
+  get absenceLimit(): number {
+    return clampSetting(this.preferences.absenceThresholdHours, ABSENCE_THRESHOLD);
+  }
+  get excuseDays(): number {
+    return clampSetting(this.preferences.excuseDeadlineDays, EXCUSE_DEADLINE);
+  }
+  setNumberSetting(key: "absenceThresholdHours" | "excuseDeadlineDays", raw: unknown) {
+    const range = key === "absenceThresholdHours" ? ABSENCE_THRESHOLD : EXCUSE_DEADLINE;
+    this.setAppearance(key, clampSetting(Number(raw), range));
+  }
   absenceDeadline(item: SchoolItem): string {
     if (this.absenceState(item) !== "open") return "";
     let date: Date | null = null;
@@ -593,13 +624,13 @@ export class SchoolShell {
     ) {
       const raw = String(item.endDate || item.date);
       date = new Date(+raw.slice(0, 4), +raw.slice(4, 6) - 1, +raw.slice(6, 8));
-      date.setDate(date.getDate() + 7);
+      date.setDate(date.getDate() + this.excuseDays);
       estimated = true;
     }
     if (!date) return "";
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    return `${estimated ? this.t.absenceDefaultDeadline : this.t.absenceDeadline}: ${this.displayDate(date, true)}${date < today ? ` · ${this.t.absenceOverdue}` : ""}`;
+    return `${estimated ? `${this.t.absenceDefaultDeadline} (${this.excuseDays})` : this.t.absenceDeadline}: ${this.displayDate(date, true)}${date < today ? ` · ${this.t.absenceOverdue}` : ""}`;
   }
   exportAbsences() {
     const rows = [
@@ -731,6 +762,49 @@ export class SchoolShell {
   get t() {
     return words[this.language];
   }
+  get inApp(): boolean {
+    return this.connected || this.eduOnly;
+  }
+  get visibleViews(): View[] {
+    return this.eduOnly ? ["eduvidual"] : this.views;
+  }
+  private localStorage(): Storage | undefined {
+    try {
+      return this.document.defaultView?.localStorage;
+    } catch {
+      return undefined;
+    }
+  }
+  private findSavedEdu() {
+    return EduvidualCache.latest(this.localStorage());
+  }
+  async openSavedEdu() {
+    const saved = this.savedEdu;
+    if (!saved || this.busy || this.connected) return;
+    const storage = this.localStorage();
+    this.eduCache = new EduvidualCache(saved.profile, storage);
+    this.eduDrafts = new EduDraftStore(saved.profile, storage);
+    this.eduOnly = true;
+    this.error = "";
+    await this.navigate("eduvidual");
+  }
+  leaveEduOnly() {
+    if (this.busy || this.eduForumBusy || this.eduNotificationBusy || this.documentsBusy) return;
+    this.eduOnly = false;
+    this.eduLoaded = false;
+    this.eduRestoreAttempted = false;
+    this.eduItems = [];
+    this.eduAccount = "";
+    this.eduUser = "";
+    this.eduLastSync = null;
+    this.eduOffline = false;
+    this.eduCache = undefined;
+    this.eduDrafts = undefined;
+    this.resetEduReads();
+    this.active = "home";
+    this.savedEdu = this.findSavedEdu();
+    this.changeDetector.markForCheck();
+  }
   get canRememberLogin() {
     return this.gateway.connectSaved !== undefined;
   }
@@ -856,7 +930,9 @@ export class SchoolShell {
       | "reduceMotion"
       | "amoledDark"
       | "dimPastLessons"
-      | "defaultTimetableView",
+      | "defaultTimetableView"
+      | "absenceThresholdHours"
+      | "excuseDeadlineDays",
   >(key: K, value: SyncSettings[K]) {
     this.applyPreferences({ ...this.preferences, [key]: value });
     void this.syncSettings();
@@ -886,6 +962,8 @@ export class SchoolShell {
           dimPastLessons: values.dimPastLessons !== false,
           defaultTimetableView:
             values.defaultTimetableView === "day" ? "day" : "week",
+          absenceThresholdHours: clampSetting(values.absenceThresholdHours, ABSENCE_THRESHOLD),
+          excuseDeadlineDays: clampSetting(values.excuseDeadlineDays, EXCUSE_DEADLINE),
           themeMode:
             values.themeMode === "light" || values.themeMode === "dark"
               ? values.themeMode
@@ -908,6 +986,8 @@ export class SchoolShell {
       amoledDark: false,
       dimPastLessons: true,
       defaultTimetableView: "week",
+      absenceThresholdHours: ABSENCE_THRESHOLD.fallback,
+      excuseDeadlineDays: EXCUSE_DEADLINE.fallback,
     };
   }
 
@@ -935,6 +1015,8 @@ export class SchoolShell {
       "amoledDark",
       "dimPastLessons",
       "defaultTimetableView",
+      "absenceThresholdHours",
+      "excuseDeadlineDays",
     ] as const) {
       if (this.preferences[key] !== sent[key]) {
         Object.assign(result, { [key]: this.preferences[key] });
@@ -1017,6 +1099,7 @@ export class SchoolShell {
     }
     this.workspace = new PersonalWorkspace(id, storage);
     this.eduCache = new EduvidualCache(id, storage);
+    this.eduDrafts = new EduDraftStore(id, storage);
     if (this.syncConnected) void this.syncSettings();
   }
 
@@ -1089,6 +1172,7 @@ export class SchoolShell {
     try {
       await this.gateway.connect({ ...this.login }, this.rememberLogin);
       this.connected = true;
+      this.eduOnly = false;
       await this.openWorkspace();
       await this.loadWeek();
     } catch (error) {
@@ -1299,7 +1383,7 @@ export class SchoolShell {
     const workspace = this.workspace;
     try {
       const restored = await restore?.();
-      if (this.workspace !== workspace || !this.connected) return;
+      if (this.workspace !== workspace || !(this.connected || this.eduOnly)) return;
       if (restored) {
         this.eduRemember = true;
         this.acceptEduCourses(restored.username, restored.courses);
@@ -1836,6 +1920,7 @@ export class SchoolShell {
       this.eduItems = [];
       this.eduAccount = "";
       this.eduCache = undefined;
+      this.eduDrafts = undefined;
       this.eduOffline = false;
       this.resetEduReads();
       this.documentsReport = null;

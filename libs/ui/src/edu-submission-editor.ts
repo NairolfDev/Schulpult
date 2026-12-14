@@ -10,6 +10,7 @@ import {
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { SCHOOL_GATEWAY } from "./gateway";
+import type { EduDraftStore } from "./edu-drafts";
 
 const messages = {
   de: {
@@ -38,7 +39,22 @@ const messages = {
     file: "Erste Datei hinzufügen (max. 5 MB)",
     fileUnavailable: "Datei-Upload ist nur für Aufgaben ohne vorhandene Dateien verfügbar.",
     fileSave: "Datei als Entwurf speichern",
-    fileInvalid: "Wähle eine nicht leere Datei bis 5 MB.",
+    fileInvalid: "Wähle nicht leere Dateien bis 5 MB.",
+    files: "Dateien",
+    filesAdd: "Dateien hinzufügen (max. 5 MB je Datei)",
+    fileReplace: "Ersetzen",
+    fileRemove: "Entfernen",
+    fileKeep: "Behalten",
+    fileNew: "neu",
+    fileRemoved: "wird entfernt",
+    fileLast: "Mindestens eine Datei muss bleiben. Ersetze sie stattdessen.",
+    fileTooMany: "Zu viele Dateien für diese Aufgabe.",
+    filesSave: "Dateien als Entwurf speichern",
+    filesDiscard: "Änderungen verwerfen",
+    restored: "Lokaler Entwurf wiederhergestellt. Er ist noch nicht in Eduvidual gespeichert.",
+    offline:
+      "Eduvidual ist nicht erreichbar. Dein Text bleibt als Entwurf nur auf diesem Gerät und ist weder gespeichert noch abgegeben.",
+    filesNone: "Noch keine Dateien abgegeben. Die Dateien werden erst nach „Endgültig abgeben“ eingereicht.",
   },
   en: {
     title: "Online text",
@@ -65,7 +81,22 @@ const messages = {
     file: "Add the first file (max 5 MB)",
     fileUnavailable: "File upload is available only for assignments without existing files.",
     fileSave: "Save file as draft",
-    fileInvalid: "Choose a non-empty file up to 5 MB.",
+    fileInvalid: "Choose non-empty files up to 5 MB.",
+    files: "Files",
+    filesAdd: "Add files (max 5 MB each)",
+    fileReplace: "Replace",
+    fileRemove: "Remove",
+    fileKeep: "Keep",
+    fileNew: "new",
+    fileRemoved: "will be removed",
+    fileLast: "At least one file must remain. Replace it instead.",
+    fileTooMany: "Too many files for this assignment.",
+    filesSave: "Save files as draft",
+    filesDiscard: "Discard changes",
+    restored: "Local draft restored. It is not saved in Eduvidual yet.",
+    offline:
+      "Eduvidual is unreachable. Your text stays as a draft on this device only; it is neither saved nor submitted.",
+    filesNone: "No files submitted yet. Files are only submitted after \"Submit for grading\".",
   },
 } as const;
 
@@ -106,9 +137,16 @@ function plainText(document: Document, html: string): string {
       <h3 id="edu-editor-heading">{{ t.title }}</h3>
       <p *ngIf="busy" aria-live="polite">{{ t.loading }}</p>
       <p *ngIf="notice" role="status">{{ notice }}</p>
-      <p *ngIf="!busy && !loaded && !notice" role="alert">
+      <p *ngIf="!busy && !loaded && !notice && !offlineDraft" role="alert">
         {{ t.unavailable }}
       </p>
+      <ng-container *ngIf="offlineDraft && !loaded">
+        <p role="status">{{ t.offline }}</p>
+        <label
+          >{{ t.text
+          }}<textarea rows="8" [ngModel]="text" (ngModelChange)="onText($event)"></textarea>
+        </label>
+      </ng-container>
       <p *ngIf="loaded && !canEdit">{{ t.locked }}</p>
       <ng-container *ngIf="loaded && canEdit">
         <p>{{ t.formatting }}</p>
@@ -116,7 +154,8 @@ function plainText(document: Document, html: string): string {
           >{{ t.text
           }}<textarea
             rows="8"
-            [(ngModel)]="text"
+            [ngModel]="text"
+            (ngModelChange)="onText($event)"
             [disabled]="busy || uncertain"
           ></textarea>
         </label>
@@ -128,13 +167,36 @@ function plainText(document: Document, html: string): string {
           {{ t.save }}
         </button>
       </ng-container>
-      <ng-container *ngIf="loaded && gateway.eduAddFirstFile">
+      <ng-container *ngIf="loaded && gateway.eduAddFirstFile && !gateway.eduSetFiles">
         <p *ngIf="!canAddFile">{{ t.fileUnavailable }}</p>
         <div *ngIf="canAddFile">
           <label>{{ t.file }} <input #fileInput type="file" (change)="selectFile($event)" [disabled]="busy || uncertain || text !== savedText" /></label>
           <button type="button" (click)="saveFile()" [disabled]="busy || uncertain || text !== savedText || !selectedFile">{{ t.fileSave }}</button>
           <button *ngIf="selectedFile" type="button" (click)="selectedFile = null; fileInput.value = ''" [disabled]="busy">{{ t.cancel }}</button>
         </div>
+      </ng-container>
+      <ng-container *ngIf="loaded && gateway.eduSetFiles">
+        <h4>{{ t.files }}</h4>
+        <p *ngIf="!canEditFiles">{{ t.fileUnavailable }}</p>
+        <ng-container *ngIf="canEditFiles">
+          <p *ngIf="!existing.length && !pending.length">{{ t.filesNone }}</p>
+          <ul>
+            <li *ngFor="let file of existing">
+              <span [style.text-decoration]="isRemoved(file.name) ? 'line-through' : 'none'">{{ file.name }} ({{ file.size }} B)</span>
+              <span *ngIf="isRemoved(file.name)"> – {{ t.fileRemoved }}</span>
+              <button type="button" (click)="toggleRemove(file.name)" [disabled]="busy || uncertain">{{ isRemoved(file.name) ? t.fileKeep : t.fileRemove }}</button>
+              <label>{{ t.fileReplace }} <input type="file" (change)="replaceFile($event, file.name)" [disabled]="busy || uncertain || text !== savedText" /></label>
+            </li>
+            <li *ngFor="let file of pending; let i = index">
+              {{ file.name }} ({{ file.file.size }} B) – {{ t.fileNew }}
+              <button type="button" (click)="pending.splice(i, 1)" [disabled]="busy">{{ t.cancel }}</button>
+            </li>
+          </ul>
+          <label>{{ t.filesAdd }} <input type="file" multiple (change)="addFiles($event)" [disabled]="busy || uncertain || text !== savedText" /></label>
+          <p *ngIf="filesError" role="alert">{{ filesError }}</p>
+          <button type="button" (click)="saveFiles()" [disabled]="busy || uncertain || text !== savedText || !filesDirty || !!filesError">{{ t.filesSave }}</button>
+          <button type="button" (click)="discardFiles()" [disabled]="busy || !filesDirty">{{ t.filesDiscard }}</button>
+        </ng-container>
       </ng-container>
       <ng-container *ngIf="loaded && canSubmit">
         <p *ngIf="text !== savedText">{{ t.unsaved }}</p>
@@ -160,7 +222,7 @@ function plainText(document: Document, html: string): string {
             busy ||
             uncertain ||
             text !== savedText ||
-            selectedFile ||
+            filesDirty ||
             !statementAccepted
           "
         >
@@ -175,7 +237,7 @@ function plainText(document: Document, html: string): string {
               busy ||
               uncertain ||
               text !== savedText ||
-              selectedFile ||
+              filesDirty ||
               !statementAccepted
             "
           >
@@ -190,7 +252,7 @@ function plainText(document: Document, html: string): string {
         *ngIf="!busy"
         type="button"
         (click)="load()"
-        [disabled]="!uncertain && loaded && (text !== savedText || !!selectedFile)"
+        [disabled]="!uncertain && loaded && (text !== savedText || !!selectedFile || filesDirty)"
       >
         {{ t.reload }}
       </button>
@@ -201,6 +263,9 @@ export class EduSubmissionEditor implements OnChanges {
   @Input({ required: true }) courseId = 0;
   @Input({ required: true }) assignmentId = 0;
   @Input() locale: "de" | "en" = "de";
+  /** Optional local draft store and the Eduvidual account that scopes it. */
+  @Input() drafts?: EduDraftStore;
+  @Input() account = "";
   @Output() changed = new EventEmitter<void>();
   readonly gateway = inject(SCHOOL_GATEWAY);
   private readonly document = inject(DOCUMENT);
@@ -212,6 +277,12 @@ export class EduSubmissionEditor implements OnChanges {
   canEdit = false;
   canAddFile = false;
   selectedFile: File | null = null;
+  canEditFiles = false;
+  offlineDraft = false;
+  existing: { name: string; size: number }[] = [];
+  removed = new Set<string>();
+  pending: { name: string; file: File }[] = [];
+  maxFiles = 20;
   canSubmit = false;
   requiresStatement = false;
   statement = false;
@@ -222,6 +293,87 @@ export class EduSubmissionEditor implements OnChanges {
   confirming = false;
   get t() {
     return messages[this.locale];
+  }
+  onText(value: string) {
+    this.text = value;
+    this.keepDraft();
+  }
+  private keepDraft() {
+    if (!this.drafts || !this.account) return;
+    this.drafts.set(this.account, this.courseId, this.assignmentId, this.text === this.savedText ? "" : this.text);
+  }
+  private dropDraft() {
+    if (this.drafts && this.account) this.drafts.remove(this.account, this.courseId, this.assignmentId);
+  }
+  get filesDirty(): boolean {
+    return this.removed.size > 0 || this.pending.length > 0;
+  }
+  /** Existing files that stay: not removed and not overwritten by a new file. */
+  get keptNames(): string[] {
+    const over = new Set(this.pending.map((p) => p.name));
+    return this.existing.map((f) => f.name).filter((n) => !this.removed.has(n) && !over.has(n));
+  }
+  get filesError(): string {
+    if (!this.filesDirty) return "";
+    const total = this.keptNames.length + this.pending.length;
+    if (total === 0) return this.t.fileLast;
+    return total > this.maxFiles ? this.t.fileTooMany : "";
+  }
+  isRemoved(name: string): boolean {
+    return this.removed.has(name);
+  }
+  toggleRemove(name: string) {
+    if (!this.removed.delete(name)) this.removed.add(name);
+    this.notice = "";
+  }
+  private takeFiles(event: Event, rename?: string) {
+    const input = event.target as HTMLInputElement;
+    const picked = Array.from(input.files ?? []);
+    input.value = "";
+    const valid = picked.filter((f) => f.size > 0 && f.size <= 5 * 1024 * 1024);
+    this.notice = valid.length !== picked.length ? this.t.fileInvalid : "";
+    for (const file of valid) {
+      const name = rename ?? file.name;
+      this.pending = this.pending.filter((p) => p.name !== name);
+      this.pending.push({ name, file });
+    }
+  }
+  addFiles(event: Event) {
+    this.takeFiles(event);
+  }
+  replaceFile(event: Event, name: string) {
+    this.removed.delete(name);
+    this.takeFiles(event, name);
+  }
+  discardFiles() {
+    this.removed.clear();
+    this.pending = [];
+    this.notice = "";
+  }
+  async saveFiles() {
+    const upload = this.gateway.eduSetFiles;
+    if (!upload || !this.loaded || !this.canEditFiles || this.busy || this.uncertain || this.text !== this.savedText || !this.filesDirty || this.filesError) return;
+    const request = this.request;
+    const keep = this.keptNames;
+    this.busy = true;
+    this.notice = "";
+    try {
+      const added = [];
+      for (const { name, file } of this.pending)
+        added.push({ name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) });
+      if (request !== this.request) return;
+      await upload.call(this.gateway, this.courseId, this.assignmentId, keep, added);
+      if (request !== this.request) return;
+      await this.load();
+      if (this.request !== request + 1) return;
+      if (!this.loaded) { this.uncertain = true; this.notice = this.t.uncertain; return; }
+      this.notice = this.t.saved;
+      this.changed.emit();
+    } catch (error) {
+      if (request === this.request) this.handleWriteError(error);
+    } finally {
+      if (request === this.request) this.busy = false;
+    }
   }
   get statementAccepted(): boolean {
     return !this.requiresStatement || (this.statement && Boolean(this.statementText));
@@ -240,6 +392,11 @@ export class EduSubmissionEditor implements OnChanges {
     this.uncertain = false;
     this.confirming = false;
     this.selectedFile = null;
+    this.removed.clear();
+    this.pending = [];
+    this.existing = [];
+    this.canEditFiles = false;
+    this.offlineDraft = false;
     try {
       const [data, status] = await Promise.all([
         this.gateway.eduDetail("assignments", this.courseId),
@@ -285,6 +442,11 @@ export class EduSubmissionEditor implements OnChanges {
       const filePlugin = list(submission["plugins"]).find((p) => p["type"] === "file");
       const fileArea = list(filePlugin?.["fileareas"]).find((a) => a["area"] === "submission_files");
       this.canAddFile = drafts && fileEnabled && last["canedit"] === true && Array.isArray(fileArea?.["files"]) && fileArea["files"].length === 0;
+      const fileList = Array.isArray(fileArea?.["files"]) ? list(fileArea["files"]) : null;
+      this.canEditFiles = drafts && fileEnabled && last["canedit"] === true && fileList !== null;
+      this.existing = (fileList ?? []).map((f) => ({ name: String(f["filename"] ?? ""), size: Number(f["filesize"]) || 0 }));
+      const maxConfig = Number(configs.find((c) => c["subtype"] === "assignsubmission" && c["plugin"] === "file" && c["name"] === "maxfilesubmissions")?.["value"]);
+      this.maxFiles = maxConfig > 0 ? Math.min(maxConfig, 20) : 20;
       this.canSubmit = drafts && last["cansubmit"] === true;
       this.requiresStatement = one(assignment["requiresubmissionstatement"]);
       const rawStatement = assignment["submissionstatement"];
@@ -293,8 +455,20 @@ export class EduSubmissionEditor implements OnChanges {
         if (this.statementText) this.rawStatement = rawStatement;
       }
       this.loaded = true;
+      const local = this.drafts && this.account ? this.drafts.get(this.account, this.courseId, this.assignmentId) : undefined;
+      if (local === this.savedText) this.dropDraft();
+      else if (local !== undefined && this.canEdit) {
+        this.text = local;
+        this.notice = this.t.restored;
+      }
     } catch {
-      if (request === this.request) this.notice = this.t.unavailable;
+      if (request === this.request) {
+        const local = this.drafts && this.account ? this.drafts.get(this.account, this.courseId, this.assignmentId) : undefined;
+        this.offlineDraft = !!this.drafts && !!this.account;
+        this.text = local ?? "";
+        this.savedText = "";
+        this.notice = this.offlineDraft ? "" : this.t.unavailable;
+      }
     } finally {
       if (request === this.request) this.busy = false;
     }
@@ -325,6 +499,7 @@ export class EduSubmissionEditor implements OnChanges {
         this.notice = this.t.uncertain;
         return;
       }
+      this.dropDraft();
       this.notice = this.t.saved;
       this.changed.emit();
     } catch (error) {
@@ -370,6 +545,7 @@ export class EduSubmissionEditor implements OnChanges {
       this.uncertain ||
       this.text !== this.savedText ||
       this.selectedFile !== null ||
+      this.filesDirty ||
       !this.statementAccepted
     )
       return;
@@ -386,6 +562,7 @@ export class EduSubmissionEditor implements OnChanges {
       if (request !== this.request) return;
       this.canEdit = false;
       this.canSubmit = false;
+      this.dropDraft();
       this.notice = this.t.submitted;
       this.changed.emit();
     } catch (error) {

@@ -28,10 +28,10 @@
         ×
       </button>
     </div>
-    <ng-container *ngIf="connected">
+    <ng-container *ngIf="inApp">
       <nav>
         <button
-          *ngFor="let view of views"
+          *ngFor="let view of visibleViews"
           type="button"
           class="nav-item"
           [class.selected]="active===view"
@@ -46,13 +46,14 @@
       <div class="sidebar-bottom">
         <div class="account-badge">
           <div class="avatar">
-            {{ login.username.slice(0,1).toUpperCase() }}
+            {{ (eduOnly ? eduAccount : login.username).slice(0,1).toUpperCase() }}
           </div>
           <div class="account-copy">
-            <strong>{{ login.username }}</strong
-            ><small>{{ login.school }}</small>
+            <strong>{{ eduOnly ? eduAccount : login.username }}</strong
+            ><small *ngIf="!eduOnly">{{ login.school }}</small>
           </div>
           <button
+            *ngIf="!eduOnly"
             class="icon-button"
             type="button"
             (click)="navigate('settings')"
@@ -68,7 +69,7 @@
   <main class="main">
     <header class="topbar">
       <button
-        *ngIf="connected"
+        *ngIf="inApp"
         class="mobile-menu icon-button"
         type="button"
         (click)="mobileNav=true"
@@ -76,7 +77,7 @@
       >
         ☰
       </button>
-      <div class="top-label">{{ connected ? t[active] : t.signIn }}</div>
+      <div class="top-label">{{ inApp ? t[active] : t.signIn }}</div>
       <div class="top-actions">
         <span *ngIf="connected" class="top-date"
           >{{ displayDate(start) }} – {{ displayDate(end, true) }}</span
@@ -95,7 +96,7 @@
     </header>
     <div class="content">
       <div *ngIf="error" class="alert" role="alert">{{ error }}</div>
-      <section *ngIf="!connected" class="login-layout">
+      <section *ngIf="!inApp" class="login-layout">
         <div class="login-intro">
           <h1>{{ t.welcome }}</h1>
           <div class="login-art" aria-hidden="true">
@@ -172,6 +173,12 @@
           >
             {{ busy ? t.connecting : t.connect }} <span>→</span>
           </button>
+          <div *ngIf="savedEdu" class="saved-edu">
+            <button type="button" (click)="openSavedEdu()" [disabled]="busy">
+              {{ t.eduOpenSaved }}
+            </button>
+            <small>{{ t.eduSavedHint }}</small>
+          </div>
           <div class="login-language">
             <button
               type="button"
@@ -190,7 +197,7 @@
           </div>
         </form>
       </section>
-      <ng-container *ngIf="connected">
+      <ng-container *ngIf="inApp">
         <div
           *ngIf="summary.unavailable?.length && (active==='home' || active==='exams' || active==='homeworks')"
           class="notice"
@@ -424,14 +431,14 @@
             <h2>{{ t.absenceUnitsLabel }}</h2>
             <p>{{ absenceYearLabel() }}</p>
             <p>
-              {{ t.absenceOpen }}: {{ absenceTotals.open }} / 32 · {{
+              {{ t.absenceOpen }}: {{ absenceTotals.open }} / {{ absenceLimit }} · {{
               t.absenceExcused }}: {{ absenceTotals.excused }} · {{
               t.absenceUnknown }}: {{ absenceTotals.unknown }}
             </p>
             <p
-              [style.color]="absenceTotals.open >= 32 ? '#b91c1c' : absenceTotals.open >= 24 ? '#c2410c' : null"
+              [style.color]="absenceTotals.open >= absenceLimit ? '#b91c1c' : absenceTotals.open >= absenceLimit * 0.75 ? '#c2410c' : null"
             >
-              {{ t.absenceThreshold }}: 32
+              {{ t.absenceThreshold }}: {{ absenceLimit }}
             </p>
             <p *ngIf="absenceCalendar.yearFallback">
               {{ t.absenceYearFallback }}
@@ -484,6 +491,9 @@
               <h1>{{ t.eduvidual }}</h1>
               <p>{{ t.eduHint }}</p>
             </div>
+            <button *ngIf="eduOnly" type="button" (click)="leaveEduOnly()" [disabled]="busy">
+              {{ t.eduBackToLogin }}
+            </button>
           </div>
           <form
             *ngIf="!eduLoaded || eduOffline"
@@ -761,10 +771,12 @@
                   {{ t[eduForumStatus] }}
                 </p>
                 <schulpult-edu-submission-editor
-                  *ngIf="eduDetailKind === 'submission' && !eduOffline && !eduDetailSaved && eduCourseId > 0 && eduDetailId > 0"
+                  *ngIf="eduDetailKind === 'submission' && (eduDrafts || (!eduOffline && !eduDetailSaved)) && eduCourseId > 0 && eduDetailId > 0"
                   [courseId]="eduCourseId"
                   [assignmentId]="eduDetailId"
                   [locale]="language"
+                  [drafts]="eduDrafts"
+                  [account]="eduAccount"
                   (changed)="openEduDetail('submission', eduDetailId)"
                 />
               </section>
@@ -898,6 +910,24 @@
                 type="checkbox"
                 [checked]="preferences.dimPastLessons"
                 (change)="setAppearance('dimPastLessons', $any($event.target).checked)"
+            /></label>
+            <label class="setting-row"
+              ><strong>{{ t.absenceLimitSetting }}</strong
+              ><input
+                type="number"
+                min="1"
+                max="500"
+                [value]="absenceLimit"
+                (change)="setNumberSetting('absenceThresholdHours', $any($event.target).value)"
+            /></label>
+            <label class="setting-row"
+              ><strong>{{ t.excuseDeadlineSetting }}</strong
+              ><input
+                type="number"
+                min="1"
+                max="60"
+                [value]="excuseDays"
+                (change)="setNumberSetting('excuseDeadlineDays', $any($event.target).value)"
             /></label>
             <label class="setting-row" *ngIf="autoStart !== undefined"
               ><strong>{{ t.autoStart }}</strong

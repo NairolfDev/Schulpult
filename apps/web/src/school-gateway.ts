@@ -5,6 +5,7 @@ import type {
   Lesson,
   CourseSection,
   EduDetail,
+  EduFileAdd,
   EduForumPost,
   SchoolGateway,
   SchoolItem,
@@ -370,6 +371,13 @@ export class BrowserSchoolGateway implements SchoolGateway {
   }
 
   async eduDetail(kind: EduDetail, id: number): Promise<unknown> {
+    const result = await this.eduFetch(kind, id);
+    if (kind === "submission") redactFileUrls(result);
+    return result;
+  }
+
+  // Internal only: the result may still contain file URLs.
+  private async eduFetch(kind: EduDetail, id: number): Promise<unknown> {
     if (!this.eduToken) throw new SchoolRequestError("auth");
     if (!Number.isSafeInteger(id) || id <= 0)
       throw new SchoolRequestError("input");
@@ -393,9 +401,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
     const call = calls[kind];
     if (!call || (kind === "grades" && !this.eduUserId))
       throw new SchoolRequestError("input");
-    const result = await this.moodle(this.eduToken, call[0], call[1], this.operations.signal);
-    if (kind === "submission") redactFileUrls(result);
-    return result;
+    return this.moodle(this.eduToken, call[0], call[1], this.operations.signal);
   }
 
   async eduNotifications(): Promise<unknown> {
@@ -573,6 +579,77 @@ export class BrowserSchoolGateway implements SchoolGateway {
       const files = submissionFiles(record(status["lastattempt"]));
       if (!files || files.length !== 1 || files[0]["filename"] !== name || integer(files[0]["filesize"]) !== bytes.length) throw new Error("unconfirmed");
     } catch { throw new Error("uncertain"); }
+  }
+  async eduSetFiles(courseId: number, assignmentId: number, keep: string[], added: EduFileAdd[]): Promise<void> {
+    return this.eduExclusive(() => this.setFiles(courseId, assignmentId, keep, added));
+  }
+  // Moodle replaces the whole file list on save, so kept files are downloaded
+  // and uploaded again together with the new ones. Nothing is written until
+  // every kept file was read. This never submits for grading.
+  private async setFiles(courseId: number, assignmentId: number, keep: string[], added: EduFileAdd[]): Promise<void> {
+    if (!Array.isArray(keep) || !Array.isArray(added)) throw new SchoolRequestError("input");
+    const names = [...keep, ...added.map((f) => f?.name)];
+    if (
+      !names.length ||
+      names.length > MAX_SUBMISSION_FILES ||
+      new Set(names).size !== names.length ||
+      !names.every(validFileName) ||
+      !added.every((f) => validFileBytes(f.bytes))
+    )
+      throw new SchoolRequestError("input");
+    const token = this.eduToken;
+    if (!token) throw new SchoolRequestError("auth");
+    const before = await this.eduWriteContext(courseId, assignmentId);
+    const limits = fileLimits(before.assignment);
+    if (this.eduToken !== token || !fileSetAllowed(before.assignment, before.last) || names.length > limits.count)
+      throw new SchoolRequestError("permission");
+    const current = submissionFiles(record(record(await this.eduFetch("submission", assignmentId))["lastattempt"]));
+    const files: [string, Uint8Array][] = [];
+    for (const name of keep) {
+      const file = current?.find((f) => f["filename"] === name);
+      if (!file || typeof file["fileurl"] !== "string") throw new SchoolRequestError("permission");
+      files.push([name, await this.downloadSubmissionFile(file["fileurl"], token, integer(file["filesize"]))]);
+    }
+    for (const f of added) files.push([f.name, new Uint8Array(f.bytes)]);
+    if (files.some(([, b]) => b.length > limits.bytes)) throw new SchoolRequestError("input");
+    const form = new FormData();
+    form.set("token", token);
+    form.set("filearea", "draft");
+    form.set("itemid", "0");
+    files.forEach(([name, bytes], i) => form.append(`file_${i + 1}`, new Blob([bytes as BlobPart]), name));
+    let itemId: number;
+    try {
+      const response = await this.send(`${EDUVIDUAL}/webservice/upload.php`, { method: "POST", body: form }, this.operations.signal);
+      const result = await this.json(response);
+      const items = Array.isArray(result) ? result.map(record) : [];
+      itemId = integer(items[0]?.["itemid"]);
+      if (
+        itemId <= 0 ||
+        items.length !== files.length ||
+        !items.every((item, i) => integer(item["itemid"]) === itemId && item["component"] === "user" && item["filearea"] === "draft" && item["filename"] === files[i][0])
+      )
+        throw new Error("upload");
+    } catch { throw new Error("uncertain"); }
+    const fresh = await this.eduWriteContext(courseId, assignmentId);
+    if (this.eduToken !== token || !fileSetAllowed(fresh.assignment, fresh.last) || !sameFiles(submissionFiles(fresh.last), current))
+      throw new SchoolRequestError("permission");
+    await this.eduWrite("mod_assign_save_submission", { assignmentid: assignmentId, "plugindata[files_filemanager]": itemId });
+    try {
+      if (this.eduToken !== token) throw new Error("account");
+      const status = record(await this.eduDetail("submission", assignmentId));
+      if (this.eduToken !== token) throw new Error("account");
+      const result = submissionFiles(record(status["lastattempt"]));
+      const want = files.map(([name, bytes]) => `${name}\n${bytes.length}`).sort();
+      const got = (result ?? []).map((f) => `${f["filename"]}\n${integer(f["filesize"])}`).sort();
+      if (!result || want.length !== got.length || want.some((x, i) => x !== got[i])) throw new Error("unconfirmed");
+    } catch { throw new Error("uncertain"); }
+  }
+  private async downloadSubmissionFile(url: string, token: string, size: number): Promise<Uint8Array> {
+    const response = await this.send(tokenFileUrl(url, token), { method: "GET" }, this.operations.signal);
+    if (/json|html/i.test(response.headers.get("content-type") ?? "")) throw new SchoolRequestError("response");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > MAX_FILE_BYTES || bytes.length !== size) throw new SchoolRequestError("response");
+    return bytes;
   }
   private async saveEduDraft(
     courseId: number,
@@ -827,6 +904,45 @@ export class BrowserSchoolGateway implements SchoolGateway {
   }
 }
 
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_SUBMISSION_FILES = 20;
+function validFileName(name: unknown): name is string {
+  return typeof name === "string" && !!name && name !== "." && name !== ".." && new TextEncoder().encode(name).length <= 255 && !/[\x00-\x1f\x7f/\\]/.test(name);
+}
+function validFileBytes(bytes: unknown): boolean {
+  return Array.isArray(bytes) && bytes.length > 0 && bytes.length <= MAX_FILE_BYTES && bytes.every((b) => Number.isInteger(b) && b >= 0 && b <= 255);
+}
+/** Limits from the assignment's file plugin config; Moodle allows 20 files by default. */
+export function fileLimits(assignment: Fields): { count: number; bytes: number } {
+  const value = (name: string) =>
+    integer(records(assignment["configs"]).find((c) => c["subtype"] === "assignsubmission" && c["plugin"] === "file" && c["name"] === name)?.["value"]);
+  const count = value("maxfilesubmissions"), bytes = value("maxsubmissionsizebytes");
+  return {
+    count: count > 0 ? Math.min(count, MAX_SUBMISSION_FILES) : MAX_SUBMISSION_FILES,
+    bytes: bytes > 0 ? Math.min(bytes, MAX_FILE_BYTES) : MAX_FILE_BYTES,
+  };
+}
+function fileSetAllowed(assignment: Fields, last: Fields): boolean {
+  const enabled = records(assignment["configs"]).some((c) => c["subtype"] === "assignsubmission" && c["plugin"] === "file" && c["name"] === "enabled" && String(c["value"]) === "1");
+  return integer(assignment["submissiondrafts"]) === 1 && enabled && last["canedit"] === true && submissionFiles(last) !== null;
+}
+function sameFiles(a: Fields[] | null, b: Fields[] | null): boolean {
+  const key = (files: Fields[] | null) => (files ?? []).map((f) => `${f["filename"]}\n${integer(f["filesize"])}`).sort().join("\0");
+  return a !== null && b !== null && key(a) === key(b);
+}
+/** The Moodle token may only travel to the Eduvidual host over HTTPS. */
+export function tokenFileUrl(input: string, token: string): string {
+  let url: URL;
+  try { url = new URL(input); } catch { throw new SchoolRequestError("permission"); }
+  const bare = (host: string) => host.toLowerCase().replace(/^www\./, "");
+  if (url.protocol !== "https:" || bare(url.hostname) !== bare(new URL(EDUVIDUAL).hostname) || url.username || url.password || url.port || !url.pathname.includes("/pluginfile.php"))
+    throw new SchoolRequestError("permission");
+  if (!url.pathname.includes("/webservice/pluginfile.php")) url.pathname = url.pathname.replace("/pluginfile.php", "/webservice/pluginfile.php");
+  url.searchParams.delete("token");
+  url.searchParams.append("token", token);
+  url.hash = "";
+  return url.toString();
+}
 function submissionFiles(last: Fields): Fields[] | null {
   const submission = record(last["submission"] ?? last["teamsubmission"]);
   const plugin = records(submission["plugins"]).find((p) => p["type"] === "file");

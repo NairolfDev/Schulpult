@@ -48,6 +48,13 @@ const gateway: SchoolGateway = {
     invoke<void>("edu_save_draft", { courseId, assignmentId, text }),
   eduAddFirstFile: (courseId, assignmentId, name, bytes) =>
     invoke<void>("edu_add_first_file", { courseId, assignmentId, name, bytes }),
+  eduSetFiles: (courseId, assignmentId, keep, added) =>
+    invoke<void>("edu_set_files", {
+      courseId,
+      assignmentId,
+      keep,
+      added: added.map((file) => [file.name, file.bytes]),
+    }),
   eduSubmit: (courseId, assignmentId, expectedStatement) =>
     invoke<void>("edu_submit", { courseId, assignmentId, expectedStatement }),
   syncDocuments: () => invoke<DocumentSyncReport | null>("sync_documents"),

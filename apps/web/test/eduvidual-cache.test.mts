@@ -66,3 +66,17 @@ test("redacts visible credential URLs and standalone token or password parameter
     "Files [link] and [redacted] [redacted]",
   );
 });
+
+test("finds the newest stored profile for a start without WebUntis", async () => {
+  const storage = cacheStorage();
+  assert.equal(EduvidualCache.latest(storage), undefined);
+  new EduvidualCache("alt", storage).save("anna", "courses", []);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  new EduvidualCache("neu", storage).save("ben", "courses", []);
+  storage.setItem("schulpult.eduvidual.v1.kaputt", "{");
+  storage.setItem("unrelated", "x");
+  const latest = EduvidualCache.latest(storage);
+  assert.equal(latest?.profile, "neu");
+  assert.equal(latest?.account, "ben");
+  assert.equal(EduvidualCache.latest(undefined), undefined);
+});

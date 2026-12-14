@@ -78,6 +78,11 @@ export type EduDetail =
   | "attempts"
   | "grades";
 
+export interface EduFileAdd {
+  name: string;
+  bytes: number[];
+}
+
 export interface EduForumPost {
   kind: "topic" | "reply";
   scopeId: number;
@@ -117,6 +122,8 @@ export interface SchoolGateway {
     text: string,
   ): Promise<void>;
   eduAddFirstFile?(courseId: number, assignmentId: number, name: string, bytes: number[]): Promise<void>;
+  /** Final file list: kept existing names plus new files. Never submits. */
+  eduSetFiles?(courseId: number, assignmentId: number, keep: string[], added: EduFileAdd[]): Promise<void>;
   eduSubmit(
     courseId: number,
     assignmentId: number,

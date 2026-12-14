@@ -14,11 +14,27 @@ export interface SyncSettings {
   amoledDark?: boolean;
   dimPastLessons?: boolean;
   defaultTimetableView?: "week" | "day";
+  /** Open absence units before the warning level; Flutter range 1..500. */
+  absenceThresholdHours?: number;
+  /** Days to hand in an excuse by default; Flutter range 1..60. */
+  excuseDeadlineDays?: number;
+}
+
+export const ABSENCE_THRESHOLD = { min: 1, max: 500, fallback: 32 } as const;
+export const EXCUSE_DEADLINE = { min: 1, max: 60, fallback: 7 } as const;
+export function clampSetting(
+  value: unknown,
+  range: { min: number; max: number; fallback: number },
+): number {
+  const number = typeof value === "number" ? Math.trunc(value) : NaN;
+  return Number.isFinite(number)
+    ? Math.min(range.max, Math.max(range.min, number))
+    : range.fallback;
 }
 
 type Key = keyof SyncSettings;
 type Entry = SyncEntry;
-const keys: Key[] = ["themeMode", "languageCode", "accentColor", "compactDensity", "reduceMotion", "amoledDark", "dimPastLessons", "defaultTimetableView"];
+const keys: Key[] = ["themeMode", "languageCode", "accentColor", "compactDensity", "reduceMotion", "amoledDark", "dimPastLessons", "defaultTimetableView", "absenceThresholdHours", "excuseDeadlineDays"];
 
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -138,6 +154,8 @@ export class SettingsSyncClient {
         if (key === "amoledDark" && typeof value === "boolean") result.amoledDark = value;
         if (key === "dimPastLessons" && typeof value === "boolean") result.dimPastLessons = value;
         if (key === "defaultTimetableView" && ["week", "day"].includes(value)) result.defaultTimetableView = value;
+        if (key === "absenceThresholdHours" && typeof value === "number") result.absenceThresholdHours = clampSetting(value, ABSENCE_THRESHOLD);
+        if (key === "excuseDeadlineDays" && typeof value === "number") result.excuseDeadlineDays = clampSetting(value, EXCUSE_DEADLINE);
       } catch {
         /* Preserve the local fallback for an unknown wire value. */
       }

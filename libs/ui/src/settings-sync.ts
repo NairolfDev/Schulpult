@@ -3,6 +3,11 @@ import { SettingsSyncClient } from "./settings-sync-client";
 import publicFirebaseConfig from "./firebase-public.json";
 
 export type { SyncSettings } from "./settings-sync-client";
+export {
+  ABSENCE_THRESHOLD,
+  EXCUSE_DEADLINE,
+  clampSetting,
+} from "./settings-sync-client";
 
 export const SETTINGS_SYNC = new InjectionToken<SettingsSyncClient>(
   "Schulpult device settings sync",
