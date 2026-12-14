@@ -15,6 +15,43 @@ Der Rust-Port stellt das Adminpanel, den einmaligen Worker, Google OAuth und `sc
 4. `oauth` mit der Google-Desktop-OAuth-Konfiguration über stdin starten. Über einen lokalen SSH-Tunnel den Anmeldelink öffnen und Google Kalender und Google Tasks freigeben. Der Callback lauscht auf `127.0.0.1:8765`. Die OAuth-Daten, Schulzugänge und das Admin-Passwort liegen im System-Schlüsselbund.
 5. `web` hinter einem HTTPS-Reverse-Proxy betreiben. Der Dienst lauscht auf `127.0.0.1:8790`. Schulzugänge im Panel speichern, Vorschau erstellen und die geprüfte Vorschau freigeben. `worker` verarbeitet die Warteschlange einmalig und plant nach der Freigabe den stündlichen Abgleich von 06:00 bis 20:00 Uhr Wiener Zeit.
 
+## Betrieb auf einem Raspberry Pi
+
+Voraussetzung: 64-Bit-Raspberry-Pi-OS (arm64) mit Docker. Das Image wird in der CI für `linux/arm64` und `linux/amd64` gebaut (ohne Veröffentlichung); auf dem Pi lokal bauen:
+
+```sh
+git clone https://github.com/NairolfDev/Units.git && cd Units
+docker build -f server/light-rs/Dockerfile -t schulpult-light .
+docker volume create schulpult-state
+docker run --rm -v schulpult-state:/state schulpult-light init
+```
+
+Das Zustandsvolume muss für UID/GID `1000:1000` beschreibbar sein. Dienst starten (Port nur lokal veröffentlichen, HTTPS über einen Reverse-Proxy davor):
+
+```sh
+docker run -d --name schulpult-light --restart unless-stopped \
+  -v schulpult-state:/state -p 127.0.0.1:8790:8790 schulpult-light web
+```
+
+Der Secret Service (Schlüsselbund, siehe oben) muss im Container erreichbar sein, sonst beendet sich `web` sofort.
+
+| Variable | Standard | Bedeutung |
+| --- | --- | --- |
+| `SCHULPULT_STATE` | `/state` | Zustandsverzeichnis |
+| `SCHULPULT_BIND` | `127.0.0.1:8790` (Image: `0.0.0.0:8790`) | Lauschadresse des Panels |
+| `SCHULPULT_NTFY_URL` | leer | optionales ntfy-Ziel für Meldungen |
+| `QWEN_MODEL_FILE`, `OLLAMA_URL` | leer | optionale lokale Klassifizierung |
+| `DBUS_SESSION_BUS_ADDRESS` | – | Session-Bus des Schlüsselbunds |
+| `TZ` | `Europe/Vienna` | Zeitzone |
+
+Außerhalb des Containers lauscht das Panel ohne Einstellung nur auf `127.0.0.1`. `SCHULPULT_BIND=0.0.0.0:…` nur setzen, wenn der Port nicht ins Netz veröffentlicht wird (wie oben mit `127.0.0.1:` vor dem Port).
+
+### Gesundheitsprüfung und Stoppen
+
+- `GET /health` antwortet ohne Anmeldung mit `204 No Content`, ohne Inhalt oder Zustandsdaten.
+- Das Image enthält einen `HEALTHCHECK`, der `schulpult-light healthcheck` ausführt (Exit-Code 0 = gesund). Status: `docker inspect --format '{{.State.Health.Status}}' schulpult-light`.
+- `docker stop` sendet SIGTERM. Das Panel beendet laufende Anfragen und fährt dann sauber herunter (ebenso bei Strg+C).
+
 ## Periodischer Betrieb der Testinstallation
 
 Den separaten Befehl `schulpult-light dispatch` beispielsweise minütlich durch einen systemd-Timer oder Cron aufrufen. Er benötigt dasselbe `SCHULPULT_STATE` und denselben erreichbaren, entsperrten Secret Service wie der Worker. Bei Containerbetrieb den Befehl im Rust-Image mit dem eigenen Zustandsvolume und den nötigen Bus-Einstellungen starten. Der Aufruf prüft vorgemerkte Jobs und offene Stunden von 06:00 bis einschließlich 20:59 Uhr Wiener Zeit und führt bei Bedarf den Worker aus. Eine gemeinsame Sperre verhindert parallele Worker; eine bereits belegte Stundenkennung wird auch nach einem Fehler nicht erneut angelegt. Eine verpasste Stunde wird nicht nachgeholt. Der bestehende Python-Dispatcher und dessen Zustandsverzeichnis bleiben getrennt.
