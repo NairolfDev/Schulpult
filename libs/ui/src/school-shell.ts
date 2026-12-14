@@ -140,6 +140,9 @@ const words = {
     eduOffline: "Lokal gespeicherte Kurse",
     eduSaved: "Lokal gespeichert",
     eduReconnect: "Zum Aktualisieren erneut anmelden.",
+    eduOpenSaved: "Gespeicherte Eduvidual-Übersicht öffnen",
+    eduSavedHint: "Ohne WebUntis, nur lesend und mit dem Stand der letzten Anmeldung.",
+    eduBackToLogin: "Mit WebUntis anmelden",
     eduLastSync: "Letzter Abgleich",
     eduDisconnect: "Verbindung trennen",
     eduDisconnectConfirm:
@@ -332,6 +335,9 @@ const words = {
     eduOffline: "Saved courses",
     eduSaved: "Saved on this device",
     eduReconnect: "Sign in again to refresh.",
+    eduOpenSaved: "Open saved Eduvidual overview",
+    eduSavedHint: "Without WebUntis, read-only and as of your last sign-in.",
+    eduBackToLogin: "Sign in with WebUntis",
     eduLastSync: "Last sync",
     eduDisconnect: "Disconnect",
     eduDisconnectConfirm:
@@ -493,6 +499,9 @@ export class SchoolShell {
   eduLastSync: Date | null = null;
   private eduCache?: EduvidualCache;
   eduDrafts?: EduDraftStore;
+  /** Saved Eduvidual data is open without a WebUntis session. */
+  eduOnly = false;
+  savedEdu = this.findSavedEdu();
   eduAccount = "";
   eduOffline = false;
   courseSaved?: number;
@@ -732,6 +741,49 @@ export class SchoolShell {
   }
   get t() {
     return words[this.language];
+  }
+  get inApp(): boolean {
+    return this.connected || this.eduOnly;
+  }
+  get visibleViews(): View[] {
+    return this.eduOnly ? ["eduvidual"] : this.views;
+  }
+  private localStorage(): Storage | undefined {
+    try {
+      return this.document.defaultView?.localStorage;
+    } catch {
+      return undefined;
+    }
+  }
+  private findSavedEdu() {
+    return EduvidualCache.latest(this.localStorage());
+  }
+  async openSavedEdu() {
+    const saved = this.savedEdu;
+    if (!saved || this.busy || this.connected) return;
+    const storage = this.localStorage();
+    this.eduCache = new EduvidualCache(saved.profile, storage);
+    this.eduDrafts = new EduDraftStore(saved.profile, storage);
+    this.eduOnly = true;
+    this.error = "";
+    await this.navigate("eduvidual");
+  }
+  leaveEduOnly() {
+    if (this.busy || this.eduForumBusy || this.eduNotificationBusy || this.documentsBusy) return;
+    this.eduOnly = false;
+    this.eduLoaded = false;
+    this.eduRestoreAttempted = false;
+    this.eduItems = [];
+    this.eduAccount = "";
+    this.eduUser = "";
+    this.eduLastSync = null;
+    this.eduOffline = false;
+    this.eduCache = undefined;
+    this.eduDrafts = undefined;
+    this.resetEduReads();
+    this.active = "home";
+    this.savedEdu = this.findSavedEdu();
+    this.changeDetector.markForCheck();
   }
   get canRememberLogin() {
     return this.gateway.connectSaved !== undefined;
@@ -1092,6 +1144,7 @@ export class SchoolShell {
     try {
       await this.gateway.connect({ ...this.login }, this.rememberLogin);
       this.connected = true;
+      this.eduOnly = false;
       await this.openWorkspace();
       await this.loadWeek();
     } catch (error) {
@@ -1302,7 +1355,7 @@ export class SchoolShell {
     const workspace = this.workspace;
     try {
       const restored = await restore?.();
-      if (this.workspace !== workspace || !this.connected) return;
+      if (this.workspace !== workspace || !(this.connected || this.eduOnly)) return;
       if (restored) {
         this.eduRemember = true;
         this.acceptEduCourses(restored.username, restored.courses);

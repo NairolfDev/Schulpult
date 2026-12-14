@@ -81,6 +81,26 @@ export class EduvidualCache {
     }
   }
 
+  /** Newest stored profile that has a course snapshot, for a start without WebUntis. */
+  static latest(storage?: Storage): { profile: string; account: string; savedAt: number } | undefined {
+    let best: { profile: string; account: string; savedAt: number } | undefined;
+    try {
+      const prefix = "schulpult.eduvidual.v1.";
+      for (let i = 0; storage && i < storage.length; i++) {
+        const key = storage.key(i);
+        if (!key?.startsWith(prefix) || key.length === prefix.length) continue;
+        const profile = key.slice(prefix.length);
+        const data = new EduvidualCache(profile, storage).read();
+        const savedAt = Number(data?.snapshots["courses"]?.savedAt);
+        if (data && Number.isFinite(savedAt) && (!best || savedAt > best.savedAt))
+          best = { profile, account: data.account, savedAt };
+      }
+    } catch {
+      return;
+    }
+    return best;
+  }
+
   get account(): string | undefined {
     return this.read()?.account;
   }
