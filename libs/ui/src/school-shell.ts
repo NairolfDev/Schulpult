@@ -46,8 +46,12 @@ import {
 import {
   ABSENCE_THRESHOLD,
   EXCUSE_DEADLINE,
+  START_TABS,
+  homeCardOrder,
+  homeHiddenCards,
   SETTINGS_SYNC,
   clampSetting,
+  type StartTab,
   type SyncSettings,
 } from "./settings-sync";
 
@@ -238,6 +242,26 @@ const words = {
     absenceLimitSetting: "Fehlstunden-Grenze (Einheiten)",
     excuseDeadlineSetting: "Entschuldigungsfrist (Tage)",
     defaultTimetableView: "Standardansicht des Stundenplans",
+    startTab: "Startseite der App",
+    startTabs: {
+      "/home": "Startseite",
+      "/timetable": "Stundenplan",
+      "/grades": "Noten",
+      "/absences": "Fehlzeiten",
+      "/tasks": "Aufgaben",
+      "/messages": "Mitteilungen",
+      "/filter": "Filter",
+    } as Record<string, string>,
+    homeCardsTitle: "Startseite anpassen",
+    homeCardNames: {
+      now: "Jetzt",
+      day: "Tagesübersicht",
+      exams: "Prüfungen",
+      homework: "Hausübungen",
+    } as Record<string, string>,
+    homeUp: "Nach oben",
+    homeDown: "Nach unten",
+    homeShow: "Anzeigen",
     dayView: "Tag",
     weekView: "Woche",
     blue: "Blau",
@@ -458,6 +482,26 @@ const words = {
     absenceLimitSetting: "Absence limit (units)",
     excuseDeadlineSetting: "Excuse deadline (days)",
     defaultTimetableView: "Default timetable view",
+    startTab: "Start page of the app",
+    startTabs: {
+      "/home": "Home",
+      "/timetable": "Timetable",
+      "/grades": "Grades",
+      "/absences": "Absences",
+      "/tasks": "Tasks",
+      "/messages": "Messages",
+      "/filter": "Filter",
+    } as Record<string, string>,
+    homeCardsTitle: "Customize home",
+    homeCardNames: {
+      now: "Now",
+      day: "Day overview",
+      exams: "Exams",
+      homework: "Homework",
+    } as Record<string, string>,
+    homeUp: "Move up",
+    homeDown: "Move down",
+    homeShow: "Show",
     dayView: "Day",
     weekView: "Week",
     blue: "Blue",
@@ -1083,10 +1127,57 @@ export class SchoolShell {
       | "dimPastLessons"
       | "defaultTimetableView"
       | "absenceThresholdHours"
-      | "excuseDeadlineDays",
+      | "excuseDeadlineDays"
+      | "startTab"
+      | "homeCardOrder"
+      | "homeHiddenCards",
   >(key: K, value: SyncSettings[K]) {
     this.applyPreferences({ ...this.preferences, [key]: value });
     void this.syncSettings();
+  }
+
+  /** Home cards the web app can show; the others are kept for the sync. */
+  readonly startTabs = START_TABS;
+  readonly homeSupported = ["now", "day", "exams", "homework"];
+  get homeCards(): string[] {
+    return homeCardOrder(this.preferences.homeCardOrder).filter((id) =>
+      this.homeSupported.includes(id),
+    );
+  }
+  homeShown(id: string): boolean {
+    return !homeHiddenCards(this.preferences.homeHiddenCards).includes(id);
+  }
+  homeIndex(id: string): number {
+    return homeCardOrder(this.preferences.homeCardOrder).indexOf(id);
+  }
+  toggleHomeCard(id: string) {
+    const hidden = homeHiddenCards(this.preferences.homeHiddenCards);
+    this.setAppearance(
+      "homeHiddenCards",
+      hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id],
+    );
+  }
+  /** Swaps with the next card in that direction that the web app shows. */
+  moveHomeCard(id: string, step: -1 | 1) {
+    const order = homeCardOrder(this.preferences.homeCardOrder);
+    const from = order.indexOf(id);
+    let to = from + step;
+    while (to >= 0 && to < order.length && !this.homeSupported.includes(order[to]))
+      to += step;
+    if (from < 0 || to < 0 || to >= order.length) return;
+    [order[from], order[to]] = [order[to], order[from]];
+    this.setAppearance("homeCardOrder", order);
+  }
+  private applyStartTab() {
+    const view: Partial<Record<StartTab, View>> = {
+      "/timetable": "timetable",
+      "/filter": "timetable",
+      "/grades": "planner",
+      "/tasks": "planner",
+      "/absences": "absences",
+      "/messages": "messages",
+    };
+    this.active = (this.preferences.startTab && view[this.preferences.startTab]) || "home";
   }
 
   private readPreferences(): SyncSettings {
@@ -1113,6 +1204,11 @@ export class SchoolShell {
           dimPastLessons: values.dimPastLessons !== false,
           defaultTimetableView:
             values.defaultTimetableView === "day" ? "day" : "week",
+          startTab: (START_TABS as readonly string[]).includes(values.startTab)
+            ? values.startTab
+            : "/home",
+          homeCardOrder: homeCardOrder(values.homeCardOrder),
+          homeHiddenCards: homeHiddenCards(values.homeHiddenCards),
           absenceThresholdHours: clampSetting(values.absenceThresholdHours, ABSENCE_THRESHOLD),
           excuseDeadlineDays: clampSetting(values.excuseDeadlineDays, EXCUSE_DEADLINE),
           themeMode:
@@ -1139,6 +1235,9 @@ export class SchoolShell {
       defaultTimetableView: "week",
       absenceThresholdHours: ABSENCE_THRESHOLD.fallback,
       excuseDeadlineDays: EXCUSE_DEADLINE.fallback,
+      startTab: "/home",
+      homeCardOrder: homeCardOrder(undefined),
+      homeHiddenCards: [],
     };
   }
 
@@ -1168,8 +1267,11 @@ export class SchoolShell {
       "defaultTimetableView",
       "absenceThresholdHours",
       "excuseDeadlineDays",
+      "startTab",
+      "homeCardOrder",
+      "homeHiddenCards",
     ] as const) {
-      if (this.preferences[key] !== sent[key]) {
+      if (JSON.stringify(this.preferences[key]) !== JSON.stringify(sent[key])) {
         Object.assign(result, { [key]: this.preferences[key] });
         this.syncAgain = true;
       }
@@ -1304,6 +1406,7 @@ export class SchoolShell {
       if (this.connected) {
         this.rememberLogin = true;
         await this.openWorkspace();
+        this.applyStartTab();
         await this.loadWeek();
       }
     } catch (error) {
@@ -1326,6 +1429,7 @@ export class SchoolShell {
       this.connected = true;
       this.eduOnly = false;
       await this.openWorkspace();
+      this.applyStartTab();
       await this.loadWeek();
     } catch (error) {
       this.error =

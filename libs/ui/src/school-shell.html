@@ -215,19 +215,31 @@
           </div>
 
           <div class="stats">
-            <button class="stat card" (click)="navigate('timetable')">
+            <button
+              *ngIf="homeShown('now')"
+              [style.order]="homeIndex('now')"
+              class="stat card"
+              (click)="navigate('timetable')">
               <span class="stat-icon blue">▦</span
               ><span
                 ><small>{{ t.lessons }}</small
                 ><strong>{{ summary.lessons.length }}</strong></span
               ><span class="arrow">↗</span></button
-            ><button class="stat card" (click)="navigate('exams')">
+            ><button
+              *ngIf="homeShown('exams')"
+              [style.order]="homeIndex('exams')"
+              class="stat card"
+              (click)="navigate('exams')">
               <span class="stat-icon amber">◷</span
               ><span
                 ><small>{{ t.exams }}</small
                 ><strong>{{ summary.exams.length }}</strong></span
               ><span class="arrow">↗</span></button
-            ><button class="stat card" (click)="navigate('homeworks')">
+            ><button
+              *ngIf="homeShown('homework')"
+              [style.order]="homeIndex('homework')"
+              class="stat card"
+              (click)="navigate('homeworks')">
               <span class="stat-icon teal">☑</span
               ><span
                 ><small>{{ t.homeworks }}</small
@@ -235,7 +247,7 @@
               ><span class="arrow">↗</span>
             </button>
           </div>
-          <div class="section-title">
+          <div class="section-title" *ngIf="homeShown('day')">
             <div>
               <h2>{{ t.weekOverview }}</h2>
               <p>{{ t.weekHint }}</p>
@@ -244,7 +256,7 @@
               {{ t.viewAll }} →
             </button>
           </div>
-          <div class="week-preview" [style.--days]="days.length">
+          <div class="week-preview" *ngIf="homeShown('day')" [style.--days]="days.length">
             <button
               *ngFor="let day of days"
               class="preview-day card"
@@ -985,6 +997,31 @@
                 [checked]="preferences.amoledDark"
                 (change)="setAppearance('amoledDark', $any($event.target).checked)"
             /></label>
+            <div class="setting-row">
+              <strong>{{ t.startTab }}</strong
+              ><select
+                [ngModel]="preferences.startTab"
+                (ngModelChange)="setAppearance('startTab', $event)"
+                [attr.aria-label]="t.startTab"
+              >
+                <option *ngFor="let tab of startTabs" [value]="tab">
+                  {{ t.startTabs[tab] }}
+                </option>
+              </select>
+            </div>
+            <div class="setting-row" *ngFor="let id of homeCards; let first = first; let last = last">
+              <strong>{{ t.homeCardsTitle }}: {{ t.homeCardNames[id] }}</strong>
+              <span>
+                <input
+                  type="checkbox"
+                  [checked]="homeShown(id)"
+                  (change)="toggleHomeCard(id)"
+                  [attr.aria-label]="t.homeShow"
+                />
+                <button type="button" (click)="moveHomeCard(id, -1)" [disabled]="first" [attr.aria-label]="t.homeUp">↑</button>
+                <button type="button" (click)="moveHomeCard(id, 1)" [disabled]="last" [attr.aria-label]="t.homeDown">↓</button>
+              </span>
+            </div>
             <div class="setting-row">
               <strong>{{ t.defaultTimetableView }}</strong
               ><select

@@ -18,7 +18,65 @@ export interface SyncSettings {
   absenceThresholdHours?: number;
   /** Days to hand in an excuse by default; Flutter range 1..60. */
   excuseDeadlineDays?: number;
+  subjectColorSource?: "units" | "webuntis";
+  mergeDoubleLessons?: boolean;
+  timeAxisMode?: "time" | "periods";
+  showLegend?: boolean;
+  preferLongTeacherNames?: boolean;
+  startTab?: StartTab;
+  gradePromptsEnabled?: boolean;
+  haptics?: boolean;
+  accentHue?: number;
+  notifyCancellations?: boolean;
+  notifySubstitutions?: boolean;
+  notifyRoomChanges?: boolean;
+  notifyNewExams?: boolean;
+  remindBriefing?: boolean;
+  remindBriefingMinutes?: number;
+  remindNextLesson?: boolean;
+  remindNextLessonLead?: number;
+  remindExams?: boolean;
+  remindExamDays?: number;
+  remindHomework?: boolean;
+  remindTodos?: boolean;
+  remindExcuse?: boolean;
+  remindEveningMinutes?: number;
+  liveLesson?: boolean;
+  homeCardOrder?: string[];
+  homeHiddenCards?: string[];
 }
+
+export const START_TABS = ["/home", "/timetable", "/grades", "/absences", "/tasks", "/messages", "/filter"] as const;
+export type StartTab = (typeof START_TABS)[number];
+/** Flutter's home cards in their default order. */
+export const HOME_CARDS = ["now", "day", "news", "absences", "exams", "changes", "homework", "eduvidual", "holidays", "messages"] as const;
+/** Known ids from `raw` in that order, then the missing ones (like Flutter). */
+export function homeCardOrder(raw: unknown): string[] {
+  const known = [...new Set(Array.isArray(raw) ? raw.map(String) : [])].filter((id) => (HOME_CARDS as readonly string[]).includes(id));
+  return [...known, ...HOME_CARDS.filter((id) => !known.includes(id))];
+}
+export function homeHiddenCards(raw: unknown): string[] {
+  return (Array.isArray(raw) ? raw.map(String) : []).filter((id) => (HOME_CARDS as readonly string[]).includes(id));
+}
+
+// Settings the web app only carries through the sync (or shows partly), by kind.
+const choiceSettings: Record<string, readonly string[]> = {
+  subjectColorSource: ["units", "webuntis"],
+  timeAxisMode: ["time", "periods"],
+  startTab: START_TABS,
+};
+const flagSettings = [
+  "mergeDoubleLessons", "showLegend", "preferLongTeacherNames", "gradePromptsEnabled", "haptics",
+  "notifyCancellations", "notifySubstitutions", "notifyRoomChanges", "notifyNewExams",
+  "remindBriefing", "remindNextLesson", "remindExams", "remindHomework", "remindTodos", "remindExcuse", "liveLesson",
+];
+const rangeSettings: Record<string, { min: number; max: number; fallback: number }> = {
+  accentHue: { min: 0, max: 359, fallback: 265 },
+  remindBriefingMinutes: { min: 0, max: 1439, fallback: 405 },
+  remindNextLessonLead: { min: 1, max: 30, fallback: 5 },
+  remindExamDays: { min: 1, max: 7, fallback: 1 },
+  remindEveningMinutes: { min: 0, max: 1439, fallback: 1080 },
+};
 
 export const ABSENCE_THRESHOLD = { min: 1, max: 500, fallback: 32 } as const;
 export const EXCUSE_DEADLINE = { min: 1, max: 60, fallback: 7 } as const;
@@ -34,7 +92,10 @@ export function clampSetting(
 
 type Key = keyof SyncSettings;
 type Entry = SyncEntry;
-const keys: Key[] = ["themeMode", "languageCode", "accentColor", "compactDensity", "reduceMotion", "amoledDark", "dimPastLessons", "defaultTimetableView", "absenceThresholdHours", "excuseDeadlineDays"];
+const keys = [
+  "themeMode", "languageCode", "accentColor", "compactDensity", "reduceMotion", "amoledDark", "dimPastLessons", "defaultTimetableView", "absenceThresholdHours", "excuseDeadlineDays",
+  ...Object.keys(choiceSettings), ...flagSettings, ...Object.keys(rangeSettings), "homeCardOrder", "homeHiddenCards",
+] as Key[];
 
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -127,7 +188,7 @@ export class SettingsSyncClient {
       if (local[key] === undefined) continue;
       const v = JSON.stringify(local[key]);
       if (!this.observed) this.pending[key] = { t: 0, v };
-      else if (local[key] !== this.observed[key])
+      else if (v !== JSON.stringify(this.observed[key]))
         this.pending[key] = { t: this.clock(), v };
     }
     this.observed = { ...local };
@@ -156,6 +217,12 @@ export class SettingsSyncClient {
         if (key === "defaultTimetableView" && ["week", "day"].includes(value)) result.defaultTimetableView = value;
         if (key === "absenceThresholdHours" && typeof value === "number") result.absenceThresholdHours = clampSetting(value, ABSENCE_THRESHOLD);
         if (key === "excuseDeadlineDays" && typeof value === "number") result.excuseDeadlineDays = clampSetting(value, EXCUSE_DEADLINE);
+        const out = result as Record<string, unknown>;
+        if (choiceSettings[key]?.includes(value)) out[key] = value;
+        if (flagSettings.includes(key) && typeof value === "boolean") out[key] = value;
+        if (rangeSettings[key] && typeof value === "number") out[key] = clampSetting(value, rangeSettings[key]);
+        if (key === "homeCardOrder" && Array.isArray(value)) result.homeCardOrder = homeCardOrder(value);
+        if (key === "homeHiddenCards" && Array.isArray(value)) result.homeHiddenCards = homeHiddenCards(value);
       } catch {
         /* Preserve the local fallback for an unknown wire value. */
       }
