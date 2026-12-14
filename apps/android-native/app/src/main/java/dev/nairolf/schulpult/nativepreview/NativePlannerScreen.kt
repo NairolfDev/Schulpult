@@ -1,5 +1,6 @@
 package dev.nairolf.schulpult.nativepreview
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,16 +15,27 @@ import java.time.LocalDateTime
 
 /** Mount while a profile is selected. */
 @Composable
-internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, onChanged: () -> Unit) {
+internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), onChanged: () -> Unit) {
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
     var deleted by remember(store) { mutableStateOf<JSONObject?>(null) }
     var noteSubject by remember(store) { mutableStateOf("") }
     var noteText by remember(store) { mutableStateOf("") }
     var noteDirty by remember(store) { mutableStateOf(false) }
+    var lessonKey by remember(store) { mutableStateOf("") }
+    val activeKey = lessonKey.ifEmpty { if (noteSubject.isBlank()) "" else NativeNotes.subject(noteSubject) }
     LaunchedEffect(store, syncedRevision) {
-        if (!noteDirty && noteSubject.isNotBlank()) noteText = store.note(noteSubject)
+        if (!noteDirty && activeKey.isNotBlank()) noteText = store.noteFor(activeKey)
     }
+    fun openNote(key: String) {
+        val lesson = NativeNotes.parseLesson(key)
+        lessonKey = if (lesson != null) key else ""
+        noteSubject = lesson?.second ?: key.removePrefix("S:")
+        noteText = store.noteFor(key); noteDirty = false
+    }
+    fun noteTitle(key: String, english: Boolean): String = NativeNotes.parseLesson(key)?.let { (date, subject, start) ->
+        "${date.toString().let { "${it.takeLast(2)}.${it.substring(4, 6)}.${it.take(4)}" }} ${"%02d:%02d".format(start / 100, start % 100)} · $subject"
+    } ?: (if (english) "Subject " else "Fach ") + key.removePrefix("S:")
     fun t(de: String, en: String) = if (english) en else de
     val tasks = remember(store, revision, syncedRevision) { store.tasks().sortedWith(compareBy({ it.optBoolean("done") }, { it.optString("due").ifBlank { "9999" } }, { it.optString("title") })) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -60,11 +72,31 @@ internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, sy
             }
         }
         HorizontalDivider()
-        Text(t("Fachnotiz", "Subject note"), style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(value = noteSubject, onValueChange = { noteSubject = it }, label = { Text(t("Fach", "Subject")) }, singleLine = true)
-        TextButton(onClick = { if (noteSubject.isNotBlank()) noteText = store.note(noteSubject); noteDirty = false }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz laden", "Load note")) }
-        OutlinedTextField(value = noteText, onValueChange = { noteText = it; noteDirty = true }, label = { Text(t("Notiz", "Note")) }, modifier = Modifier.fillMaxWidth())
-        Button(onClick = { store.setNote(noteSubject, noteText); noteDirty = false; revision++; onChanged() }, enabled = noteSubject.isNotBlank()) { Text(t("Notiz speichern", "Save note")) }
+        Text(t("Notizen", "Notes"), style = MaterialTheme.typography.titleMedium)
+        val upcoming = remember(lessons) { lessons.sortedWith(compareBy({ it.date }, { it.start })).distinctBy { NativeNotes.lesson(it) }.filter { it.subject.isNotBlank() } }
+        if (upcoming.isNotEmpty()) {
+            Text(t("Stundennotiz für Stunde dieser Woche", "Lesson note for a lesson this week"), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                upcoming.forEach { l ->
+                    val key = NativeNotes.lesson(l)
+                    FilterChip(selected = lessonKey == key, onClick = { openNote(key) }, modifier = Modifier.padding(end = 4.dp),
+                        label = { Text("${noteTitle(key, english)}${if (store.noteFor(key).isNotEmpty()) " ✓" else ""}") })
+                }
+            }
+        }
+        OutlinedTextField(value = noteSubject, onValueChange = { noteSubject = it; lessonKey = ""; noteText = store.noteFor(NativeNotes.subject(it)).takeIf { _ -> it.isNotBlank() }.orEmpty(); noteDirty = false },
+            label = { Text(t("Fach", "Subject")) }, singleLine = true, enabled = lessonKey.isEmpty())
+        if (lessonKey.isNotEmpty()) TextButton(onClick = { lessonKey = ""; noteSubject = ""; noteText = ""; noteDirty = false }) { Text(t("Zurück zur Fachnotiz", "Back to subject note")) }
+        OutlinedTextField(value = noteText, onValueChange = { noteText = it; noteDirty = true }, label = { Text(if (lessonKey.isEmpty()) t("Fachnotiz", "Subject note") else t("Stundennotiz", "Lesson note")) }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { store.setNoteKey(activeKey, noteText); noteDirty = false; revision++; onChanged() }, enabled = activeKey.isNotBlank()) { Text(t("Notiz speichern", "Save note")) }
+        val saved = remember(store, revision, syncedRevision) { store.notes().filterKeys(NativeNotes::isNote) }
+        saved.forEach { (key, text) ->
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(noteTitle(key, english), style = MaterialTheme.typography.labelLarge); Text(text.lineSequence().first(), maxLines = 2) }
+                TextButton(onClick = { openNote(key) }) { Text(t("Bearbeiten", "Edit")) }
+                TextButton(onClick = { store.setNoteKey(key, ""); if (key == activeKey) { noteText = ""; noteDirty = false }; revision++; onChanged() }) { Text(t("Löschen", "Delete")) }
+            }
+        }
     }
     editing?.let { task ->
         PlannerTaskEditor(task, english, onDismiss = { editing = null }, onSave = { updated -> store.upsert(updated); revision++; onChanged(); editing = null })

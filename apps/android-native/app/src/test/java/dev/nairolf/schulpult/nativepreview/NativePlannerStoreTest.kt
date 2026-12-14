@@ -36,4 +36,18 @@ class NativePlannerStoreTest {
         planner.toggle("a")
         assertFalse(planner.tasks().single().has("doneAt"))
     }
+    @Test fun lessonAndSubjectNotesAreTrimmedAndRemovable() {
+        val store = NativePlannerStore(object : NativePlannerStore.Storage {
+            val m = mutableMapOf<String, String>()
+            override fun read(key: String) = m[key]
+            override fun write(key: String, value: String) { m[key] = value }
+        }, Credentials("school.example", "school", "a", "secret"))
+        store.setNoteKey("L:20261130:AM:800", "  Integrale  ")
+        store.setNote("am", "Formelheft")
+        assertEquals("Integrale", store.noteFor("L:20261130:AM:800"))
+        assertEquals(setOf("L:20261130:AM:800", "S:AM"), store.notes().keys)
+        store.setNoteKey("L:20261130:AM:800", "  ")
+        assertEquals(setOf("S:AM"), store.notes().keys)
+        assertThrows(IllegalArgumentException::class.java) { store.setNoteKey("x", "y") }
+    }
 }

@@ -69,9 +69,17 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
     fun note(subject: String): String = data.optJSONObject("notes")?.optString("S:${subject.trim().uppercase()}").orEmpty()
     fun setNote(subject: String, text: String) {
         val subjectKey = subject.trim().uppercase(); require(subjectKey.isNotEmpty())
+        setNoteKey("S:$subjectKey", text)
+    }
+    /** Alle privaten Notizen (Schlüssel wie NativeNotes), nach Schlüssel sortiert. */
+    fun notes(): Map<String, String> = data.optJSONObject("notes")?.let { n -> n.keys().asSequence().associateWith { n.optString(it) } }.orEmpty().toSortedMap()
+    fun noteFor(key: String): String = data.optJSONObject("notes")?.optString(key).orEmpty()
+    /** Wie PlannerStore.setNote in Flutter: getrimmt, leer löscht. */
+    fun setNoteKey(key: String, text: String) {
+        require(NativeNotes.isNote(key))
         change { planner ->
             val notes = planner.optJSONObject("notes") ?: JSONObject()
-            if (text.isBlank()) notes.remove("S:$subjectKey") else notes.put("S:$subjectKey", text)
+            if (text.isBlank()) notes.remove(key) else notes.put(key, text.trim())
             planner.put("notes", notes)
         }
     }

@@ -89,6 +89,7 @@ class FirebaseLanguageClient {
         expectedUid: String,
         profileId: String,
         entries: Map<String, NativeProfileSync.Entry>,
+        accept: (String) -> Boolean = NativeProfileSync::isField,
     ): Map<String, NativeProfileSync.Entry> = withContext(Dispatchers.IO) {
         val current = synchronized(lock) {
             if (uid != expectedUid || uid.isEmpty()) fail(Reason.DISCONNECTED)
@@ -104,9 +105,9 @@ class FirebaseLanguageClient {
                 val token = token(current)
                 val (body, status) = request("$FIRESTORE/$base/users/$encoded/schulpult/$profileId", "GET", null, null, token, true, current)
                 val doc = if (status == 404) JSONObject() else json(body)
-                val remote = NativeProfileSync.read(doc)
+                val remote = NativeProfileSync.read(doc, accept)
                 val merged = NativeProfileSync.merge(entries, remote)
-                val write = NativeProfileSync.commit(name, doc, merged, remote)
+                val write = NativeProfileSync.commit(name, doc, merged, remote, accept)
                 if (write != null) {
                     try {
                         request("$FIRESTORE/$base:commit", "POST", write.toString(), "application/json", token, false, current)
