@@ -42,6 +42,11 @@ struct PlannerView: View {
                 } label: {
                     Label(tr("Notenbuch", "Gradebook"), systemImage: "list.number")
                 }
+                NavigationLink {
+                    BackupView(server: server, school: school, username: username, language: language, profileChanged: profileChanged)
+                } label: {
+                    Label(tr("Sicherung", "Backup"), systemImage: "externaldrive")
+                }
             }
             if loaded {
                 Section(tr("Meine Aufgaben", "My tasks")) {
@@ -94,6 +99,7 @@ struct PlannerView: View {
         .navigationTitle(tr("Planer", "Planner"))
         .task(id: "\(server)|\(school)|\(username)") { load() }
         .onChange(of: profileRevision) { _, _ in reloadSyncedData() }
+        .onAppear { if loaded { reloadSyncedData() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, loaded { updateReminders(requestPermission: false) }
         }
