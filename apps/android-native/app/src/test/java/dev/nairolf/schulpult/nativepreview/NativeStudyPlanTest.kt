@@ -60,3 +60,29 @@ class NativeStudyPlanTest {
         assertEquals("Vergessen", rows[1].category); assertEquals("M", rows[1].subject)
     }
 }
+
+class EduvidualMaterialsTest {
+    private val contents = org.json.JSONArray("""[
+      {"name":"Woche 1","modules":[
+        {"id":11,"modname":"resource","name":"Skript","contents":[{"type":"file","filename":"skript.pdf","timemodified":1700000100},{"type":"file","filename":"zweit.pdf","timemodified":1700000500}]},
+        {"id":12,"modname":"folder","name":"Ordner","contents":[{"type":"file","filename":"a.txt","filepath":"/Sub/","timemodified":1700000900}]},
+        {"id":13,"modname":"url","name":"Link","contents":[{"type":"url","fileurl":"https://x.example/?token=SECRET"}]},
+        {"id":14,"modname":"forum","name":"Forum"},
+        {"id":15,"modname":"label","name":"Text"}]}]""")
+
+    @Test fun listsFilesAndLinksNewestFirstWithoutDownloadAddresses() {
+        val rows = EduvidualActivities.materials(contents)
+        assertEquals(listOf("a.txt", "Skript", "Link"), rows.map { it.title })
+        assertEquals("Woche 1 › Ordner › Sub", rows[0].description)
+        assertEquals(setOf("folder", "resource", "url"), rows.map { it.state }.toSet())
+        assertEquals(rows.size, rows.map { it.id }.toSet().size)
+        assertFalse(rows.toString().contains("SECRET"))
+    }
+
+    @Test fun moduleUrlStaysOnEduvidualWithoutToken() {
+        assertEquals("https://www.eduvidual.at/mod/resource/view.php?id=11", EduvidualActivities.moduleUrl("resource", 11))
+        assertNull(EduvidualActivities.moduleUrl("forum", 11))
+        assertNull(EduvidualActivities.moduleUrl("url", 0))
+        assertEquals(mapOf("courseid" to "7"), EduvidualList.MATERIALS.parameters(7, 1))
+    }
+}

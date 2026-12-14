@@ -115,3 +115,32 @@ internal fun LessonNoteDialog(store: NativePlannerStore, lesson: Lesson, english
         }) { Text(t("Speichern", "Save")) }
     }, dismissButton = { TextButton(onClick = { onDone(false) }) { Text(t("Abbrechen", "Cancel")) } })
 }
+
+/** Bereits geladene Kursunterlagen (Zwischenspeicher je Kurs); neue laden unter Eduvidual › Kurs › Unterlagen. */
+@Composable
+internal fun PlannerMaterialsTab(materials: List<Pair<SchoolEntry, List<EduvidualItem>>>, english: Boolean) {
+    fun t(de: String, en: String) = if (english) en else de
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (materials.all { it.second.isEmpty() }) {
+            Text(t("Noch keine Unterlagen", "No materials yet"))
+            Text(t("Öffne in Eduvidual einen Kurs und wähle „Unterlagen“, um sie zu laden.", "Open a course in Eduvidual and choose “Materials” to load them."), style = MaterialTheme.typography.bodySmall)
+        }
+        materials.filter { it.second.isNotEmpty() }.forEach { (course, items) ->
+            Text(course.title, style = MaterialTheme.typography.titleSmall)
+            items.forEach { item ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(item.title, style = MaterialTheme.typography.titleSmall)
+                        if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall)
+                        EduvidualActivities.moduleUrl(item.state, item.module)?.let { url ->
+                            TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }) {
+                                Text(t("Auf Eduvidual öffnen", "Open on Eduvidual"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -633,10 +633,12 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }
                 } else if (section == SchoolSection.PLANNER) {
                     profileStores?.let { stores ->
+                        val examRows = remember(reminderRefresh, lessons) { NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")) }
+                        val classbookRows = remember(reminderRefresh, lessons) { NativeStudyPlan.classbook(ModuleSnapshots.load(context, "classreg")?.optJSONArray("items")) }
+                        val materialRows = remember(courses, eduCacheScope, section) { courses.orEmpty().map { it to eduCacheScope?.activities(EduvidualList.MATERIALS, it.id)?.value.orEmpty() } }
                         NativePlannerScreen(
                             stores.planner, english, syncedRevision, lessons,
-                            exams = NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")),
-                            classbook = NativeStudyPlan.classbook(ModuleSnapshots.load(context, "classreg")?.optJSONArray("items")),
+                            exams = examRows, classbook = classbookRows, materials = materialRows,
                         ) { plannerRevision++; requestSync() }
                     }
                 } else if (section == SchoolSection.GRADES) {
