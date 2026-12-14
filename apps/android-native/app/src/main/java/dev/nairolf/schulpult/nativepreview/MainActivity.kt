@@ -91,7 +91,7 @@ private data class Copy(val english: Boolean) {
 }
 
 private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
-private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, SEARCH }
+private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, MESSAGES, SEARCH }
 
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -543,6 +543,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     TextButton(onClick = { section = SchoolSection.ABSENCES }, enabled = !busy) {
                         Text(text("Fehlzeiten", "Absences"))
                     }
+                    TextButton(onClick = { section = SchoolSection.MESSAGES }, enabled = !busy) {
+                        Text(text("Nachrichten", "Messages"))
+                    }
                     TextButton(onClick = { section = SchoolSection.SEARCH }, enabled = !busy) {
                         Text(text("Suche", "Search"))
                     }
@@ -601,7 +604,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         )
                     }
                     NativeHomeScreen(homeCards, content, english, homeRevision, onOpen = { target ->
-                        section = when (target) { "courses" -> SchoolSection.COURSES; "absences" -> SchoolSection.ABSENCES; else -> SchoolSection.TIMETABLE }
+                        section = when (target) { "courses" -> SchoolSection.COURSES; "absences" -> SchoolSection.ABSENCES; "messages" -> SchoolSection.MESSAGES; else -> SchoolSection.TIMETABLE }
                     }, onChanged = ::requestSync)
                 } else if (section == SchoolSection.SEARCH) {
                     profileStores?.let { stores ->
@@ -623,7 +626,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         NativeSearchScreen(sources, english) { hit ->
                             section = when (hit.target) {
                                 "courses" -> SchoolSection.COURSES; "planner" -> SchoolSection.PLANNER
-                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; "home" -> SchoolSection.HOME; else -> SchoolSection.TIMETABLE
+                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; "messages" -> SchoolSection.MESSAGES; "home" -> SchoolSection.HOME; else -> SchoolSection.TIMETABLE
                             }
                             val day = hit.date?.let { runCatching { LocalDate.parse(it.toString(), java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
                             if (day != null && section == SchoolSection.TIMETABLE) {
@@ -661,6 +664,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }
                         NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons)
                     }
+                } else if (section == SchoolSection.MESSAGES) {
+                    profile?.let { NativeMessagesScreen(repository, it, authenticated, english) }
                 } else if (section == SchoolSection.ABSENCES) {
                     profile?.let { NativeAbsenceScreen(repository, it, authenticated, english) { plannerRevision++ } }
                 } else if (section == SchoolSection.COURSES) {

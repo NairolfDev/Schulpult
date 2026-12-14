@@ -237,6 +237,18 @@ class SchoolRepository {
             } catch (_: Exception) { NativeAbsenceReport.Result.UNCERTAIN }
         }
     }
+    /** Detail of one inbox message. WebUntis marks it as read on the server. Null if unavailable. */
+    internal suspend fun messageDetail(id: Long): JSONObject? = withContext(Dispatchers.IO) {
+        val c = credentials ?: error("Not connected")
+        fun call(): HttpResult {
+            val headers = mutableMapOf("Accept" to "application/json", "Cookie" to cookie)
+            bearer?.let { headers["Authorization"] = "Bearer $it" }
+            return request("${base(c.server)}/WebUntis/api/rest/view/v1/messages/$id", headers = headers)
+        }
+        var result = call()
+        if (result.status == 401) { loginSync(c); result = call() }
+        if (result.status !in 200..299) null else org.json.JSONTokener(result.text).nextValue() as? JSONObject
+    }
     suspend fun timetable(start: LocalDate, end: LocalDate): List<Lesson> = withContext(Dispatchers.IO) {
         val fmt=DateTimeFormatter.BASIC_ISO_DATE
         val options=JSONObject().put("element",JSONObject().put("id",personId).put("type",personType)).put("startDate",start.format(fmt).toInt()).put("endDate",end.format(fmt).toInt()).put("showInfo",true).put("showSubstText",true).put("subjectFields",JSONArray(listOf("id","name","longname"))).put("roomFields",JSONArray(listOf("id","name","longname"))).put("teacherFields",JSONArray(listOf("id","name","longname")))

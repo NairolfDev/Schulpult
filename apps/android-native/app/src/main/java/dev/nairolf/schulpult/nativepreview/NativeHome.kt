@@ -157,7 +157,7 @@ internal fun NativeHomeScreen(cards: NativeHomeCards, content: Map<String, List<
         "exams" -> t("Prüfungen", "Exams"); "changes" -> t("Änderungen", "Changes"); "homework" -> t("Hausübungen", "Homework"); "eduvidual" -> "Eduvidual"
         "holidays" -> t("Ferien", "Holidays"); else -> t("Nachrichten", "Messages")
     }
-    fun target(id: String) = when (id) { "absences" -> "absences"; "eduvidual" -> "courses"; "news", "holidays", "messages" -> ""; else -> "timetable" }
+    fun target(id: String) = when (id) { "absences" -> "absences"; "eduvidual" -> "courses"; "messages" -> "messages"; "news", "holidays" -> ""; else -> "timetable" }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("Start", "Home"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
@@ -169,7 +169,7 @@ internal fun NativeHomeScreen(cards: NativeHomeCards, content: Map<String, List<
                 val lines = content[id].orEmpty()
                 when {
                     lines.isNotEmpty() -> lines.forEach { Text(it) }
-                    id in listOf("news", "holidays", "messages") -> Text(t("Auf diesem Gerät noch nicht verfügbar.", "Not available on this device yet."), style = MaterialTheme.typography.bodySmall)
+                    id in listOf("news", "holidays") || id == "messages" -> Text(t("Auf diesem Gerät noch nicht verfügbar.", "Not available on this device yet."), style = MaterialTheme.typography.bodySmall)
                     id in listOf("absences", "eduvidual") -> Unit
                     else -> Text("–")
                 }
