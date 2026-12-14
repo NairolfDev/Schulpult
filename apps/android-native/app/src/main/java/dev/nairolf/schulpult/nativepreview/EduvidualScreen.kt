@@ -1,6 +1,8 @@
 package dev.nairolf.schulpult.nativepreview
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -86,6 +88,21 @@ internal fun EduvidualScreen(
         var socialMessage by remember { mutableStateOf("") }
         var socialFailed by remember { mutableStateOf(false) }
         BackHandler(enabled = page != null) { if (!writing) back() }
+        var removed by remember { mutableStateOf(emptySet<String>()) }
+        var pending by remember { mutableStateOf(emptyList<EduFileAdd>()) }
+        var replaceName by remember { mutableStateOf<String?>(null) }
+        var confirmFiles by remember { mutableStateOf(false) }
+        var filesNote by remember { mutableStateOf("") }
+        val filesDirty = removed.isNotEmpty() || pending.isNotEmpty()
+        fun take(uris: List<android.net.Uri>) {
+            val maxBytes = editState?.files?.maxBytes ?: EduFiles.MAX_FILE_BYTES
+            val picked = uris.mapNotNull { readPicked(context, it, replaceName, maxBytes) }
+            filesNote = if (picked.size != uris.size) t("Eine Datei war leer, zu groß oder nicht lesbar.", "A file was empty, too large or unreadable.") else ""
+            picked.forEach { file -> pending = pending.filter { it.name != file.name } + file }
+            replaceName?.let { removed = removed - it }
+        }
+        val addPicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { take(it) }
+        val replacePicker = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) take(listOf(uri)) }
 
         fun sendSocial(action: EduSocialAction, id: Long, subject: String = "", text: String = "") {
             val current = page ?: return
@@ -245,10 +262,78 @@ internal fun EduvidualScreen(
                                     }
                                 }) { Text(t("Entwurf speichern", "Save draft")) }
                             }
+                            val fileState = edit.files
+                            if (fileState != null) {
+                                Text(t("Dateien", "Files"), style = MaterialTheme.typography.titleSmall)
+                                if (!fileState.editable) {
+                                    Text(t("Die Dateien können hier nicht geändert werden.", "Files cannot be changed here."))
+                                    fileState.files.forEach { Text("${it.name} (${it.size} B)") }
+                                } else {
+                                    val blocked = writing || loading || uncertain || changed
+                                    if (fileState.files.isEmpty() && pending.isEmpty()) Text(t("Noch keine Dateien.", "No files yet."))
+                                    fileState.files.forEach { file ->
+                                        val gone = file.name in removed || file.name in pending.map { it.name }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("${file.name} (${file.size} B)" + if (gone) t(" · wird entfernt", " · will be removed") else "", Modifier.weight(1f))
+                                            TextButton(enabled = !blocked, onClick = { removed = if (file.name in removed) removed - file.name else removed + file.name }) {
+                                                Text(if (file.name in removed) t("Behalten", "Keep") else t("Entfernen", "Remove"))
+                                            }
+                                            TextButton(enabled = !blocked, onClick = { replaceName = file.name; replacePicker.launch(arrayOf("*/*")) }) { Text(t("Ersetzen", "Replace")) }
+                                        }
+                                    }
+                                    pending.forEach { file ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("${file.name} (${file.bytes.size} B)" + t(" · neu", " · new"), Modifier.weight(1f))
+                                            TextButton(enabled = !writing, onClick = { pending = pending - file }) { Text(t("Abbrechen", "Cancel")) }
+                                        }
+                                    }
+                                    val dirty = removed.isNotEmpty() || pending.isNotEmpty()
+                                    val keep = EduFiles.kept(fileState.files.map { it.name }, removed, pending.map { it.name })
+                                    val problem = if (dirty) EduFiles.problem(keep, pending, fileState.maxFiles, fileState.maxBytes) else null
+                                    problem?.let {
+                                        Text(when (it) {
+                                            EduFiles.Problem.EMPTY -> t("Die letzte Datei kann nicht entfernt werden. Ersetze sie stattdessen.", "The last file cannot be removed. Replace it instead.")
+                                            EduFiles.Problem.TOO_MANY -> t("Zu viele Dateien (höchstens ${fileState.maxFiles}).", "Too many files (at most ${fileState.maxFiles}).")
+                                            EduFiles.Problem.TOO_LARGE -> t("Eine Datei ist zu groß.", "A file is too large.")
+                                            EduFiles.Problem.INVALID -> t("Ungültiger Dateiname oder leere Datei.", "Invalid file name or empty file.")
+                                        }, color = MaterialTheme.colorScheme.error)
+                                    }
+                                    if (filesNote.isNotBlank()) Text(filesNote)
+                                    OutlinedButton(enabled = !blocked, onClick = { replaceName = null; addPicker.launch(arrayOf("*/*")) }) { Text(t("Dateien hinzufügen", "Add files")) }
+                                    Row {
+                                        Button(enabled = dirty && problem == null && !blocked, onClick = { confirmFiles = true }) { Text(t("Dateien speichern", "Save files")) }
+                                        TextButton(enabled = dirty && !writing, onClick = { removed = emptySet(); pending = emptyList(); filesNote = "" }) { Text(t("Verwerfen", "Discard")) }
+                                    }
+                                    if (confirmFiles) AlertDialog(
+                                        onDismissRequest = { confirmFiles = false }, title = { Text(t("Dateien speichern", "Save files")) },
+                                        text = { Column {
+                                            Text(t("Diese Dateien werden als Entwurf auf Eduvidual gespeichert. Es wird noch nichts abgegeben:", "These files are saved as a draft on Eduvidual. Nothing is handed in yet:"))
+                                            (keep + pending.map { it.name }).forEach { Text("• $it") }
+                                        } },
+                                        confirmButton = { TextButton(onClick = {
+                                            confirmFiles = false; writing = true; message = ""
+                                            val send = pending
+                                            scope.launch {
+                                                try {
+                                                    repository.eduSetFiles(page.courseId, page.id, keep, send)
+                                                    pending = emptyList(); removed = emptySet(); filesNote = ""
+                                                    message = t("Dateien als Entwurf auf Eduvidual gespeichert. Noch nicht abgegeben.", "Files saved as a draft on Eduvidual. Not handed in yet.")
+                                                    refresh++
+                                                }
+                                                catch (cancelled: CancellationException) { throw cancelled }
+                                                catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
+                                                catch (_: Exception) { message = t("Dateien konnten nicht gespeichert werden. Bitte aktualisieren.", "Could not save the files. Please refresh.") }
+                                                finally { writing = false }
+                                            }
+                                        }) { Text(t("Speichern", "Save")) } },
+                                        dismissButton = { TextButton(onClick = { confirmFiles = false }) { Text(t("Abbrechen", "Cancel")) } },
+                                    )
+                                }
+                            }
                             val readable = !edit.statement || plain(edit.statementText).isNotBlank()
                             if (edit.drafts && edit.canSubmit) {
                                 if (!readable) Text(t("Die Eigenständigkeitserklärung der Schule konnte nicht geladen werden.", "Could not load the school's submission statement."))
-                                Button(enabled = readable && !changed && !writing && !loading && !uncertain, onClick = { accepted = false; confirm = true }) { Text(t("Zur Bewertung einreichen", "Submit for grading")) }
+                                Button(enabled = readable && !changed && !filesDirty && !writing && !loading && !uncertain, onClick = { accepted = false; confirm = true }) { Text(t("Zur Bewertung einreichen", "Submit for grading")) }
                             }
                         }
                         if (edit == null && cache != null && !loading) {
@@ -461,3 +546,16 @@ private fun eduvidualDate(at: Instant, english: Boolean) =
         .withLocale(if (english) Locale.UK else Locale.GERMANY)
         .withZone(ZoneId.systemDefault())
         .format(at)
+
+/** Reads a picked document (at most [maxBytes]); null when empty, too large or unreadable. A replacement keeps the old file's name. */
+private fun readPicked(context: android.content.Context, uri: android.net.Uri, rename: String?, maxBytes: Int): EduFileAdd? = runCatching {
+    val resolver = context.contentResolver
+    val shown = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    val name = rename ?: EduFiles.cleanName(shown ?: uri.lastPathSegment.orEmpty())
+    val out = java.io.ByteArrayOutputStream()
+    resolver.openInputStream(uri)!!.use { input ->
+        val buffer = ByteArray(16 * 1024)
+        while (out.size() <= maxBytes) { val n = input.read(buffer); if (n < 0) break; out.write(buffer, 0, n) }
+    }
+    if (out.size() == 0 || out.size() > maxBytes || !EduFiles.validName(name)) null else EduFileAdd(name, out.toByteArray())
+}.getOrNull()

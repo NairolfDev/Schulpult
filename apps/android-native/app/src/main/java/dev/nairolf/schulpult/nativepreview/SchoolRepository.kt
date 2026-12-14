@@ -68,6 +68,56 @@ private fun request(url: String, body: String? = null, contentType: String? = nu
         return HttpResult(status,text,cookies)
     } finally { connection.disconnect() }
 }
+/** Reads a kept submission file. No redirects, size must match exactly and the reply may not be a web page or JSON error. */
+private fun eduDownload(url: String, size: Long): ByteArray {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 60000
+    try {
+        check(connection.responseCode == 200 && !Regex("json|html", RegexOption.IGNORE_CASE).containsMatchIn(connection.contentType.orEmpty())) { "Download failed" }
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        connection.inputStream.use { input ->
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                check(out.size() <= EduFiles.MAX_FILE_BYTES) { "File too large" }
+            }
+        }
+        check(out.size() > 0 && out.size().toLong() == size) { "Unexpected file size" }
+        return out.toByteArray()
+    } finally { connection.disconnect() }
+}
+
+/** One multipart upload of all files into the user's draft area. The host is fixed; the stream is never retried. */
+private fun eduUpload(token: String, files: List<Pair<String, ByteArray>>): Any {
+    val boundary = "schulpult" + java.util.UUID.randomUUID().toString().replace("-", "")
+    fun field(name: String, value: String) = "--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray(Charsets.UTF_8)
+    fun fileHead(index: Int, name: String) = ("--$boundary\r\nContent-Disposition: form-data; name=\"file_$index\"; filename=\"${name.replace("\"", "%22")}\"\r\n" +
+        "Content-Type: application/octet-stream\r\n\r\n").toByteArray(Charsets.UTF_8)
+    val crlf = "\r\n".toByteArray()
+    val head = field("token", token) + field("filearea", "draft") + field("itemid", "0")
+    val heads = files.mapIndexed { i, f -> fileHead(i + 1, f.first) }
+    val tail = "--$boundary--\r\n".toByteArray()
+    val length = head.size + heads.sumOf { it.size } + files.sumOf { it.second.size + crlf.size } + tail.size
+    val connection = URL("${EduFiles.HOST}/webservice/upload.php").openConnection() as HttpURLConnection
+    connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 120000
+    try {
+        connection.requestMethod = "POST"; connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        connection.setFixedLengthStreamingMode(length.toLong())
+        connection.outputStream.use { out ->
+            out.write(head)
+            files.forEachIndexed { i, f -> out.write(heads[i]); out.write(f.second); out.write(crlf) }
+            out.write(tail)
+        }
+        check(connection.responseCode in 200..299) { "Upload failed" }
+        val value = JSONTokener(connection.inputStream.bufferedReader().use { it.readText() }).nextValue()
+        check(value is JSONArray) { "Upload failed" }
+        return value
+    } finally { connection.disconnect() }
+}
+
 class SchoolRepository {
     private var credentials: Credentials? = null
     private var cookie = ""; private var bearer: String? = null; private var personId = 0; private var personType = 5
@@ -349,6 +399,52 @@ class SchoolRepository {
             check(eduvidual === connection)
             val confirmed = eduRead { eduWriteState(it, courseId, assignmentId) }
             check(if (text != null) confirmed.state == "draft" && confirmed.html == EduWrite.html(text) else confirmed.state == "submitted")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw EduWriteUncertain()
+        }
+    }
+
+    private fun eduFileContext(session: EduvidualSession, courseId: Long, assignmentId: Long): Pair<EduWriteState, List<EduRemoteFile>> {
+        val assignments = eduCall(session, "mod_assign_get_assignments", mapOf("courseids[0]" to courseId.toString())) as JSONObject
+        val status = eduCall(session, "mod_assign_get_submission_status", mapOf("assignid" to assignmentId.toString())) as JSONObject
+        return EduWrite.parse(assignments, status, courseId, assignmentId) to EduFiles.remote(status.getJSONObject("lastattempt")).orEmpty()
+    }
+
+    /**
+     * Sets the file list of the draft: [keep] stays, [added] is new or replaces a file of the same name. Moodle replaces the
+     * whole list on save, so kept files are downloaded and uploaded again. Never hands in. Failures before the upload are
+     * plain errors; from the upload on the outcome is [EduWriteUncertain].
+     */
+    internal suspend fun eduSetFiles(courseId: Long, assignmentId: Long, keep: List<String>, added: List<EduFileAdd>) = eduWrites.withLock {
+        val connection = eduvidual ?: throw EduvidualUnavailable()
+        require(courseId > 0 && assignmentId > 0)
+        val (session, context) = eduRead { it to eduFileContext(it, courseId, assignmentId) }
+        val (state, remote) = context
+        val files = state.files ?: throw EduvidualUnavailable()
+        check(files.editable && state.drafts)
+        check(EduFiles.problem(keep, added, files.maxFiles, files.maxBytes) == null)
+        val kept = keep.map { name -> remote.firstOrNull { it.name == name } ?: throw EduvidualUnavailable() }
+        val all = withContext(Dispatchers.IO) {
+            check(eduvidual === connection)
+            kept.map { it.name to eduDownload(EduFiles.tokenFileUrl(it.url, session.token), it.size) } + added.map { it.name to it.bytes }
+        }
+        // ponytail: whole set is held in memory, so cap it well below 20 x 5 MiB.
+        check(all.none { it.second.size > files.maxBytes } && all.sumOf { it.second.size } <= 25 * 1024 * 1024)
+        try {
+            val itemId = withContext(Dispatchers.IO) { check(eduvidual === connection); eduUpload(session.token, all) }
+                .let { EduFiles.uploadItem(it, all.map { f -> f.first }) } ?: error("Unexpected upload response")
+            val (fresh, freshRemote) = eduRead { eduFileContext(it, courseId, assignmentId) }
+            check(eduvidual === connection && fresh.files?.editable == true &&
+                EduFiles.sameFiles(freshRemote.map { EduFileInfo(it.name, it.size) }, remote.map { EduFileInfo(it.name, it.size) }))
+            val writer = connection.session ?: session
+            withContext(Dispatchers.IO) {
+                check(eduvidual === connection)
+                EduWrite.checkResponse(eduCall(writer.token, "mod_assign_save_submission", mapOf("assignmentid" to assignmentId.toString(), "plugindata[files_filemanager]" to itemId.toString()), singleSend = true))
+            }
+            val confirmed = eduRead { eduFileContext(it, courseId, assignmentId) }.second
+            check(eduvidual === connection && EduFiles.sameFiles(confirmed.map { EduFileInfo(it.name, it.size) }, all.map { EduFileInfo(it.first, it.second.size.toLong()) }))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
