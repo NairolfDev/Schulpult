@@ -12,6 +12,13 @@ struct SchoolView: View {
     @AppStorage("remindNextLessonLead") private var remindNextLessonLead = 5
     @AppStorage("remindBriefing") private var remindBriefing = false
     @AppStorage("remindBriefingMinutes") private var remindBriefingMinutes = 405
+    @AppStorage("remindExams") private var remindExams = true
+    @AppStorage("remindExamDays") private var remindExamDays = 1
+    @AppStorage("remindHomework") private var remindHomework = true
+    @AppStorage("remindExcuse") private var remindExcuse = true
+    @AppStorage("remindEveningMinutes") private var remindEveningMinutes = 1080
+    @AppStorage("excuseDeadlineDays") private var excuseDeadlineDays = 7
+    @AppStorage("absenceThresholdHours") private var absenceThresholdHours = 32
     @State private var server = ""
     @State private var school = ""
     @State private var username = ""
@@ -57,6 +64,10 @@ struct SchoolView: View {
     @State private var watchRefresh: Task<Void, Never>?
     @State private var reminderLessons: [SchoolLesson] = []
     @State private var schoolReminderStatus: PlannerReminderScheduler.Result?
+    @State private var reminderExams: [UntisModuleItem] = []
+    @State private var reminderHomework: [UntisModuleItem] = []
+    @State private var reminderAbsences: [AbsenceEntry]?
+    @State private var reminderDeadlines: [EduvidualDeadline] = []
 
     private enum SyncStatus { case updated, signInFailed, updateFailed }
 
@@ -315,6 +326,29 @@ struct SchoolView: View {
                     ForEach([2, 5, 10, 15], id: \.self) { Text("\($0) min").tag($0) }
                 }.onChange(of: remindNextLessonLead) { _, _ in Task { await refreshSchoolReminders() } }
             }
+            Group {
+            Toggle(tr("Prüfungen", "Exams"), isOn: $remindExams)
+                .onChange(of: remindExams) { _, enabled in Task { await refreshExtraReminders(requestPermission: enabled) } }
+            if remindExams {
+                Picker(tr("Tage vorher", "Days before"), selection: $remindExamDays) {
+                    ForEach([1, 2, 3, 5, 7], id: \.self) { Text("\($0)").tag($0) }
+                }.onChange(of: remindExamDays) { _, _ in Task { await refreshExtraReminders() } }
+            }
+            Toggle(tr("Hausübungen und Eduvidual-Abgaben", "Homework and Eduvidual deadlines"), isOn: $remindHomework)
+                .onChange(of: remindHomework) { _, enabled in Task { await refreshExtraReminders(requestPermission: enabled) } }
+            Toggle(tr("Entschuldigungsfrist", "Excuse deadline"), isOn: $remindExcuse)
+                .onChange(of: remindExcuse) { _, enabled in Task { await refreshExtraReminders(requestPermission: enabled) } }
+            if remindExams || remindHomework || remindExcuse {
+                let evening = Binding<Date>(get: {
+                    Calendar.current.date(bySettingHour: remindEveningMinutes / 60, minute: remindEveningMinutes % 60, second: 0, of: .now) ?? .now
+                }, set: { value in
+                    let parts = Calendar.current.dateComponents([.hour, .minute], from: value)
+                    remindEveningMinutes = (parts.hour ?? 18) * 60 + (parts.minute ?? 0)
+                    Task { await refreshExtraReminders() }
+                })
+                DatePicker(tr("Abendzeit", "Evening time"), selection: evening, displayedComponents: .hourAndMinute)
+            }
+            }
             if let schoolReminderStatus {
                 switch schoolReminderStatus {
                 case .ready(let count): Text(tr("Geplant", "Scheduled") + " · \(count)")
@@ -488,6 +522,7 @@ struct SchoolView: View {
         watchRefresh?.cancel()
         reminderLessons = []
         schoolReminderStatus = nil
+        reminderExams = []; reminderHomework = []; reminderAbsences = nil; reminderDeadlines = []
         await PlannerReminderScheduler.shared.clear(profile: eduvidualProfile)
         await client.signOut()
         connected = false; cachedAt = nil
@@ -539,11 +574,25 @@ struct SchoolView: View {
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             reminderLessons = visible + following
             await refreshSchoolReminders()
+            // Nur erfolgreich geladene Bereiche ersetzen den bisherigen Stand.
+            let year = AbsenceStats.schoolYear(containing: Date(), calendar: calendar)
+            let exams = try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))
+            let homework = try? await client.untisModule(.homeworks, from: today, through: Self.dateNumber(examsEnd))
+            let absences = try? await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
+            let deadlines = try? await client.eduvidualOpenDeadlines()
+            guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
+            if let exams { reminderExams = exams }
+            if let homework { reminderHomework = homework }
+            if let absences { reminderAbsences = absences }
+            if let deadlines { reminderDeadlines = deadlines }
+            await refreshExtraReminders()
             guard !Task.isCancelled, current == profileSyncGeneration, syncToWatch else { return }
-            let exams = (try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))) ?? []
-            guard !Task.isCancelled, signedIn, current == profileSyncGeneration, syncToWatch else { return }
-            let exam = UntisModuleParser.nextWatchExam(exams, from: today)
-            WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, exam: exam)
+            let summary = AbsenceStats.summary(reminderAbsences ?? [], year: year, calendar: calendar)
+            let extras = WatchExtras(
+                exam: UntisModuleParser.nextWatchExam(reminderExams, from: today),
+                abs: reminderAbsences == nil ? nil : WatchAbsence(hours: summary.openHours, limit: absenceThresholdHours),
+                due: EduvidualDeadline.nextWatchDue(reminderDeadlines, at: Date(), calendar: calendar))
+            WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, extras: extras)
         }
     }
 
@@ -556,6 +605,21 @@ struct SchoolView: View {
         let result = await PlannerReminderScheduler.shared.refreshTimetable(plan, profile: eduvidualProfile, requestPermission: requestPermission)
         if case .replaced = result { return }
         if current == profileSyncGeneration { schoolReminderStatus = result }
+    }
+
+    private func refreshExtraReminders(requestPermission: Bool = false) async {
+        guard signedIn, !signingOut else { return }
+        let current = profileSyncGeneration
+        let settings = SchoolReminderSettings(exams: remindExams, examDays: remindExamDays, homework: remindHomework,
+                                              excuse: remindExcuse, excuseDays: excuseDeadlineDays, eveningMinute: remindEveningMinutes)
+        let plan = SchoolReminderPlan.plan(exams: reminderExams, homework: reminderHomework, absences: reminderAbsences ?? [],
+                                           deadlines: reminderDeadlines, settings: settings, after: .now, language: resolvedLanguage)
+        let result = await PlannerReminderScheduler.shared.refreshExtras(plan, profile: eduvidualProfile, requestPermission: requestPermission)
+        guard current == profileSyncGeneration else { return }
+        switch result {
+        case .permissionRequired, .failed: schoolReminderStatus = result
+        default: break
+        }
     }
 
     private func prepareEduvidualRestore() -> EduvidualCredentials? {
@@ -877,9 +941,15 @@ private struct MoodleListView: View {
                             MoodleSubmissionView(item: item, courseID: courseID, client: client, language: language, cacheScope: cacheScope)
                         } label: { row(item) }
                     } else if let childKind {
-                        NavigationLink {
-                            MoodleListView(courseID: courseID, client: client, language: language, kind: childKind, cacheScope: cacheScope, parentID: item.id)
-                        } label: { row(item) }
+                        VStack(alignment: .leading, spacing: 8) {
+                            NavigationLink {
+                                MoodleListView(courseID: courseID, client: client, language: language, kind: childKind, cacheScope: cacheScope, parentID: item.id)
+                            } label: { row(item) }
+                            if let link = item.link, let url = URL(string: link) {
+                                Link(tr("Test im Browser starten", "Start quiz in browser"), destination: url)
+                                    .buttonStyle(.borderless)
+                            }
+                        }
                     } else if kind == "post", let target = composeTarget(for: item.id, subject: "Re: \(item.title)") {
                         VStack(alignment: .leading, spacing: 8) {
                             row(item)

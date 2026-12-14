@@ -182,6 +182,14 @@ actor SchoolClient {
     enum UntisModuleError: Error { case permission, unavailable, sessionExpired }
 
     func untisModule(_ module: UntisModule, from: Int, through: Int) async throws -> [UntisModuleItem] {
+        try UntisModuleParser.parse(try await untisModuleData(module, from: from, through: through), module: module)
+    }
+
+    func untisAbsences(from: Int, through: Int) async throws -> [AbsenceEntry] {
+        try AbsenceStats.entries(from: try await untisModuleData(.absences, from: from, through: through))
+    }
+
+    private func untisModuleData(_ module: UntisModule, from: Int, through: Int) async throws -> Data {
         guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
         guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
         switch module {
@@ -227,7 +235,7 @@ actor SchoolClient {
             if http.statusCode == 403 { throw UntisModuleError.permission }
             if http.statusCode == 404 || http.statusCode == 501 { throw UntisModuleError.unavailable }
             guard (200...299).contains(http.statusCode) else { throw ClientError.requestFailed }
-            return try UntisModuleParser.parse(data, module: module)
+            return data
         }
         throw UntisModuleError.sessionExpired
     }
@@ -421,6 +429,23 @@ actor SchoolClient {
     }
     func moodleSubmission(id: Int) async throws -> MoodleSubmission {
         try MoodleModels.submission(await moodleRead("mod_assign_get_submission_status", parameters: ["assignid": String(id)]))
+    }
+
+    /// Offene Eduvidual-Abgaben mit Frist aus allen laufenden Kursen (nur lesend, nur die nächsten 45 Tage).
+    func eduvidualOpenDeadlines(now: Date = Date()) async throws -> [EduvidualDeadline] {
+        let generation = eduvidualGeneration
+        let horizon = now.addingTimeInterval(45 * 86_400)
+        var result: [EduvidualDeadline] = []
+        for course in try await eduvidualCourses() {
+            guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+            let data = try await moodleRead("mod_assign_get_assignments", parameters: ["courseids[0]": String(course.id)])
+            for item in try EduvidualDeadline.parse(data, courseID: course.id, course: course.title) where item.isOpen(at: now) && item.due < horizon {
+                guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+                if try await moodleSubmission(id: item.id).state == "submitted" { continue }
+                result.append(item)
+            }
+        }
+        return result
     }
 
     func moodleOnlineTextStatus(courseID: Int, assignmentID: Int) async throws -> EduvidualOnlineTextStatus {

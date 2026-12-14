@@ -78,6 +78,7 @@ struct MoodleItem: Codable, Identifiable {
     let title: String
     let detail: String
     let kind: String
+    var link: String? = nil
 }
 
 struct MoodleSubmission: Codable {
@@ -115,7 +116,9 @@ enum MoodleModels {
         guard let rows = value[key] as? [[String: Any]] else { throw ParseError.invalidResponse }
         return rows.compactMap { row in
             guard let id = row[idKey] as? Int else { return nil }
-            return MoodleItem(id: id, title: row[titleKey] as? String ?? "", detail: row["userfullname"] as? String ?? row["state"] as? String ?? "", kind: kind)
+            // Tests laufen im Browser: Link zur Startseite der Aktivität, nur für Tests.
+            let link = kind == "quiz" ? (row["coursemodule"] as? Int).map { "https://www.eduvidual.at/mod/quiz/view.php?id=\($0)" } : nil
+            return MoodleItem(id: id, title: row[titleKey] as? String ?? "", detail: row["userfullname"] as? String ?? row["state"] as? String ?? "", kind: kind, link: link)
         }
     }
     static func posts(_ data: Data) throws -> [MoodleItem] {

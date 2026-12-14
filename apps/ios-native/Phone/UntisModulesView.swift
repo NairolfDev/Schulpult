@@ -5,6 +5,7 @@ struct UntisModulesView: View {
     let language: String
     @State private var module: UntisModule = .exams
     @State private var items: [UntisModuleItem] = []
+    @State private var absenceEntries: [AbsenceEntry] = []
     @State private var error: String?
     @State private var loading = false
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
@@ -13,10 +14,11 @@ struct UntisModulesView: View {
             Picker(tr("Bereich", "Section"), selection: $module) {
                 ForEach(UntisModule.allCases) { Text($0.title(language)).tag($0) }
             }.pickerStyle(.segmented)
-            Text(tr("Zeitraum: sechs Monate vor bis sechs Monate nach heute", "Period: six months before to six months after today"))
+            Text(module == .absences ? tr("Zeitraum: aktuelles Schuljahr", "Period: current school year") : tr("Zeitraum: sechs Monate vor bis sechs Monate nach heute", "Period: six months before to six months after today"))
                 .font(.caption).foregroundStyle(.secondary)
             if loading { ProgressView() }
             else if let error { Text(error).foregroundStyle(.secondary) }
+            else if module == .absences { AbsenceYearView(entries: absenceEntries, language: language) }
             else if items.isEmpty { Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).foregroundStyle(.secondary) }
             else {
                 ForEach(items) { item in
@@ -38,13 +40,21 @@ struct UntisModulesView: View {
     }
     @MainActor private func load() async {
         let requested = module
-        loading = true; error = nil; items = []
+        loading = true; error = nil; items = []; absenceEntries = []
         let calendar = Calendar.current
         let now = Date()
         let start = calendar.date(byAdding: .month, value: -6, to: now) ?? now
         let end = calendar.date(byAdding: .month, value: 6, to: now) ?? now
         func number(_ date: Date) -> Int { let c = calendar.dateComponents([.year, .month, .day], from: date); return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0) }
         do {
+            if requested == .absences {
+                let year = AbsenceStats.schoolYear(containing: now, calendar: calendar)
+                let rows = try await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
+                guard requested == module else { return }
+                absenceEntries = rows
+                loading = false
+                return
+            }
             let result = try await client.untisModule(requested, from: number(start), through: number(end))
             guard requested == module else { return }
             items = result
