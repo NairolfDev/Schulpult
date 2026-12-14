@@ -44,12 +44,14 @@ internal fun EduvidualScreen(
     english: Boolean,
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
+    onDeadlinesChanged: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     fun publishDeadline() {
         val saved = cache ?: return
         val due = WearExtras.nextDeadline(courses.orEmpty(), Instant.now(), { saved.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { saved.submission(it)?.value })
+        onDeadlinesChanged()
         scope.launch { PlatformHooks.updateWearExtras(context, "due", due?.let(WearExtras::dueJson)) }
     }
     var history by remember { mutableStateOf(emptyList<EduvidualPage>()) }

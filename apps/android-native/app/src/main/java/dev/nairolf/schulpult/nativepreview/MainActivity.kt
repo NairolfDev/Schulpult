@@ -113,7 +113,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
     var nextLessonReminders by remember { mutableStateOf(NextLessonReminderScheduler.enabled(context)) }
     var reminderRefresh by remember { mutableIntStateOf(0) }
-    val plannerKeys = remember { listOf("briefing", "exams", "homework", "todos", "excuse") }
+    val plannerKeys = remember { listOf("briefing", "exams", "homework", "todos", "excuse", "edu") }
     var plannerEnabled by remember { mutableStateOf(plannerKeys.associateWith { preferences.getBoolean("plannerReminder_$it", false) }) }
     var briefingMinute by remember { mutableIntStateOf(preferences.getInt("remindBriefingMinutes", 405).coerceIn(0, 1439)) }
     var eveningMinute by remember { mutableIntStateOf(preferences.getInt("remindEveningMinutes", 1080).coerceIn(0, 1439)) }
@@ -439,7 +439,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
 
     LaunchedEffect(plannerEnabled, authenticated, profileStores, busy, english, reminderRefresh, plannerRevision,
-        briefingMinute, eveningMinute, examDays) {
+        briefingMinute, eveningMinute, examDays, courses, eduCacheScope) {
         if (!authenticated || busy) return@LaunchedEffect
         if (plannerEnabled.values.none { it }) {
             PlannerReminderScheduler.clear(context)
@@ -453,14 +453,18 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 briefing = plannerEnabled["briefing"] == true, exams = plannerEnabled["exams"] == true,
                 homework = plannerEnabled["homework"] == true, todos = plannerEnabled["todos"] == true,
                 briefingTime = minuteTime(briefingMinute), eveningTime = minuteTime(eveningMinute), examDays = examDays.toLong(),
-                excuse = plannerEnabled["excuse"] == true,
+                excuse = plannerEnabled["excuse"] == true, edu = plannerEnabled["edu"] == true,
                 excuseDays = preferences.getInt("excuseDeadlineDays:$id", 7).coerceIn(1, 60).toLong(),
             )
             val input = PlannerReminderInput.build(java.time.ZonedDateTime.now(), english, settings, reminderLessons,
                 ModuleSnapshots.load(context, "exams")?.optJSONArray("items"),
                 ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
                 profileStores?.planner?.snapshot() ?: return@LaunchedEffect,
-                (ModuleSnapshots.load(context, "absence_ledger") ?: ModuleSnapshots.load(context, "absences"))?.optJSONArray("items"))
+                (ModuleSnapshots.load(context, "absence_ledger") ?: ModuleSnapshots.load(context, "absences"))?.optJSONArray("items"),
+                eduDue = eduCacheScope?.let { saved ->
+                    WearExtras.openDeadlines(courses.orEmpty(), java.time.Instant.now(), { saved.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { saved.submission(it)?.value })
+                        .map { PlannerReminders.EduDue(it.id, it.course, it.title, it.at) }
+                }.orEmpty())
             PlannerReminderScheduler.reschedule(context, input, selected)
             plannerScheduled = PlannerReminderScheduler.scheduledCount(context)
         } catch (cancelled: CancellationException) {
@@ -594,6 +598,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             eduBusy, eduFailed, eduSaveFailed, english,
                             onRefresh = { loadEduvidual() },
                             onDisconnect = ::disconnectEduvidual,
+                            onDeadlinesChanged = { reminderRefresh++ },
                         )
                     }
                 } else {
@@ -731,7 +736,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         HorizontalDivider()
                         val plannerLabels = listOf(
                             text("Tagesübersicht", "Daily briefing"), text("Prüfungen", "Exams"),
-                            text("Hausaufgaben", "Homework"), text("Aufgaben", "Tasks"), text("Entschuldigungsfrist", "Excuse deadline"),
+                            text("Hausaufgaben", "Homework"), text("Aufgaben", "Tasks"), text("Entschuldigungsfrist", "Excuse deadline"), text("Eduvidual-Abgaben", "Eduvidual deadlines"),
                         )
                         plannerKeys.forEachIndexed { index, key ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -755,7 +760,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 preferences.edit().putInt("remindBriefingMinutes", value).apply()
                             }
                         }) { Text(text("Morgenübersicht", "Morning briefing") + " · ${minuteTime(briefingMinute)}") }
-                        if (plannerEnabled["homework"] == true || plannerEnabled["exams"] == true || plannerEnabled["excuse"] == true) TextButton(onClick = {
+                        if (plannerEnabled["homework"] == true || plannerEnabled["exams"] == true || plannerEnabled["excuse"] == true || plannerEnabled["edu"] == true) TextButton(onClick = {
                             chooseReminderTime(eveningMinute) { value ->
                                 eveningMinute = value
                                 preferences.edit().putInt("remindEveningMinutes", value).apply()

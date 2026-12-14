@@ -9,7 +9,7 @@ internal object PlannerReminderInput {
     private fun rows(array: JSONArray?): List<JSONObject> = if (array == null) emptyList() else (0 until array.length()).mapNotNull { array.optJSONObject(it) }
     private fun date(value: String): LocalDate? = runCatching { if (value.length == 8) LocalDate.parse(value, DateTimeFormatter.BASIC_ISO_DATE) else LocalDate.parse(value.take(10)) }.getOrNull()
     private fun subject(row: JSONObject): String = when (val value = row.opt("subject")) { is JSONObject -> value.optString("name").ifBlank { value.optString("longName") }; is String -> value; else -> "" }
-    fun build(now: ZonedDateTime, english: Boolean, settings: PlannerReminders.Settings, lessons: List<Lesson>, exams: JSONArray?, homework: JSONArray?, planner: JSONObject, absences: JSONArray? = null): PlannerReminders.Input {
+    fun build(now: ZonedDateTime, english: Boolean, settings: PlannerReminders.Settings, lessons: List<Lesson>, exams: JSONArray?, homework: JSONArray?, planner: JSONObject, absences: JSONArray? = null, eduDue: List<PlannerReminders.EduDue> = emptyList()): PlannerReminders.Input {
         val doneRows = planner.optJSONArray("homeworkDone")
         val done = if (doneRows == null) emptySet() else (0 until doneRows.length()).map { doneRows.optString(it) }.toSet()
         val examItems = rows(exams).mapNotNull { row ->
@@ -37,6 +37,6 @@ internal object PlannerReminderInput {
             PlannerReminders.Day(day, first, active.size, dayLessons.size - active.size, active.count { it.status == "changed" })
         }
         return PlannerReminders.Input(now, english, settings, days, examItems, hwItems, todoItems,
-            absences?.let(NativeAbsenceStats::entries).orEmpty())
+            absences?.let(NativeAbsenceStats::entries).orEmpty(), eduDue)
     }
 }

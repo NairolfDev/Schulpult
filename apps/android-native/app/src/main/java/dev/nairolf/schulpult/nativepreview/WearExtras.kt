@@ -8,20 +8,23 @@ import java.time.ZoneId
 
 /** Data the phone adds to the Wear payload besides the timetable: next Eduvidual deadline and unexcused periods. */
 internal object WearExtras {
-    data class Due(val course: String, val title: String, val at: Instant)
+    data class Due(val course: String, val title: String, val at: Instant, val id: Long = 0)
 
-    /** Next open assignment deadline from cached data only. Handed-in work is never shown as due. */
-    fun nextDeadline(
+    /** Open assignment deadlines from cached data only, earliest first. Handed-in work is never listed. */
+    fun openDeadlines(
         courses: List<SchoolEntry>,
         now: Instant,
         assignments: (Long) -> List<EduvidualItem>?,
         submission: (Long) -> EduvidualSubmission?,
-    ): Due? = courses.flatMap { course ->
+    ): List<Due> = courses.flatMap { course ->
         assignments(course.id).orEmpty().mapNotNull { item ->
             val at = item.at?.takeIf { it.isAfter(now) } ?: return@mapNotNull null
-            if (submission(item.id)?.state == "submitted") null else Due(course.title, item.title, at)
+            if (submission(item.id)?.state == "submitted") null else Due(course.title, item.title, at, item.id)
         }
-    }.minByOrNull { it.at }
+    }.sortedBy { it.at }
+
+    fun nextDeadline(courses: List<SchoolEntry>, now: Instant, assignments: (Long) -> List<EduvidualItem>?, submission: (Long) -> EduvidualSubmission?): Due? =
+        openDeadlines(courses, now, assignments, submission).firstOrNull()
 
     fun dueJson(due: Due, zone: ZoneId = ZoneId.systemDefault()): JSONObject =
         JSONObject().put("date", due.at.atZone(zone).toLocalDate().toString()).put("sub", due.course).put("title", due.title)
