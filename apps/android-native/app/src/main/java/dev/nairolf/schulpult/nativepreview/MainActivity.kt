@@ -351,6 +351,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         eduJob?.cancel()
         eduJob = null
         repository.eduDisconnect()
+        scope.launch { PlatformHooks.updateWearExtras(context, "due", null) }
         eduCacheScope?.invalidate()
         profile?.let {
             eduCache.clear(it)

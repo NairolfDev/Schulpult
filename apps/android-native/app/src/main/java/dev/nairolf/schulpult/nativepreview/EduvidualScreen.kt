@@ -46,6 +46,12 @@ internal fun EduvidualScreen(
     onDisconnect: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun publishDeadline() {
+        val saved = cache ?: return
+        val due = WearExtras.nextDeadline(courses.orEmpty(), Instant.now(), { saved.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { saved.submission(it)?.value })
+        scope.launch { PlatformHooks.updateWearExtras(context, "due", due?.let(WearExtras::dueJson)) }
+    }
     var history by remember { mutableStateOf(emptyList<EduvidualPage>()) }
     val page = history.lastOrNull()
     var unknownActions by remember(cache) { mutableStateOf(emptySet<Pair<EduvidualPage, Long>>()) }
@@ -131,12 +137,14 @@ internal fun EduvidualScreen(
                 if (page.list != null) {
                     val loaded = repository.eduActivities(page.list, page.id, page.courseId)
                     cache?.saveActivities(page.list, page.id, loaded.items)
+                    if (page.list == EduvidualList.ASSIGNMENTS) publishDeadline()
                     rows = loaded.items
                     actionIds = loaded.actionIds
                 }
                 if (page.assignment != null) {
                     val loaded = repository.eduSubmission(page.id)
                     cache?.saveSubmission(page.id, loaded)
+                    publishDeadline()
                     submission = loaded
                     try {
                         val edit = repository.eduEditState(page.courseId, page.id)

@@ -28,6 +28,7 @@ object PlatformHooks {
     /** Saves the last fetched v1 snapshot for the widget and sends the same data to Wear OS. */
     suspend fun publishTimetable(context: Context, snapshot: JSONObject, weekly: JSONObject) {
         require(snapshot.optInt("v") == 1 && snapshot.optJSONArray("days") != null) { "Expected Wear timetable v1" }
+        WearExtras.carryOver(cachedTimetable(context), snapshot, LocalDate.now())
         val encoded = snapshot.toString()
         require(encoded.toByteArray(Charsets.UTF_8).size < 90_000) { "Wear payload is too large" }
         val app = context.applicationContext
@@ -40,6 +41,23 @@ object PlatformHooks {
             Wearable.getDataClient(app).putDataItem(request)
                 .addOnSuccessListener { if (continuation.isActive) continuation.resume(Unit) }
                 .addOnFailureListener { error -> if (continuation.isActive) continuation.resumeWithException(error) }
+        }
+    }
+
+    /** Sets or removes ("null") the watch extras "due" and "abs" and resends the saved snapshot. Silent without a watch or snapshot. */
+    suspend fun updateWearExtras(context: Context, key: String, value: JSONObject?) {
+        try {
+            val app = context.applicationContext
+            val snapshot = cachedTimetable(app) ?: return
+            if (value == null) snapshot.remove(key) else snapshot.put(key, value)
+            // Replace the stored copy so the carry-over cannot bring a removed value back.
+            val weekly = cachedWeeklyTimetable(app) ?: return
+            app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(SNAPSHOT, snapshot.toString()).apply()
+            publishTimetable(app, snapshot, weekly)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The phone copy is saved; the watch catches up at the next sync.
         }
     }
 

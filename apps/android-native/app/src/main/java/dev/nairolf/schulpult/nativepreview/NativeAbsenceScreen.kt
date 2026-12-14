@@ -64,6 +64,9 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
     }
 
     val calendar = NativeAbsenceStats.calendar(today, basis?.optJSONObject("year"), basis?.optJSONArray("grid"), basis?.optJSONArray("holidays"))
+    LaunchedEffect(rows, basis, limit) {
+        PlatformHooks.updateWearExtras(context, "abs", WearExtras.absenceJson(rows, basis, limit, today))
+    }
     val displayed = NativeAbsenceStats.entries(rows ?: JSONArray()).filter { it.start in calendar.start..calendar.end }
         .map { it to NativeAbsenceStats.units(it, calendar) }
     fun label(status: NativeAbsenceStats.Status) = when (status) {
