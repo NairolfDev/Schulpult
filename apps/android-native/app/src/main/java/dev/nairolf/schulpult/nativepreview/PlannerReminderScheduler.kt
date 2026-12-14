@@ -82,7 +82,7 @@ internal object PlannerReminderScheduler {
             val key = row.optString("id")
             val at = row.optLong("at")
             val kind = row.optString("kind").lowercase()
-            if (kind !in setOf("briefing", "exam", "homework", "todo", "excuse")) continue
+            if (kind !in setOf("briefing", "exam", "homework", "todo", "excuse", "edu")) continue
             val setting = when (kind) { "exam" -> "exams"; "todo" -> "todos"; else -> kind }
             if (!ReminderRestorePolicy.eligible(settings.getBoolean("plannerReminder_$setting", false), key in members, at, now)) continue
             val intent = alarmIntent(context, key).putExtra("title", row.optString("title"))

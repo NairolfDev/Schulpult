@@ -39,6 +39,8 @@ internal object EduWrite {
             assignment.opt("submissionstatement") as? String ?: "", textEnabled, last.optBoolean("canedit"),
             last.optBoolean("cansubmit"), sub?.optString("status").orEmpty(), html)
     }
+    /** Start text of the editor: unsent local text wins over the server copy so offline work is never overwritten. */
+    fun initialDraft(local: String?, server: String) = if (local.isNullOrBlank()) server else local
     fun html(text: String) = text.trim().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace(Regex("\\r?\\n"), "<br>")
     fun checkResponse(value: Any) {
         val confirmed = when {

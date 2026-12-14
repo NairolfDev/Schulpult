@@ -44,8 +44,16 @@ internal fun EduvidualScreen(
     english: Boolean,
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
+    onDeadlinesChanged: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun publishDeadline() {
+        val saved = cache ?: return
+        val due = WearExtras.nextDeadline(courses.orEmpty(), Instant.now(), { saved.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { saved.submission(it)?.value })
+        onDeadlinesChanged()
+        scope.launch { PlatformHooks.updateWearExtras(context, "due", due?.let(WearExtras::dueJson)) }
+    }
     var history by remember { mutableStateOf(emptyList<EduvidualPage>()) }
     val page = history.lastOrNull()
     var unknownActions by remember(cache) { mutableStateOf(emptySet<Pair<EduvidualPage, Long>>()) }
@@ -64,7 +72,8 @@ internal fun EduvidualScreen(
         var failure by remember { mutableStateOf<DetailFailure?>(null) }
         var refresh by remember { mutableIntStateOf(0) }
         var editState by remember { mutableStateOf<EduWriteState?>(null) }
-        var draftText by remember { mutableStateOf("") }
+        val localDraft = remember(page, cache) { page?.assignment?.let { cache?.localDraft(page.id)?.value } }
+        var draftText by remember(page, cache) { mutableStateOf(localDraft.orEmpty()) }
         var initialized by remember { mutableStateOf(false) }
         var writing by remember { mutableStateOf(false) }
         var uncertain by remember { mutableStateOf(false) }
@@ -131,17 +140,19 @@ internal fun EduvidualScreen(
                 if (page.list != null) {
                     val loaded = repository.eduActivities(page.list, page.id, page.courseId)
                     cache?.saveActivities(page.list, page.id, loaded.items)
+                    if (page.list == EduvidualList.ASSIGNMENTS) publishDeadline()
                     rows = loaded.items
                     actionIds = loaded.actionIds
                 }
                 if (page.assignment != null) {
                     val loaded = repository.eduSubmission(page.id)
                     cache?.saveSubmission(page.id, loaded)
+                    publishDeadline()
                     submission = loaded
                     try {
                         val edit = repository.eduEditState(page.courseId, page.id)
                         editState = edit
-                        if (!initialized) { draftText = plain(edit.html); initialized = true }
+                        if (!initialized) { draftText = EduWrite.initialDraft(draftText, plain(edit.html)); initialized = true }
                         if (uncertain) { uncertain = false; message = "" }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { editState = null }
@@ -222,11 +233,11 @@ internal fun EduvidualScreen(
                         if (edit != null && !stale && failure == null) {
                             val changed = edit.textEnabled && draftText.trim() != plain(edit.html).trim()
                             if (edit.drafts && edit.textEnabled && edit.canEdit) {
-                                OutlinedTextField(value = draftText, onValueChange = { draftText = it.take(12000) }, modifier = Modifier.fillMaxWidth(), label = { Text(t("Online-Text", "Online text")) }, minLines = 4, enabled = !writing && !uncertain)
+                                OutlinedTextField(value = draftText, onValueChange = { draftText = it.take(12000); cache?.saveLocalDraft(page.id, draftText) }, modifier = Modifier.fillMaxWidth(), label = { Text(t("Online-Text", "Online text")) }, minLines = 4, enabled = !writing && !uncertain)
                                 Button(enabled = changed && !writing && !loading && !uncertain, onClick = {
                                     writing = true; message = ""
                                     scope.launch {
-                                        try { repository.eduWrite(page.courseId, page.id, draftText, null); message = t("Entwurf auf Eduvidual gespeichert.", "Draft saved on Eduvidual."); refresh++ }
+                                        try { repository.eduWrite(page.courseId, page.id, draftText, null); message = t("Entwurf auf Eduvidual gespeichert.", "Draft saved on Eduvidual."); cache?.saveLocalDraft(page.id, ""); refresh++ }
                                         catch (cancelled: CancellationException) { throw cancelled }
                                         catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
                                         catch (_: Exception) { message = t("Speichern nicht möglich. Bitte aktualisieren.", "Cannot save. Please refresh.") }
@@ -240,6 +251,11 @@ internal fun EduvidualScreen(
                                 Button(enabled = readable && !changed && !writing && !loading && !uncertain, onClick = { accepted = false; confirm = true }) { Text(t("Zur Bewertung einreichen", "Submit for grading")) }
                             }
                         }
+                        if (edit == null && cache != null && !loading) {
+                            // No connection or no edit rights known: keep the text on this device only.
+                            OutlinedTextField(value = draftText, onValueChange = { draftText = it.take(12000); cache.saveLocalDraft(page.id, draftText) }, modifier = Modifier.fillMaxWidth(), label = { Text(t("Lokaler Entwurf", "Local draft")) }, minLines = 4)
+                            Text(t("Nur auf diesem Gerät gespeichert. Er wird nie automatisch abgegeben.", "Saved on this device only. It is never submitted automatically."))
+                        } else if (localDraft?.isNotBlank() == true && initialized && draftText == localDraft) Text(t("Lokaler Entwurf wiederhergestellt.", "Local draft restored."))
                         if (message.isNotBlank()) Text(message)
                         if (uncertain) TextButton(enabled = !loading, onClick = { refresh++ }) { Text(t("Abgabestatus prüfen", "Check submission status")) }
                         if (confirm && edit != null) AlertDialog(

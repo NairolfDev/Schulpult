@@ -72,13 +72,17 @@ internal class EduvidualCache(context: Context) {
                 .put("gradingState", clean(submission.gradingState)).toString()
         }
 
+        /** Unsent online text typed on this device. Kept longest when the cache is full; never sent automatically. */
+        fun localDraft(assignmentId: Long) = read("localdraft:$assignmentId") { it }
+        fun saveLocalDraft(assignmentId: Long, text: String) = write("localdraft:$assignmentId", keep = true) { text }
+
         private fun <T> read(name: String, decode: (String) -> T): Snapshot<T>? =
             if (!active) null else runCatching {
                 load(id, name)?.let { Snapshot(decode(it.value), it.at) }
             }.getOrNull()
 
-        private fun write(name: String, encode: () -> String) {
-            if (active) runCatching { save(id, name, encode()) }
+        private fun write(name: String, keep: Boolean = false, encode: () -> String) {
+            if (active) runCatching { save(id, name, encode(), keep) }
         }
     }
 
@@ -109,19 +113,19 @@ internal class EduvidualCache(context: Context) {
     }
     private fun entry(scope: String, name: String) = "$scope:${hash(name)}"
 
-    @Synchronized private fun save(scope: String, name: String, value: String) {
+    @Synchronized private fun save(scope: String, name: String, value: String, keep: Boolean = false) {
         val payload = value.toByteArray(Charsets.UTF_8)
         if (payload.size > maxEntryBytes) return
         val id = entry(scope, name)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()); updateAAD(id.toByteArray()) }
         val data = cipher.doFinal(payload)
         val row = JSONObject().put("at", Instant.now().toString()).put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .put("data", Base64.encodeToString(data, Base64.NO_WRAP)).toString()
+            .put("data", Base64.encodeToString(data, Base64.NO_WRAP)).put("keep", keep).toString()
         val rows = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap().toMutableMap()
         rows[id] = row
         val evictionOrder = rows.entries.sortedWith(
             compareBy(
-                { it.key.substringAfterLast(':') == coursesKey },
+                { it.key.substringAfterLast(':') == coursesKey || runCatching { JSONObject(it.value).optBoolean("keep") }.getOrDefault(false) },
                 { runCatching { Instant.parse(JSONObject(it.value).getString("at")) }.getOrDefault(Instant.MIN) },
             ),
         )

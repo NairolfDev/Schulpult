@@ -50,4 +50,17 @@ class PlannerRemindersTest {
         assertEquals("units://absences", excuse.destination)
         assertEquals(Instant.parse("2026-03-28T15:00:00Z"), result.single { it.kind == PlannerReminders.Kind.TODO }.at)
     }
+    @Test fun remindsEveningBeforeOpenEduvidualDeadlineOnly() {
+        val due = PlannerReminders.EduDue(7, "Mathe", "Blatt 1", ZonedDateTime.parse("2026-03-30T09:00:00+02:00[Europe/Vienna]").toInstant())
+        val past = PlannerReminders.EduDue(8, "Mathe", "Alt", now.minusDays(1).toInstant())
+        val on = PlannerReminders.plan(PlannerReminders.Input(now, false, PlannerReminders.Settings(edu = true), eduDue = listOf(due, past)))
+        val reminder = on.single()
+        assertEquals(PlannerReminders.Kind.EDU, reminder.kind)
+        assertEquals(ZonedDateTime.parse("2026-03-29T18:00:00+02:00[Europe/Vienna]").toInstant(), reminder.at)
+        assertTrue(reminder.body.startsWith("Mathe · Blatt 1"))
+        assertTrue(PlannerReminders.plan(PlannerReminders.Input(now, false, PlannerReminders.Settings(), eduDue = listOf(due))).isEmpty())
+        // Due within the same evening: the evening before has passed, so no late reminder appears.
+        val soon = due.copy(id = 9, at = now.plusHours(2).toInstant())
+        assertTrue(PlannerReminders.plan(PlannerReminders.Input(now, false, PlannerReminders.Settings(edu = true), eduDue = listOf(soon))).isEmpty())
+    }
 }

@@ -7,20 +7,21 @@ import java.util.Locale
 
 /** Pure local reminder planning. Callers supply already refreshed, non-secret data. */
 internal object PlannerReminders {
-    enum class Kind { BRIEFING, EXAM, HOMEWORK, TODO, EXCUSE }
+    enum class Kind { BRIEFING, EXAM, HOMEWORK, TODO, EXCUSE, EDU }
+    data class EduDue(val id: Long, val course: String, val title: String, val at: Instant)
     data class Exam(val id: String, val date: LocalDate, val subject: String, val name: String = "", val type: String = "", val time: LocalTime? = null, val rooms: String = "")
     data class Homework(val id: String, val due: LocalDate, val subject: String, val text: String = "", val done: Boolean = false)
     data class Todo(val id: String, val title: String, val remindAt: ZonedDateTime?, val due: LocalDate? = null, val subject: String = "", val done: Boolean = false, val checklistDone: Int = 0, val checklistTotal: Int = 0)
     data class Day(val date: LocalDate, val first: String = "", val active: Int = 0, val cancelled: Int = 0, val changed: Int = 0)
-    data class Settings(val briefing: Boolean = false, val exams: Boolean = false, val homework: Boolean = false, val todos: Boolean = false, val briefingTime: LocalTime = LocalTime.of(6, 45), val eveningTime: LocalTime = LocalTime.of(18, 0), val examDays: Long = 1, val excuse: Boolean = false, val excuseDays: Long = 7)
+    data class Settings(val briefing: Boolean = false, val exams: Boolean = false, val homework: Boolean = false, val todos: Boolean = false, val briefingTime: LocalTime = LocalTime.of(6, 45), val eveningTime: LocalTime = LocalTime.of(18, 0), val examDays: Long = 1, val excuse: Boolean = false, val excuseDays: Long = 7, val edu: Boolean = false)
     data class Reminder(val id: Int, val kind: Kind, val at: Instant, val title: String, val body: String, val destination: String)
-    data class Input(val now: ZonedDateTime, val english: Boolean, val settings: Settings, val days: List<Day> = emptyList(), val exams: List<Exam> = emptyList(), val homework: List<Homework> = emptyList(), val todos: List<Todo> = emptyList(), val absences: List<NativeAbsenceStats.Entry> = emptyList())
+    data class Input(val now: ZonedDateTime, val english: Boolean, val settings: Settings, val days: List<Day> = emptyList(), val exams: List<Exam> = emptyList(), val homework: List<Homework> = emptyList(), val todos: List<Todo> = emptyList(), val absences: List<NativeAbsenceStats.Entry> = emptyList(), val eduDue: List<EduDue> = emptyList())
 
     // Matches Flutter's FNV-1a over UTF-16 code units and kind index.
     fun id(kind: Kind, key: String): Int {
         var hash = 0x811c9dc5L
         key.forEach { hash = ((hash xor it.code.toLong()) * 0x01000193L) and 0xffffffffL }
-        val index = when (kind) { Kind.BRIEFING -> 0; Kind.EXAM -> 2; Kind.HOMEWORK -> 3; Kind.TODO -> 4; Kind.EXCUSE -> 5 }
+        val index = when (kind) { Kind.BRIEFING -> 0; Kind.EXAM -> 2; Kind.HOMEWORK -> 3; Kind.TODO -> 4; Kind.EXCUSE -> 5; Kind.EDU -> 6 }
         return 10_000_000 + index * 1_000_000 + (hash % 1_000_000).toInt()
     }
     fun plan(input: Input): List<Reminder> {
@@ -68,6 +69,13 @@ internal object PlannerReminders {
                 val body = entries.map { it.start }.distinct().sorted().joinToString(", ") { it.format(dateFmt) }
                 add(Kind.EXCUSE, "x:${stamp(deadline)}", at(deadline.minusDays(1), s.eveningTime), title, body, "units://absences")
             }
+        // Reminds on the evening before an open Eduvidual deadline; handing in stays a separate, confirmed step.
+        if (s.edu) input.eduDue.filter { it.at.isAfter(now.toInstant()) }.forEach { due ->
+            val day = due.at.atZone(now.zone).toLocalDate()
+            val title = if (en) "Eduvidual deadline tomorrow" else "Eduvidual-Abgabe morgen"
+            val body = listOf(due.course, due.title, due.at.atZone(now.zone).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(if (en) Locale.ENGLISH else Locale.GERMAN))).filter { it.isNotBlank() }.joinToString(" · ")
+            add(Kind.EDU, "d:${due.id}:${stamp(day)}", at(day.minusDays(1), s.eveningTime), title, body, "units://eduvidual")
+        }
         val ordered = out.sortedWith(compareBy({ it.at }, { it.id })).distinctBy { it.id }
         if (ordered.size <= 60) return ordered
         val todos = ordered.filter { it.kind == Kind.TODO }.take(30)
