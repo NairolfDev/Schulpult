@@ -167,13 +167,50 @@ export class PersonalWorkspace {
     }
   }
 
-  private put(key: string, value: unknown): void {
+  private set(key: string, value: unknown): boolean {
     const encoded = value === undefined ? undefined : JSON.stringify(value);
-    if (this.values.get(key) === encoded) return;
+    if (this.values.get(key) === encoded) return false;
     if (value === undefined) this.values.delete(key);
     else if (encoded !== undefined) this.values.set(key, encoded);
     this.editTimes.set(key, Date.now());
-    this.persist();
+    return true;
+  }
+
+  private put(key: string, value: unknown): void {
+    if (this.set(key, value)) this.persist();
+  }
+
+  /** Writes many profile fields at once (backup import); unknown keys are ignored. */
+  putMany(entries: Iterable<[string, unknown]>): void {
+    let changed = false;
+    for (const [key, value] of entries)
+      if (isProfileField(key) && this.set(key, value)) changed = true;
+    if (changed) this.persist();
+  }
+
+  /** Parsed values of a per-subject map (`gw:`, `gg:`, `gt:`) by subject. */
+  subjectValues(prefix: "gw:" | "gg:" | "gt:"): Map<string, unknown> {
+    return new Map(
+      [...this.values].flatMap(([key, value]) =>
+        key.startsWith(prefix) && key.length > prefix.length
+          ? [[key.slice(prefix.length), parse(value)] as [string, unknown]]
+          : [],
+      ),
+    );
+  }
+
+  homeworkDoneIds(): number[] {
+    return [...this.values.keys()]
+      .flatMap((key) => (/^h:\d+$/u.test(key) ? [Number(key.slice(2))] : []))
+      .filter((id) => this.homeworkDone(id))
+      .sort((a, b) => a - b);
+  }
+
+  /** Exam ids the user dismissed from the grade questions (`gd:<id>`). */
+  dismissedExams(): number[] {
+    return [...this.values.keys()]
+      .flatMap((key) => (/^gd:\d+$/u.test(key) ? [Number(key.slice(3))] : []))
+      .filter((id) => this.values.get(`gd:${id}`) === "true");
   }
 
   private items<T extends { id: string }>(

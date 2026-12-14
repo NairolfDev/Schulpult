@@ -361,3 +361,46 @@
     </div>
   </form>
 </section>
+
+<section *ngIf="view === 'backup'" class="card fields">
+  <p class="muted">{{ text.backupHint }}</p>
+  <div class="toolbar">
+    <button type="button" class="primary" (click)="exportBackup()">
+      {{ text.backupExport }}
+    </button>
+  </div>
+  <label
+    >{{ text.backupFile }}<input
+      type="file"
+      accept=".json,application/json"
+      (change)="readBackupFile($event)"
+  /></label>
+  <label
+    >{{ text.backupPaste }}<textarea
+      name="paste"
+      rows="5"
+      [(ngModel)]="backupPaste"
+    ></textarea>
+  </label>
+  <div class="toolbar">
+    <button
+      type="button"
+      [disabled]="!backupPaste.trim()"
+      (click)="checkBackup(backupPaste)"
+    >
+      {{ text.backupRead }}
+    </button>
+  </div>
+  <p *ngIf="backupMessage" role="status">{{ backupMessage }}</p>
+  <div *ngIf="backupPending" class="card" role="alertdialog">
+    <p>{{ backupSummary }}</p>
+    <div class="toolbar">
+      <button type="button" class="primary" (click)="confirmBackup()">
+        {{ text.backupConfirm }}
+      </button>
+      <button type="button" (click)="backupPending = undefined">
+        {{ text.cancel }}
+      </button>
+    </div>
+  </div>
+</section>

@@ -16,6 +16,13 @@ import {
   subjectGrades,
   PersonalWorkspace,
 } from "./personal-workspace.ts";
+import {
+  applyBackup,
+  decodeBackup,
+  encodeBackup,
+  maxBackupBytes,
+} from "./backup.ts";
+import type { BackupContents } from "./backup.ts";
 import type {
   Grade,
   GradeCategory,
@@ -72,6 +79,18 @@ const labels = {
     default: "Standard für alle Fächer",
     minimum: "Mindestprozent für Note",
     csv: "Noten als CSV exportieren",
+    backup: "Sicherung",
+    backupHint:
+      "Noten, Aufgaben, Notizen und Hausübungshäkchen als Datei im Format der Schulpult-App. Zugangsdaten sind nicht enthalten.",
+    backupExport: "Sicherung exportieren",
+    backupFile: "Sicherung aus Datei",
+    backupPaste: "Oder Sicherungstext einfügen",
+    backupRead: "Prüfen",
+    backupFailed: "Das ist keine gültige Schulpult-Sicherung.",
+    backupSummary: (grades: number, todos: number, notes: number) =>
+      `Die Sicherung enthält ${grades} Noten, ${todos} Aufgaben und ${notes} Notizen. Gleiche Einträge werden überschrieben, alles andere bleibt erhalten.`,
+    backupConfirm: "Jetzt importieren",
+    backupDone: (count: number) => `${count} Einträge importiert.`,
     noteSubject: "Fachkürzel",
     chooseNote: "Wähle ein Fach für deine Notiz.",
     progress: "Schritte erledigt",
@@ -130,6 +149,18 @@ const labels = {
     default: "Default for all subjects",
     minimum: "Minimum percent for grade",
     csv: "Export grades as CSV",
+    backup: "Backup",
+    backupHint:
+      "Grades, tasks, notes and homework ticks as a file in the Schulpult app format. Credentials are not included.",
+    backupExport: "Export backup",
+    backupFile: "Backup from file",
+    backupPaste: "Or paste backup text",
+    backupRead: "Check",
+    backupFailed: "This is not a valid Schulpult backup.",
+    backupSummary: (grades: number, todos: number, notes: number) =>
+      `The backup contains ${grades} grades, ${todos} tasks and ${notes} notes. Matching entries are overwritten, everything else is kept.`,
+    backupConfirm: "Import now",
+    backupDone: (count: number) => `${count} entries imported.`,
     noteSubject: "Subject code",
     chooseNote: "Choose a subject for your note.",
     progress: "steps completed",
@@ -158,9 +189,9 @@ export class PersonalPanel implements OnChanges {
   @Input({ required: true }) language!: "de" | "en";
   @Output() readonly changed = new EventEmitter<void>();
 
-  view: "tasks" | "grades" | "notes" = "tasks";
+  view: "tasks" | "grades" | "notes" | "backup" = "tasks";
   filter: "open" | "all" | "done" = "open";
-  readonly views = ["tasks", "grades", "notes"] as const;
+  readonly views = ["tasks", "grades", "notes", "backup"] as const;
   readonly filters = ["open", "all", "done"] as const;
   readonly gradeCategories = gradeCategories;
   taskEdit?: {
@@ -193,6 +224,9 @@ export class PersonalPanel implements OnChanges {
   configKey: number[] = [];
   configWeights?: GradeWeights;
   invalid = false;
+  backupPaste = "";
+  backupPending?: BackupContents;
+  backupMessage = "";
   undo?: () => void;
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -206,6 +240,8 @@ export class PersonalPanel implements OnChanges {
         "";
     this.configWeights = undefined;
     this.invalid = false;
+    this.backupPaste = this.backupMessage = "";
+    this.backupPending = undefined;
   }
 
   get text() {
@@ -534,6 +570,64 @@ export class PersonalPanel implements OnChanges {
     link.download = "schulpult-noten.csv";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  exportBackup(): void {
+    const url = URL.createObjectURL(
+      new Blob([encodeBackup(this.workspace, new Date())], {
+        type: "application/json",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "units-backup.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async readBackupFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > maxBackupBytes) return this.backupFailed();
+    this.checkBackup(await file.text());
+  }
+
+  checkBackup(raw: string): void {
+    this.backupMessage = "";
+    try {
+      this.backupPending = decodeBackup(raw);
+    } catch {
+      this.backupFailed();
+    }
+  }
+
+  private backupFailed(): void {
+    this.backupPending = undefined;
+    this.backupMessage = this.text.backupFailed;
+  }
+
+  get backupSummary(): string {
+    const pending = this.backupPending;
+    return pending
+      ? this.text.backupSummary(
+          pending.grades.length,
+          pending.todos.length,
+          pending.notes.size,
+        )
+      : "";
+  }
+
+  /** Only called from the confirm button; the summary was shown first. */
+  confirmBackup(): void {
+    const pending = this.backupPending;
+    if (!pending) return;
+    applyBackup(this.workspace, pending);
+    this.backupPending = undefined;
+    this.backupPaste = "";
+    this.backupMessage = this.text.backupDone(pending.itemCount);
+    this.committed();
   }
 
   private committed(): void {
