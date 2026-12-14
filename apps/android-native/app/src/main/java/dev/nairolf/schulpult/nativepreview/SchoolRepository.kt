@@ -278,7 +278,12 @@ class SchoolRepository {
             val result = rest("classreg/grade/gradeList", mapOf("personId" to personId.toString(), "startDate" to defaultYear.format(format), "endDate" to today.format(format)))
             if (result.status !in 200..299) null else JSONArray().put(org.json.JSONTokener(result.text).nextValue())
         } catch (_: Exception) { null }
-        mapOf("exams" to exams, "homework" to homework, "absences" to absences, "classreg" to classreg, "examsYear" to yearExams, "grades" to grades)
+        // Startkarten Nachrichten, Ferien und Neuigkeiten wie in Flutter (getMessages, getHolidays, getNews); jede Quelle ist freiwillig.
+        val messages = fetch("rest/view/v1/messages", emptyMap(), listOf("incomingMessages", "messages", "items", "rows"))
+        val schoolHolidays = try { rpc("getHolidays", JSONObject()) as? JSONArray } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
+        val news = fetch("public/news/newsWidgetData", mapOf("date" to today.format(format)), listOf("messagesOfDay", "messages", "items"))
+        mapOf("exams" to exams, "homework" to homework, "absences" to absences, "classreg" to classreg, "examsYear" to yearExams, "grades" to grades,
+            "messages" to messages, "holidays" to schoolHolidays, "news" to news)
     }
     suspend fun eduLogin(username: String, password: String) {
         eduvidual = EduvidualConnection(username, password)

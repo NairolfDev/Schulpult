@@ -34,6 +34,8 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
         NativeProfileSync.stamp(data, next, isBook = false)
         applySynced(next)
     }
+    /** Sicherungsimport: übernimmt die Felder und stempelt Unterschiede für den Abgleich. */
+    fun importFrom(next: JSONObject) = change { planner -> next.keys().forEach { if (it != "_nativeEditedAt") planner.put(it, next.get(it)) } }
     fun tasks(): List<JSONObject> {
         val rows = data.optJSONArray("todos") ?: return emptyList()
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.let { obj -> JSONObject(obj.toString()) } }

@@ -61,6 +61,8 @@ internal class NativeGradeBookStore(private val storage: Storage, credentials: C
         NativeProfileSync.stamp(data, next, isBook = true)
         applySynced(next)
     }
+    /** Sicherungsimport: übernimmt die Felder und stempelt Unterschiede für den Abgleich. */
+    fun importFrom(next: JSONObject) = change { book -> next.keys().forEach { if (it != "_nativeEditedAt") book.put(it, next.get(it)) } }
     fun entries(): List<JSONObject> = (data.optJSONArray("entries") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { row -> JSONObject(row.toString()) } } }
     fun upsert(entry: JSONObject) = change {
         val rows = entries().filterNot { it.optString("id") == entry.optString("id") } + entry

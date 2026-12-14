@@ -17,3 +17,7 @@ In den Einstellungen kann ein separates Schulpult-Sync-Konto die Sprache der App
 `gradle -p apps/android-native :app:testDebugUnitTest :app:assembleDebug` prüft die gemeinsamen Testdaten und baut das Debug-APK. Die Vorschau verwendet dieselbe vorläufige App-ID wie `apps/wear-native` für den Wear-Datenaustausch. Für gekoppelte Testinstallationen benötigen beide APKs denselben Debug-Schlüssel.
 
 Der QR-Scan benötigt die Kamera-Berechtigung und verarbeitet die Bilder lokal auf dem Gerät. Ohne Kamera oder bei verweigerter Berechtigung bleibt die Eingabe des QR-Links möglich.
+
+Der Planer hat die Reiter Aufgaben, Prüfungen, Unterlagen und Klassenbuch. Prüfungen bieten einen Lernplan, der Aufgaben im Flutter-Format anlegt. Unterlagen zeigen bereits geladene Kursinhalte aus Eduvidual und öffnen die Seite im Browser, nie mit Zugangstoken. Im Stundenplan öffnet „Notiz“ die Stunden- und Fachnotiz.
+
+Das Notenbuch übernimmt beendete Prüfungen und von WebUntis freigegebene Noten und stellt die Fragen „Wie ist es gelaufen?“ und „Schon zurück?“. Die Entschuldigung füllt Name, Schule, Klasse und Klassenlehrkraft aus WebUntis vor (Eigeneingaben haben Vorrang) und erlaubt die Auswahl einzelner Tage. In den Einstellungen exportiert und importiert „Sicherung“ Noten, Planer und Notizen im Flutter-Format (`units-backup`). Die Startkarten Neuigkeiten, Ferien und Nachrichten zeigen den zuletzt geladenen Stand; die Suche findet auch Prüfungen, Hausübungen und Nachrichten. Keiner dieser Punkte ist mit echten Konten geprüft.

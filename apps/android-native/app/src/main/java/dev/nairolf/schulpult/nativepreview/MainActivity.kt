@@ -595,6 +595,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             lessons + reminderLessons, ModuleSnapshots.load(context, "exams")?.optJSONArray("items"), ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
                             profileStores?.planner?.snapshot()?.optJSONArray("homeworkDone")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty(),
                             java.time.LocalDateTime.now(), english,
+                            news = ModuleSnapshots.load(context, "news")?.optJSONArray("items"),
+                            holidays = ModuleSnapshots.load(context, "holidays")?.optJSONArray("items"),
+                            messages = ModuleSnapshots.load(context, "messages")?.optJSONArray("items"),
                         )
                     }
                     NativeHomeScreen(homeCards, content, english, homeRevision, onOpen = { target ->
@@ -606,6 +609,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             NativeSearch.Sources(
                                 todos = stores.planner.tasks().map { NativeSearch.Todo(it.optString("id"), it.optString("title"), it.optString("subject"), it.optString("note"), it.optBoolean("done")) },
                                 lessons = lessons, courses = courses.orEmpty(), notes = stores.planner.notes().filterKeys(NativeNotes::isNote), grades = stores.book.entries(),
+                                exams = NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")),
+                                homework = ModuleSnapshots.load(context, "homework")?.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty(),
+                                messages = ModuleSnapshots.load(context, "messages")?.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty(),
                                 shortcuts = listOf(
                                     NativeSearch.Shortcut(text("Stundenplan", "Timetable"), "timetable"), NativeSearch.Shortcut("Eduvidual", "courses"),
                                     NativeSearch.Shortcut(text("Planer", "Planner"), "planner", "aufgaben tasks notizen notes"),
@@ -617,7 +623,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         NativeSearchScreen(sources, english) { hit ->
                             section = when (hit.target) {
                                 "courses" -> SchoolSection.COURSES; "planner" -> SchoolSection.PLANNER
-                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; else -> SchoolSection.TIMETABLE
+                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; "home" -> SchoolSection.HOME; else -> SchoolSection.TIMETABLE
                             }
                             val day = hit.date?.let { runCatching { LocalDate.parse(it.toString(), java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
                             if (day != null && section == SchoolSection.TIMETABLE) {
@@ -915,6 +921,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         LanguageSyncStatus.SIGN_IN_FAILED -> Text(text("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account."), color = MaterialTheme.colorScheme.error)
                         LanguageSyncStatus.UPDATE_FAILED -> Text(text("Der Geräteabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Device sync failed. You can try again."), color = MaterialTheme.colorScheme.error)
                         null -> Unit
+                    }
+                    profileStores?.let { stores ->
+                        HorizontalDivider()
+                        BackupSection(stores, english) { plannerRevision++; gradeImports++; requestSync() }
                     }
                 }
             },
