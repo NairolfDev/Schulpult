@@ -107,6 +107,30 @@ final class ContractTests: XCTestCase {
         XCTAssertThrowsError(try MoodleModels.validateMarkedRead(Data(#"{"exception":"invalidtoken"}"#.utf8), id: 4))
     }
 
+    func testEduvidualForumWriteFixtureAndCapabilities() throws {
+        let writes = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("eduvidual_write")) as? [String: Any])
+        let data = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("eduvidual_details")) as? [String: Any])
+        let posts = try XCTUnwrap((data["posts"] as? [String: Any])?["response"])
+        let postData = try JSONSerialization.data(withJSONObject: posts)
+        XCTAssertEqual(try EduvidualForumWrite.reply.targets(in: postData), [900, 902])
+        let forumData = Data(#"[{"id":7,"cancreatediscussions":false},{"id":8,"cancreatediscussions":true},{"id":9,"cancreatediscussions":1}]"#.utf8)
+        XCTAssertEqual(try EduvidualForumWrite.topic.targets(in: forumData), [8])
+
+        for (action, key, target, text, id) in [(EduvidualForumWrite.reply, "reply", 900, "a < b", 950),
+                                                (.topic, "discussion", 8, "Wie?", 91)] {
+            let example = try XCTUnwrap(writes[key] as? [String: Any])
+            let expected = try XCTUnwrap(example["formSubset"] as? [String: String])
+            let subject = try XCTUnwrap(expected["subject"])
+            XCTAssertEqual(action.function, example["function"] as? String)
+            XCTAssertEqual(try action.fields(targetID: target, subject: subject, text: text), expected)
+            let result = try JSONSerialization.data(withJSONObject: XCTUnwrap(example["response"]))
+            XCTAssertEqual(try action.confirmedID(in: result), id)
+            XCTAssertThrowsError(try action.fields(targetID: target, subject: subject, text: " "))
+            XCTAssertThrowsError(try action.confirmedID(in: Data(#"{"postid":1,"discussionid":1,"warnings":[{}]}"#.utf8)))
+            XCTAssertThrowsError(try action.confirmedID(in: Data(#"{"postid":true,"discussionid":true,"warnings":[]}"#.utf8)))
+        }
+    }
+
     func testWatchCurrentAndNextWithCancelledLessons() throws {
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("watch_payload")) as? [String: Any])
         let payload = try XCTUnwrap(root["payload"])

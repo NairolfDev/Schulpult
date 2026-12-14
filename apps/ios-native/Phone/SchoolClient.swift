@@ -33,6 +33,7 @@ actor SchoolClient {
     private var eduvidualToken: String?
     private var eduvidualGeneration = 0
     private var eduvidualWrites = Set<Int>()
+    private var eduvidualForumWriteInProgress = false
     private let delegate = NoRedirects()
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -477,13 +478,54 @@ actor SchoolClient {
         }
     }
     func moodleForums(courseID: Int) async throws -> [MoodleItem] {
-        try MoodleModels.forums(await moodleRead("mod_forum_get_forums_by_courses", parameters: ["courseids[0]": String(courseID)]))
+        try MoodleModels.forums(await moodleForumsData(courseID: courseID))
+    }
+    private func moodleForumsData(courseID: Int) async throws -> Data {
+        try await moodleRead("mod_forum_get_forums_by_courses", parameters: ["courseids[0]": String(courseID)])
     }
     func moodleDiscussions(id: Int) async throws -> [MoodleItem] {
         try MoodleModels.items(await moodleRead("mod_forum_get_forum_discussions", parameters: ["forumid": String(id), "sortorder": "-1", "page": "0", "perpage": "50"]), key: "discussions", kind: "discussion", idKey: "discussion", titleKey: "subject")
     }
     func moodlePosts(id: Int) async throws -> [MoodleItem] {
-        try MoodleModels.posts(await moodleRead("mod_forum_get_discussion_posts", parameters: ["discussionid": String(id)]))
+        try MoodleModels.posts(await moodlePostsData(discussionID: id))
+    }
+    private func moodlePostsData(discussionID: Int) async throws -> Data {
+        try await moodleRead("mod_forum_get_discussion_posts", parameters: ["discussionid": String(discussionID)])
+    }
+
+    func moodleForumPermissions(_ action: EduvidualForumWrite, scopeID: Int) async throws -> EduvidualForumWrite.Permission {
+        guard scopeID > 0 else { throw EduvidualForumWrite.Failure.input }
+        let generation = eduvidualGeneration
+        let info = try await moodleRead("core_webservice_get_site_info", parameters: [:])
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        guard try EduvidualOnlineTextStatus.functions(in: info).contains(action.function) else {
+            return .init(generation: generation, targets: [])
+        }
+        let data: Data
+        switch action {
+        case .topic: data = try await moodleForumsData(courseID: scopeID)
+        case .reply: data = try await moodlePostsData(discussionID: scopeID)
+        }
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
+        return try .init(generation: generation, targets: action.targets(in: data))
+    }
+
+    func moodleSendForum(_ action: EduvidualForumWrite, scopeID: Int, targetID: Int,
+                         generation: Int, subject: String, text: String) async throws -> Int {
+        let fields = try action.fields(targetID: targetID, subject: subject, text: text)
+        guard !eduvidualForumWriteInProgress, generation == eduvidualGeneration else { throw EduvidualForumWrite.Failure.permission }
+        eduvidualForumWriteInProgress = true
+        defer { eduvidualForumWriteInProgress = false }
+        let permission = try await moodleForumPermissions(action, scopeID: scopeID)
+        guard generation == eduvidualGeneration, permission.targets.contains(targetID) else { throw EduvidualForumWrite.Failure.permission }
+        try Task.checkCancellation()
+        do {
+            let response = try await moodleCall(action.function, parameters: fields, readOnly: false)
+            guard generation == eduvidualGeneration else { throw EduvidualForumWrite.Failure.resultUnknown }
+            return try action.confirmedID(in: response)
+        } catch {
+            throw EduvidualForumWrite.Failure.resultUnknown
+        }
     }
 
     func moodleQuizzes(courseID: Int) async throws -> [MoodleItem] {

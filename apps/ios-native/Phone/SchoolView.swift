@@ -747,17 +747,39 @@ private struct CourseContentsView: View {
 }
 
 private struct MoodleListView: View {
+    private struct ForumTarget: Identifiable {
+        struct ID: Hashable {
+            let target: Int
+            let generation: Int
+        }
+        let id: ID
+        let subject: String
+    }
+
     let courseID: Int
     let client: SchoolClient
     let language: String
     let kind: String
     let cacheScope: EduvidualCache.Scope?
     var parentID: Int = 0
+    @State private var forumPermission: EduvidualForumWrite.Permission?
+    @State private var forumPermissionOnline = false
+    @State private var forumDrafts: [ForumTarget.ID: EduvidualForumDraft] = [:]
+    @State private var forumTarget: ForumTarget?
+    @State private var revision = 0
+    @State private var confirmedForumID: Int?
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
         EduvidualReadView(language: language, scope: cacheScope, resource: "\(kind)-\(courseID)-\(parentID)", fetch: fetch) { items in
+            if let confirmedForumID {
+                Text(tr("Eduvidual bestätigt den Beitrag (ID \(confirmedForumID)).", "Eduvidual confirmed the post (ID \(confirmedForumID))."))
+                    .foregroundStyle(.secondary)
+            }
+            if kind == "discussion", let target = composeTarget(for: parentID, subject: "") {
+                Button(tr("Neues Thema", "New topic")) { forumTarget = target }
+            }
             if let items {
                 if items.isEmpty { Text(tr("Keine Einträge gefunden.", "No items found.")).foregroundStyle(.secondary) }
                 ForEach(items) { item in
@@ -769,10 +791,67 @@ private struct MoodleListView: View {
                         NavigationLink {
                             MoodleListView(courseID: courseID, client: client, language: language, kind: childKind, cacheScope: cacheScope, parentID: item.id)
                         } label: { row(item) }
+                    } else if kind == "post", let target = composeTarget(for: item.id, subject: "Re: \(item.title)") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            row(item)
+                            Button(tr("Antworten", "Reply")) { forumTarget = target }
+                                .buttonStyle(.borderless)
+                        }
                     } else { row(item) }
                 }
             }
-        }.navigationTitle(title)
+        }
+        .id(revision)
+        .navigationTitle(title)
+        .task(id: revision) { await loadForumPermissions() }
+        .sheet(item: $forumTarget) { target in
+            if let action = forumAction {
+                EduvidualForumComposer(action: action, client: client, scopeID: forumScopeID, targetID: target.id.target,
+                                       generation: target.id.generation, language: language, draft: forumDraft(for: target)) { id in
+                    forumDrafts.removeValue(forKey: target.id)
+                    confirmedForumID = id
+                    revision += 1
+                } onUncertain: {
+                    confirmedForumID = nil
+                    revision += 1
+                }
+            }
+        }
+    }
+
+    private var forumAction: EduvidualForumWrite? {
+        switch kind {
+        case "discussion": return .topic
+        case "post": return .reply
+        default: return nil
+        }
+    }
+
+    private var forumScopeID: Int { kind == "discussion" ? courseID : parentID }
+
+    @MainActor private func loadForumPermissions() async {
+        guard let action = forumAction else { return }
+        do {
+            let permissions = try await client.moodleForumPermissions(action, scopeID: forumScopeID)
+            try Task.checkCancellation()
+            forumPermission = permissions
+            forumPermissionOnline = true
+            forumDrafts = forumDrafts.filter { $0.key.generation == permissions.generation }
+        } catch {
+            if !Task.isCancelled { forumPermissionOnline = false }
+        }
+    }
+
+    private func composeTarget(for id: Int, subject: String) -> ForumTarget? {
+        guard let forumPermission else { return nil }
+        let key = ForumTarget.ID(target: id, generation: forumPermission.generation)
+        guard forumDrafts[key] != nil || forumPermissionOnline && forumPermission.targets.contains(id) else { return nil }
+        return ForumTarget(id: key, subject: subject)
+    }
+
+    private func forumDraft(for target: ForumTarget) -> Binding<EduvidualForumDraft> {
+        Binding(get: { forumDrafts[target.id] ?? EduvidualForumDraft(subject: target.subject) },
+                set: { forumDrafts[target.id] = $0 })
     }
 
     private var childKind: String? {
