@@ -53,13 +53,30 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
   - Kalenderänderungen wie in der Python-Version (anlegen, aktualisieren, kein Löschen).
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
+## Runde 3 am 15. Dezember 2026 (Claude, gemergt in `native`)
+
+- Web und Desktop ([#81](https://github.com/NairolfDev/Schulpult/pull/81)):
+  - Startkarten für Fehlstunden, Änderungen, Ferien, Nachrichten und Eduvidual; Einstellungen für Doppelstunden, Legende und Lehrernamen wirken.
+  - Globale Suche (/ oder Strg/Cmd+K), Stundendetails, Mehrprofilverwaltung.
+  - Standard-Farbton im Sync ist Blau (221) statt Violett.
+- Android ([#80](https://github.com/NairolfDev/Schulpult/pull/80)):
+  - Notenverlauf, Notenschlüssel je Fach, CSV-Export.
+  - Globale Suche, Startseite mit Startkarten (Reihenfolge im Sync), Stunden- und Fachnotizen.
+- iOS ([#79](https://github.com/NairolfDev/Schulpult/pull/79)):
+  - Hausübungshäkchen, Stunden- und Fachnotizen, Lernplan.
+  - Notenverlauf und CSV-Export, Schuljahr aus WebUntis, globale Suche.
+- Light ([#78](https://github.com/NairolfDev/Schulpult/pull/78)):
+  - CI baut den Container für ARM64 und amd64 (ohne Veröffentlichung).
+  - Healthcheck, sauberes Herunterfahren, Raspberry-Pi-Anleitung.
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
 ## Web
 
 - [ ] Download von Kursdateien und behaltenen Dateien gegen echtes Eduvidual prüfen (CORS). Gesamtgrenze für den Offline-Speicher. Vollständiges Feedback, Quizdetails und Browserstart, Kalender, Kursfortschritt und Forenanhänge ergänzen.
 - [ ] Wiederanmeldung, Widerruf und manuelles Leeren des Caches gemäß Browser-Speichergrenzen vervollständigen.
 - [ ] Planer mit Lernplan, Unterlagen und Klassenbuch verbinden. WebUntis-Noten importieren, Prüfungsfragen und Sicherungen ergänzen.
 - [ ] Oberfläche für die weiteren gesyncten Einstellungen und Startkarten (Nachrichten, Fehlzeiten, Ferien, Eduvidual …). Schul- und Schülerdaten der Entschuldigung syncen. Austausch mit Flutter prüfen.
-- [ ] Mehrprofilverwaltung, vollständige Startseite, Stundenplandetails, Suche, Sicherungsimport und Browser-Erinnerungen ergänzen.
+- [ ] Startkarte „Heute an der Schule“, Profilwechsel ohne erneutes Passwort, Sicherungsimport und Browser-Erinnerungen ergänzen.
 
 ## Desktop für Windows, macOS und Linux
 
@@ -70,11 +87,11 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 ## Android
 
 - [ ] Kalender, Materialdateien und Speicherverwaltung ergänzen. Offline-Warteschlange für Dateientwürfe. Erinnerungs-Tipp öffnet bisher den Bereich, nicht die einzelne Abgabe.
-- [ ] Planer um Lernplan, Unterlagen, Klassenbuch und vollständige Stunden- und Fachnotizen ergänzen. Notenverlauf, fachbezogene Notenschlüssel, CSV, WebUntis-Import und Prüfungsfragen ergänzen.
+- [ ] Planer um Lernplan, Unterlagen und Klassenbuch ergänzen; Notizen direkt aus dem Stundenplan. WebUntis-Notenimport und Prüfungsfragen ergänzen.
 - [ ] Vorausgefüllte Schuldaten und genaue Tagesauswahl für Entschuldigungen bei mehrtägigen Einträgen ergänzen. Das Fehlzeitenwidget braucht Unterrichtseinheiten und den Druckzugang.
 - [ ] Wiederaufbau nach Neustart und Zustellung der Erinnerungen auf einem Gerät prüfen. Hintergrundänderungen nach Ereignistyp unterscheiden. Schnelleinstellungen und App-Kurzaktionen vervollständigen.
 - [ ] Gerätesync für verbleibende Einstellungen und Startkarten ausbauen und den Austausch von Einstellungen, Noten und Planerdaten mit Flutter prüfen.
-- [ ] Mehrprofilverwaltung, Startseite, globale Suche und vollständige Kalenderintegration ergänzen.
+- [ ] Mehrprofilverwaltung und Kalenderintegration ergänzen. Startkarten Neuigkeiten, Ferien und Nachrichten mit Inhalt füllen. Suche um Nachrichten, Prüfungen und Hausübungen erweitern.
 
 ## Wear OS
 
@@ -84,10 +101,10 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 ## iOS
 
 - [ ] Kursfortschritt, Kalender, Materialdateien und Speicherverwaltung ergänzen.
-- [ ] Planer um Lernplan, Hausübungshäkchen im normalen Ablauf und Stundennotizen erweitern. Notenimport, Verlauf, CSV und Prüfungsfragen ergänzen.
-- [ ] Fehlzeiten: Schuljahr aus WebUntis statt fest 1.9. bis 15.7.; Melden ergänzen. PDF-Layout und Drucken auf dem Gerät prüfen.
+- [ ] Abgehakte Hausübungen sollen Erinnerungen unterdrücken. Notenimport und Prüfungsfragen ergänzen.
+- [ ] Fehlzeiten: Melden ergänzen. PDF-Layout und Drucken auf dem Gerät prüfen.
 - [ ] Die Morgenübersicht um weitere Planerdaten erweitern. Lokale Zustellung auf dem Gerät abnehmen.
-- [ ] Gerätesync für weitere Einstellungen; Profile, Startseite, Suche, Sicherung und Kalender vervollständigen. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
+- [ ] Gerätesync für weitere Einstellungen; Profile, Startseite, Sicherung und Kalender vervollständigen; Suche um Nachrichten und Materialien erweitern. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
 
 ## watchOS
 
