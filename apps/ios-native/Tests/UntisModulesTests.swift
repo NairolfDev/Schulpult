@@ -20,4 +20,10 @@ final class UntisModulesTests: XCTestCase {
         XCTAssertEqual(absences.first?.details, ["offen"])
         XCTAssertThrowsError(try UntisModuleParser.parse(Data(#"{"error":"no right"}"#.utf8), module: .exams))
     }
+
+    func testWatchExamUsesUpcomingDateAndTimeWithoutTransferringGrades() throws {
+        let data = Data(#"{"exams":[{"id":1,"name":"Past","date":20261213},{"id":2,"name":"Later","date":20261214,"startTime":1025},{"id":3,"name":"Networks","subject":"NVS","date":20261214,"startTime":845,"grade":"1"}]}"#.utf8)
+        let exam = UntisModuleParser.nextWatchExam(try UntisModuleParser.parse(data, module: .exams), from: 20261214)
+        XCTAssertEqual(exam, WatchExam(date: "2026-12-14", sub: "NVS", title: "Networks"))
+    }
 }

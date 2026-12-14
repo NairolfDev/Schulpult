@@ -16,7 +16,7 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
         session?.activate()
     }
 
-    func publish(lessons: [SchoolLesson], language: String) {
+    func publish(lessons: [SchoolLesson], language: String, exam: WatchExam? = nil) {
         let grouped = Dictionary(grouping: lessons, by: \.date)
         let days = grouped.keys.sorted().compactMap { number -> WatchDay? in
             let date = String(format: "%04d-%02d-%02d", number / 10000, number / 100 % 100, number % 100)
@@ -34,20 +34,20 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
             }
             return WatchDay(date: date, lessons: rows)
         }
-        enqueue(days: days, language: language)
+        enqueue(days: Array(days.prefix(7)), language: language, exam: exam)
     }
 
     func clear(language: String) {
         enqueue(days: [], language: language)
     }
 
-    private func enqueue(days: [WatchDay], language: String) {
+    private func enqueue(days: [WatchDay], language: String, exam: WatchExam? = nil) {
         let timestamp = max(Date(), lastTimestamp.addingTimeInterval(0.002))
         lastTimestamp = timestamp
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let payload = WatchPayload(v: WatchPayload.version, at: formatter.string(from: timestamp),
-                                   lang: language, profile: nil, days: days, abs: nil, exam: nil, due: nil)
+                                   lang: language, profile: nil, days: days, abs: nil, exam: exam, due: nil)
         guard let data = try? JSONEncoder().encode(payload), data.count < 90_000,
               let text = String(data: data, encoding: .utf8) else { return }
         pendingPayload = text

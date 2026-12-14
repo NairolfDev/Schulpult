@@ -7,6 +7,7 @@ private let teal = Color(red: 13 / 255, green: 148 / 255, blue: 136 / 255)
 struct SchoolView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("language") private var language = "de"
+    @AppStorage("syncToWatch") private var syncToWatch = true
     @State private var server = ""
     @State private var school = ""
     @State private var username = ""
@@ -49,6 +50,7 @@ struct SchoolView: View {
     @State private var syncStatus: SyncStatus?
     @State private var profileSyncGeneration = UUID()
     @State private var profileSyncRevision = 0
+    @State private var watchRefresh: Task<Void, Never>?
 
     private enum SyncStatus { case updated, signInFailed, updateFailed }
 
@@ -272,6 +274,17 @@ struct SchoolView: View {
             }
             languagePicker
             languageSyncSection
+            Section(tr("Apple Watch", "Apple Watch")) {
+                Toggle(tr("Stundenplan an die Uhr senden", "Send timetable to the watch"), isOn: $syncToWatch)
+                    .onChange(of: syncToWatch) { _, enabled in
+                        if enabled, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
+                            refreshWatch(currentLessons: lessons, currentWeek: week)
+                        } else if !enabled {
+                            watchRefresh?.cancel()
+                            WatchPublisher.shared.clear(language: resolvedLanguage)
+                        }
+                    }
+            }
         }.navigationTitle(tr("Einstellungen", "Settings"))
     }
 
@@ -434,6 +447,7 @@ struct SchoolView: View {
         timetableCache.clear(server: server, school: school, username: username)
         courseCacheScope?.invalidate()
         profileSyncGeneration = UUID()
+        watchRefresh?.cancel()
         await PlannerReminderScheduler.shared.clear(profile: eduvidualProfile)
         await client.signOut()
         connected = false; cachedAt = nil
@@ -461,11 +475,31 @@ struct SchoolView: View {
             guard requestedWeek == week else { return }
             lessons = result; cachedAt = nil
             if remember { timetableCache.save(result, server: server, school: school, username: username, week: weekNumber) }
-            if requestedWeek == Self.startOfWeek(Date()) { WatchPublisher.shared.publish(lessons: result, language: resolvedLanguage) }
+            if requestedWeek == Self.startOfWeek(Date()), syncToWatch { refreshWatch(currentLessons: result, currentWeek: requestedWeek) }
         } catch {
             if requestedWeek == week {
                 self.error = snapshot == nil ? tr("Stundenplan konnte nicht geladen werden.", "Could not load the timetable.") : tr("Aktualisierung fehlgeschlagen. Gespeicherter Stand wird angezeigt.", "Update failed. Showing the saved snapshot.")
             }
+        }
+    }
+
+    private func refreshWatch(currentLessons: [SchoolLesson], currentWeek: Date) {
+        watchRefresh?.cancel()
+        let calendar = Calendar.current
+        let today = Self.dateNumber(Date())
+        let current = profileSyncGeneration
+        let visible = currentLessons.filter { $0.date >= today }
+        WatchPublisher.shared.publish(lessons: visible, language: resolvedLanguage)
+        watchRefresh = Task {
+            guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: currentWeek),
+                  let nextEnd = calendar.date(byAdding: .day, value: 6, to: nextWeek),
+                  let examsEnd = calendar.date(byAdding: .day, value: 45, to: Date()) else { return }
+            let following = (try? await client.timetable(from: Self.dateNumber(nextWeek), through: Self.dateNumber(nextEnd))) ?? []
+            guard !Task.isCancelled, signedIn, current == profileSyncGeneration, syncToWatch else { return }
+            let exams = (try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))) ?? []
+            guard !Task.isCancelled, signedIn, current == profileSyncGeneration, syncToWatch else { return }
+            let exam = UntisModuleParser.nextWatchExam(exams, from: today)
+            WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, exam: exam)
         }
     }
 

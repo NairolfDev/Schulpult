@@ -17,6 +17,8 @@ struct UntisModuleItem: Identifiable {
     let title: String
     let date: Int
     let details: [String]
+    let subject: String
+    let startTime: Int
 }
 
 enum UntisModuleParser {
@@ -58,7 +60,19 @@ enum UntisModuleParser {
                 title = string(item["reason"] ?? item["reasonName"])
                 details = [string(item["text"]), string(item["excuseStatus"])]
             }
-            return UntisModuleItem(id: "\(number(item["id"]))-\(index)", title: title, date: date, details: details.filter { !$0.isEmpty && $0 != title })
+            return UntisModuleItem(id: "\(number(item["id"]))-\(index)", title: title, date: date,
+                                   details: details.filter { !$0.isEmpty && $0 != title },
+                                   subject: string(item["subject"]), startTime: number(item["startTime"]))
         }
+    }
+
+    static func nextWatchExam(_ items: [UntisModuleItem], from today: Int) -> WatchExam? {
+        items.sorted { ($0.date, $0.startTime) < ($1.date, $1.startTime) }.lazy.compactMap { item -> WatchExam? in
+            guard item.date >= today else { return nil }
+            let date = String(format: "%04d-%02d-%02d", item.date / 10000, item.date / 100 % 100, item.date % 100)
+            let subject = item.subject.isEmpty ? item.title : item.subject
+            guard WatchDate.parse(date) != nil, !subject.isEmpty else { return nil }
+            return WatchExam(date: date, sub: subject, title: item.title == subject ? nil : item.title)
+        }.first
     }
 }
