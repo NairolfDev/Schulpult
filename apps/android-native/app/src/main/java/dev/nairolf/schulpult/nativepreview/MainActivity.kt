@@ -301,6 +301,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 reminderRefresh++
                 try {
                     val snapshot = PlatformHooks.buildWearPayload(lessons + following, modules["exams"], if (english) "en" else "de", today)
+                    PlatformHooks.wearAbsence(context, repository, credentials, today)?.let { snapshot.put("abs", it) }
                     PlatformHooks.publishTimetable(context, snapshot, PlatformHooks.buildWeeklyPayload(lessons))
                 } catch (cancelled: CancellationException) {
                     throw cancelled

@@ -61,6 +61,15 @@ object PlatformHooks {
         }
     }
 
+    /** Absence sum for the watch, fetched on its own so every refresh (not only the absence screen) updates it. Null keeps the previous value. */
+    suspend fun wearAbsence(context: Context, repository: SchoolRepository, credentials: Credentials, today: LocalDate = LocalDate.now()): JSONObject? = try {
+        val profile = NativeProfileSync.profileId(credentials.server, credentials.school, credentials.username)
+        val limit = context.applicationContext.getSharedPreferences("native_settings", Context.MODE_PRIVATE).getInt("absenceThresholdHours:$profile", 32)
+        WearExtras.absenceFrom(repository.modules(today, absenceOnly = true), limit, today)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) { null }
+
     /** Refreshes local widget views without claiming that a network fetch occurred. */
     fun refreshWidgets(context: Context) {
         val app = context.applicationContext
