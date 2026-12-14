@@ -1,6 +1,13 @@
 import Foundation
 import WatchConnectivity
 
+/// Zusatzdaten für die Uhr: nächste Prüfung, Fehlstundensumme und nächste Eduvidual-Abgabe.
+struct WatchExtras: Equatable {
+    var exam: WatchExam?
+    var abs: WatchAbsence?
+    var due: WatchExam?
+}
+
 @MainActor
 final class WatchPublisher: NSObject, WCSessionDelegate {
     static let shared = WatchPublisher()
@@ -8,6 +15,7 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
     private let session: WCSession?
     private var pendingPayload: String?
     private var lastTimestamp = Date.distantPast
+    private var extras = WatchExtras()
 
     override private init() {
         session = WCSession.isSupported() ? .default : nil
@@ -16,7 +24,8 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
         session?.activate()
     }
 
-    func publish(lessons: [SchoolLesson], language: String, exam: WatchExam? = nil) {
+    func publish(lessons: [SchoolLesson], language: String, extras newExtras: WatchExtras? = nil) {
+        if let newExtras { extras = newExtras }
         let grouped = Dictionary(grouping: lessons, by: \.date)
         let days = grouped.keys.sorted().compactMap { number -> WatchDay? in
             let date = String(format: "%04d-%02d-%02d", number / 10000, number / 100 % 100, number % 100)
@@ -34,20 +43,21 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
             }
             return WatchDay(date: date, lessons: rows)
         }
-        enqueue(days: Array(days.prefix(7)), language: language, exam: exam)
+        enqueue(days: Array(days.prefix(7)), language: language)
     }
 
     func clear(language: String) {
+        extras = WatchExtras()
         enqueue(days: [], language: language)
     }
 
-    private func enqueue(days: [WatchDay], language: String, exam: WatchExam? = nil) {
+    private func enqueue(days: [WatchDay], language: String) {
         let timestamp = max(Date(), lastTimestamp.addingTimeInterval(0.002))
         lastTimestamp = timestamp
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let payload = WatchPayload(v: WatchPayload.version, at: formatter.string(from: timestamp),
-                                   lang: language, profile: nil, days: days, abs: nil, exam: exam, due: nil)
+                                   lang: language, profile: nil, days: days, abs: extras.abs, exam: extras.exam, due: extras.due)
         guard let data = try? JSONEncoder().encode(payload), data.count < 90_000,
               let text = String(data: data, encoding: .utf8) else { return }
         pendingPayload = text
