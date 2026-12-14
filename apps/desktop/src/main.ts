@@ -11,6 +11,7 @@ import type {
   DocumentSyncReport,
   CourseSection,
   EduDetail,
+  EduMaterial,
 } from "@schulpult/ui";
 
 const gateway: SchoolGateway = {
@@ -39,6 +40,12 @@ const gateway: SchoolGateway = {
   disconnectEduvidual: () => invoke<void>("disconnect_eduvidual"),
   courseContents: (id: number) =>
     invoke<CourseSection[]>("course_contents", { id }),
+  eduCourseFiles: (id: number) =>
+    invoke<EduMaterial[]>("edu_course_files", { id }),
+  eduFile: async (courseId, moduleId, index) =>
+    new Uint8Array(
+      await invoke<ArrayBuffer>("edu_file", { courseId, moduleId, index }),
+    ),
   eduDetail: (kind: EduDetail, id: number) =>
     invoke<unknown>("edu_detail", { kind, id }),
   eduPostForum: (post) => invoke<void>("edu_post_forum", { post }),
@@ -55,6 +62,8 @@ const gateway: SchoolGateway = {
       keep,
       added: added.map((file) => [file.name, file.bytes]),
     }),
+  eduClearFiles: (courseId, assignmentId) =>
+    invoke<void>("edu_clear_files", { courseId, assignmentId }),
   eduSubmit: (courseId, assignmentId, expectedStatement) =>
     invoke<void>("edu_submit", { courseId, assignmentId, expectedStatement }),
   syncDocuments: () => invoke<DocumentSyncReport | null>("sync_documents"),

@@ -853,6 +853,42 @@
               <p *ngIf="!courseBusy && !courseError && !courseSections.length">
                 {{ t.courseEmpty }}
               </p>
+              <section *ngIf="courseFiles.length">
+                <h3>{{ t.materialsTitle }}</h3>
+                <p *ngIf="fileError" role="alert">
+                  {{ eduOffline ? t.materialNeedsOnline : t.materialFailed }}
+                </p>
+                <article *ngFor="let file of courseFiles">
+                  <strong>{{ file.name }}</strong>
+                  <p>
+                    {{ fileSize(file.size) }}
+                    <span *ngIf="isFileSaved(file)"> · {{ t.materialSaved }}</span>
+                  </p>
+                  <button
+                    type="button"
+                    (click)="openMaterial(file)"
+                    [disabled]="!!fileBusy"
+                  >
+                    {{ t.materialOpen }}
+                  </button>
+                  <button
+                    type="button"
+                    *ngIf="!isFileSaved(file)"
+                    (click)="saveMaterial(file)"
+                    [disabled]="!!fileBusy"
+                  >
+                    {{ t.materialSave }}
+                  </button>
+                  <button
+                    type="button"
+                    *ngIf="isFileSaved(file)"
+                    (click)="removeMaterial(file)"
+                    [disabled]="!!fileBusy"
+                  >
+                    {{ t.materialRemove }}
+                  </button>
+                </article>
+              </section>
               <section *ngFor="let section of courseSections">
                 <h3>{{ section.title || t.noTitle }}</h3>
                 <p *ngIf="section.description">{{ section.description }}</p>

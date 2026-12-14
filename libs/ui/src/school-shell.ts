@@ -9,6 +9,11 @@ import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
 import { PersonalWorkspace } from "./personal-workspace";
+import {
+  EduFileStore,
+  indexedDbKv,
+  type FileKv,
+} from "./edu-files";
 import { validAbsenceReport } from "./absence-validation";
 import {
   buildExcuseHtml,
@@ -27,6 +32,7 @@ import { FormsModule } from "@angular/forms";
 import {
   SCHOOL_GATEWAY,
   AbsenceReport,
+  EduMaterial,
   SchoolGateway,
   SchoolItem,
   CourseSection,
@@ -215,6 +221,13 @@ const words = {
     courseEmpty: "Keine Kursinhalte vorhanden.",
     courseError: "Kursinhalte konnten nicht geladen werden.",
     courseRetry: "Erneut versuchen",
+    materialsTitle: "Dateien",
+    materialOpen: "Öffnen",
+    materialSave: "Offline speichern",
+    materialSaved: "Offline gespeichert",
+    materialRemove: "Offline-Kopie entfernen",
+    materialFailed: "Die Datei konnte nicht geladen werden.",
+    materialNeedsOnline: "Zum Laden ist eine Verbindung nötig.",
     eduButton: "Eduvidual verbinden",
     preferences: "Darstellung und Sprache",
     accentColor: "Akzentfarbe",
@@ -428,6 +441,13 @@ const words = {
     courseEmpty: "No course contents available.",
     courseError: "Could not load course contents.",
     courseRetry: "Try again",
+    materialsTitle: "Files",
+    materialOpen: "Open",
+    materialSave: "Save offline",
+    materialSaved: "Saved offline",
+    materialRemove: "Remove offline copy",
+    materialFailed: "The file could not be loaded.",
+    materialNeedsOnline: "A connection is needed to download it.",
     eduButton: "Connect Eduvidual",
     preferences: "Appearance and language",
     accentColor: "Accent color",
@@ -546,6 +566,12 @@ export class SchoolShell {
   eduRestoreAttempted = false;
   eduLastSync: Date | null = null;
   private eduCache?: EduvidualCache;
+  private eduProfile = "";
+  private fileKv?: FileKv | null;
+  courseFiles: EduMaterial[] = [];
+  savedFiles = new Set<string>();
+  fileBusy = "";
+  fileError = false;
   eduDrafts?: EduDraftStore;
   /** Saved Eduvidual data is open without a WebUntis session. */
   eduOnly = false;
@@ -906,6 +932,7 @@ export class SchoolShell {
     const saved = this.savedEdu;
     if (!saved || this.busy || this.connected) return;
     const storage = this.localStorage();
+    this.eduProfile = saved.profile;
     this.eduCache = new EduvidualCache(saved.profile, storage);
     this.eduDrafts = new EduDraftStore(saved.profile, storage);
     this.eduOnly = true;
@@ -1222,6 +1249,7 @@ export class SchoolShell {
       /* Local memory remains available. */
     }
     this.workspace = new PersonalWorkspace(id, storage);
+    this.eduProfile = id;
     this.eduCache = new EduvidualCache(id, storage);
     this.eduDrafts = new EduDraftStore(id, storage);
     if (this.syncConnected) void this.syncSettings();
@@ -1538,6 +1566,7 @@ export class SchoolShell {
     try {
       try {
         this.eduCache?.clear();
+        await this.fileStore()?.clearProfile().catch(() => undefined);
       } finally {
         await this.gateway.disconnectEduvidual();
       }
@@ -1677,6 +1706,7 @@ export class SchoolShell {
     this.courseSaved = undefined;
     this.courseBusy = true;
     this.loadEduGroups(Number(course.id), request);
+    void this.loadCourseFiles(course, request);
     try {
       if (this.eduOffline) throw new Error("offline");
       const sections = await this.gateway.courseContents(Number(course.id));
@@ -1716,10 +1746,104 @@ export class SchoolShell {
       this.changeDetector.markForCheck();
     }
   }
+  private fileStore(): EduFileStore | undefined {
+    if (this.fileKv === undefined)
+      this.fileKv = indexedDbKv(this.document.defaultView?.indexedDB) ?? null;
+    return this.fileKv && this.eduProfile && this.eduAccount
+      ? new EduFileStore(this.fileKv, this.eduProfile, this.eduAccount)
+      : undefined;
+  }
+  private async loadCourseFiles(course: SchoolItem, request: number) {
+    const id = Number(course.id);
+    this.courseFiles = [];
+    this.savedFiles = new Set();
+    this.fileError = false;
+    let files: EduMaterial[] | undefined;
+    try {
+      if (this.eduOffline || !this.gateway.eduCourseFiles) throw new Error("offline");
+      files = await this.gateway.eduCourseFiles(id);
+      this.eduCache?.save(
+        this.eduAccount,
+        "files",
+        files.map((f) => ({ ...f, name: cacheEduText(f.name), mime: cacheEduText(f.mime) })),
+        String(id),
+      );
+    } catch {
+      files = this.eduCache?.load(this.eduAccount, "files", String(id))?.value;
+    }
+    const saved = await this.fileStore()?.saved(id).catch(() => new Set<string>());
+    if (request !== this.courseRequest) return;
+    this.courseFiles = (files ?? []).map((f) => ({ ...f, name: this.eduText(f.name) }));
+    this.savedFiles = saved ?? new Set();
+    this.changeDetector.markForCheck();
+  }
+  isFileSaved(file: EduMaterial) {
+    return this.savedFiles.has(`${file.moduleId}:${file.index}`);
+  }
+  fileSize(bytes: number) {
+    return bytes >= 1048576
+      ? `${(bytes / 1048576).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} kB`;
+  }
+  /** Opens the file, from the offline copy when there is one. */
+  async openMaterial(file: EduMaterial) {
+    await this.materialAction(file, "open");
+  }
+  async saveMaterial(file: EduMaterial) {
+    await this.materialAction(file, "save");
+  }
+  async removeMaterial(file: EduMaterial) {
+    const course = this.selectedCourse;
+    if (!course) return;
+    await this.fileStore()?.remove(Number(course.id), file).catch(() => undefined);
+    this.savedFiles.delete(`${file.moduleId}:${file.index}`);
+    this.changeDetector.markForCheck();
+  }
+  private async materialAction(file: EduMaterial, action: "open" | "save") {
+    const course = this.selectedCourse;
+    if (!course || this.fileBusy) return;
+    const courseId = Number(course.id);
+    const request = this.courseRequest;
+    this.fileBusy = `${file.moduleId}:${file.index}`;
+    this.fileError = false;
+    try {
+      const store = this.fileStore();
+      let bytes = (await store?.get(courseId, file).catch(() => undefined))?.bytes;
+      if (!bytes) {
+        if (this.eduOffline || !this.gateway.eduFile) throw new Error("offline");
+        bytes = await this.gateway.eduFile(courseId, file.moduleId, file.index);
+        if (request !== this.courseRequest) return;
+        if (action === "save") {
+          await store?.put(courseId, file, bytes);
+          this.savedFiles.add(`${file.moduleId}:${file.index}`);
+        }
+      }
+      if (action === "open") this.showMaterial(file, bytes);
+    } catch {
+      this.fileError = true;
+    } finally {
+      this.fileBusy = "";
+      this.changeDetector.markForCheck();
+    }
+  }
+  private showMaterial(file: EduMaterial, bytes: Uint8Array) {
+    const doc = this.document;
+    const url = URL.createObjectURL(
+      new Blob([bytes as BlobPart], { type: file.mime || "application/octet-stream" }),
+    );
+    const link = doc.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    link.rel = "noopener";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
   closeCourse() {
     ++this.courseRequest;
     this.selectedCourse = null;
     this.courseSections = [];
+    this.courseFiles = [];
+    this.savedFiles = new Set();
     this.eduGroups = [];
     ++this.eduDetailRequest;
     this.eduDetailRows = [];

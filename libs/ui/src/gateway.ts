@@ -83,6 +83,16 @@ export interface EduFileAdd {
   bytes: number[];
 }
 
+/** One downloadable file of a course module. The URL stays inside the gateway. */
+export interface EduMaterial {
+  moduleId: number;
+  /** Position among the file entries of the module. */
+  index: number;
+  name: string;
+  size: number;
+  mime: string;
+}
+
 export interface EduForumPost {
   kind: "topic" | "reply";
   scopeId: number;
@@ -113,6 +123,9 @@ export interface SchoolGateway {
   disconnectEduvidual?(): Promise<void>;
   courseContents(id: number): Promise<CourseSection[]>;
   eduDetail(kind: EduDetail, id: number): Promise<unknown>;
+  eduCourseFiles?(courseId: number): Promise<EduMaterial[]>;
+  /** Raw file content, at most 25 MiB. */
+  eduFile?(courseId: number, moduleId: number, index: number): Promise<Uint8Array>;
   eduPostForum(post: EduForumPost): Promise<void>;
   eduNotifications(): Promise<unknown>;
   eduMarkRead(id: number): Promise<void>;
@@ -124,6 +137,8 @@ export interface SchoolGateway {
   eduAddFirstFile?(courseId: number, assignmentId: number, name: string, bytes: number[]): Promise<void>;
   /** Final file list: kept existing names plus new files. Never submits. */
   eduSetFiles?(courseId: number, assignmentId: number, keep: string[], added: EduFileAdd[]): Promise<void>;
+  /** Removes all files of the draft, including the last one. Never submits. */
+  eduClearFiles?(courseId: number, assignmentId: number): Promise<void>;
   eduSubmit(
     courseId: number,
     assignmentId: number,
