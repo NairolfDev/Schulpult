@@ -78,9 +78,9 @@ internal object NativeProfileSync {
         after.put("_nativeEditedAt", times)
     }
 
-    fun read(document: JSONObject): Map<String, Entry> {
+    fun read(document: JSONObject, accept: (String) -> Boolean = ::isField): Map<String, Entry> {
         val fields = document.optJSONObject("fields") ?: return emptyMap()
-        return fields.keys().asSequence().filter(::isField).mapNotNull { key ->
+        return fields.keys().asSequence().filter(accept).mapNotNull { key ->
             val f = fields.optJSONObject(key)?.optJSONObject("mapValue")?.optJSONObject("fields") ?: return@mapNotNull null
             val raw = f.optJSONObject("t")?.opt("integerValue") as? String ?: return@mapNotNull null
             val time = raw.toLongOrNull()?.takeIf { it in -9007199254740991L..9007199254740991L } ?: return@mapNotNull null
@@ -89,8 +89,8 @@ internal object NativeProfileSync {
             key to Entry(time, value)
         }.toMap()
     }
-    fun commit(name: String, document: JSONObject, merged: Map<String, Entry>, remote: Map<String, Entry>): JSONObject? {
-        val changed = merged.filter { isField(it.key) && remote[it.key] != it.value }.toSortedMap()
+    fun commit(name: String, document: JSONObject, merged: Map<String, Entry>, remote: Map<String, Entry>, accept: (String) -> Boolean = ::isField): JSONObject? {
+        val changed = merged.filter { accept(it.key) && remote[it.key] != it.value }.toSortedMap()
         if (changed.isEmpty()) return null
         val fields = JSONObject(); val paths = JSONArray()
         changed.forEach { (key, entry) ->

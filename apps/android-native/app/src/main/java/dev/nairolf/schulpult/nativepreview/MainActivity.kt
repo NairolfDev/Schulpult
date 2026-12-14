@@ -91,7 +91,7 @@ private data class Copy(val english: Boolean) {
 }
 
 private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
-private enum class SchoolSection { TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, SEARCH }
+private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, SEARCH }
 
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -166,7 +166,12 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var keepLogin by remember { mutableStateOf(false) }
     var background by remember { mutableStateOf(PlatformHooks.backgroundEnabled(context)) }
     var wearTransfer by remember { mutableStateOf(PlatformHooks.wearTransferEnabled(context)) }
-    var section by remember { mutableStateOf(SchoolSection.TIMETABLE) }
+    var section by remember { mutableStateOf(SchoolSection.HOME) }
+    var homeRevision by remember { mutableIntStateOf(0) }
+    val homeCards = remember(preferences) { NativeHomeCards(object : NativeHomeCards.Storage {
+        override fun read() = preferences.getString("homeCardsSync", null)
+        override fun write(value: String) { preferences.edit().putString("homeCardsSync", value).apply() }
+    }) }
     var week by remember { mutableStateOf(currentWeek()) }
     var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var courses by remember { mutableStateOf<List<SchoolEntry>?>(null) }
@@ -227,6 +232,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 val sentLanguage = language
                 val syncedLanguage = firebase.sync(sentLanguage)
                 if (language == sentLanguage) applyLanguage(syncedLanguage)
+                if (homeCards.applyMerged(firebase.syncProfile(user, "settings", homeCards.entries(), NativeHomeCards::accepts))) homeRevision++
                 if (stores != null && activeSyncStores === stores && syncUid == user) {
                     val snapshot = stores.prepare()
                     val merged = firebase.syncProfile(user, stores.profileId, snapshot.entries)
@@ -521,6 +527,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 }
             } else {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+                    TextButton(onClick = { section = SchoolSection.HOME }, enabled = !busy) { Text(text("Start", "Home")) }
                     TextButton(onClick = { section = SchoolSection.TIMETABLE }, enabled = !busy) {
                         Text(text("Stundenplan", "Timetable"))
                     }
@@ -566,7 +573,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         connected = false
                         courses = null
                         lessons = emptyList()
-                        section = SchoolSection.TIMETABLE
+                        section = SchoolSection.HOME
                         error = ""
                         scope.launch {
                             try {
@@ -580,7 +587,18 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }) { Text(text("Abmelden", "Sign out")) }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (section == SchoolSection.SEARCH) {
+                if (section == SchoolSection.HOME) {
+                    val content = remember(lessons, reminderLessons, reminderRefresh, plannerRevision, profileStores, english) {
+                        NativeHome.build(
+                            lessons + reminderLessons, ModuleSnapshots.load(context, "exams")?.optJSONArray("items"), ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
+                            profileStores?.planner?.snapshot()?.optJSONArray("homeworkDone")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty(),
+                            java.time.LocalDateTime.now(), english,
+                        )
+                    }
+                    NativeHomeScreen(homeCards, content, english, homeRevision, onOpen = { target ->
+                        section = when (target) { "courses" -> SchoolSection.COURSES; "absences" -> SchoolSection.ABSENCES; else -> SchoolSection.TIMETABLE }
+                    }, onChanged = ::requestSync)
+                } else if (section == SchoolSection.SEARCH) {
                     profileStores?.let { stores ->
                         val sources = remember(stores, lessons, courses, plannerRevision, syncedRevision, english) {
                             NativeSearch.Sources(
