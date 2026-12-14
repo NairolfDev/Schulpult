@@ -1,0 +1,141 @@
+package dev.nairolf.schulpult.nativepreview
+
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import org.json.JSONArray
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+
+@Composable
+internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Credentials, online: Boolean, english: Boolean) {
+    val context = LocalContext.current
+    val today = LocalDate.now()
+    val preferences = remember(context) { context.getSharedPreferences("native_settings", Context.MODE_PRIVATE) }
+    val profile = remember(credentials) { NativeProfileSync.profileId(credentials.server, credentials.school, credentials.username) }
+    fun t(de: String, en: String) = if (english) en else de
+    val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(if (english) Locale.UK else Locale.GERMANY)
+    val cached = remember(credentials) { ModuleSnapshots.load(context, "absence_ledger") }
+    var rows by remember(credentials) { mutableStateOf(cached?.optJSONArray("items")) }
+    var basis by remember(credentials) { mutableStateOf(ModuleSnapshots.load(context, "absence_calendar")?.optJSONArray("items")?.optJSONObject(0)) }
+    var fromCache by remember(credentials) { mutableStateOf(rows != null) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var filter by remember { mutableStateOf<NativeAbsenceStats.Status?>(null) }
+    var limit by remember(profile) { mutableIntStateOf(preferences.getInt("absenceThresholdHours:$profile", 32)) }
+    var deadlineDays by remember(profile) { mutableIntStateOf(preferences.getInt("excuseDeadlineDays:$profile", 7)) }
+    var showSettings by remember { mutableStateOf(false) }
+
+    LaunchedEffect(credentials, online, refresh) {
+        if (!online) return@LaunchedEffect
+        loading = true
+        failed = false
+        try {
+            val result = repository.modules(today, absenceOnly = true)
+            val records = result["absence_ledger"]
+            if (records == null) {
+                failed = true
+                fromCache = rows != null
+                return@LaunchedEffect
+            }
+            ModuleSnapshots.save(context, credentials, result)
+            rows = records
+            basis = result["absence_calendar"]?.optJSONObject(0)
+            fromCache = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+            fromCache = rows != null
+        } finally { loading = false }
+    }
+
+    val calendar = NativeAbsenceStats.calendar(today, basis?.optJSONObject("year"), basis?.optJSONArray("grid"), basis?.optJSONArray("holidays"))
+    val displayed = NativeAbsenceStats.entries(rows ?: JSONArray()).filter { it.start in calendar.start..calendar.end }
+        .map { it to NativeAbsenceStats.units(it, calendar) }
+    fun label(status: NativeAbsenceStats.Status) = when (status) {
+        NativeAbsenceStats.Status.OPEN -> t("Offen", "Open")
+        NativeAbsenceStats.Status.EXCUSED -> t("Entschuldigt", "Excused")
+        NativeAbsenceStats.Status.UNKNOWN -> t("Status unbekannt", "Unknown status")
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Text(t("Fehlzeiten", "Absences"), style = MaterialTheme.typography.headlineSmall)
+            Text("${calendar.start.format(format)} – ${calendar.end.format(format)}")
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (fromCache) Text(t("Gespeicherter Stand", "Saved snapshot"))
+            if (rows == null || failed) Text(t("Fehlzeiten sind derzeit nicht verfügbar.", "Absences are currently unavailable."))
+            Row {
+                TextButton(onClick = { refresh++ }, enabled = online && !loading) { Text(t("Aktualisieren", "Refresh")) }
+                TextButton(onClick = { showSettings = true }) { Text(t("Grenze und Frist", "Limit and deadline")) }
+            }
+        }
+        if (rows != null) {
+            item {
+                val open = displayed.filter { it.first.status == NativeAbsenceStats.Status.OPEN }.sumOf { it.second }
+                val excused = displayed.filter { it.first.status == NativeAbsenceStats.Status.EXCUSED }.sumOf { it.second }
+                val unknown = displayed.filter { it.first.status == NativeAbsenceStats.Status.UNKNOWN }.sumOf { it.second }
+                Text(t("Unentschuldigte Fehlstunden", "Unexcused class periods") + " · $open / $limit", color = if (open >= limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                Text(t("Entschuldigte Fehlstunden", "Excused class periods") + " · $excused")
+                if (unknown > 0) Text(t("Fehlstunden mit unbekanntem Status", "Class periods with unknown status") + " · $unknown")
+                if (calendar.yearFallback) Text(t("Geschätztes Schuljahr", "Estimated school year"), style = MaterialTheme.typography.bodySmall)
+                if (calendar.slots.isEmpty()) Text(t("Fehlstunden geschätzt: 50 Minuten zwischen 8 und 17 Uhr.", "Class periods estimated in 50-minute units between 08:00 and 17:00."), style = MaterialTheme.typography.bodySmall)
+                if (calendar.holidaysMissing) Text(t("Ferientermine fehlen beim Berechnen.", "School holidays are unavailable for this calculation."), style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (status in listOf(null, NativeAbsenceStats.Status.OPEN, NativeAbsenceStats.Status.EXCUSED)) {
+                        FilterChip(selected = status == filter, onClick = { filter = status }, label = { Text(status?.let(::label) ?: t("Alle", "All")) })
+                    }
+                }
+            }
+            val filtered = displayed.filter { filter == null || it.first.status == filter }
+            if (filtered.isEmpty()) item { Text(t("Keine Einträge", "No entries")) }
+            items(filtered) { (entry, units) ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        val range = if (entry.start == entry.end) entry.start.format(format) else "${entry.start.format(format)} – ${entry.end.format(format)}"
+                        Text(range, style = MaterialTheme.typography.titleMedium)
+                        Text("${label(entry.status)} · $units")
+                        if (entry.reason.isNotBlank()) Text(entry.reason)
+                        if (entry.note.isNotBlank()) Text(entry.note)
+                        if (entry.status == NativeAbsenceStats.Status.OPEN) {
+                            val until = entry.deadline ?: entry.end.plusDays(deadlineDays.toLong())
+                            val prefix = if (entry.deadline == null) t("Geschätzte Frist", "Estimated deadline") else t("Frist", "Deadline")
+                            Text("$prefix · ${until.format(format)}", color = if (until.isBefore(today)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showSettings) {
+        var proposedLimit by remember { mutableStateOf(limit.toString()) }
+        var proposedDays by remember { mutableStateOf(deadlineDays.toString()) }
+        val hours = proposedLimit.toIntOrNull()?.takeIf { it in 1..500 }
+        val days = proposedDays.toIntOrNull()?.takeIf { it in 1..60 }
+        AlertDialog(onDismissRequest = { showSettings = false }, title = { Text(t("Grenze und Frist", "Limit and deadline")) }, text = {
+            Column {
+                OutlinedTextField(proposedLimit, { proposedLimit = it }, label = { Text(t("Fehlstundengrenze (1–500)", "Class period limit (1–500)")) }, singleLine = true)
+                OutlinedTextField(proposedDays, { proposedDays = it }, label = { Text(t("Entschuldigungsfrist (1–60 Tage)", "Excuse deadline (1–60 days)")) }, singleLine = true)
+            }
+        }, confirmButton = {
+            TextButton(enabled = hours != null && days != null, onClick = {
+                if (hours != null && days != null) {
+                    limit = hours; deadlineDays = days
+                    preferences.edit().putInt("absenceThresholdHours:$profile", limit).putInt("excuseDeadlineDays:$profile", deadlineDays).apply()
+                    showSettings = false
+                }
+            }) { Text(t("Speichern", "Save")) }
+        }, dismissButton = { TextButton(onClick = { showSettings = false }) { Text(t("Abbrechen", "Cancel")) } })
+    }
+}

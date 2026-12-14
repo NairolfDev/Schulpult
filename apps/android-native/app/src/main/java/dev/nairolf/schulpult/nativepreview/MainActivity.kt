@@ -80,7 +80,7 @@ private data class Copy(val english: Boolean) {
 }
 
 private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
-private enum class SchoolSection { TIMETABLE, COURSES, PLANNER, GRADES }
+private enum class SchoolSection { TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES }
 
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -494,6 +494,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     TextButton(onClick = { section = SchoolSection.GRADES }, enabled = !busy) {
                         Text(text("Noten", "Grades"))
                     }
+                    TextButton(onClick = { section = SchoolSection.ABSENCES }, enabled = !busy) {
+                        Text(text("Fehlzeiten", "Absences"))
+                    }
                     TextButton(enabled = !busy, onClick = {
                         profile?.let { cache.clear(it) }
                         disconnectEduvidual()
@@ -543,6 +546,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     profileStores?.let { stores ->
                         NativeGradeBookScreen(stores.book, english, syncedRevision, ::requestSync)
                     }
+                } else if (section == SchoolSection.ABSENCES) {
+                    profile?.let { NativeAbsenceScreen(repository, it, authenticated, english) }
                 } else if (section == SchoolSection.COURSES) {
                     if (!eduConnected) {
                         if (eduFailed) Text(

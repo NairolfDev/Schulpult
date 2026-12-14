@@ -148,11 +148,18 @@ class SchoolRepository {
         SchoolParsers.lessons(rpc("getTimetable",JSONObject().put("options",options)) as? JSONArray ?: JSONArray())
     }
     /** Optional REST modules are fetched independently. A null result means unavailable, not empty. */
-    suspend fun modules(today: LocalDate): Map<String, JSONArray?> = withContext(Dispatchers.IO) {
+    suspend fun modules(today: LocalDate, absenceOnly: Boolean = false): Map<String, JSONArray?> = withContext(Dispatchers.IO) {
         val c = credentials ?: error("Not connected")
         val format = DateTimeFormatter.BASIC_ISO_DATE
         val dates = mapOf("startDate" to today.format(format), "endDate" to today.plusMonths(6).format(format))
-        val schoolYear = LocalDate.of(if (today.monthValue >= 9) today.year else today.year - 1, 9, 1)
+        val defaultYear = LocalDate.of(if (today.monthValue >= 9) today.year else today.year - 1, 9, 1)
+        fun calendarData(method: String): Any? = try {
+            rpc(method, JSONObject())
+        } catch (_: Exception) { null }
+        val schoolYear = if (absenceOnly) calendarData("getCurrentSchoolyear") as? JSONObject else null
+        val grid = if (absenceOnly) calendarData("getTimegridUnits") as? JSONArray else null
+        val holidays = if (absenceOnly) calendarData("getHolidays") as? JSONArray else null
+        val calendar = NativeAbsenceStats.calendar(today, schoolYear, grid, holidays)
         fun rest(path: String, params: Map<String, String>): HttpResult {
             val query = params.entries.joinToString("&") { "${encoded(it.key)}=${encoded(it.value)}" }
             fun call(): HttpResult {
@@ -169,13 +176,19 @@ class SchoolRepository {
             val result = rest(path, params)
             if (result.status !in 200..299) null else ModuleParsers.records(result.text, keys)
         } catch (_: Exception) { null }
-        val exams = fetch("exams", dates + mapOf("klasseId" to "-1", "withGrades" to "true") + (if (personId > 0) mapOf("studentId" to personId.toString()) else emptyMap()), listOf("exams", "items", "rows"))
+        val exams = if (absenceOnly) null else fetch("exams", dates + mapOf("klasseId" to "-1", "withGrades" to "true") + (if (personId > 0) mapOf("studentId" to personId.toString()) else emptyMap()), listOf("exams", "items", "rows"))
         // Homework lesson-to-subject mappings require the complete response, handled separately below.
-        val homework = try {
+        val homework = if (absenceOnly) null else try {
             val result = rest("homeworks/lessons", dates)
             if (result.status !in 200..299) null else ModuleParsers.homework(result.text)
         } catch (_: Exception) { null }
-        val absences = if (personId <= 0) null else fetch("classreg/absences/students", mapOf("startDate" to schoolYear.format(format), "endDate" to today.format(format), "studentId" to personId.toString(), "excuseStatusId" to "-1"), listOf("absences", "items", "rows"))
+        val start = if (absenceOnly) calendar.start else defaultYear
+        val end = if (absenceOnly) maxOf(start, minOf(today, calendar.end)) else today
+        val absences = if (personId <= 0) null else fetch("classreg/absences/students", mapOf("startDate" to start.format(format), "endDate" to end.format(format), "studentId" to personId.toString(), "excuseStatusId" to "-1"), listOf("absences", "items", "rows"))
+        if (absenceOnly) {
+            val context = JSONObject().put("year", schoolYear).put("grid", grid).put("holidays", holidays)
+            return@withContext mapOf("absence_ledger" to absences, "absence_calendar" to JSONArray().put(context))
+        }
         mapOf("exams" to exams, "homework" to homework, "absences" to absences)
     }
     suspend fun eduLogin(username: String, password: String) {
