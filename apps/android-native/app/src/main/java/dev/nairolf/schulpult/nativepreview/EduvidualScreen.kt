@@ -26,11 +26,17 @@ private data class EduvidualPage(
 @Composable
 internal fun EduvidualScreen(
     repository: SchoolRepository,
-    courses: List<SchoolEntry>,
+    courses: List<SchoolEntry>?,
+    cache: EduvidualCache.Scope?,
+    coursesSavedAt: Instant?,
+    coursesLoading: Boolean,
+    coursesFailed: Boolean,
+    storageFailed: Boolean,
     english: Boolean,
+    onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    var history by remember(courses) { mutableStateOf(emptyList<EduvidualPage>()) }
+    var history by remember { mutableStateOf(emptyList<EduvidualPage>()) }
     val page = history.lastOrNull()
     fun t(de: String, en: String) = if (english) en else de
     fun push(next: EduvidualPage) { history = history + next }
@@ -38,21 +44,42 @@ internal fun EduvidualScreen(
     BackHandler(enabled = page != null) { back() }
 
     key(page) {
-        var rows by remember { mutableStateOf<List<EduvidualItem>?>(null) }
-        var submission by remember { mutableStateOf<EduvidualSubmission?>(null) }
-        var failure by remember { mutableStateOf<String?>(null) }
+        val savedRows = remember(page, cache) { page?.list?.let { cache?.activities(it, page.id) } }
+        val savedSubmission = remember(page, cache) { page?.assignment?.let { cache?.submission(page.id) } }
+        var rows by remember(page, cache) { mutableStateOf(savedRows?.value) }
+        var submission by remember(page, cache) { mutableStateOf(savedSubmission?.value) }
+        var loadedAt by remember(page, cache) { mutableStateOf(savedRows?.at ?: savedSubmission?.at) }
+        var stale by remember(page, cache) { mutableStateOf(loadedAt != null) }
+        var loading by remember { mutableStateOf(false) }
+        var failure by remember { mutableStateOf<DetailFailure?>(null) }
         var refresh by remember { mutableIntStateOf(0) }
-        LaunchedEffect(page, refresh, english) {
+        LaunchedEffect(page, cache, refresh) {
+            if (page == null || page.list == null && page.assignment == null) return@LaunchedEffect
             failure = null
+            loading = true
             try {
-                if (page?.list != null) rows = repository.eduActivities(page.list, page.id)
-                if (page?.assignment != null) submission = repository.eduSubmission(page.id)
+                if (page.list != null) {
+                    val loaded = repository.eduActivities(page.list, page.id)
+                    cache?.saveActivities(page.list, page.id, loaded)
+                    rows = loaded
+                }
+                if (page.assignment != null) {
+                    val loaded = repository.eduSubmission(page.id)
+                    cache?.saveSubmission(page.id, loaded)
+                    submission = loaded
+                }
+                loadedAt = Instant.now()
+                stale = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: EduvidualUnavailable) {
-                failure = t("Diese Funktion ist fÃ¼r dein Eduvidual-Konto nicht verfÃ¼gbar.", "This feature is unavailable for your Eduvidual account.")
+                stale = loadedAt != null
+                failure = DetailFailure.UNAVAILABLE
             } catch (_: Exception) {
-                failure = t("Eduvidual-Daten konnten nicht geladen werden.", "Could not load Eduvidual data.")
+                stale = loadedAt != null
+                failure = DetailFailure.LOADING
+            } finally {
+                loading = false
             }
         }
 
@@ -67,10 +94,22 @@ internal fun EduvidualScreen(
                     TextButton(onClick = {
                         push(EduvidualPage(t("Benachrichtigungen", "Notifications"), 0, EduvidualList.NOTIFICATIONS))
                     }) { Text(t("Benachrichtigungen", "Notifications")) }
+                    TextButton(onClick = onRefresh, enabled = !coursesLoading) { Text(t("Aktualisieren", "Refresh")) }
                     TextButton(onClick = onDisconnect) { Text(t("Eduvidual trennen", "Disconnect Eduvidual")) }
+                    if (coursesLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    coursesSavedAt?.let { SavedAt(it, english) }
+                    if (storageFailed) Text(
+                        t("Die Eduvidual-Anmeldung konnte nicht gespeichert werden.", "Could not save your Eduvidual sign-in."),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    if (coursesFailed) Text(
+                        t("Kurse konnten nicht aktualisiert werden.", "Could not refresh courses."),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    if (courses == null && !coursesLoading) Text(t("Kurse wurden noch nie geladen.", "Courses have never been loaded."))
                 }
-                if (courses.isEmpty()) item { Text(t("Keine Kurse gefunden.", "No courses found.")) }
-                items(courses, key = { it.id }) { course ->
+                if (courses?.isEmpty() == true) item { Text(t("Keine Kurse gefunden.", "No courses found.")) }
+                items(courses.orEmpty(), key = { it.id }) { course ->
                     Card(onClick = { push(EduvidualPage(course.title, course.id)) }, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
                             Text(course.title, style = MaterialTheme.typography.titleMedium)
@@ -109,13 +148,26 @@ internal fun EduvidualScreen(
                         }
                     }
                 }
-                if (failure != null) {
+                if (page.list != null || page.assignment != null) {
                     item {
-                        Text(failure.orEmpty(), color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { refresh++ }) { Text(t("Erneut versuchen", "Try again")) }
+                        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (stale) loadedAt?.let { SavedAt(it, english) }
+                        when (failure) {
+                            DetailFailure.UNAVAILABLE -> Text(
+                                t("Diese Funktion ist für dein Eduvidual-Konto nicht verfügbar.", "This feature is unavailable for your Eduvidual account."),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            DetailFailure.LOADING -> Text(
+                                t("Eduvidual-Daten konnten nicht geladen werden.", "Could not load Eduvidual data."),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            null -> Unit
+                        }
+                        if (failure != null && loadedAt == null) {
+                            Text(t("Diese Daten wurden noch nie geladen.", "This data has never been loaded."))
+                        }
+                        if (!loading) TextButton(onClick = { refresh++ }) { Text(t("Aktualisieren", "Refresh")) }
                     }
-                } else if ((page.list != null && rows == null) || (page.assignment != null && submission == null)) {
-                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
                 val data = rows
                 val list = page.list
@@ -141,6 +193,17 @@ internal fun EduvidualScreen(
             }
         }
     }
+}
+
+private enum class DetailFailure { UNAVAILABLE, LOADING }
+
+@Composable
+private fun SavedAt(at: Instant, english: Boolean) {
+    val date = eduvidualDate(at, english)
+    Text(
+        if (english) "Saved data · $date" else "Gespeicherte Daten · $date",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable

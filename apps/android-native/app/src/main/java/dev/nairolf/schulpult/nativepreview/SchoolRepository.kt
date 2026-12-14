@@ -12,6 +12,10 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.coroutineContext
 
 data class Lesson(val id: Long, val date: Int, val start: Int, val end: Int, val subject: String, val room: String, val teacher: String, val longName: String, val status: String)
 data class SchoolEntry(val title: String, val detail: String = "", val id: Long = 0)
@@ -43,6 +47,7 @@ private fun base(server: String): String {
     require(url.protocol == "https" && !url.host.isNullOrBlank() && url.userInfo == null && (url.path.isNullOrEmpty() || url.path == "/") && url.query == null && url.ref == null) { "Invalid server" }
     return "https://${url.authority}"
 }
+private class EduvidualInvalidToken : IllegalStateException()
 private data class HttpResult(val status: Int, val text: String, val cookies: List<String>)
 private fun request(url: String, body: String? = null, contentType: String? = null, headers: Map<String,String> = emptyMap()): HttpResult {
     val connection = URL(url).openConnection() as HttpURLConnection
@@ -60,7 +65,11 @@ class SchoolRepository {
     private var credentials: Credentials? = null
     private var cookie = ""; private var bearer: String? = null; private var personId = 0; private var personType = 5
     private data class EduvidualSession(val token: String, val userId: Long, val functions: Set<String>)
-    @Volatile private var eduvidual: EduvidualSession? = null
+    private class EduvidualConnection(val username: String, val password: String) {
+        val renewal = Mutex()
+        var session: EduvidualSession? = null
+    }
+    private var eduvidual: EduvidualConnection? = null
     private fun rpc(method: String, params: JSONObject, retry: Boolean = true): Any? {
         val c = credentials ?: error("Not connected")
         val r = request("${base(c.server)}/WebUntis/jsonrpc.do?school=${encoded(c.school)}", JSONObject().put("id","1").put("jsonrpc","2.0").put("method",method).put("params",params).toString(), headers=if(cookie.isNotEmpty()) mapOf("Cookie" to cookie) else emptyMap())
@@ -168,54 +177,82 @@ class SchoolRepository {
         val absences = if (personId <= 0) null else fetch("classreg/absences/students", mapOf("startDate" to schoolYear.format(format), "endDate" to today.format(format), "studentId" to personId.toString(), "excuseStatusId" to "-1"), listOf("absences", "items", "rows"))
         mapOf("exams" to exams, "homework" to homework, "absences" to absences)
     }
-    suspend fun eduLogin(username: String, password: String): List<SchoolEntry> {
-        val (session, courses) = withContext(Dispatchers.IO) {
-            val login = request(
-                "https://www.eduvidual.at/login/token.php",
-                form(mapOf("username" to username, "password" to password, "service" to "moodle_mobile_app")),
-                "application/x-www-form-urlencoded",
-            )
-            check(login.status == 200) { "Eduvidual login failed" }
-            val tokenResponse = JSONObject(login.text)
-            check(!tokenResponse.isNull("token")) { "Eduvidual login failed" }
-            val token = tokenResponse.getString("token")
-            check(token.isNotBlank()) { "Eduvidual login failed" }
-            val info = eduCall(token, "core_webservice_get_site_info") as JSONObject
-            val functions = info.optJSONArray("functions")
-            val names = (0 until (functions?.length() ?: 0)).mapNotNull { index ->
-                functions?.optJSONObject(index)?.optString("name")?.takeIf(String::isNotBlank)
-            }.toSet()
-            val session = EduvidualSession(token, info.optLong("userid"), names)
-            val courseFunction = "core_course_get_enrolled_courses_by_timeline_classification"
-            val items = mutableListOf<SchoolEntry>()
-            var offset = 0
-            for (pageNumber in 0 until 40) {
-                val page = eduCall(session, courseFunction, mapOf("classification" to "inprogress", "limit" to "50", "offset" to offset.toString())) as JSONObject
-                items += SchoolParsers.courses(page)
-                val next = page.optInt("nextoffset", -1)
-                if (page.getJSONArray("courses").length() == 0 || next <= offset) break
-                offset = next
-            }
-            session to items.distinctBy { it.id }
-        }
-        eduvidual = session
-        return courses
+    suspend fun eduLogin(username: String, password: String) {
+        eduvidual = EduvidualConnection(username, password)
+        eduRead { Unit }
     }
 
-    suspend fun eduActivities(list: EduvidualList, id: Long): List<EduvidualItem> = withContext(Dispatchers.IO) {
-        val session = eduvidual ?: throw EduvidualUnavailable()
-        if (list == EduvidualList.GRADES || list == EduvidualList.NOTIFICATIONS) {
-            if (session.userId <= 0) throw EduvidualUnavailable()
+    suspend fun eduCourses(): List<SchoolEntry> = eduRead { session ->
+        val courseFunction = "core_course_get_enrolled_courses_by_timeline_classification"
+        val items = mutableListOf<SchoolEntry>()
+        var offset = 0
+        repeat(40) {
+            coroutineContext.ensureActive()
+            val page = eduCall(
+                session, courseFunction,
+                mapOf("classification" to "inprogress", "limit" to "50", "offset" to offset.toString()),
+            ) as JSONObject
+            items += SchoolParsers.courses(page)
+            val next = page.optInt("nextoffset", -1)
+            if (page.getJSONArray("courses").length() == 0 || next <= offset) return@eduRead items.distinctBy { it.id }
+            offset = next
         }
+        error("Eduvidual course pagination did not finish")
+    }
+
+    private fun eduAuthenticate(username: String, password: String): EduvidualSession {
+        val login = request(
+            "https://www.eduvidual.at/login/token.php",
+            form(mapOf("username" to username, "password" to password, "service" to "moodle_mobile_app")),
+            "application/x-www-form-urlencoded",
+        )
+        check(login.status == 200) { "Eduvidual login failed" }
+        val tokenResponse = JSONObject(login.text)
+        check(!tokenResponse.isNull("token")) { "Eduvidual login failed" }
+        val token = tokenResponse.getString("token")
+        check(token.isNotBlank()) { "Eduvidual login failed" }
+        val info = eduCall(token, "core_webservice_get_site_info") as JSONObject
+        val functions = info.optJSONArray("functions")
+        val names = (0 until (functions?.length() ?: 0)).mapNotNull { index ->
+            functions?.optJSONObject(index)?.optString("name")?.takeIf(String::isNotBlank)
+        }.toSet()
+        val userId = info.optLong("userid")
+        check(userId > 0) { "Invalid Eduvidual account" }
+        return EduvidualSession(token, userId, names)
+    }
+
+    suspend fun eduActivities(list: EduvidualList, id: Long): List<EduvidualItem> = eduRead { session ->
         require(id > 0 || list == EduvidualList.NOTIFICATIONS)
         EduvidualActivities.parse(list, eduCall(session, list.function, list.parameters(id, session.userId)), id)
     }
 
-    suspend fun eduSubmission(id: Long): EduvidualSubmission = withContext(Dispatchers.IO) {
+    suspend fun eduSubmission(id: Long): EduvidualSubmission = eduRead { session ->
         require(id > 0)
-        val session = eduvidual ?: throw EduvidualUnavailable()
         val response = eduCall(session, "mod_assign_get_submission_status", mapOf("assignid" to id.toString())) as JSONObject
         EduvidualActivities.submission(response)
+    }
+
+    private suspend fun <T> eduRead(read: suspend (EduvidualSession) -> T): T {
+        val connection = eduvidual ?: throw EduvidualUnavailable()
+        suspend fun authenticate(expired: EduvidualSession? = null): EduvidualSession = connection.renewal.withLock {
+            check(eduvidual === connection)
+            val current = connection.session
+            if (current != null && current !== expired) return@withLock current
+
+            val session = withContext(Dispatchers.IO) { eduAuthenticate(connection.username, connection.password) }
+            check(eduvidual === connection && (expired == null || session.userId == expired.userId))
+            connection.session = session
+            session
+        }
+        val session = connection.session ?: authenticate()
+        val result = try {
+            withContext(Dispatchers.IO) { read(session) }
+        } catch (_: EduvidualInvalidToken) {
+            val renewed = authenticate(session)
+            withContext(Dispatchers.IO) { read(renewed) }
+        }
+        check(eduvidual === connection)
+        return result
     }
 
     private fun eduCall(session: EduvidualSession, function: String, parameters: Map<String, String>): Any {
@@ -226,11 +263,13 @@ class SchoolRepository {
     private fun eduCall(token: String, function: String, parameters: Map<String, String> = emptyMap()): Any {
         val fields = mapOf("wstoken" to token, "wsfunction" to function, "moodlewsrestformat" to "json") + parameters
         val response = request("https://www.eduvidual.at/webservice/rest/server.php", form(fields), "application/x-www-form-urlencoded")
+        if (response.status == 401) throw EduvidualInvalidToken()
         if (response.status == 403 || response.status == 404) throw EduvidualUnavailable()
         check(response.status in 200..299) { "Eduvidual request failed" }
         val value = JSONTokener(response.text).nextValue()
         if (value is JSONObject && (value.has("exception") || value.has("errorcode"))) {
             when (value.optString("errorcode")) {
+                "invalidtoken", "invalid_token" -> throw EduvidualInvalidToken()
                 "accessexception", "nopermissions", "webservice_access_exception" -> throw EduvidualUnavailable()
                 else -> error("Eduvidual request failed")
             }

@@ -36,6 +36,7 @@ import dev.nairolf.schulpult.nativepreview.platform.CalendarExport
 import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -127,6 +128,16 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var courses by remember { mutableStateOf<List<SchoolEntry>?>(null) }
     val cache = remember { WeeklyTimetableCache(context) }
+    val eduVault = remember { EduvidualVault(context) }
+    val eduCache = remember { EduvidualCache(context) }
+    var eduCacheScope by remember { mutableStateOf<EduvidualCache.Scope?>(null) }
+    var eduConnected by remember { mutableStateOf(false) }
+    var eduBusy by remember { mutableStateOf(false) }
+    var eduFailed by remember { mutableStateOf(false) }
+    var eduSaveFailed by remember { mutableStateOf(false) }
+    var eduLoadedAt by remember { mutableStateOf<Instant?>(null) }
+    var eduStale by remember { mutableStateOf(false) }
+    var eduJob by remember { mutableStateOf<Job?>(null) }
     var profile by remember { mutableStateOf<Credentials?>(null) }
     var authenticated by remember { mutableStateOf(false) }
     var cacheTime by remember { mutableStateOf<Instant?>(null) }
@@ -274,6 +285,72 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         try { loadWeek() } finally { busy = false }
     }
 
+    fun disconnectEduvidual() {
+        eduJob?.cancel()
+        eduJob = null
+        repository.eduDisconnect()
+        eduCacheScope?.invalidate()
+        profile?.let {
+            eduCache.clear(it)
+            eduVault.clear(it)
+        }
+        eduCacheScope = null
+        eduConnected = false
+        eduBusy = false
+        eduFailed = false
+        eduSaveFailed = false
+        eduLoadedAt = null
+        eduStale = false
+        courses = null
+    }
+
+    fun loadEduvidual(account: Pair<String, String>? = null, restoring: Boolean = false) {
+        val selected = profile ?: return
+        val storage = if (keepLogin && account != null) eduCache.scope(selected, account.first) else eduCacheScope
+        if (restoring) {
+            eduCacheScope = storage
+            storage?.courses()?.let {
+                courses = it.value
+                eduLoadedAt = it.at
+                eduStale = true
+            }
+            eduConnected = true
+        }
+        eduBusy = true
+        eduFailed = false
+        eduJob = scope.launch {
+            try {
+                if (account != null) {
+                    repository.eduLogin(account.first, account.second)
+                    if (!restoring && storage != null) {
+                        eduSaveFailed = runCatching { eduVault.save(selected, account.first, account.second) }.isFailure
+                    }
+                    eduCacheScope = storage?.takeUnless { eduSaveFailed }
+                    eduConnected = true
+                }
+                val loaded = repository.eduCourses()
+                eduCacheScope?.saveCourses(loaded)
+                courses = loaded
+                eduLoadedAt = Instant.now()
+                eduStale = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (!eduConnected) repository.eduDisconnect()
+                eduFailed = true
+                eduStale = eduLoadedAt != null
+            } finally {
+                eduBusy = false
+            }
+        }
+    }
+
+    LaunchedEffect(profile, keepLogin) {
+        val selected = profile ?: return@LaunchedEffect
+        if (!keepLogin) return@LaunchedEffect
+        eduVault.load(selected)?.let { loadEduvidual(it, restoring = true) }
+    }
+
     LaunchedEffect(lessonNotifications, connected, authenticated, week, lessons, cacheTime, loadFailed, english) {
         if (!lessonNotifications || !connected || !authenticated || week != currentWeek() || cacheTime != null || loadFailed) {
             LessonNotification.clear(context)
@@ -344,6 +421,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }
                     TextButton(enabled = !busy, onClick = {
                         profile?.let { cache.clear(it) }
+                        disconnectEduvidual()
                         profile = null
                         authenticated = false
                         cacheTime = null
@@ -380,34 +458,26 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 if (section == SchoolSection.PLANNER) {
                     profile?.let { NativePlannerScreen(it, english) }
                 } else if (section == SchoolSection.COURSES) {
-                    val loadedCourses = courses
-                    if (loadedCourses == null) {
-                        EduvidualLogin(text, busy) { username, password ->
-                            busy = true
-                            error = ""
-                            scope.launch {
-                                try {
-                                    courses = repository.eduLogin(username, password)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    error = text("Eduvidual konnte nicht verbunden werden.", "Could not connect to Eduvidual.")
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        }
+                    if (!eduConnected) {
+                        if (eduFailed) Text(
+                            text("Eduvidual konnte nicht verbunden werden.", "Could not connect to Eduvidual."),
+                            Modifier.padding(horizontal = 22.dp),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        EduvidualLogin(text, eduBusy) { username, password -> loadEduvidual(username to password) }
                     } else {
-                        EduvidualScreen(repository, loadedCourses, english) {
-                            repository.eduDisconnect()
-                            courses = null
-                        }
+                        EduvidualScreen(
+                            repository, courses, eduCacheScope, eduLoadedAt?.takeIf { eduStale },
+                            eduBusy, eduFailed, eduSaveFailed, english,
+                            onRefresh = { loadEduvidual() },
+                            onDisconnect = ::disconnectEduvidual,
+                        )
                     }
                 } else {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(text("Aktuelle Stunde anzeigen", "Show current lesson"))
-                            Text(text("Nur während die App läuft; endet automatisch.", "Only while the app is running; ends automatically."), style = MaterialTheme.typography.bodySmall)
+                            Text(text("Nur wÃƒÂ¤hrend die App lÃƒÂ¤uft; endet automatisch.", "Only while the app is running; ends automatically."), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked = lessonNotifications, onCheckedChange = { enabled ->
                             if (enabled && Build.VERSION.SDK_INT >= 33) {
@@ -446,7 +516,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         if (cacheTime != null) {
                             Text(text("Aktualisierung fehlgeschlagen.", "Refresh failed."), Modifier.padding(horizontal = 22.dp))
                         } else {
-                            Text(text("Aktualisierung fehlgeschlagen. Für diese Woche gibt es keinen gespeicherten Stand.", "Refresh failed. There is no saved snapshot for this week."), Modifier.padding(horizontal = 22.dp))
+                            Text(text("Aktualisierung fehlgeschlagen. FÃƒÂ¼r diese Woche gibt es keinen gespeicherten Stand.", "Refresh failed. There is no saved snapshot for this week."), Modifier.padding(horizontal = 22.dp))
                         }
                         TextButton(enabled = !busy, onClick = {
                             busy = true
@@ -470,7 +540,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }
                     }, onCalendar = { lesson ->
                         if (!exportLesson(context, lesson)) {
-                            error = text("Kalender konnte nicht geöffnet werden.", "Could not open the calendar.")
+                            error = text("Kalender konnte nicht geÃƒÂ¶ffnet werden.", "Could not open the calendar.")
                         }
                     })
                 }
@@ -511,7 +581,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     if (connected) {
                         HorizontalDivider()
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text("Vor der nächsten Stunde erinnern", "Remind me before class"), Modifier.weight(1f))
+                            Text(text("Vor der nÃƒÂ¤chsten Stunde erinnern", "Remind me before class"), Modifier.weight(1f))
                             Switch(checked = nextLessonReminders, onCheckedChange = { enabled ->
                                 if (enabled && Build.VERSION.SDK_INT >= 33) {
                                     nextLessonPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -537,8 +607,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }
                         HorizontalDivider()
                     }
-                    Text(text("Schulpult-Gerätesync", "Schulpult device sync"), style = MaterialTheme.typography.titleSmall)
-                    Text(text("Gleicht die Sprache mit deinen anderen Geräten ab.", "Syncs language with your other devices."))
+                    Text(text("Schulpult-GerÃƒÂ¤tesync", "Schulpult device sync"), style = MaterialTheme.typography.titleSmall)
+                    Text(text("Gleicht die Sprache mit deinen anderen GerÃƒÂ¤ten ab.", "Syncs language with your other devices."))
                     if (syncConnected) {
                         TextButton(onClick = ::syncLanguage, enabled = !syncBusy) { Text(text("Jetzt abgleichen", "Sync now")) }
                         TextButton(onClick = {
@@ -549,7 +619,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }, enabled = !syncBusy) { Text(text("Sync-Konto abmelden", "Sign out of sync")) }
                     } else {
                         SchoolField(syncEmail, { syncEmail = it }, text("E-Mail-Adresse", "Email address"), keyboardType = KeyboardType.Email, enabled = !syncBusy)
-                        SchoolField(syncPassword, { syncPassword = it }, text("Passwort für Schulpult-Sync", "Schulpult sync password"), secret = true, enabled = !syncBusy)
+                        SchoolField(syncPassword, { syncPassword = it }, text("Passwort fÃƒÂ¼r Schulpult-Sync", "Schulpult sync password"), secret = true, enabled = !syncBusy)
                         TextButton(onClick = {
                             syncBusy = true
                             syncStatus = null
@@ -582,7 +652,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             },
             confirmButton = {
                 TextButton(enabled = !syncBusy, onClick = { settingsVisible = false; syncPassword = "" }) {
-                    Text(text("Schließen", "Close"))
+                    Text(text("SchlieÃƒÅ¸en", "Close"))
                 }
             },
         )
@@ -616,7 +686,7 @@ private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean)
             }
             SchoolField(qr, { qr = it }, text("WebUntis-QR-Link", "WebUntis QR link"), secret = true, enabled = !busy)
             if (qr.isNotEmpty() && qrCredentials == null) {
-                Text(text("Der QR-Link ist ungültig.", "The QR link is invalid."), color = MaterialTheme.colorScheme.error)
+                Text(text("Der QR-Link ist ungÃƒÂ¼ltig.", "The QR link is invalid."), color = MaterialTheme.colorScheme.error)
             }
         } else {
             SchoolField(server, { server = it }, "Server", enabled = !busy)
@@ -639,7 +709,7 @@ private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean)
             password = ""
             qr = ""
             onLogin(login, keepLogin)
-        }) { Text(if (busy) text("Verbindung wird hergestellt …", "Connecting …") else text("Verbinden", "Connect")) }
+        }) { Text(if (busy) text("Verbindung wird hergestellt Ã¢â‚¬Â¦", "Connecting Ã¢â‚¬Â¦") else text("Verbinden", "Connect")) }
     }
 }
 
@@ -665,10 +735,10 @@ private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: 
     val date = DateTimeFormatter.ofPattern("EEE, d. MMM", text.locale)
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { onWeek(week.minusWeeks(1)) }, enabled = !busy) { Text("‹") }
+            OutlinedButton(onClick = { onWeek(week.minusWeeks(1)) }, enabled = !busy) { Text("Ã¢â‚¬Â¹") }
             Text(week.format(date))
             TextButton(onClick = { onWeek(currentWeek()) }, enabled = !busy) { Text(text("Heute", "Today")) }
-            OutlinedButton(onClick = { onWeek(week.plusWeeks(1)) }, enabled = !busy) { Text("›") }
+            OutlinedButton(onClick = { onWeek(week.plusWeeks(1)) }, enabled = !busy) { Text("Ã¢â‚¬Âº") }
         }
         TextButton(onClick = onExportWeek, enabled = !busy && lessons.any { it.status != "cancelled" }) {
             Text(text("Woche als Kalenderdatei speichern", "Save week as calendar file"))
@@ -683,9 +753,9 @@ private fun Timetable(text: Copy, week: LocalDate, lessons: List<Lesson>, busy: 
                         Text(lesson.subject.ifBlank { lesson.longName }, fontWeight = FontWeight.Bold)
                         val time = "%02d:%02d".format(Locale.ROOT, lesson.start / 100, lesson.start % 100)
                         val day = runCatching { LocalDate.parse(lesson.date.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
-                        Text(listOfNotNull(day?.format(date), time, lesson.room.ifBlank { null }).joinToString(" · "))
+                        Text(listOfNotNull(day?.format(date), time, lesson.room.ifBlank { null }).joinToString(" Ã‚Â· "))
                         if (lesson.status == "cancelled") Text(text("Entfallen", "Cancelled"))
-                        else TextButton(onClick = { onCalendar(lesson) }) { Text(text("In Kalender öffnen", "Open in calendar")) }
+                        else TextButton(onClick = { onCalendar(lesson) }) { Text(text("In Kalender ÃƒÂ¶ffnen", "Open in calendar")) }
                     }
                 }
             }
