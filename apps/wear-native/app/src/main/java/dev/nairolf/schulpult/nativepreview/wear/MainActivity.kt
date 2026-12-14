@@ -54,15 +54,17 @@ class MainActivity : ComponentActivity() {
 private fun Timetable(context: Context) {
     var payload by remember { mutableStateOf(WearPayload.load(context)) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var phone by remember { mutableStateOf(WearPayload.phoneConnected(context)) }
     DisposableEffect(context) {
         val prefs = context.getSharedPreferences(WearPayload.PREFS, Context.MODE_PRIVATE)
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == WearPayload.KEY) payload = WearPayload.load(context)
+            if (key == WearPayload.LINK) phone = WearPayload.phoneConnected(context)
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(20_000) } }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); PayloadListenerService.refreshLink(context); delay(20_000) } }
     val snapshot = payload
     val language = snapshot?.language ?: if (Locale.getDefault().language == "en") "en" else "de"
     val texts = WearTexts(language)
@@ -82,7 +84,7 @@ private fun Timetable(context: Context) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item { Text("Schulpult", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
-        if (snapshot == null) {
+        if (snapshot == null || snapshot.isCleared) {
             item { Text(texts.openPhone, textAlign = TextAlign.Center, color = Color.LightGray, fontSize = 12.sp) }
         } else if (snapshot.transferOff) {
             item { Text(texts.transferOff, textAlign = TextAlign.Center, color = Color.LightGray, fontSize = 12.sp) }
@@ -144,7 +146,7 @@ private fun Timetable(context: Context) {
                 }
             }
             snapshot.absence?.let { absence -> item { WearInfo(texts.absences, "${absence.hours} / ${absence.threshold}") } }
-            texts.note(snapshot.status(now))?.let { note -> item { Text(note, color = Color.LightGray, fontSize = 10.sp, textAlign = TextAlign.Center) } }
+            texts.note(snapshot.status(now, phone))?.let { note -> item { Text(note, color = Color.LightGray, fontSize = 10.sp, textAlign = TextAlign.Center) } }
         }
     }
 }

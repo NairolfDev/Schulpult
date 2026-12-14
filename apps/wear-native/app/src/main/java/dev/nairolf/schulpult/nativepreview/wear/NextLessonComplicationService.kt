@@ -114,20 +114,23 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
                 longText = when {
                     payload == null -> texts.openPhone
                     payload.transferOff -> texts.transferOff
+                    payload.isCleared -> texts.openPhone
                     else -> texts.noLessons
                 }
                 longTitle = "Schulpult"
                 description = longText
             }
         }
-        val saved = payload?.status(time) == WearStatus.STALE
+        val status = payload?.status(time, WearPayload.phoneConnected(this))
+        // Transfer off and cleared are already the main text; only saved/offline data gets a badge.
+        val badge = status?.takeIf { it == WearStatus.STALE || it == WearStatus.PHONE_OFFLINE }?.let(texts::badge)
         return when (type) {
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(plain(longText), plain(description))
-                .setTitle(plain(if (saved) texts.staleShort else longTitle))
+                .setTitle(plain(badge ?: longTitle))
                 .setMonochromaticImage(icon())
                 .setTapAction(tap)
                 .build()
-            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(shortText, plain(if (saved) "$description, ${texts.staleShort}" else description))
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(shortText, plain(if (badge != null) "$description, $badge" else description))
                 .apply { if (shortTitle.isNotEmpty()) setTitle(plain(shortTitle)) }
                 .setMonochromaticImage(icon())
                 .setTapAction(tap)

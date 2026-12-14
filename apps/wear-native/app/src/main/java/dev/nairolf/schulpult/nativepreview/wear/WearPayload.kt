@@ -33,7 +33,7 @@ data class WearExam(val day: LocalDate, val subject: String, val title: String)
 data class WearAbsence(val hours: Int, val threshold: Int)
 
 /** What the app, the tile and the complication tell about the data they show. */
-enum class WearStatus { CURRENT, STALE, TRANSFER_OFF }
+enum class WearStatus { CURRENT, STALE, TRANSFER_OFF, PHONE_OFFLINE }
 
 /** Current and next lesson at one moment. */
 data class WearNow(val current: WearLesson?, val next: WearLesson?)
@@ -73,11 +73,18 @@ class WearPayload(
             .take(limit)
 
     /** One status for every surface, so the app, tile and complication never disagree. */
-    fun status(now: Long): WearStatus = when {
+    fun status(now: Long, phoneConnected: Boolean? = null): WearStatus = when {
         transferOff -> WearStatus.TRANSFER_OFF
+        phoneConnected == false -> WearStatus.PHONE_OFFLINE
         isStale(now) -> WearStatus.STALE
         else -> WearStatus.CURRENT
     }
+
+    /**
+     * The phone sends an empty snapshot on sign-out or profile change (see PlatformHooks.clearWearTimetable).
+     * ponytail: a real snapshot with no lesson, exam, deadline and absence looks the same and also reads "open the phone".
+     */
+    val isCleared get() = !transferOff && lessons.isEmpty() && exam == null && deadline == null && absence == null
 
     fun isToday(epoch: Long, now: Long): Boolean = day(epoch) == day(now)
     fun isStale(now: Long): Boolean = epoch(generatedAt, zone)?.let { now - it >= 36 * 3_600_000L } ?: true
@@ -91,7 +98,12 @@ class WearPayload(
         /** Private file shared by the app, tile and complication. */
         const val PREFS = "schulpult_wear_native"
         const val KEY = "timetable_payload"
+        const val LINK = "phone_connected"
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+
+        /** Phone connection as last seen via NodeClient; null if never checked. */
+        fun phoneConnected(context: Context): Boolean? =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).takeIf { it.contains(LINK) }?.getBoolean(LINK, false)
 
         fun load(context: Context): WearPayload? =
             parse(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
@@ -188,11 +200,22 @@ class WearTexts(language: String) {
     val absences get() = if (de) "Unentschuldigte Fehlstunden" else "Unexcused class periods"
     val staleShort get() = if (de) "Gespeicherter Stand" else "Saved snapshot"
     val transferOff get() = if (de) "Übertragung am Handy ausgeschaltet." else "Transfer is turned off on the phone."
+    val phoneOffline get() = if (de) "Handy nicht verbunden. Gespeicherter Stand." else "Phone not connected. Saved snapshot."
+    val phoneOfflineShort get() = if (de) "Handy getrennt" else "Phone offline"
 
     /** Short note for a status; null when the data is current. */
     fun note(status: WearStatus): String? = when (status) {
         WearStatus.CURRENT -> null
         WearStatus.STALE -> stale
+        WearStatus.TRANSFER_OFF -> transferOff
+        WearStatus.PHONE_OFFLINE -> phoneOffline
+    }
+
+    /** Very short label for tile and complication; null when the data is current. */
+    fun badge(status: WearStatus): String? = when (status) {
+        WearStatus.CURRENT -> null
+        WearStatus.STALE -> staleShort
+        WearStatus.PHONE_OFFLINE -> phoneOfflineShort
         WearStatus.TRANSFER_OFF -> transferOff
     }
     val stale get() = if (de) "Gespeicherter Stand. Öffne Schulpult am Handy zum Aktualisieren." else "Saved snapshot. Open Schulpult on your phone to refresh."

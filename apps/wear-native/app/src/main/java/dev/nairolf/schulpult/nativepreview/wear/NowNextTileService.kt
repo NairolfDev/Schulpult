@@ -104,12 +104,12 @@ class NowNextTileService : TileService() {
                 column.addContent(title(next.label))
                 column.addContent(detail(listOf(next.room, texts.from(payload.time(next.start)))))
             }
-            else -> return empty("Schulpult", if (payload.lessons.isEmpty()) texts.noLessons else texts.openPhone)
+            else -> return empty("Schulpult", if (payload.lessons.isEmpty() && !payload.isCleared) texts.noLessons else texts.openPhone)
         }
         // The same note the app shows: saved data is marked as saved.
-        if (payload.status(now) == WearStatus.STALE) {
+        texts.badge(payload.status(now, WearPayload.phoneConnected(this)))?.let { badge ->
             column.addContent(gap(6f))
-            column.addContent(detail(listOf(texts.staleShort)))
+            column.addContent(detail(listOf(badge)))
         }
         return column.build()
     }
