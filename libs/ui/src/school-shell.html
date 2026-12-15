@@ -1388,6 +1388,17 @@
             <button type="button" class="text-button" *ngIf="!showShortcuts" (click)="showShortcuts = true">
               {{ t.shortcutsTitle }}
             </button>
+            <div class="setting-row">
+              <div>
+                <strong>{{ t.icsExport }}</strong>
+                <p>{{ t.icsHint }}</p>
+                <p *ngIf="icsStatus === 'busy'" role="status">{{ t.icsBusy }}</p>
+                <p *ngIf="icsStatus === 'done'" role="status">{{ t.icsDone(icsCount) }}</p>
+                <p *ngIf="icsStatus === 'empty'" role="status">{{ t.icsEmpty }}</p>
+                <p *ngIf="icsStatus === 'failed'" role="alert">{{ t.icsFailed }}</p>
+              </div>
+              <button type="button" class="secondary" (click)="exportCalendar()" [disabled]="icsStatus === 'busy'">{{ t.icsExport }}</button>
+            </div>
             <div class="setting-row" *ngIf="storage as st">
               <div>
                 <strong>{{ t.storageTitle }}</strong>

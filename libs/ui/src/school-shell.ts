@@ -16,6 +16,7 @@ import {
   type EduFeedback,
   type EduPostFile,
 } from "./edu-extras";
+import { buildIcs } from "./ics";
 import { eduErrorCode, eduSessionLost, browserStorageInfo, effectiveLimit, requestPersistence } from "./edu-session";
 import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
@@ -327,6 +328,12 @@ const words = {
       `Prüfung ${title} ${days === 0 ? "heute" : days === 1 ? "morgen" : `in ${days} Tagen`}`,
     reminderHomework: (title: string, days: number) =>
       `Hausübung ${title} fällig ${days === 0 ? "heute" : "morgen"}`,
+    icsExport: "Kalender exportieren (.ics)",
+    icsHint: "Prüfungen, Hausübungen und Eduvidual-Termine der nächsten vier Monate für deine Kalender-App.",
+    icsBusy: "Kalender wird erstellt …",
+    icsDone: (n: number) => `${n} Termine exportiert.`,
+    icsEmpty: "Keine Termine zum Exportieren.",
+    icsFailed: "Der Kalender konnte nicht erstellt werden.",
     storageTitle: "Offline-Speicher",
     storageUsed: (files: number, size: string, limit: string) =>
       `${files} Dateien, ${size} von höchstens ${limit}. Älteste Dateien werden zuerst entfernt.`,
@@ -734,6 +741,12 @@ const words = {
       `Exam ${title} ${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}`,
     reminderHomework: (title: string, days: number) =>
       `Homework ${title} due ${days === 0 ? "today" : "tomorrow"}`,
+    icsExport: "Export calendar (.ics)",
+    icsHint: "Exams, homework and Eduvidual events of the next four months for your calendar app.",
+    icsBusy: "Building the calendar …",
+    icsDone: (n: number) => `${n} events exported.`,
+    icsEmpty: "No events to export.",
+    icsFailed: "The calendar could not be created.",
     storageTitle: "Offline storage",
     storageUsed: (files: number, size: string, limit: string) =>
       `${files} files, ${size} of at most ${limit}. The oldest files are removed first.`,
@@ -1326,6 +1339,47 @@ export class SchoolShell {
       );
     } catch {
       /* The choice only applies to this run. */
+    }
+  }
+  icsStatus: "" | "busy" | "done" | "empty" | "failed" = "";
+  icsCount = 0;
+  /** Exams, homework and Eduvidual events of the next four months as an .ics file. */
+  async exportCalendar() {
+    if (this.icsStatus === "busy") return;
+    this.icsStatus = "busy";
+    try {
+      const today = new Date();
+      let summary = this.summary;
+      if (this.connected) {
+        const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 120);
+        try {
+          summary = mergeSummaries(summary, await this.gateway.week(this.stamp(today), this.stamp(end)));
+        } catch {
+          /* Offline: the loaded week still counts. */
+        }
+      }
+      const ics = buildIcs({
+        exams: summary.exams,
+        homeworks: summary.homeworks,
+        eduEvents: this.eduCalendar,
+        language: this.language,
+      });
+      this.icsCount = (ics.match(/BEGIN:VEVENT/g) ?? []).length;
+      if (!this.icsCount) {
+        this.icsStatus = "empty";
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+      const link = this.document.createElement("a");
+      link.href = url;
+      link.download = "schulpult.ics";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      this.icsStatus = "done";
+    } catch {
+      this.icsStatus = "failed";
+    } finally {
+      this.changeDetector.markForCheck();
     }
   }
   storage: { files: number; bytes: number; cache: number } | null = null;
