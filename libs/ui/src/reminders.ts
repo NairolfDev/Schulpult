@@ -1,0 +1,47 @@
+import type { SchoolItem, SchoolSummary } from "./gateway";
+
+export interface Reminder {
+  id: string;
+  kind: "exam" | "homework";
+  title: string;
+  /** yyyymmdd */
+  date: number;
+  /** Days from today; 0 = today. */
+  days: number;
+}
+
+export interface ReminderOptions {
+  exams: boolean;
+  homework: boolean;
+  /** Reminds this many days ahead (Flutter's `remindExamDays`). */
+  examDays: number;
+}
+
+function dayNumber(stamp: number): number {
+  return Date.UTC(Math.floor(stamp / 10000), Math.floor((stamp % 10000) / 100) - 1, stamp % 100) / 86_400_000;
+}
+
+function collect(items: SchoolItem[], kind: Reminder["kind"], from: number, to: number, today: number, out: Reminder[]) {
+  for (const item of items) {
+    const date = Number(item.date);
+    if (!Number.isInteger(date) || date < 20000101 || date > 29991231) continue;
+    const days = dayNumber(date) - dayNumber(today);
+    if (days >= from && days <= to) out.push({ id: `${kind}:${item.id}:${date}`, kind, title: item.title, date, days });
+  }
+}
+
+/**
+ * Exams within `examDays` days and homework due today or tomorrow, nearest first.
+ * ponytail: only what the loaded week contains; a look-ahead beyond it would need its own fetch.
+ */
+export function dueReminders(summary: SchoolSummary, options: ReminderOptions, today: number): Reminder[] {
+  const out: Reminder[] = [];
+  if (options.exams) collect(summary.exams, "exam", 0, Math.max(0, options.examDays), today, out);
+  if (options.homework) collect(summary.homeworks, "homework", 0, 1, today, out);
+  return out.sort((a, b) => a.days - b.days);
+}
+
+/** Reminders not yet in `shown`; each id is announced once. Returns the new ones. */
+export function unseen(all: Reminder[], shown: ReadonlySet<string>): Reminder[] {
+  return all.filter((r) => !shown.has(r.id));
+}

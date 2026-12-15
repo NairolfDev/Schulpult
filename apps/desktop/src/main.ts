@@ -35,6 +35,7 @@ const gateway: SchoolGateway = {
   messages: () => invoke<SchoolItem[]>("messages"),
   appVersion: () => getVersion(),
   openExternal: (url: string) => invoke<void>("open_external", { url }),
+  notify: (title: string, body: string) => invoke<void>("notify", { title, body }),
   setLanguage: (code) => invoke<void>("set_menu_language", { code }),
   getAutoStart: () => invoke<boolean>("autostart_enabled"),
   setAutoStart: (value: boolean) =>

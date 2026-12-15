@@ -174,6 +174,8 @@ export interface SchoolGateway {
   appVersion?(): Promise<string>;
   /** Desktop only: opens a GitHub release page in the system browser. */
   openExternal?(url: string): Promise<void>;
+  /** Desktop only: system notification (the browser uses the Notification API). */
+  notify?(title: string, body: string): Promise<void>;
   /** Desktop only: language of the native menu. */
   setLanguage?(code: "de" | "en"): Promise<void>;
   getAutoStart?(): Promise<boolean>;

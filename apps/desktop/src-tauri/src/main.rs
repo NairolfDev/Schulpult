@@ -17,6 +17,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Mutex;
 
 #[derive(Default)]
@@ -1337,6 +1338,19 @@ fn open_external(url: String) -> Result<(), String> {
     let mut command = std::process::Command::new("xdg-open");
     command.arg(&url).spawn().map(|_| ()).map_err(safe_error)
 }
+/// Shortens a reminder text so a bad caller cannot flood the notification centre.
+fn short_text(text: &str, max: usize) -> String {
+    text.chars().filter(|c| !c.is_control()).take(max).collect()
+}
+#[tauri::command]
+fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title(short_text(&title, 80))
+        .body(short_text(&body, 300))
+        .show()
+        .map_err(safe_error)
+}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1347,6 +1361,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(SchoolState::default())
         .on_menu_event(|app, event| {
             if let Some(command) = menu_command(event.id.as_ref()) {
@@ -1416,7 +1431,8 @@ fn main() {
             autostart_enabled,
             set_autostart,
             set_menu_language,
-            open_external
+            open_external,
+            notify
         ])
         .run(tauri::generate_context!())
         .expect("Schulpult konnte nicht gestartet werden");
@@ -1424,6 +1440,11 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reminder_text_is_cut_and_stripped() {
+        assert_eq!(super::short_text("a\nb\u{7}c", 10), "abc");
+        assert_eq!(super::short_text("abcdef", 3), "abc");
+    }
     #[test]
     fn school_items_keep_the_read_flag_only_when_present() {
         use super::*;

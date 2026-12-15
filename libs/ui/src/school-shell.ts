@@ -15,6 +15,7 @@ import { PersonalWorkspace } from "./personal-workspace";
 import { ProfileRegistry, type KnownProfile } from "./profile-registry";
 import {
   EduFileStore,
+  MAX_TOTAL_BYTES,
   indexedDbKv,
   type FileKv,
 } from "./edu-files";
@@ -43,6 +44,7 @@ import {
   type FlagKey,
   type NumberKey,
 } from "./settings-ui";
+import { dueReminders, unseen, type Reminder } from "./reminders";
 import { NATIVE_RELEASES_API, newerNativeRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
@@ -284,6 +286,18 @@ const words = {
       ["P", "Entschuldigung drucken"],
       ["?", "Diese Übersicht"],
     ] as string[][],
+    notifyReminders: "Erinnerungen als Benachrichtigung (Prüfungen, Hausübungen)",
+    notifyDenied: "Benachrichtigungen sind nicht erlaubt.",
+    reminderExam: (title: string, days: number) =>
+      `Prüfung ${title} ${days === 0 ? "heute" : days === 1 ? "morgen" : `in ${days} Tagen`}`,
+    reminderHomework: (title: string, days: number) =>
+      `Hausübung ${title} fällig ${days === 0 ? "heute" : "morgen"}`,
+    storageTitle: "Offline-Speicher",
+    storageUsed: (files: number, size: string, limit: string) =>
+      `${files} Dateien, ${size} von höchstens ${limit}. Älteste Dateien werden zuerst entfernt.`,
+    storageClear: "Offline-Speicher leeren",
+    storageConfirm: "Wirklich leeren? Gespeicherte Dateien und Übersichten werden gelöscht, Entwürfe bleiben.",
+    storageDone: "Der Offline-Speicher wurde geleert.",
     updateAuto: "Beim Start nach Updates suchen",
     updateCheck: "Jetzt nach Updates suchen",
     updateChecking: "Suche nach Updates …",
@@ -653,6 +667,18 @@ const words = {
       ["P", "Print excuse note"],
       ["?", "This overview"],
     ] as string[][],
+    notifyReminders: "Reminders as notifications (exams, homework)",
+    notifyDenied: "Notifications are not allowed.",
+    reminderExam: (title: string, days: number) =>
+      `Exam ${title} ${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}`,
+    reminderHomework: (title: string, days: number) =>
+      `Homework ${title} due ${days === 0 ? "today" : "tomorrow"}`,
+    storageTitle: "Offline storage",
+    storageUsed: (files: number, size: string, limit: string) =>
+      `${files} files, ${size} of at most ${limit}. The oldest files are removed first.`,
+    storageClear: "Clear offline storage",
+    storageConfirm: "Really clear? Saved files and overviews are deleted, drafts stay.",
+    storageDone: "Offline storage was cleared.",
     updateAuto: "Check for updates at startup",
     updateCheck: "Check for updates now",
     updateChecking: "Checking for updates …",
@@ -1227,6 +1253,90 @@ export class SchoolShell {
     } catch {
       /* The choice only applies to this run. */
     }
+  }
+  storage: { files: number; bytes: number; cache: number } | null = null;
+  storageConfirm = false;
+  storageCleared = false;
+  readonly storageLimit = MAX_TOTAL_BYTES;
+  sizeLabel(bytes: number): string {
+    return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
+  async loadStorage() {
+    const kv = indexedDbKv(this.document.defaultView?.indexedDB);
+    const files = kv ? await new EduFileStore(kv, "", "").usage().catch(() => ({ files: 0, bytes: 0 })) : { files: 0, bytes: 0 };
+    this.storage = { ...files, cache: EduvidualCache.size(this.localStorage()) };
+    this.changeDetector.markForCheck();
+  }
+  /** Saved files and overviews only; unsent drafts are the user's work and stay. */
+  async clearStorage() {
+    if (!this.storageConfirm) {
+      this.storageConfirm = true;
+      return;
+    }
+    const kv = indexedDbKv(this.document.defaultView?.indexedDB);
+    await (kv ? new EduFileStore(kv, "", "").clearAll() : Promise.resolve()).catch(() => undefined);
+    EduvidualCache.clearAll(this.localStorage());
+    this.savedFiles = new Set();
+    this.storageConfirm = false;
+    this.storageCleared = true;
+    await this.loadStorage();
+  }
+  notifyDenied = false;
+  get notifyOn(): boolean {
+    return this.localStorage()?.getItem("schulpult.notify") === "on";
+  }
+  async toggleNotify() {
+    const store = this.localStorage();
+    const turnOn = !this.notifyOn;
+    // The desktop app notifies through the system; the browser must ask first.
+    const allowed =
+      !turnOn || !!this.gateway.notify || (await globalThis.Notification?.requestPermission?.()) === "granted";
+    this.notifyDenied = turnOn && !allowed;
+    try {
+      store?.setItem("schulpult.notify", turnOn && allowed ? "on" : "off");
+    } catch {
+      /* The choice only applies to this run. */
+    }
+    if (turnOn && allowed) void this.remind();
+    this.changeDetector.markForCheck();
+  }
+  /** Announces each due exam or homework once; the shown ids are kept in the browser. */
+  private async remind() {
+    const store = this.localStorage();
+    if (!this.notifyOn || !store) return;
+    let shown: string[] = [];
+    try {
+      shown = JSON.parse(store.getItem("schulpult.reminded") ?? "[]");
+    } catch {
+      /* Starts over. */
+    }
+    if (!Array.isArray(shown)) shown = [];
+    const options = {
+      exams: this.flag("remindExams"),
+      homework: this.flag("remindHomework"),
+      examDays: this.numberSetting("remindExamDays"),
+    };
+    const fresh = unseen(dueReminders(this.summary, options, this.stamp(new Date())), new Set(shown));
+    for (const r of fresh) {
+      const text = this.reminderText(r);
+      try {
+        if (this.gateway.notify) await this.gateway.notify("Schulpult", text);
+        else new globalThis.Notification("Schulpult", { body: text });
+        shown.push(r.id);
+      } catch {
+        /* Not announced; tried again at the next load. */
+      }
+    }
+    try {
+      store.setItem("schulpult.reminded", JSON.stringify(shown.slice(-200)));
+    } catch {
+      /* Quota: reminders may repeat. */
+    }
+  }
+  private reminderText(r: Reminder): string {
+    return r.kind === "exam"
+      ? this.t.reminderExam(r.title, r.days)
+      : this.t.reminderHomework(r.title, r.days);
   }
   /** Reads only GitHub's releases tagged `native-`; the user opens the page themselves. */
   async checkUpdate(silent: boolean) {
@@ -2087,6 +2197,7 @@ export class SchoolShell {
         this.stamp(this.end),
       );
       if (this.active === "absences") await this.loadAbsences();
+      void this.remind();
     } catch {
       this.error = this.t.loadError;
     }
@@ -2108,6 +2219,10 @@ export class SchoolShell {
     this.error = "";
     if (view === "home") void this.loadHomeExtras();
     if (view === "planner") void this.loadPlanner();
+    if (view === "settings") {
+      this.storageConfirm = this.storageCleared = false;
+      void this.loadStorage();
+    }
     if (
       view === "eduvidual" &&
       !this.eduLoaded &&
@@ -2562,7 +2677,8 @@ export class SchoolShell {
         if (request !== this.courseRequest) return;
         if (action === "save") {
           await store?.put(courseId, file, bytes);
-          this.savedFiles.add(`${file.moduleId}:${file.index}`);
+          // The limit may have removed older files.
+          this.savedFiles = (await store?.saved(courseId)) ?? new Set();
         }
       }
       if (action === "open") this.showMaterial(file, bytes);

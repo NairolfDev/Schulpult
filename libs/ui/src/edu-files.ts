@@ -1,5 +1,8 @@
 export const MAX_MATERIAL_BYTES = 25 * 1024 * 1024;
 
+/** Total size of all offline files of this browser; the oldest are removed first. */
+export const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
+
 export interface StoredMaterial {
   name: string;
   mime: string;
@@ -25,7 +28,9 @@ export class EduFileStore {
   private readonly kv: FileKv;
   private readonly profile: string;
   private readonly account: string;
-  constructor(kv: FileKv, profile: string, account: string) {
+  private readonly limit: number;
+  constructor(kv: FileKv, profile: string, account: string, limit = MAX_TOTAL_BYTES) {
+    this.limit = limit;
     this.kv = kv;
     this.profile = profile;
     this.account = account;
@@ -48,12 +53,49 @@ export class EduFileStore {
     bytes: Uint8Array,
   ) {
     if (!bytes.length || bytes.length > MAX_MATERIAL_BYTES) throw new Error("size");
+    const key = this.key(courseId, m.moduleId, m.index, m.name);
+    await this.makeRoom(bytes.length, key);
     await this.kv.put(this.key(courseId, m.moduleId, m.index, m.name), {
       name: m.name,
       mime: m.mime,
       bytes,
       savedAt: Date.now(),
     });
+  }
+
+  /**
+   * Every saved file of this browser (all profiles), sorted oldest first.
+   * ponytail: reads the values to get their size; keep a size index if there are many files.
+   */
+  private async entries() {
+    const rows: { key: string; size: number; savedAt: number }[] = [];
+    for (const key of await this.kv.keys()) {
+      const v = await this.kv.get(key);
+      if (v) rows.push({ key, size: v.bytes.length, savedAt: v.savedAt });
+    }
+    return rows.sort((a, b) => a.savedAt - b.savedAt);
+  }
+
+  /** Number and bytes of all offline files in this browser. */
+  async usage(): Promise<{ files: number; bytes: number }> {
+    const rows = await this.entries();
+    return { files: rows.length, bytes: rows.reduce((n, r) => n + r.size, 0) };
+  }
+
+  /** Removes the oldest files until `need` more bytes fit under the total limit; `keep` is being replaced. */
+  private async makeRoom(need: number, keep: string) {
+    const rows = (await this.entries()).filter((r) => r.key !== keep);
+    let used = rows.reduce((n, r) => n + r.size, 0);
+    for (const r of rows) {
+      if (used + need <= this.limit) break;
+      await this.kv.delete(r.key);
+      used -= r.size;
+    }
+  }
+
+  /** Removes every offline file of every profile. */
+  async clearAll() {
+    for (const k of await this.kv.keys()) await this.kv.delete(k);
   }
 
   async remove(courseId: number, m: { moduleId: number; index: number; name: string }) {

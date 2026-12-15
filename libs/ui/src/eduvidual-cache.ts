@@ -102,6 +102,36 @@ export class EduvidualCache {
     return best;
   }
 
+  /** Removes the saved overviews of every profile in this browser. */
+  static clearAll(storage?: Storage): void {
+    const prefix = "schulpult.eduvidual.v1.";
+    try {
+      const keys: string[] = [];
+      for (let i = 0; storage && i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key?.startsWith(prefix)) keys.push(key);
+      }
+      keys.forEach((key) => storage?.removeItem(key));
+    } catch {
+      /* Disabled storage has nothing to clear. */
+    }
+  }
+
+  /** Characters held by the saved overviews of every profile (about one byte each). */
+  static size(storage?: Storage): number {
+    const prefix = "schulpult.eduvidual.v1.";
+    let n = 0;
+    try {
+      for (let i = 0; storage && i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key?.startsWith(prefix)) n += (storage.getItem(key) ?? "").length;
+      }
+    } catch {
+      /* Counts what was read. */
+    }
+    return n;
+  }
+
   get account(): string | undefined {
     return this.read()?.account;
   }
