@@ -6,7 +6,7 @@ import org.json.JSONObject
  * Further Flutter settings in the shared `settings` document: reminder times, reminder switches, the four background-change
  * types, the absence limit and deadline. Values are JSON text as in Flutter ("405", "true"). Device-only settings
  * (calendarSync, syncToWatch, backgroundSyncEnabled ...) are never synced, like Flutter's SyncShape.deviceSettings.
- * ponytail: remindNextLesson and liveLesson stay local, enabling them needs the notification permission flow.
+ * remindNextLesson and liveLesson live in their own stores; the caller maps them via [LOCAL_SWITCHES] and enables them only with notification permission ([Result.blocked] drives the hint).
  */
 internal object NativeSettingsSync {
     private enum class Kind { INT, BOOL }
@@ -24,11 +24,16 @@ internal object NativeSettingsSync {
         Field("remindHomework", "plannerReminder_homework", Kind.BOOL, "false", notifies = true),
         Field("remindTodos", "plannerReminder_todos", Kind.BOOL, "false", notifies = true),
         Field("remindExcuse", "plannerReminder_excuse", Kind.BOOL, "false", notifies = true),
+        Field("remindNextLesson", "remindNextLesson", Kind.BOOL, "false", notifies = true),
+        Field("liveLesson", "liveLesson", Kind.BOOL, "false", notifies = true),
         Field("notifyCancellations", "notifyCancellations", Kind.BOOL, "true"),
         Field("notifySubstitutions", "notifySubstitutions", Kind.BOOL, "true"),
         Field("notifyRoomChanges", "notifyRoomChanges", Kind.BOOL, "true"),
         Field("notifyNewExams", "notifyNewExams", Kind.BOOL, "true"),
     )
+
+    /** Synced switches stored outside the main preferences (NextLessonReminderScheduler, LessonNotification). */
+    val LOCAL_SWITCHES = setOf("remindNextLesson", "liveLesson")
 
     fun accepts(field: String) = fields.any { it.name == field }
     private fun key(f: Field, profile: String?) = if (f.perProfile) profile?.let { "${f.pref}:$it" } else f.pref
@@ -55,7 +60,7 @@ internal object NativeSettingsSync {
             }
         }
 
-    class Result(val writes: Map<String, Any>, val entries: Map<String, NativeProfileSync.Entry>)
+    class Result(val writes: Map<String, Any>, val entries: Map<String, NativeProfileSync.Entry>, val blocked: Boolean = false)
 
     /**
      * Preferences to write after a merge: only valid values that differ and won against what we sent.
@@ -64,6 +69,7 @@ internal object NativeSettingsSync {
     fun apply(merged: Map<String, NativeProfileSync.Entry>, sent: Map<String, NativeProfileSync.Entry>, local: Map<String, String>, profile: String?, canNotify: Boolean): Result {
         val writes = mutableMapOf<String, Any>()
         val entries = sent.toMutableMap()
+        var blocked = false
         for (f in fields) {
             val prefKey = key(f, profile) ?: continue
             val m = merged[f.name] ?: continue
@@ -71,11 +77,11 @@ internal object NativeSettingsSync {
             if (mine != null && m == mine) continue
             val value = valid(f, m.value) ?: continue
             if (value == local[f.name]) { entries[f.name] = m; continue }
-            if (f.notifies && value == "true" && !canNotify) continue
+            if (f.notifies && value == "true" && !canNotify) { blocked = true; continue }
             writes[prefKey] = if (f.kind == Kind.BOOL) value.toBoolean() else value.toInt()
             entries[f.name] = m
         }
-        return Result(writes, entries)
+        return Result(writes, entries, blocked)
     }
 
     fun encode(entries: Map<String, NativeProfileSync.Entry>): String =

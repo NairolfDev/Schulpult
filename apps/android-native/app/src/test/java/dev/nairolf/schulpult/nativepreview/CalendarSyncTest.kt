@@ -25,6 +25,20 @@ class CalendarSyncTest {
         assertEquals(60, entries.first { it.key.startsWith("untis-late") }.alarmMinutes)
     }
 
+    @Test fun doublePeriodsBecomeOneEntry() {
+        val entries = desired(listOf(
+            lesson(20261214, 800, 850, "normal"),
+            lesson(20261215, 900, 950, "cancelled"), lesson(20261215, 955, 1045, "cancelled"),  // double period, 5 min break
+            lesson(20261216, 900, 950, "cancelled"), lesson(20261216, 1100, 1150, "cancelled"), // gap too large: two entries
+            lesson(20261217, 900, 950, "cancelled"), lesson(20261217, 950, 1040, "cancelled", subject = "E"), // other subject
+        )).filter { it.key.startsWith("untis-cancel") }
+        val double = entries.single { it.key == "untis-cancel-20261215-900-M" }
+        assertEquals(CalendarSync.mergeConsecutive(listOf(lesson(20261215, 900, 950, "x"), lesson(20261215, 955, 1045, "x"))).single().end, 1045)
+        assertTrue(double.endMs - double.startMs == 105 * 60_000L)
+        assertEquals(2, entries.count { it.key.startsWith("untis-cancel-20261216") })
+        assertEquals(2, entries.count { it.key.startsWith("untis-cancel-20261217") })
+    }
+
     @Test fun examsHomeworkAndEduAreDatedAndPastOnesDropped() {
         val exams = JSONArray().put(JSONObject().put("id", 5).put("date", 20261220).put("name", "Test").put("examType", "Schularbeit"))
             .put(JSONObject().put("id", 6).put("date", 20261201).put("name", "Alt"))

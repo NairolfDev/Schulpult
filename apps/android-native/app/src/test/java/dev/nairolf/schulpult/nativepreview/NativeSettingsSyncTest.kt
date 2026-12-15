@@ -46,6 +46,21 @@ class NativeSettingsSyncTest {
         assertTrue(NativeSettingsSync.apply(sent, sent, local, "p1", true).writes.isEmpty())
     }
 
+
+    @Test fun nextLessonAndLiveLessonNeedPermissionAndReportBlocked() {
+        val local = NativeSettingsSync.local(mapOf("remindNextLesson" to true), "p1")
+        assertEquals("true", local["remindNextLesson"])
+        assertEquals("false", local["liveLesson"])
+        val sent = NativeSettingsSync.prepare(local, emptyMap(), 1000)
+        val merged = sent + mapOf("liveLesson" to e(5000, "true"), "remindNextLesson" to e(5000, "false"))
+        val denied = NativeSettingsSync.apply(merged, sent, local, "p1", canNotify = false)
+        assertTrue(denied.blocked)
+        assertEquals(mapOf("remindNextLesson" to false), denied.writes) // switching off needs no permission
+        val granted = NativeSettingsSync.apply(merged, sent, local, "p1", canNotify = true)
+        assertFalse(granted.blocked)
+        assertEquals(mapOf("remindNextLesson" to false, "liveLesson" to true), granted.writes)
+        assertTrue(NativeSettingsSync.LOCAL_SWITCHES.containsAll(granted.writes.keys))
+    }
     @Test fun entriesSurviveEncoding() {
         val entries = mapOf("remindExamDays" to e(5, "2"), "unknown" to e(1, "x"))
         assertEquals(mapOf("remindExamDays" to e(5, "2")), NativeSettingsSync.decode(NativeSettingsSync.encode(entries)))
