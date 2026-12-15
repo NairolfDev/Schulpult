@@ -10,9 +10,12 @@ import {
 import { FormsModule } from "@angular/forms";
 import {
   assessmentStatistics,
+  categoryAverages,
   gradeCategories,
   gradeValue,
   requiredGrade,
+  roundedGrade,
+  selfAssessment,
   subjectGrades,
   PersonalWorkspace,
 } from "./personal-workspace.ts";
@@ -69,6 +72,14 @@ const labels = {
     trend: "Notenverlauf",
     deviation: "Mittlere Abweichung",
     hitRate: "Trefferquote",
+    accuracy: "Treffsicherheit",
+    rounded: "gerundet",
+    spotOn: "Deine Einschätzungen sind im Schnitt genau richtig.",
+    pessimistic: "Du schätzt dich im Schnitt um {0} Noten zu schlecht ein.",
+    optimistic: "Du schätzt dich im Schnitt um {0} Noten zu gut ein.",
+    buckets: "Einschätzung minus Ergebnis, in Noten",
+    byCategory: "Schnitt je Kategorie",
+    perSubject: "Genauigkeit pro Fach",
     target: "Zielnote",
     next: "Nächste Leistungsfeststellung",
     required: "Benötigt",
@@ -140,6 +151,14 @@ const labels = {
     trend: "Grade history",
     deviation: "Mean deviation",
     hitRate: "Hit rate",
+    accuracy: "Accuracy",
+    rounded: "rounded",
+    spotOn: "Your estimates are right on average.",
+    pessimistic: "You rate yourself {0} grades too low on average.",
+    optimistic: "You rate yourself {0} grades too high on average.",
+    buckets: "Estimate minus result, in grades",
+    byCategory: "Average by category",
+    perSubject: "Accuracy per subject",
     target: "Target grade",
     next: "Next assessment",
     required: "Required",
@@ -301,6 +320,24 @@ export class PersonalPanel implements OnChanges {
     return avgs.length
       ? avgs.reduce((total, grade) => total + grade, 0) / avgs.length
       : null;
+  }
+  get assessment() {
+    const stats = selfAssessment(this.workspace);
+    return stats.count ? stats : null;
+  }
+  get categoryRows() {
+    return categoryAverages(this.workspace);
+  }
+  rounded(value: number | null) {
+    return roundedGrade(value);
+  }
+  bucketLabel(index: number): string {
+    const v = index - 3;
+    return v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(v)}${Math.abs(v) === 3 ? "+" : ""}`;
+  }
+  biasText(stats: { bias: "spotOn" | "pessimistic" | "optimistic"; meanError: number }): string {
+    const value = new Intl.NumberFormat(this.language, { maximumFractionDigits: 1 }).format(Math.abs(stats.meanError));
+    return this.text[stats.bias].replace("{0}", value);
   }
   get statistics() {
     return assessmentStatistics(this.workspace);

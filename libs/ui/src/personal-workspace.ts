@@ -476,3 +476,58 @@ export function assessmentStatistics(book: PersonalWorkspace) {
       }
     : null;
 }
+
+/** Wie GradeCalculator.roundedGrade: x,5 wird zur schlechteren Note. */
+export const roundedGrade = (average: number | null) =>
+  average === null ? null : Math.min(5, Math.max(1, Math.floor(average + 0.5)));
+
+/** Wie GradeCalculator.categoryAverages: Mittel je Kategorie über alle Fächer, beste zuerst. */
+export function categoryAverages(book: PersonalWorkspace) {
+  const sums = new Map<GradeCategory, number[]>();
+  for (const entry of book.grades()) {
+    if (entry.status === "skipped") continue;
+    const grade = gradeValue(book, entry);
+    if (grade !== undefined)
+      sums.set(entry.category, [...(sums.get(entry.category) ?? []), grade]);
+  }
+  return [...sums]
+    .map(([category, values]) => ({ category, average: mean(values), count: values.length }))
+    .sort((a, b) => a.average - b.average);
+}
+
+/** Wie GradeCalculator.selfAssessment samt Balken (-3..+3) der Abweichungskarte. */
+export function selfAssessment(book: PersonalWorkspace) {
+  const pairs = book
+    .grades()
+    .filter((entry) => entry.status !== "skipped")
+    .flatMap((entry) => {
+      const estimate = gradeValue(book, entry, true);
+      const actual = gradeValue(book, entry);
+      return estimate === undefined || actual === undefined
+        ? []
+        : [{ subject: entry.subject, date: entry.date, error: estimate - actual }];
+    });
+  const buckets = [0, 0, 0, 0, 0, 0, 0];
+  const perSubject = new Map<string, number[]>();
+  for (const { error, subject } of pairs) {
+    // Dart round() rundet .5 weg von null, Math.round zum größeren Wert.
+    const rounded = Math.sign(error) * Math.round(Math.abs(error));
+    buckets[Math.max(-3, Math.min(3, rounded)) + 3]++;
+    perSubject.set(subject, [...(perSubject.get(subject) ?? []), Math.abs(error)]);
+  }
+  const meanError = pairs.length ? mean(pairs.map((p) => p.error)) : 0;
+  const meanAbsoluteError = pairs.length ? mean(pairs.map((p) => Math.abs(p.error))) : 0;
+  return {
+    count: pairs.length,
+    meanError,
+    meanAbsoluteError,
+    hitRate: pairs.length ? pairs.filter((p) => Math.abs(p.error) <= 0.5).length / pairs.length : 0,
+    accuracyScore: pairs.length
+      ? Math.max(0, Math.min(100, 100 * (1 - meanAbsoluteError / 4)))
+      : 0,
+    /** Positiv: zu pessimistisch, negativ: zu optimistisch. */
+    bias: Math.abs(meanError) < 0.15 ? ("spotOn" as const) : meanError > 0 ? ("pessimistic" as const) : ("optimistic" as const),
+    buckets,
+    perSubject: [...perSubject].map(([subject, values]) => ({ subject, meanAbsoluteError: mean(values) })),
+  };
+}

@@ -181,3 +181,35 @@ test("uses the profile document path, escaped mask and tombstone over the shared
     v: { nullValue: null },
   });
 });
+
+test("Selbsteinschätzung, Kategorie-Schnitte und Rundung wie Flutter", async () => {
+  const { selfAssessment, categoryAverages, roundedGrade } = await import(
+    "../../../libs/ui/src/personal-workspace.ts"
+  );
+  assert.equal(roundedGrade(null), null);
+  assert.equal(roundedGrade(2.5), 3);
+  assert.equal(roundedGrade(2.49), 2);
+  assert.equal(roundedGrade(5.4), 5);
+  const book = new PersonalWorkspace(profile, memory());
+  const base = { subjectLongName: "", note: "", source: "manual", date: "2026-01-02T10:00:00" } as const;
+  book.saveGrade({ ...base, id: "a", subject: "M", title: "A", category: "test", estimateGrade: 1, actualGrade: 2, status: "done" });
+  book.saveGrade({ ...base, id: "b", subject: "M", title: "B", category: "oral", estimatePercent: 90, actualGrade: 1, status: "done" });
+  book.saveGrade({ ...base, id: "c", subject: "E", title: "C", category: "test", estimateGrade: 4, actualGrade: 1, status: "done" });
+  book.saveGrade({ ...base, id: "d", subject: "E", title: "D", category: "test", estimateGrade: 1, actualGrade: 5, status: "skipped" });
+  const stats = selfAssessment(book);
+  assert.equal(stats.count, 3);
+  assert.equal(stats.meanError, (-1 + 0 + 3) / 3);
+  assert.equal(stats.hitRate, 1 / 3);
+  assert.equal(stats.accuracyScore, 100 * (1 - (4 / 3) / 4));
+  assert.equal(stats.bias, "pessimistic");
+  assert.deepEqual(stats.buckets, [0, 0, 1, 1, 0, 0, 1]);
+  assert.deepEqual(
+    stats.perSubject.map((row) => [row.subject, row.meanAbsoluteError]),
+    [["M", 0.5], ["E", 3]],
+  );
+  assert.deepEqual(
+    categoryAverages(book).map((row) => [row.category, row.average, row.count]),
+    [["oral", 1, 1], ["test", 1.5, 2]],
+  );
+  assert.equal(selfAssessment(new PersonalWorkspace(profile, memory())).bias, "spotOn");
+});
