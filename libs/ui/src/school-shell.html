@@ -789,6 +789,7 @@
             #eduForm="ngForm"
           >
             <h2>{{ t.eduTitle }}</h2>
+            <p *ngIf="eduSessionExpired" role="alert">{{ t.eduSessionExpired }}</p>
             <p *ngIf="eduOffline">{{ t.eduReconnect }}</p>
             <label
               >{{ t.username }}<input
@@ -1391,6 +1392,7 @@
               <div>
                 <strong>{{ t.storageTitle }}</strong>
                 <p>{{ t.storageUsed(st.files, sizeLabel(st.bytes + st.cache), sizeLabel(storageLimit)) }}</p>
+                <p *ngIf="browserStorage.quota">{{ t.storageBrowser(sizeLabel(browserStorage.usage ?? 0), sizeLabel(browserStorage.quota), browserStorage.persisted) }}</p>
                 <p *ngIf="storageConfirm" role="alert">{{ t.storageConfirm }}</p>
                 <p *ngIf="storageCleared" role="status">{{ t.storageDone }}</p>
               </div>

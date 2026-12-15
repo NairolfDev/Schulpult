@@ -16,6 +16,7 @@ import {
   type EduFeedback,
   type EduPostFile,
 } from "./edu-extras";
+import { eduErrorCode, eduSessionLost, browserStorageInfo, effectiveLimit, requestPersistence } from "./edu-session";
 import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
@@ -222,6 +223,7 @@ const words = {
     eduOffline: "Lokal gespeicherte Kurse",
     eduSaved: "Lokal gespeichert",
     eduReconnect: "Zum Aktualisieren erneut anmelden.",
+    eduSessionExpired: "Die Eduvidual-Sitzung ist abgelaufen oder wurde widerrufen. Gespeicherte Inhalte bleiben lesbar; bitte erneut anmelden.",
     eduOpenSaved: "Gespeicherte Eduvidual-Übersicht öffnen",
     eduSavedHint: "Ohne WebUntis, nur lesend und mit dem Stand der letzten Anmeldung.",
     eduBackToLogin: "Mit WebUntis anmelden",
@@ -328,6 +330,8 @@ const words = {
     storageTitle: "Offline-Speicher",
     storageUsed: (files: number, size: string, limit: string) =>
       `${files} Dateien, ${size} von höchstens ${limit}. Älteste Dateien werden zuerst entfernt.`,
+    storageBrowser: (usage: string, quota: string, persisted: boolean | undefined) =>
+      `Browser-Speicher: ${usage} von ${quota} belegt${persisted === undefined ? "" : persisted ? ", dauerhaft gesichert" : ", kann vom Browser bei Platzmangel geleert werden"}.`,
     storageClear: "Offline-Speicher leeren",
     storageConfirm: "Wirklich leeren? Gespeicherte Dateien und Übersichten werden gelöscht, Entwürfe bleiben.",
     storageDone: "Der Offline-Speicher wurde geleert.",
@@ -626,6 +630,7 @@ const words = {
     eduOffline: "Saved courses",
     eduSaved: "Saved on this device",
     eduReconnect: "Sign in again to refresh.",
+    eduSessionExpired: "The Eduvidual session has expired or was revoked. Saved content stays readable; please sign in again.",
     eduOpenSaved: "Open saved Eduvidual overview",
     eduSavedHint: "Without WebUntis, read-only and as of your last sign-in.",
     eduBackToLogin: "Sign in with WebUntis",
@@ -732,6 +737,8 @@ const words = {
     storageTitle: "Offline storage",
     storageUsed: (files: number, size: string, limit: string) =>
       `${files} files, ${size} of at most ${limit}. The oldest files are removed first.`,
+    storageBrowser: (usage: string, quota: string, persisted: boolean | undefined) =>
+      `Browser storage: ${usage} of ${quota} used${persisted === undefined ? "" : persisted ? ", kept permanently" : ", the browser may clear it when space runs low"}.`,
     storageClear: "Clear offline storage",
     storageConfirm: "Really clear? Saved files and overviews are deleted, drafts stay.",
     storageDone: "Offline storage was cleared.",
@@ -1321,9 +1328,13 @@ export class SchoolShell {
     }
   }
   storage: { files: number; bytes: number; cache: number } | null = null;
+  browserStorage: { usage?: number; quota?: number; persisted?: boolean } = {};
   storageConfirm = false;
   storageCleared = false;
-  readonly storageLimit = MAX_TOTAL_BYTES;
+  /** Our cap, lowered when the browser grants less room. */
+  get storageLimit(): number {
+    return effectiveLimit(MAX_TOTAL_BYTES, this.browserStorage);
+  }
   sizeLabel(bytes: number): string {
     return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
@@ -1331,6 +1342,7 @@ export class SchoolShell {
     const kv = indexedDbKv(this.document.defaultView?.indexedDB);
     const files = kv ? await new EduFileStore(kv, "", "").usage().catch(() => ({ files: 0, bytes: 0 })) : { files: 0, bytes: 0 };
     this.storage = { ...files, cache: EduvidualCache.size(this.localStorage()) };
+    this.browserStorage = await browserStorageInfo(this.document.defaultView?.navigator?.storage);
     this.changeDetector.markForCheck();
   }
   /** Saved files and overviews only; unsent drafts are the user's work and stay. */
@@ -2456,6 +2468,7 @@ export class SchoolShell {
     }));
     this.eduLoaded = true;
     this.eduOffline = false;
+    this.eduSessionExpired = false;
     this.eduLastSync = new Date();
     this.eduCache?.save(account, "courses", this.eduItems.map((course) => ({
       id: course.id,
@@ -2498,8 +2511,19 @@ export class SchoolShell {
     this.closeCourse();
   }
 
+  /** A rejected token ends the online session: keep the saved overview and ask for a new sign-in. */
+  private noteEduFailure(error: unknown): void {
+    if (!this.eduLoaded || this.eduOffline || !eduSessionLost(error)) return;
+    this.eduOffline = true;
+    this.eduSessionExpired = true;
+    this.eduPassword = "";
+    void this.gateway.eduSessionEnded?.();
+    this.changeDetector.markForCheck();
+  }
+  eduSessionExpired = false;
+
   private eduError(error: unknown): string {
-    switch (error) {
+    switch (eduErrorCode(error)) {
       case "vault_unavailable":
         return this.t.vaultError;
       case "edu_auth":
@@ -2568,6 +2592,7 @@ export class SchoolShell {
       this.eduLastSync = null;
       this.eduAccount = "";
       this.eduOffline = false;
+      this.eduSessionExpired = false;
       this.resetEduReads();
       this.finish();
     }
@@ -2594,7 +2619,8 @@ export class SchoolShell {
         title: cacheEduText(e.title),
         course: cacheEduText(e.course),
       })));
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.eduCalendarRequest) {
         const saved = this.eduCache?.load(this.eduAccount, "calendar");
         this.eduCalendar = saved?.value ?? [];
@@ -2710,7 +2736,8 @@ export class SchoolShell {
         })),
         unread: this.eduUnread,
       });
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.eduNotificationsRequest) {
         const saved = this.eduCache?.load(this.eduAccount, "notifications");
         if (saved) {
@@ -2758,7 +2785,8 @@ export class SchoolShell {
         item.id === id ? { ...item, read: true } : item,
       );
       this.eduUnread = Math.max(0, this.eduUnread - 1);
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.eduNotificationsRequest)
         this.eduNotificationsError = "eduReadUnconfirmed";
     } finally {
@@ -2806,7 +2834,8 @@ export class SchoolShell {
           })),
         })), String(course.id));
       }
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.courseRequest) {
         const saved = this.eduCache?.load(this.eduAccount, "contents", String(course.id));
         this.courseSections = saved?.value ?? [];
@@ -2822,7 +2851,7 @@ export class SchoolShell {
     if (this.fileKv === undefined)
       this.fileKv = indexedDbKv(this.document.defaultView?.indexedDB) ?? null;
     return this.fileKv && this.eduProfile && this.eduAccount
-      ? new EduFileStore(this.fileKv, this.eduProfile, this.eduAccount)
+      ? new EduFileStore(this.fileKv, this.eduProfile, this.eduAccount, this.storageLimit)
       : undefined;
   }
   private async loadCourseFiles(course: SchoolItem, request: number) {
@@ -2840,7 +2869,8 @@ export class SchoolShell {
         files.map((f) => ({ ...f, name: cacheEduText(f.name), mime: cacheEduText(f.mime) })),
         String(id),
       );
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       files = this.eduCache?.load(this.eduAccount, "files", String(id))?.value;
     }
     const saved = await this.fileStore()?.saved(id).catch(() => new Set<string>());
@@ -2887,12 +2917,14 @@ export class SchoolShell {
         if (request !== this.courseRequest) return;
         if (action === "save") {
           await store?.put(courseId, file, bytes);
+          void requestPersistence(this.document.defaultView?.navigator?.storage);
           // The limit may have removed older files.
           this.savedFiles = (await store?.saved(courseId)) ?? new Set();
         }
       }
       if (action === "open") this.showMaterial(file, bytes);
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       this.fileError = true;
     } finally {
       this.fileBusy = "";
@@ -3037,7 +3069,8 @@ export class SchoolShell {
             detail: cacheEduText(row.detail),
             ...(row.lines && { lines: row.lines.map(cacheEduText) }),
           })), key);
-        } catch {
+        } catch (error) {
+          this.noteEduFailure(error);
           if (request !== this.courseRequest) return;
           const saved = this.eduCache?.load(this.eduAccount, "group", key);
           group.rows = saved?.value ?? [];
@@ -3150,7 +3183,8 @@ export class SchoolShell {
         detail: cacheEduText(row.detail),
         ...(row.lines && { lines: row.lines.map(cacheEduText) }),
       })), key);
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.eduDetailRequest) {
         const saved = this.eduCache?.load(this.eduAccount, "detail", key);
         this.eduDetailRows = saved?.value ?? [];

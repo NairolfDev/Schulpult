@@ -158,6 +158,8 @@ export interface SchoolGateway {
     courses: SchoolItem[];
   } | null>;
   disconnectEduvidual?(): Promise<void>;
+  /** Browser: the token was rejected; drop it from memory (nothing else is removed). */
+  eduSessionEnded?(): Promise<void>;
   courseContents(id: number): Promise<CourseSection[]>;
   eduDetail(kind: EduDetail, id: number): Promise<unknown>;
   eduCourseFiles?(courseId: number): Promise<EduMaterial[]>;
