@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -369,6 +371,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
 
     var savedProfiles by remember { mutableStateOf(ProfileBook()) }
     var addingProfile by remember { mutableStateOf(false) }
+    var setupStep by remember { mutableStateOf(0) } // 1 = Eduvidual, 2 = Schulpult-Konto (beide optional)
     var profileToRemove by remember { mutableStateOf<Credentials?>(null) }
 
     // Clears everything that belongs to the previous profile; saved data stays under its own key.
@@ -627,7 +630,43 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 LoginForm(text, busy) { credential, persist ->
                     busy = true
                     error = ""
-                    scope.launch { authenticate(credential, persist) }
+                    scope.launch { authenticate(credential, persist); if (connected) setupStep = 1 }
+                }
+            } else if (setupStep == 1 && !eduConnected) {
+                Column(Modifier.padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text("Eduvidual verbinden (optional)", "Connect Eduvidual (optional)"), style = MaterialTheme.typography.headlineSmall)
+                    Text(text("Für Abgaben, Tests und Unterlagen. Geht auch später in den Einstellungen.", "For assignments, quizzes and materials. You can also do this later."))
+                    TextButton(onClick = { setupStep = 2 }, enabled = !eduBusy) { Text(text("Überspringen", "Skip")) }
+                }
+                EduvidualLogin(text, eduBusy) { username, password -> loadEduvidual(username to password) }
+            } else if (setupStep in 1..2 && !syncConnected) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text("Schulpult-Konto (optional)", "Schulpult account (optional)"), style = MaterialTheme.typography.headlineSmall)
+                    Text(text("Gleicht Sprache, Notenbuch und Planer mit deinen anderen Geräten ab.", "Syncs language, grade book, and planner with your other devices."))
+                    SchoolField(syncEmail, { syncEmail = it }, text("E-Mail-Adresse", "Email address"), keyboardType = KeyboardType.Email, enabled = !syncBusy)
+                    SchoolField(syncPassword, { syncPassword = it }, text("Passwort", "Password"), secret = true, enabled = !syncBusy)
+                    if (syncStatus == LanguageSyncStatus.SIGN_IN_FAILED) Text(text("Das Konto konnte nicht verbunden werden.", "Could not connect the account."), color = MaterialTheme.colorScheme.error)
+                    Button(modifier = Modifier.fillMaxWidth(), enabled = !syncBusy && syncEmail.isNotBlank() && syncPassword.isNotEmpty(), onClick = {
+                        syncBusy = true
+                        syncStatus = null
+                        scope.launch {
+                            try {
+                                applyLanguage(firebase.connect(syncEmail, syncPassword, language))
+                                syncUid = firebase.userId()
+                                syncStatus = LanguageSyncStatus.UPDATED
+                                setupStep = 0
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                syncStatus = LanguageSyncStatus.SIGN_IN_FAILED
+                            } finally {
+                                syncBusy = false
+                                syncPassword = ""
+                            }
+                        }
+                    }) { Text(text("Verbinden", "Connect")) }
+                    TextButton(onClick = { setupStep = 0; syncPassword = "" }, enabled = !syncBusy) { Text(text("Überspringen", "Skip")) }
+                    if (syncBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             } else {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
@@ -1169,6 +1208,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
 private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean) -> Unit) {
     var server by remember { mutableStateOf("") }
     var school by remember { mutableStateOf("") }
+    var schoolName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var qr by remember { mutableStateOf("") }
@@ -1194,9 +1234,38 @@ private fun LoginForm(text: Copy, busy: Boolean, onLogin: (Credentials, Boolean)
             if (qr.isNotEmpty() && qrCredentials == null) {
                 Text(text("Der QR-Link ist ungültig.", "The QR link is invalid."), color = MaterialTheme.colorScheme.error)
             }
+        } else if (school.isBlank()) {
+            var query by remember { mutableStateOf("") }
+            var hits by remember { mutableStateOf<List<SchoolHit>>(emptyList()) }
+            var searchNote by remember { mutableStateOf("") }
+            LaunchedEffect(query) {
+                hits = emptyList(); searchNote = ""
+                if (query.trim().length < 3) return@LaunchedEffect
+                delay(350)
+                try {
+                    hits = withContext(Dispatchers.IO) { SchoolSearch.search(query) }
+                    if (hits.isEmpty()) searchNote = text("Keine Schule gefunden.", "No school found.")
+                } catch (cancelled: CancellationException) { throw cancelled
+                } catch (_: SchoolSearch.TooMany) { searchNote = text("Zu viele Treffer – bitte genauer suchen.", "Too many results – please be more specific.")
+                } catch (_: Exception) { searchNote = text("Schulsuche nicht erreichbar.", "School search unavailable.") }
+            }
+            SchoolField(query, { query = it }, text("Schule suchen (Name oder Ort)", "Search school (name or city)"), enabled = !busy)
+            if (searchNote.isNotEmpty()) Text(searchNote)
+            hits.forEach { hit ->
+                Card(Modifier.fillMaxWidth().clickable(enabled = !busy) { server = hit.server; school = hit.loginName; schoolName = hit.name }) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(hit.name, fontWeight = FontWeight.Bold)
+                        if (hit.address.isNotBlank()) Text(hit.address, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         } else {
-            SchoolField(server, { server = it }, "Server", enabled = !busy)
-            SchoolField(school, { school = it }, text("Schule", "School"), enabled = !busy)
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(schoolName.ifBlank { school }, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { school = ""; server = ""; password = "" }, enabled = !busy) { Text(text("Ändern", "Change")) }
+                }
+            }
             SchoolField(username, { username = it }, text("Benutzername", "Username"), enabled = !busy)
             SchoolField(password, { password = it }, text("Passwort", "Password"), secret = true, enabled = !busy)
         }
