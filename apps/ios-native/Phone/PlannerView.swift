@@ -147,6 +147,7 @@ struct PlannerView: View {
         }
     }
     private func toggle(_ id: String) {
+        Haptics.tap()
         var next = data
         guard let index = next.todos.firstIndex(where: { $0.id == id }) else { return }
         next.todos[index].done.toggle()

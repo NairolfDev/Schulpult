@@ -63,3 +63,25 @@ extension TimetableCache {
         try? data.write(to: profile.appendingPathComponent("messages.json"), options: .atomic)
     }
 }
+
+/// Neuigkeiten des Tages je Konto (offline lesbar); `day` ist der Tag (yyyymmdd), für den sie geladen wurden.
+extension TimetableCache {
+    struct NewsSnapshot: Codable {
+        let items: [UntisNewsItem]
+        let day: Int
+        let savedAt: Date
+    }
+
+    func loadNews(server: String, school: String, username: String) -> NewsSnapshot? {
+        let file = profileDirectory(server: server, school: school, username: username).appendingPathComponent("news.json")
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(NewsSnapshot.self, from: data)
+    }
+
+    func saveNews(_ items: [UntisNewsItem], day: Int, server: String, school: String, username: String, at: Date = Date()) {
+        let profile = profileDirectory(server: server, school: school, username: username)
+        guard let data = try? JSONEncoder().encode(NewsSnapshot(items: items, day: day, savedAt: at)) else { return }
+        try? FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        try? data.write(to: profile.appendingPathComponent("news.json"), options: .atomic)
+    }
+}
