@@ -1,6 +1,7 @@
 import {
   absenceCalendar,
   absenceStamp,
+  absenceLevel,
   absenceUnits,
   type AbsenceCalendar,
 } from "./absence-calendar";
@@ -392,6 +393,12 @@ const words = {
     homeChangesCount: (n: number) => (n === 1 ? "1 Änderung" : `${n} Änderungen`),
     homeAbsences: "Unentschuldigte Fehlstunden",
     homeAbsenceUnits: (open: number, limit: number) => `${open} von ${limit} Einheiten offen`,
+    absenceLevelText: (level: string, open: number, limit: number) =>
+      level === "none" ? "Alles entschuldigt – super!"
+      : level === "low" ? "Noch im grünen Bereich."
+      : level === "elevated" ? "Behalte das im Auge und entschuldige bald."
+      : level === "high" ? `Achtung: nur noch ${Math.max(0, limit - open)} Stunden bis zur Grenze! Bitte jetzt entschuldigen.`
+      : `${limit} unentschuldigte Stunden erreicht! Entschuldige SOFORT – sonst droht die Abmeldung vom Schulbesuch.`,
     homeAbsenceExcused: (n: number) => `${n} entschuldigt`,
     homeHolidays: "Ferien",
     homeNews: "Heute an der Schule",
@@ -813,6 +820,12 @@ const words = {
     homeChangesCount: (n: number) => (n === 1 ? "1 change" : `${n} changes`),
     homeAbsences: "Unexcused absences",
     homeAbsenceUnits: (open: number, limit: number) => `${open} of ${limit} units open`,
+    absenceLevelText: (level: string, open: number, limit: number) =>
+      level === "none" ? "Everything excused – great!"
+      : level === "low" ? "Still in the green."
+      : level === "elevated" ? "Keep an eye on it and excuse soon."
+      : level === "high" ? `Warning: only ${Math.max(0, limit - open)} hours left until the limit! Please excuse now.`
+      : `${limit} unexcused hours reached! Excuse IMMEDIATELY – otherwise you risk being deregistered from school.`,
     homeAbsenceExcused: (n: number) => `${n} excused`,
     homeHolidays: "Holidays",
     homeNews: "News of the day",
@@ -1117,6 +1130,10 @@ export class SchoolShell {
       : state === "excused"
         ? this.t.absenceExcused
         : this.t.absenceUnknown;
+  }
+  get absenceLevelMessage(): string {
+    const open = this.absenceTotals?.open ?? 0;
+    return this.t.absenceLevelText(absenceLevel(open, this.absenceLimit), open, this.absenceLimit);
   }
   get absenceLimit(): number {
     return clampSetting(this.preferences.absenceThresholdHours, ABSENCE_THRESHOLD);

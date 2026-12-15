@@ -125,3 +125,18 @@ export function absenceUnits(
   }
   return total;
 }
+
+export type AbsenceLevel = "none" | "low" | "elevated" | "high" | "critical";
+/** Wie AbsenceSeverity.of in Flutter: Stufen ab 0, 0 %, 40 %, 75 % und 100 % der Grenze. */
+export function absenceLevel(hours: number, threshold: number): AbsenceLevel {
+  const ratio = threshold <= 0 ? 0 : hours / threshold;
+  return hours <= 0
+    ? "none"
+    : ratio >= 1
+      ? "critical"
+      : ratio >= 0.75
+        ? "high"
+        : ratio >= 0.4
+          ? "elevated"
+          : "low";
+}
