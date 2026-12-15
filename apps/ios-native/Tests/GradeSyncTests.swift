@@ -77,3 +77,32 @@ final class GradeSyncTests: XCTestCase {
         XCTAssertEqual(book.prompts(lessons: [lesson(20261212)], now: utc(14, 12), calendar: calendar).count, 1)
     }
 }
+
+final class PromptRangeTests: XCTestCase {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    func testChunksCoverRangeWithoutGaps() {
+        let chunks = DayRange.chunks(from: 20261201, through: 20261215, days: 7, calendar: calendar)
+        XCTAssertEqual(chunks.map { "\($0.from)-\($0.through)" }, ["20261201-20261207", "20261208-20261214", "20261215-20261215"])
+        XCTAssertTrue(DayRange.chunks(from: 20261215, through: 20261201, calendar: calendar).isEmpty)
+        XCTAssertEqual(DayRange.chunks(from: 20261228, through: 20270103, days: 35, calendar: calendar).count, 1)
+    }
+
+    func testResultRangeStartsAtEarliestWaitingEntry() {
+        var waiting = GradeEntry(); waiting.status = "awaitingResult"; waiting.date = "2026-10-05T08:00:00Z"
+        var done = GradeEntry(); done.status = "done"; done.date = "2026-01-05T08:00:00Z"
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12))!
+        var book = GradeBook(); book.entries = [done, waiting]
+        let range = book.resultPromptRange(now: now, calendar: calendar)
+        XCTAssertEqual(range?.from, 20261005)
+        XCTAssertEqual(range?.through, 20261215)
+        book.entries = [done]
+        XCTAssertNil(book.resultPromptRange(now: now, calendar: calendar))
+        waiting.date = "2024-01-01T08:00:00Z"; book.entries = [waiting]
+        XCTAssertEqual(book.resultPromptRange(now: now, calendar: calendar)?.from, 20251215)
+    }
+}

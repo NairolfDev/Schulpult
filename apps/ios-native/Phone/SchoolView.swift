@@ -71,6 +71,8 @@ struct SchoolView: View {
     @State private var profileSyncRevision = 0
     @State private var watchRefresh: Task<Void, Never>?
     @State private var reminderLessons: [SchoolLesson] = []
+    /// Vergangene Stunden seit der ältesten offenen Prüfung (für Ergebnisfragen), nicht nur die letzten zwei Wochen.
+    @State private var promptLessons: [SchoolLesson] = []
     @State private var schoolReminderStatus: PlannerReminderScheduler.Result?
     @State private var reminderExams: [UntisModuleItem] = []
     @State private var reminderHomework: [UntisModuleItem] = []
@@ -176,7 +178,7 @@ struct SchoolView: View {
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }.tag(2)
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
-                            profileRevision: profileSyncRevision, lessons: lessons + reminderLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
+                            profileRevision: profileSyncRevision, lessons: lessons + reminderLessons + promptLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
             }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }.tag(3)
             NavigationStack { settingsView }
                 .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }.tag(4)
@@ -576,7 +578,7 @@ struct SchoolView: View {
         profileSyncGeneration = UUID()
         watchRefresh?.cancel()
         courseCacheScope?.invalidate()
-        reminderLessons = []
+        reminderLessons = []; promptLessons = []
         schoolReminderStatus = nil
         reminderExams = []; reminderHomework = []; reminderAbsences = nil; reminderDeadlines = []
         await client.signOut()
@@ -706,6 +708,7 @@ struct SchoolView: View {
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             if let exams { reminderExams = exams }
             if pastExams != nil || released != nil { importGrades(exams: pastExams ?? [], grades: released ?? []) }
+            await loadPromptLessons()
             if let homework { reminderHomework = homework }
             if let absences { reminderAbsences = absences }
             if let deadlines { reminderDeadlines = deadlines }
@@ -719,6 +722,20 @@ struct SchoolView: View {
                 due: EduvidualDeadline.nextWatchDue(reminderDeadlines, at: Date(), calendar: calendar))
             WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, extras: extras)
         }
+    }
+
+    /// Lädt den Stundenplan seit der ältesten Prüfung, die auf ihr Ergebnis wartet, in Abschnitten (ganzer Stundenplan statt zwei Wochen).
+    private func loadPromptLessons() async {
+        let current = profileSyncGeneration
+        guard let book = try? GradeBookStore().load(server: server, school: school, username: username),
+              let range = book.resultPromptRange(now: .now) else { promptLessons = []; return }
+        var all: [SchoolLesson] = []
+        for part in DayRange.chunks(from: range.from, through: range.through) {
+            guard let lessons = try? await client.timetable(from: part.from, through: part.through) else { continue }
+            all += lessons
+        }
+        guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
+        promptLessons = all
     }
 
     /// Legt Einträge für beendete Prüfungen an und füllt freigegebene Noten ein (wie Flutter `_updateGradeBookFromSync`).
