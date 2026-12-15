@@ -327,10 +327,37 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
+    var savedProfiles by remember { mutableStateOf(ProfileBook()) }
+    var addingProfile by remember { mutableStateOf(false) }
+    var profileToRemove by remember { mutableStateOf<Credentials?>(null) }
+
+    // Clears everything that belongs to the previous profile; saved data stays under its own key.
+    fun resetSession() {
+        eduJob?.cancel()
+        eduJob = null
+        repository.eduDisconnect()
+        scope.launch { PlatformHooks.updateWearExtras(context, "due", null) }
+        eduCacheScope?.invalidate()
+        eduCacheScope = null
+        eduConnected = false; eduBusy = false; eduFailed = false; eduSaveFailed = false
+        eduLoadedAt = null; eduStale = false; courses = null
+        lessons = emptyList(); reminderLessons = emptyList(); cacheTime = null; loadFailed = false
+        PlannerReminderScheduler.clear(context)
+        plannerScheduled = 0
+        week = currentWeek()
+        section = SchoolSection.HOME
+        promptsShown = false
+    }
+
     suspend fun authenticate(credentials: Credentials, rememberLogin: Boolean) {
         try {
             repository.login(credentials)
-            if (rememberLogin) vault.save(credentials) else vault.clear()
+            val id = ProfileBook.idOf(credentials)
+            val book = vault.loadBook()
+            if (profile?.let { ProfileBook.idOf(it) } != id) resetSession()
+            vault.saveBook(if (rememberLogin) book.add(credentials) else book.remove(id))
+            savedProfiles = vault.loadBook()
+            addingProfile = false
             keepLogin = rememberLogin
             profile = credentials
             ModuleSnapshots.activate(context, credentials)
@@ -342,6 +369,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             throw cancelled
         } catch (_: Exception) {
             repository.clear()
+            authenticated = false
             error = text("Anmeldung fehlgeschlagen.", "Sign-in failed.")
         } finally {
             busy = false
@@ -349,7 +377,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
 
     LaunchedEffect(Unit) {
-        val saved = vault.load() ?: return@LaunchedEffect
+        savedProfiles = vault.loadBook()
+        val saved = savedProfiles.active ?: return@LaunchedEffect
         profile = saved
         ModuleSnapshots.activate(context, saved)
         keepLogin = true
@@ -522,7 +551,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             if (error.isNotEmpty()) {
                 Text(error, Modifier.padding(horizontal = 22.dp), color = MaterialTheme.colorScheme.error)
             }
-            if (!connected) {
+            if (!connected || addingProfile) {
+                if (addingProfile) TextButton(onClick = { addingProfile = false; error = "" }, enabled = !busy) {
+                    Text(text("Abbrechen", "Cancel"))
+                }
                 LoginForm(text, busy) { credential, persist ->
                     busy = true
                     error = ""
@@ -559,7 +591,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         loadFailed = false
                         week = currentWeek()
                         repository.clear()
-                        vault.clear()
+                        profile?.let { vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(it))) }
+                        savedProfiles = vault.loadBook()
+                        addingProfile = false
                         LessonNotification.setEnabled(context, false)
                         lessonNotifications = false
                         NextLessonReminderScheduler.setEnabled(context, false)
@@ -795,6 +829,28 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
+    profileToRemove?.let { target ->
+        AlertDialog(
+            onDismissRequest = { profileToRemove = null },
+            title = { Text(text("Profil entfernen?", "Remove profile?")) },
+            text = { Text(text(
+                "Anmeldung, gespeicherte Stundenpläne und Eduvidual-Daten von ${target.username} werden von diesem Gerät gelöscht. Noten und Planer bleiben für eine spätere Anmeldung erhalten.",
+                "Sign-in, saved timetables and Eduvidual data of ${target.username} will be deleted from this device. Grades and planner stay for a later sign-in.",
+            )) },
+            confirmButton = {
+                TextButton(onClick = {
+                    cache.clear(target)
+                    eduCache.clear(target)
+                    eduVault.clear(target)
+                    vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(target)))
+                    savedProfiles = vault.loadBook()
+                    profileToRemove = null
+                }) { Text(text("Entfernen", "Remove")) }
+            },
+            dismissButton = { TextButton(onClick = { profileToRemove = null }) { Text(text("Abbrechen", "Cancel")) } },
+        )
+    }
+
     if (settingsVisible) {
         AlertDialog(
             onDismissRequest = { if (!syncBusy) { settingsVisible = false; syncPassword = "" } },
@@ -824,6 +880,30 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 Text(label)
                             }
                         }
+                    }
+                    HorizontalDivider()
+                    Text(text("Profile", "Profiles"), fontWeight = FontWeight.Bold)
+                    savedProfiles.profiles.forEach { saved ->
+                        val id = ProfileBook.idOf(saved)
+                        val isActive = connected && profile?.let { ProfileBook.idOf(it) } == id
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(saved.username)
+                                Text(saved.school + if (isActive) " · " + text("aktiv", "active") else "", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (!isActive) TextButton(enabled = !busy, onClick = {
+                                settingsVisible = false
+                                busy = true
+                                error = ""
+                                scope.launch { authenticate(saved, true) }
+                            }) { Text(text("Wechseln", "Switch")) }
+                            if (!isActive) TextButton(enabled = !busy, onClick = { profileToRemove = saved }) {
+                                Text(text("Entfernen", "Remove"))
+                            }
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = { settingsVisible = false; addingProfile = connected }) {
+                        Text(text("Profil hinzufügen", "Add profile"))
                     }
                     if (connected) {
                         HorizontalDivider()
