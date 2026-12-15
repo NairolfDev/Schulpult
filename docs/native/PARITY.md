@@ -99,6 +99,18 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 - iOS ([#92](https://github.com/NairolfDev/Schulpult/pull/92)): Kalenderabgleich im Hintergrund, Startkarte Neuigkeiten, Suche über WebUntis-Nachrichten, 22 weitere Einstellungen und startTab im Sync. Standard-Farbton im Sync ist Blau (221) statt Violett.
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
+## Runde 8 am 15. Dezember 2026 (Claude, gemergt in `native`)
+
+- Web und Desktop ([#95](https://github.com/NairolfDev/Schulpult/pull/95)): Noten mit Treffsicherheit, Kategorie-Schnitten und gerundeter Fachnote; Fehlzeiten mit fünf Warnstufen wie Flutter.
+- Android ([#97](https://github.com/NairolfDev/Schulpult/pull/97)): Doppelstunden im Kalender zusammengefasst; remindNextLesson und liveLesson im Sync (nur mit Berechtigung).
+- iOS ([#96](https://github.com/NairolfDev/Schulpult/pull/96)): Akzentfarbe, Dichte, Doppelstunden, Zeitachse, Legende, vergangene Stunden und Haptik wirken; Neuigkeiten offline.
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
+## Kleine Restpunkte (Code)
+
+- Web: Notenverlauf- und Streudiagramm, Fehlzeiten-Ring und Filtertabelle, Planer-Feinabgleich mit Flutter.
+- Android und iOS: Planer, Noten und Fehlzeiten im Detail gegen Flutter abgleichen. iOS: Uhr bekommt noch unzusammengefasste Stunden; amoledDark, reduceMotion, lange Lehrernamen.
+
 ## Web
 
 - [ ] Download von Kursdateien und behaltenen Dateien gegen echtes Eduvidual prüfen (CORS). Forenanhänge im Browser hängen an CORS.
@@ -107,13 +119,11 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 
 ## Desktop für Windows, macOS und Linux
 
-- [ ] Planer, Noten und Fehlzeiten systematisch gegen Flutter abgleichen.
 - [ ] Unterlagenordner auf echten Systemen prüfen. Anmeldung und Widerruf mit den jeweiligen System-Schlüsselbünden abnehmen.
 - [ ] ICS-Import in Kalender-Apps prüfen. Releases mit Präfix `native-` für den Updatehinweis anlegen, sobald ausgeliefert wird. Menü, Kürzel und Schlüsselbund-Profilwechsel auf echten Systemen prüfen. Windows-Infobereich und Autostart im Betrieb prüfen.
 
 ## Android
 
-- [ ] Kalender: Doppelstunden zusammenfassen. remindNextLesson und liveLesson im Sync.
 - [ ] Wiederaufbau nach Neustart und Zustellung der Erinnerungen auf einem Gerät prüfen. Kalender, Kachel, Kurzaktionen und Widgets auf einem Gerät prüfen.
 - [ ] Den Austausch von Einstellungen, Noten und Planerdaten mit Flutter prüfen.
 
@@ -123,7 +133,7 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 
 ## iOS
 
-- [ ] Gesyncte Anzeige-Einstellungen (Dichte, Zeitachse, Legende, Haptik) wirksam machen. Neuigkeiten offline speichern. Hintergrundlauf auf dem Gerät prüfen.
+- [ ] Hintergrundlauf auf dem Gerät prüfen.
 - [ ] Fehlzeiten: PDF-Layout und Drucken auf dem Gerät prüfen.
 - [ ] Lokale Zustellung der Morgenübersicht auf dem Gerät abnehmen.
 - [ ] Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
