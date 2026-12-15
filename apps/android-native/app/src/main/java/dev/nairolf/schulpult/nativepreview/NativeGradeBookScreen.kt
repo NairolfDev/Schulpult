@@ -28,7 +28,7 @@ private fun gradeDate(raw: String, english: Boolean): String = runCatching {
 }.getOrDefault(raw.take(10))
 
 @Composable
-internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean, syncedRevision: Int, onChanged: () -> Unit = {}, lessons: List<Lesson> = emptyList()) {
+internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean, syncedRevision: Int, onChanged: () -> Unit = {}, lessons: List<Lesson> = emptyList(), promptsEnabled: Boolean = true) {
     fun t(de: String, en: String) = if (english) en else de
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
@@ -63,8 +63,8 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Notenbuch", "Grade book"), style = MaterialTheme.typography.headlineSmall)
         if (failed) Text(t("Die Änderung konnte nicht gespeichert werden.", "The change could not be saved."), color = MaterialTheme.colorScheme.error)
-        val prompt = remember(store, revision, syncedRevision, lessons, later) {
-            NativeGradeImport.pending(store.entries(), lessons, java.time.LocalDateTime.now()).firstOrNull { it.entry.optString("id") !in later }
+        val prompt = remember(store, revision, syncedRevision, lessons, later, promptsEnabled) {
+            if (!promptsEnabled) null else NativeGradeImport.pending(store.entries(), lessons, java.time.LocalDateTime.now()).firstOrNull { it.entry.optString("id") !in later }
         }
         prompt?.let { p ->
             GradePromptCard(p, english, store.cutoffs(p.entry.optString("subject")),
@@ -185,7 +185,7 @@ private fun GradeSettingsEditor(weights: List<Double>, cutoffs: List<Double>, en
 
 /** Prüfungsfragen wie grade_prompt_sheet.dart: „Wie ist es gelaufen?“ nach der Prüfung, „Schon zurück?“ nach einer weiteren Stunde. */
 @Composable
-private fun GradePromptCard(prompt: NativeGradeImport.Prompt, english: Boolean, cutoffs: List<Double>, onAnswer: (Double?, Double?) -> Unit, onNotYet: () -> Unit, onLater: () -> Unit, onSkip: () -> Unit) {
+internal fun GradePromptCard(prompt: NativeGradeImport.Prompt, english: Boolean, cutoffs: List<Double>, onAnswer: (Double?, Double?) -> Unit, onNotYet: () -> Unit, onLater: () -> Unit, onSkip: () -> Unit) {
     fun t(de: String, en: String) = if (english) en else de
     val entry = prompt.entry
     val title = entry.optString("title").ifBlank { entry.optString("subject") }
@@ -209,4 +209,29 @@ private fun GradePromptCard(prompt: NativeGradeImport.Prompt, english: Boolean, 
             TextButton(onClick = onLater) { Text(t("Später", "Later")) } }
         TextButton(onClick = onSkip) { Text(t("Nicht bewerten", "Don't track")) }
     } }
+}
+
+/** Prüfungsfragen als Dialog beim Start (wie showGradePromptSheet in Flutter): Frage für Frage, bis keine mehr offen ist. */
+@Composable
+internal fun NativeGradePromptDialog(store: NativeGradeBookStore, lessons: List<Lesson>, english: Boolean, onChanged: () -> Unit, onDismiss: () -> Unit) {
+    var revision by remember(store) { mutableIntStateOf(0) }
+    var later by remember(store) { mutableStateOf(emptySet<String>()) }
+    var failed by remember(store) { mutableStateOf(false) }
+    val prompt = remember(store, revision, later) {
+        NativeGradeImport.pending(store.entries(), lessons, java.time.LocalDateTime.now()).firstOrNull { it.entry.optString("id") !in later }
+    }
+    if (prompt == null) { LaunchedEffect(Unit) { onDismiss() }; return }
+    fun persist(change: () -> Unit) {
+        try { change(); failed = false; revision++; onChanged() } catch (_: Exception) { failed = true }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            GradePromptCard(prompt, english, store.cutoffs(prompt.entry.optString("subject")),
+                onAnswer = { grade, percent -> persist { store.upsert(NativeGradeImport.answer(prompt.entry, prompt.isResult, grade, percent)) } },
+                onNotYet = { persist { store.upsert(NativeGradeImport.notReturned(prompt.entry, LocalDate.now())) } },
+                onLater = { later = later + prompt.entry.optString("id") },
+                onSkip = { persist { store.upsert(NativeGradeImport.skip(prompt.entry)) } })
+            if (failed) Text(if (english) "The change could not be saved." else "Die Änderung konnte nicht gespeichert werden.", color = MaterialTheme.colorScheme.error)
+        }
+    }
 }

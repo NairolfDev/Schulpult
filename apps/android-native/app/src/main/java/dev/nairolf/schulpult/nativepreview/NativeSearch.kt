@@ -83,7 +83,7 @@ internal object NativeSearch {
         }
         sources.messages.forEach { m ->
             add(listOf(m.optString("subject"), NativeHome.sender(m), NativeHome.plain(m.optString("contentPreview").ifBlank { m.optString("content").ifBlank { m.optString("body") } }))) {
-                Hit(Kind.MESSAGE, NativeHome.plain(m.optString("subject")).ifBlank { NativeHome.sender(m) }, NativeHome.sender(m), it + if (NativeHome.unread(m)) 5 else 0, "home", id = m.optString("id"))
+                Hit(Kind.MESSAGE, NativeHome.plain(m.optString("subject")).ifBlank { NativeHome.sender(m) }, NativeHome.sender(m), it + if (NativeHome.unread(m)) 5 else 0, "messages", id = m.optString("id"))
             }
         }
         sources.courses.forEach { c -> add(listOf(c.title, c.detail)) { Hit(Kind.COURSE, c.title, c.detail, it, "courses", id = c.id.toString()) } }

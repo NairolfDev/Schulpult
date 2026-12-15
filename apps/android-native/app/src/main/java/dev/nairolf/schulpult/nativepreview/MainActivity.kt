@@ -91,7 +91,7 @@ private data class Copy(val english: Boolean) {
 }
 
 private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
-private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, SEARCH }
+private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, MESSAGES, SEARCH }
 
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -170,6 +170,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var wearTransfer by remember { mutableStateOf(PlatformHooks.wearTransferEnabled(context)) }
     var section by remember { mutableStateOf(SchoolSection.HOME) }
     var homeRevision by remember { mutableIntStateOf(0) }
+    var promptsShown by rememberSaveable { mutableStateOf(false) }
     val homeCards = remember(preferences) { NativeHomeCards(object : NativeHomeCards.Storage {
         override fun read() = preferences.getString("homeCardsSync", null)
         override fun write(value: String) { preferences.edit().putString("homeCardsSync", value).apply() }
@@ -543,6 +544,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     TextButton(onClick = { section = SchoolSection.ABSENCES }, enabled = !busy) {
                         Text(text("Fehlzeiten", "Absences"))
                     }
+                    TextButton(onClick = { section = SchoolSection.MESSAGES }, enabled = !busy) {
+                        Text(text("Nachrichten", "Messages"))
+                    }
                     TextButton(onClick = { section = SchoolSection.SEARCH }, enabled = !busy) {
                         Text(text("Suche", "Search"))
                     }
@@ -589,6 +593,13 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }) { Text(text("Abmelden", "Sign out")) }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                // Prüfungsfragen einmal pro Start, sobald Stundenplan und Notenbuch bereit sind.
+                val promptStore = profileStores?.book
+                if (promptStore != null && authenticated && !busy && !promptsShown && homeRevision >= 0 && homeCards.gradePromptsEnabled()) {
+                    val open = remember(promptStore, lessons, reminderLessons) { NativeGradeImport.pending(promptStore.entries(), lessons + reminderLessons, java.time.LocalDateTime.now()).isNotEmpty() }
+                    if (open) NativeGradePromptDialog(promptStore, lessons + reminderLessons, english, ::requestSync) { promptsShown = true }
+                    else if (lessons.isNotEmpty()) LaunchedEffect(Unit) { promptsShown = true }
+                }
                 if (section == SchoolSection.HOME) {
                     val content = remember(lessons, reminderLessons, reminderRefresh, plannerRevision, profileStores, english) {
                         NativeHome.build(
@@ -601,7 +612,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         )
                     }
                     NativeHomeScreen(homeCards, content, english, homeRevision, onOpen = { target ->
-                        section = when (target) { "courses" -> SchoolSection.COURSES; "absences" -> SchoolSection.ABSENCES; else -> SchoolSection.TIMETABLE }
+                        section = when (target) { "courses" -> SchoolSection.COURSES; "absences" -> SchoolSection.ABSENCES; "messages" -> SchoolSection.MESSAGES; else -> SchoolSection.TIMETABLE }
                     }, onChanged = ::requestSync)
                 } else if (section == SchoolSection.SEARCH) {
                     profileStores?.let { stores ->
@@ -623,7 +634,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         NativeSearchScreen(sources, english) { hit ->
                             section = when (hit.target) {
                                 "courses" -> SchoolSection.COURSES; "planner" -> SchoolSection.PLANNER
-                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; "home" -> SchoolSection.HOME; else -> SchoolSection.TIMETABLE
+                                "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; "messages" -> SchoolSection.MESSAGES; "home" -> SchoolSection.HOME; else -> SchoolSection.TIMETABLE
                             }
                             val day = hit.date?.let { runCatching { LocalDate.parse(it.toString(), java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
                             if (day != null && section == SchoolSection.TIMETABLE) {
@@ -659,8 +670,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             val changes = NativeGradeImport.changes(stores.book, exams, ModuleSnapshots.load(context, "grades")?.optJSONArray("items"), java.time.LocalDateTime.now(), names)
                             if (changes.isNotEmpty() && runCatching { stores.book.upsertAll(changes) }.isSuccess) { gradeImports++; requestSync() }
                         }
-                        NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons)
+                        NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons, homeCards.gradePromptsEnabled())
                     }
+                } else if (section == SchoolSection.MESSAGES) {
+                    profile?.let { NativeMessagesScreen(repository, it, authenticated, english) }
                 } else if (section == SchoolSection.ABSENCES) {
                     profile?.let { NativeAbsenceScreen(repository, it, authenticated, english) { plannerRevision++ } }
                 } else if (section == SchoolSection.COURSES) {
@@ -693,6 +706,15 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 LessonNotification.setEnabled(context, enabled)
                                 lessonNotifications = enabled
                             }
+                        })
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(text("Nach Prüfungen fragen", "Ask after exams"))
+                            Text(text("Beim Start und im Notenbuch. Wird mit anderen Geräten abgeglichen.", "At start and in the grade book. Synced with other devices."), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = homeCards.gradePromptsEnabled(), onCheckedChange = { on ->
+                            homeCards.setGradePromptsEnabled(on); homeRevision++; requestSync()
                         })
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {

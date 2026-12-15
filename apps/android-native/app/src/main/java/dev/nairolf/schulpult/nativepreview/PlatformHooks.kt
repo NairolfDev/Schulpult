@@ -72,9 +72,9 @@ object PlatformHooks {
     }
 
     /** A newer, empty v1 payload. With [off] the watch shows that the transfer is turned off on the phone. */
-    internal fun emptyWearPayload(language: String, at: java.time.LocalDateTime, off: Boolean): JSONObject =
+    internal fun emptyWearPayload(language: String, at: java.time.LocalDateTime, off: Boolean, signedOut: Boolean = false): JSONObject =
         JSONObject().put("v", 1).put("at", at.toString()).put("lang", language).put("days", org.json.JSONArray())
-            .also { if (off) it.put("off", 1) }
+            .also { if (off) it.put("off", 1); if (signedOut) it.put("out", 1) }
 
     /** Sets or removes ("null") the watch extras "due" and "abs" and resends the saved snapshot. Silent without a watch or snapshot. */
     suspend fun updateWearExtras(context: Context, key: String, value: JSONObject?) {
@@ -122,10 +122,10 @@ object PlatformHooks {
         refreshWidgets(context)
     }
 
-    /** Replaces the watch copy with an empty, newer payload on sign-out. */
+    /** Replaces the watch copy with an empty, newer payload carrying the own sign-out marker "out":1 (sign-out and profile change). */
     suspend fun clearWearTimetable(context: Context) {
         val app = context.applicationContext
-        sendToWear(app, emptyWearPayload(wearLanguage(app), java.time.LocalDateTime.now(), off = !wearTransferEnabled(app)).toString())
+        sendToWear(app, emptyWearPayload(wearLanguage(app), java.time.LocalDateTime.now(), off = false, signedOut = true).toString())
     }
 
     /** Build the same v1 payload for foreground and background fetches. */

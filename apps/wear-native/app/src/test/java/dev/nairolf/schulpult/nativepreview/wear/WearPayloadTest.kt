@@ -130,4 +130,14 @@ class WearPayloadTest {
         assertFalse(WearPayload.accepts(marker, snap(lessons = lesson, at = "2026-11-25T07:00")))
         assertTrue(WearPayload.accepts(marker, snap(lessons = lesson, at = "2026-11-25T10:00")))
     }
+
+    @Test fun signOutMarkerIsRecognisedAndOldPayloadsStayValid() {
+        val out = snap(""","out":1""")
+        assertTrue(out.signedOut); assertTrue(out.isCleared)
+        // a marker beats leftover data, an old payload without the field is not signed out
+        assertTrue(snap(lessons = lesson, extra = ""","out":1""").isCleared)
+        assertFalse(snap(lessons = lesson).signedOut)
+        assertFalse(snap(lessons = lesson).isCleared)
+        assertTrue(snap().isCleared && !snap().signedOut)
+    }
 }

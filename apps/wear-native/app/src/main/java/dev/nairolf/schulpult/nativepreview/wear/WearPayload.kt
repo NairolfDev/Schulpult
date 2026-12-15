@@ -53,6 +53,8 @@ class WearPayload(
     val absence: WearAbsence? = null,
     /** The phone turned the transfer off: the watch holds no timetable and says so. */
     val transferOff: Boolean = false,
+    /** The phone signed out or switched profile ("out":1). Older payloads lack the field and stay valid. */
+    val signedOut: Boolean = false,
 ) {
     val texts get() = WearTexts(language)
 
@@ -81,10 +83,10 @@ class WearPayload(
     }
 
     /**
-     * The phone sends an empty snapshot on sign-out or profile change (see PlatformHooks.clearWearTimetable).
-     * ponytail: a real snapshot with no lesson, exam, deadline and absence looks the same and also reads "open the phone".
+     * The phone sends the "out" marker on sign-out or profile change (see PlatformHooks.clearWearTimetable).
+     * Legacy payloads without the marker: an empty snapshot counts as cleared, too (reads "open the phone").
      */
-    val isCleared get() = !transferOff && lessons.isEmpty() && exam == null && deadline == null && absence == null
+    val isCleared get() = signedOut || !transferOff && lessons.isEmpty() && exam == null && deadline == null && absence == null
 
     fun isToday(epoch: Long, now: Long): Boolean = day(epoch) == day(now)
     fun isStale(now: Long): Boolean = epoch(generatedAt, zone)?.let { now - it >= 36 * 3_600_000L } ?: true
@@ -152,6 +154,7 @@ class WearPayload(
                         if (hours >= 0 && limit > 0) WearAbsence(hours, limit) else null
                     },
                     transferOff = json.optInt("off", 0) == 1,
+                    signedOut = json.optInt("out", 0) == 1,
                 )
             } catch (e: Exception) {
                 null

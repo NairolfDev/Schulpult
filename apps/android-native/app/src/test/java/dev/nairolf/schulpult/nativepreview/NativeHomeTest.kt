@@ -55,4 +55,16 @@ class NativeHomeTest {
         assertEquals(listOf("16.12. · AM · S. 4"), c["homework"])
         assertTrue(NativeHome.build(emptyList(), null, null, emptySet(), LocalDateTime.now(), true).values.all { it.isEmpty() })
     }
+
+    @Test fun gradePromptsSettingUsesTheFlutterFieldAndSyncsAsJsonBool() {
+        val memory = Memory(); val cards = NativeHomeCards(memory)
+        assertTrue(cards.gradePromptsEnabled()); assertTrue(NativeHomeCards.accepts("gradePromptsEnabled")); assertFalse(NativeHomeCards.accepts("language"))
+        cards.setGradePromptsEnabled(false)
+        assertFalse(cards.gradePromptsEnabled()); assertFalse(NativeHomeCards(memory).gradePromptsEnabled())
+        val local = cards.entries().getValue("gradePromptsEnabled")
+        assertEquals("false", local.value)
+        assertTrue(cards.applyMerged(mapOf("gradePromptsEnabled" to NativeProfileSync.Entry(local.timestamp + 5, "true"))))
+        assertTrue(cards.gradePromptsEnabled())
+        cards.reset(); assertTrue(cards.gradePromptsEnabled())
+    }
 }

@@ -89,4 +89,25 @@ class EduFilesTest {
         assertEquals("https://www.eduvidual.at/pluginfile.php/1/a.pdf", files.single().url)
         assertFalse(EduFiles.parse(assignment(cfg("enabled", "1")), last())!!.toString().contains("pluginfile"))
     }
+
+    @Test fun materialFilesCarryAddressSizeAndNameOnlyFromTheLiveResponse() {
+        val sections = JSONArray("""[{"name":"Woche 1","modules":[
+            {"id":5,"modname":"resource","name":"Skript","contents":[{"type":"file","filename":"skript.pdf","filesize":1200,"fileurl":"https://www.eduvidual.at/pluginfile.php/1/skript.pdf","timemodified":10}]},
+            {"id":6,"modname":"url","name":"Link"}]}]""")
+        val items = EduvidualActivities.materials(sections)
+        val file = items.first { it.module == 5L }
+        assertEquals("https://www.eduvidual.at/pluginfile.php/1/skript.pdf", file.fileUrl)
+        assertEquals(1200L, file.size); assertEquals("skript.pdf", file.fileName)
+        assertTrue(EduFiles.canDownload(file.fileUrl, file.size))
+        val link = items.first { it.module == 6L }
+        assertFalse(EduFiles.canDownload(link.fileUrl, link.size))
+    }
+
+    @Test fun materialDownloadHasASizeLimitAndSafeNames() {
+        assertTrue(EduFiles.canDownload("u", EduFiles.MATERIAL_MAX_BYTES))
+        assertFalse(EduFiles.canDownload("u", EduFiles.MATERIAL_MAX_BYTES + 1))
+        assertFalse(EduFiles.canDownload("u", -1))
+        assertEquals("a_b.pdf", EduFiles.saveName("a/b.pdf"))
+        assertEquals("datei", EduFiles.saveName("  "))
+    }
 }
