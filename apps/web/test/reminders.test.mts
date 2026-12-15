@@ -48,3 +48,8 @@ test("the look-ahead reaches into the next week and does not repeat items", asyn
   assert.deepEqual(due.map((r) => r.id), ["exam:1:20261217", "exam:7:20261222"]);
   assert.equal(mergeSummaries(summary).exams.length, 4);
 });
+
+test("the check interval is 15 minutes", async () => {
+  const { REMIND_INTERVAL_MS } = await import("../../../libs/ui/src/reminders.ts");
+  assert.equal(REMIND_INTERVAL_MS, 900_000);
+});

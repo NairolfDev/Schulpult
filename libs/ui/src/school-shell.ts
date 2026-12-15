@@ -56,7 +56,7 @@ import {
   type FlagKey,
   type NumberKey,
 } from "./settings-ui";
-import { LOOKAHEAD_DAYS, dueReminders, mergeSummaries, unseen, type Reminder } from "./reminders";
+import { LOOKAHEAD_DAYS, REMIND_INTERVAL_MS, dueReminders, mergeSummaries, unseen, type Reminder } from "./reminders";
 import { NATIVE_RELEASES_API, newerNativeRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
@@ -935,6 +935,7 @@ const words = {
   host: {
     "(document:keydown)": "onKey($event)",
     "(window:schulpult-command)": "onCommand($any($event).detail)",
+    "(window:schulpult-remind)": "remindTick()",
   },
   templateUrl: "./school-shell.html",
   styleUrl: "./school-shell.css",
@@ -1378,6 +1379,10 @@ export class SchoolShell {
     if (turnOn && allowed) void this.remind();
     this.changeDetector.markForCheck();
   }
+  /** Timer or desktop backend: looks again for due reminders once signed in. */
+  remindTick(): void {
+    if (this.connected) void this.remind();
+  }
   /** Announces each due exam or homework once; the shown ids are kept in the browser. */
   private async remind() {
     const store = this.localStorage();
@@ -1532,8 +1537,11 @@ export class SchoolShell {
     const timer = window?.setInterval(() => {
       if (this.document.visibilityState === "visible") void this.syncSettings();
     }, 120_000);
+    // Reminders also check while the window is hidden or the tab is in the background.
+    const remindTimer = window?.setInterval(() => this.remindTick(), REMIND_INTERVAL_MS);
     this.destroy.onDestroy(() => {
       if (timer !== undefined) window?.clearInterval(timer);
+      if (remindTimer !== undefined) window?.clearInterval(remindTimer);
       this.darkPreference?.removeEventListener("change", applySystemTheme);
       this.syncClient.disconnect();
     });

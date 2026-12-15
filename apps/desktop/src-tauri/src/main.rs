@@ -1515,6 +1515,8 @@ fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), Stri
         .show()
         .map_err(safe_error)
 }
+/// Seconds between reminder checks sent to the window (also while it is hidden in the tray).
+const REMIND_SECONDS: u64 = 15 * 60;
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1537,6 +1539,11 @@ fn main() {
             }
         })
         .setup(|app| {
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(REMIND_SECONDS));
+                let _ = handle.emit_to("main", "schulpult-remind", ());
+            });
             app.set_menu(build_menu(app.handle(), false)?)?;
             let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;

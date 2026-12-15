@@ -92,6 +92,11 @@ void listen<string>("schulpult-command", (event) =>
   ),
 );
 
+// The Rust backend keeps ticking in the tray while the window is hidden.
+void listen("schulpult-remind", () =>
+  window.dispatchEvent(new CustomEvent("schulpult-remind")),
+);
+
 bootstrapApplication(SchoolShell, {
   providers: [{ provide: SCHOOL_GATEWAY, useValue: gateway }],
 }).catch((error: unknown) =>
