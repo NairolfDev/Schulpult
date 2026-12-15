@@ -11,8 +11,6 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-const MAX_BYTES: usize = 200 * 1024 * 1024;
-
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentSyncReport {
@@ -161,13 +159,17 @@ fn document_note(title: &str, description: &str) -> String {
     format!("# {title}\n\n{body}")
 }
 
-fn oversized(report: &mut DocumentSyncReport, root: &Path, rel: &Path, name: &str) {
+fn oversized_text(max_bytes: usize) -> String {
+    format!("Grenze für den Unterlagen-Ordner: {} MB.", max_bytes / (1024 * 1024))
+}
+
+fn oversized(report: &mut DocumentSyncReport, root: &Path, rel: &Path, name: &str, max_bytes: usize) {
     let placeholder = rel.with_file_name(format!("{name} (zu groß).md"));
     note(
         report,
         root,
         &placeholder,
-        &document_note(name, "Grenze für den Unterlagen-Ordner: 200 MB."),
+        &document_note(name, &oversized_text(max_bytes)),
     );
     report.skipped += 1;
 }
@@ -175,6 +177,7 @@ fn oversized(report: &mut DocumentSyncReport, root: &Path, rel: &Path, name: &st
 pub async fn synchronize(
     client: &EduvidualClient,
     root: &Path,
+    max_bytes: usize,
 ) -> Result<DocumentSyncReport, &'static str> {
     let root = fs::canonicalize(root).map_err(|_| "Der Unterlagen-Ordner ist nicht zugänglich.")?;
     let root = root.as_path();
@@ -269,8 +272,8 @@ pub async fn synchronize(
                             }
                         }
                         let size = file["filesize"].as_u64().unwrap_or(0);
-                        if size > MAX_BYTES as u64 {
-                            oversized(&mut report, root, &rel, &name);
+                        if size > max_bytes as u64 {
+                            oversized(&mut report, root, &rel, &name, max_bytes);
                             continue;
                         }
                         // Avoid downloading when anything already occupies the destination.
@@ -288,7 +291,7 @@ pub async fn synchronize(
                             }
                         }
                         match client
-                            .download_file_bounded(text(file, "fileurl"), MAX_BYTES)
+                            .download_file_bounded(text(file, "fileurl"), max_bytes)
                             .await
                         {
                             Ok(data) => match put(root, &rel, &data) {
@@ -297,7 +300,7 @@ pub async fn synchronize(
                                 Err(_) => report.failed += 1,
                             },
                             Err(error) if error.kind == ErrorKind::TooLarge => {
-                                oversized(&mut report, root, &rel, &name)
+                                oversized(&mut report, root, &rel, &name, max_bytes)
                             }
                             Err(_) => report.failed += 1,
                         }
@@ -337,6 +340,11 @@ mod tests {
             course_dir(&json!({"id":7,"fullname":"SJ 26/27 5B DBI"})),
             PathBuf::from("2026-27").join("DBI")
         );
+    }
+    #[test]
+    fn the_size_note_names_the_chosen_limit() {
+        assert_eq!(oversized_text(50 * 1024 * 1024), "Grenze für den Unterlagen-Ordner: 50 MB.");
+        assert_eq!(oversized_text(1000 * 1024 * 1024), "Grenze für den Unterlagen-Ordner: 1000 MB.");
     }
     #[test]
     fn rejects_escaping_components() {

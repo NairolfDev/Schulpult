@@ -88,6 +88,7 @@ import {
   Lesson,
   UntisLogin,
   PlannerData,
+  DocumentSettings,
 } from "./gateway";
 import {
   ABSENCE_THRESHOLD,
@@ -505,6 +506,14 @@ const words = {
     documentsResult: (result: DocumentSyncReport) =>
       `${result.downloaded} Dateien geladen · ${result.notes} Notizen · ${result.unchanged} vorhanden · ${result.skipped} zu groß · ${result.failed} fehlgeschlagen`,
     documentsFailed: "Unterlagen konnten nicht geladen werden.",
+    documentsFolder: (folder: string) => `Ordner: ${folder}`,
+    documentsNoFolder: "Noch kein Ordner gewählt; beim ersten Laden wirst du gefragt.",
+    documentsLast: (when: string) => `Zuletzt geladen: ${when}. Danach alle 3 Stunden, solange die App läuft.`,
+    documentsChoose: "Ordner wählen",
+    documentsDefault: "Standardordner einrichten",
+    documentsRemove: "Ordner vergessen",
+    documentsLimit: "Größte Datei",
+    documentsLimitLabel: (mb: number) => (mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`),
     appearance: "Darstellung",
     light: "Hell",
     dark: "Dunkel",
@@ -918,6 +927,14 @@ const words = {
     documentsResult: (result: DocumentSyncReport) =>
       `${result.downloaded} files downloaded · ${result.notes} notes · ${result.unchanged} already present · ${result.skipped} too large · ${result.failed} failed`,
     documentsFailed: "Could not download course materials.",
+    documentsFolder: (folder: string) => `Folder: ${folder}`,
+    documentsNoFolder: "No folder chosen yet; you are asked at the first download.",
+    documentsLast: (when: string) => `Last loaded: ${when}. Then every 3 hours while the app runs.`,
+    documentsChoose: "Choose folder",
+    documentsDefault: "Set up default folder",
+    documentsRemove: "Forget folder",
+    documentsLimit: "Largest file",
+    documentsLimitLabel: (mb: number) => (mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`),
     appearance: "Appearance",
     light: "Light",
     dark: "Dark",
@@ -1436,6 +1453,8 @@ export class SchoolShell {
   /** Timer or desktop backend: looks again for due reminders once signed in. */
   remindTick(): void {
     if (this.connected) void this.remind();
+    // Desktop: the saved documents folder is loaded again every 3 hours.
+    if (this.eduLoaded && !this.eduOffline && this.canSyncDocuments) void this.syncDocuments(true);
   }
   /** Announces each due exam or homework once; the shown ids are kept in the browser. */
   private async remind() {
@@ -2540,6 +2559,7 @@ export class SchoolShell {
     })));
     void this.loadEduNotifications();
     void this.loadEduCalendar();
+    if (this.canSyncDocuments) void this.loadDocumentSettings();
   }
 
   private showSavedEdu(): void {
@@ -3332,19 +3352,56 @@ export class SchoolShell {
     return (template.content.textContent ?? "").replace(/\s+/g, " ").trim();
   }
 
-  async syncDocuments() {
-    if (!this.gateway.syncDocuments || this.documentsBusy) return;
+  async syncDocuments(timer = false) {
+    if (!this.gateway.syncDocuments || this.documentsBusy || this.busy) return;
     this.documentsBusy = true;
-    this.error = "";
-    this.documentsReport = null;
+    if (!timer) {
+      this.error = "";
+      this.documentsReport = null;
+    }
     try {
-      this.documentsReport = await this.gateway.syncDocuments();
+      const report = await this.gateway.syncDocuments(timer);
+      if (report || !timer) this.documentsReport = report;
+    } catch {
+      if (!timer) this.error = this.t.documentsFailed;
+    } finally {
+      this.documentsBusy = false;
+      void this.loadDocumentSettings();
+    }
+  }
+  documentSettings: DocumentSettings | null = null;
+  async loadDocumentSettings() {
+    try {
+      this.documentSettings = (await this.gateway.documentsSettings?.()) ?? null;
+    } catch {
+      this.documentSettings = null;
+    }
+    this.changeDetector.markForCheck();
+  }
+  async changeDocumentFolder(mode: "choose" | "default" | "none") {
+    if (!this.gateway.setDocumentsFolder || this.documentsBusy) return;
+    this.documentsBusy = true;
+    try {
+      this.documentSettings = await this.gateway.setDocumentsFolder(mode);
     } catch {
       this.error = this.t.documentsFailed;
     } finally {
       this.documentsBusy = false;
       this.changeDetector.markForCheck();
     }
+  }
+  async changeDocumentLimit(value: string) {
+    const mb = Number(value);
+    if (!this.gateway.setDocumentsLimit || !this.documentSettings?.limits.includes(mb)) return;
+    try {
+      this.documentSettings = await this.gateway.setDocumentsLimit(mb);
+    } catch {
+      this.error = this.t.documentsFailed;
+    }
+    this.changeDetector.markForCheck();
+  }
+  documentsWhen(seconds: number): string {
+    return new Date(seconds * 1000).toLocaleString(this.language);
   }
   async signOut(keepSaved = false) {
     if (
