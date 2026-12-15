@@ -480,6 +480,7 @@
               {{ t.detailsClose }}
             </button>
             <p *ngIf="workspace && lesson.subjects.length && workspace.note('L:' + lesson.date + ':' + lesson.subjects[0].name.toUpperCase() + ':' + lesson.startTime) as saved" class="muted">{{ saved }}</p>
+            <p *ngIf="workspace && lesson.subjects.length && workspace.note('S:' + lesson.subjects[0].name.toUpperCase()) as savedSubject" class="muted">{{ t.subjectNote }}: {{ savedSubject }}</p>
           </section>
           <form
             *ngIf="lessonNoteEditor as note"
@@ -491,6 +492,14 @@
                 rows="4"
                 name="note"
                 [(ngModel)]="note.text"
+                maxlength="12000"
+              ></textarea>
+            </label>
+            <label *ngIf="note.subject"
+              >{{ t.subjectNote }} · {{ note.subject }}<textarea
+                rows="3"
+                name="subjectNote"
+                [(ngModel)]="note.subjectText"
                 maxlength="12000"
               ></textarea>
             </label>

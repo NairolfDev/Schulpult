@@ -86,6 +86,22 @@ function numeric(value: unknown, min: number, max: number): number | undefined {
 }
 
 /** Local, profile-isolated copies of the editable fields in the Flutter sync document. */
+/**
+ * Wie PlannerLogic.sortTodos: Offene zuerst (nach Fälligkeit, ohne Datum zuletzt, dann älteste zuerst),
+ * Erledigte danach, zuletzt erledigte zuerst.
+ */
+export function compareTodos(left: Todo, right: Todo): number {
+  if (left.done !== right.done) return left.done ? 1 : -1;
+  if (left.done)
+    return (right.doneAt ?? right.createdAt ?? "").localeCompare(left.doneAt ?? left.createdAt ?? "");
+  if (left.due && right.due) {
+    const byDue = left.due.localeCompare(right.due);
+    if (byDue) return byDue;
+  } else if (left.due) return -1;
+  else if (right.due) return 1;
+  return (left.createdAt ?? "").localeCompare(right.createdAt ?? "");
+}
+
 export class PersonalWorkspace {
   private readonly storageKey: string;
   private values = new Map<string, string>();
@@ -229,12 +245,7 @@ export class PersonalWorkspace {
   }
 
   todos(): Todo[] {
-    return this.items<Todo>("t:", "title").sort(
-      (left, right) =>
-        Number(left.done) - Number(right.done) ||
-        (left.due ?? "9999").localeCompare(right.due ?? "9999") ||
-        (right.createdAt ?? "").localeCompare(left.createdAt ?? ""),
-    );
+    return this.items<Todo>("t:", "title").sort(compareTodos);
   }
 
   saveTodo(todo: Todo): void {

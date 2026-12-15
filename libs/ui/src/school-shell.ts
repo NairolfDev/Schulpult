@@ -131,6 +131,7 @@ const words = {
       "Die lokalen Profildaten konnten nicht geöffnet werden.",
     completedHomework: "Hausübung erledigt",
     lessonNote: "Stundennotiz",
+    subjectNote: "Fachnotiz",
     saveLessonNote: "Notiz speichern",
     closeLessonNote: "Schließen",
     absences: "Fehlzeiten",
@@ -559,6 +560,7 @@ const words = {
     plannerUnavailable: "Could not open this school's local profile data.",
     completedHomework: "Homework completed",
     lessonNote: "Lesson note",
+    subjectNote: "Subject note",
     saveLessonNote: "Save note",
     closeLessonNote: "Close",
     absences: "Absences",
@@ -1005,7 +1007,7 @@ export class SchoolShell {
   syncResult: "success" | "error" | null = null;
   private syncAgain = false;
   workspace: PersonalWorkspace | null = null;
-  lessonNoteEditor?: { key: string; subject: string; text: string };
+  lessonNoteEditor?: { key: string; subject: string; text: string; subjectKey: string; subjectText: string };
   readonly views: View[] = [
     "home",
     "timetable",
@@ -2378,13 +2380,21 @@ export class SchoolShell {
     if (!this.workspace) return;
     const subject = lesson.subjects[0]?.name.toUpperCase() ?? "";
     const key = `L:${lesson.date}:${subject}:${lesson.startTime}`;
-    this.lessonNoteEditor = { key, subject, text: this.workspace.note(key) };
+    const subjectKey = `S:${subject}`;
+    this.lessonNoteEditor = {
+      key,
+      subject,
+      text: this.workspace.note(key),
+      subjectKey,
+      subjectText: this.workspace.note(subjectKey),
+    };
   }
 
   saveLessonNote(): void {
     const note = this.lessonNoteEditor;
     if (!this.workspace || !note) return;
     this.workspace.saveNote(note.key, note.text);
+    if (note.subject) this.workspace.saveNote(note.subjectKey, note.subjectText);
     this.lessonNoteEditor = undefined;
     this.workspaceChanged();
   }
