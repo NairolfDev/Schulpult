@@ -102,3 +102,26 @@ dt {
 dd {
   margin: 0;
 }
+.buckets {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+.bucket {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.bucket i {
+  display: block;
+  width: 1.4rem;
+  background: #6b7280;
+  border-radius: 0.25rem 0.25rem 0 0;
+}
+.bucket.low i {
+  background: #d97706;
+}
+.bucket.high i {
+  background: #2563eb;
+}

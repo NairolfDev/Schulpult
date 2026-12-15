@@ -267,12 +267,30 @@
       <dt>
         {{ row.subject }}
         <strong>{{ formatNumber(row.average) }}</strong>
+        <span *ngIf="rounded(row.average) !== null"> ({{ text.rounded }} {{ rounded(row.average) }})</span>
       </dt>
       <dd *ngFor="let category of row.categories">
         {{ text[category.category] }}
         <b>{{ formatNumber(category.average) }}</b>
       </dd>
     </dl>
+    <h4 *ngIf="categoryRows.length">{{ text.byCategory }}</h4>
+    <p *ngFor="let row of categoryRows">
+      {{ text[row.category] }} <b>{{ formatNumber(row.average) }}</b> ({{ row.count }})
+    </p>
+    <div *ngIf="assessment as stats">
+      <h4>{{ text.accuracy }}: {{ stats.accuracyScore | number: '1.0-0' }} %</h4>
+      <p role="status">{{ biasText(stats) }}</p>
+      <p>{{ text.buckets }}</p>
+      <div class="buckets" role="img" [attr.aria-label]="text.buckets">
+        <span *ngFor="let count of stats.buckets; let i = index" class="bucket" [class.low]="i < 3" [class.high]="i > 3">
+          <i [style.height.px]="count * 12"></i>{{ bucketLabel(i) }} ({{ count }})
+        </span>
+      </div>
+      <p *ngFor="let row of stats.perSubject">
+        {{ text.perSubject }} {{ row.subject }} <b>{{ formatNumber(row.meanAbsoluteError) }}</b>
+      </p>
+    </div>
     <div *ngIf="statistics as stats" class="metrics">
       <span
         >{{ text.deviation }} <b>{{ formatNumber(stats.deviation) }}</b></span
