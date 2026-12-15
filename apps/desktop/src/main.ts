@@ -22,7 +22,9 @@ const gateway: SchoolGateway = {
     invoke<void>("connect", { login, remember }),
   connectSaved: () => invoke<boolean>("connect_saved"),
   profileId: () => invoke<string | null>("profile_id"),
-  disconnect: () => invoke<void>("disconnect"),
+  disconnect: (keepSaved = false) => invoke<void>("disconnect", { keepSaved }),
+  connectProfile: (id: string) => invoke<boolean>("connect_profile", { id }),
+  forgetProfile: (id: string) => invoke<void>("forget_profile", { id }),
   week: (start: number, end: number) =>
     invoke<SchoolSummary>("week", { start, end }),
   absenceContext: () => invoke<AbsenceContext>("absence_context"),
@@ -33,6 +35,7 @@ const gateway: SchoolGateway = {
   reportAbsence: (report: AbsenceReport) =>
     invoke<void>("report_absence", { report }),
   messages: () => invoke<SchoolItem[]>("messages"),
+  news: (date: number) => invoke<SchoolItem[]>("news", { date }),
   appVersion: () => getVersion(),
   openExternal: (url: string) => invoke<void>("open_external", { url }),
   notify: (title: string, body: string) => invoke<void>("notify", { title, body }),
@@ -57,6 +60,10 @@ const gateway: SchoolGateway = {
     ),
   eduDetail: (kind: EduDetail, id: number) =>
     invoke<unknown>("edu_detail", { kind, id }),
+  eduPostFile: async (discussionId, postId, index) =>
+    new Uint8Array(
+      await invoke<ArrayBuffer>("edu_post_file", { discussionId, postId, index }),
+    ),
   eduPostForum: (post) => invoke<void>("edu_post_forum", { post }),
   eduNotifications: () => invoke<unknown>("edu_notifications"),
   eduMarkRead: (id) => invoke<void>("edu_mark_read", { id }),

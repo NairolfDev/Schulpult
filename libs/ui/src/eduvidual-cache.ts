@@ -1,9 +1,11 @@
+import type { EduEvent, EduPostFile } from "./edu-extras";
 import type { CourseSection, EduMaterial, SchoolItem } from "./gateway";
 
 export interface EduGroupRow {
   id: number;
   title: string;
   detail: string;
+  lines?: string[];
   canStart?: boolean;
 }
 
@@ -11,6 +13,8 @@ export interface EduDetailRow {
   id: number;
   title: string;
   detail: string;
+  lines?: string[];
+  files?: EduPostFile[];
   pinned: boolean;
   canReply: boolean;
 }
@@ -26,6 +30,7 @@ export interface EduNotification {
 type Resources = {
   courses: SchoolItem[];
   notifications: { rows: EduNotification[]; unread: number };
+  calendar: EduEvent[];
   contents: CourseSection[];
   files: EduMaterial[];
   group: EduGroupRow[];

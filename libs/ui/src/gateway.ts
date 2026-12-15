@@ -20,6 +20,8 @@ export interface SchoolItem {
   deadline?: string | number | null;
   /** Messages: false while unread. Missing when the source does not tell. */
   isRead?: boolean;
+  /** Eduvidual courses: completion progress 0 to 100, when tracked. */
+  progress?: number;
 }
 
 /** Teacher, room or class of a lesson; `orgName` is the planned entry that was replaced. */
@@ -100,7 +102,9 @@ export type EduDetail =
   | "posts"
   | "quizzes"
   | "attempts"
-  | "grades";
+  | "grades"
+  /** Upcoming events of all courses; the id is ignored (pass 1). */
+  | "calendar";
 
 export interface EduFileAdd {
   name: string;
@@ -129,7 +133,12 @@ export interface SchoolGateway {
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
   connectSaved?(): Promise<boolean>;
   profileId(): Promise<string | null>;
-  disconnect(): Promise<void>;
+  /** `keepSaved` (desktop): keeps the saved logins of the profiles for a later switch. */
+  disconnect(keepSaved?: boolean): Promise<void>;
+  /** Desktop: signs in with the login saved in the system keychain for this profile; false when none. */
+  connectProfile?(id: string): Promise<boolean>;
+  /** Desktop: removes the saved logins of one profile from the system keychain. */
+  forgetProfile?(id: string): Promise<void>;
   week(start: number, end: number): Promise<SchoolSummary>;
   /** Exams with grades, grade list and class book between two `yyyymmdd` days. */
   plannerData?(start: number, end: number): Promise<PlannerData>;
@@ -137,6 +146,8 @@ export interface SchoolGateway {
   absenceContext(): Promise<AbsenceContext>;
   reportAbsence(report: AbsenceReport): Promise<void>;
   messages(): Promise<SchoolItem[]>;
+  /** "News of the day" of the school for a `yyyymmdd` day: title is the subject, description the text (may hold HTML). */
+  news?(date: number): Promise<SchoolItem[]>;
   connectEduvidual(
     username: string,
     password: string,
@@ -152,6 +163,8 @@ export interface SchoolGateway {
   eduCourseFiles?(courseId: number): Promise<EduMaterial[]>;
   /** Raw file content, at most 25 MiB. */
   eduFile?(courseId: number, moduleId: number, index: number): Promise<Uint8Array>;
+  /** Attachment of a forum post, at most 25 MiB. */
+  eduPostFile?(discussionId: number, postId: number, index: number): Promise<Uint8Array>;
   eduPostForum(post: EduForumPost): Promise<void>;
   eduNotifications(): Promise<unknown>;
   eduMarkRead(id: number): Promise<void>;

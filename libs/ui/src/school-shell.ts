@@ -5,6 +5,17 @@ import {
   type AbsenceCalendar,
 } from "./absence-calendar";
 import { EduDraftStore } from "./edu-drafts";
+import {
+  calendarEvents,
+  postFiles,
+  quizAttempts,
+  quizzes,
+  submissionFeedback,
+  type EduAttempt,
+  type EduEvent,
+  type EduFeedback,
+  type EduPostFile,
+} from "./edu-extras";
 import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
@@ -44,7 +55,7 @@ import {
   type FlagKey,
   type NumberKey,
 } from "./settings-ui";
-import { dueReminders, unseen, type Reminder } from "./reminders";
+import { LOOKAHEAD_DAYS, dueReminders, mergeSummaries, unseen, type Reminder } from "./reminders";
 import { NATIVE_RELEASES_API, newerNativeRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
@@ -252,6 +263,28 @@ const words = {
     eduReadUnconfirmed:
       "Eduvidual hat die Änderung nicht bestätigt. Aktualisiere die Mitteilungen.",
     eduAttempts: "Versuche",
+    eduCalendar: "Kalender",
+    eduProgress: (n: number) => `Fortschritt ${n} %`,
+    eduFeedbackGrade: (g: string) => `Bewertung: ${g}`,
+    eduFeedbackComment: (c: string) => `Kommentar der Lehrkraft: ${c}`,
+    eduSubmittedAt: (d: string) => `Abgegeben am ${d}`,
+    eduAttemptNo: (n: number) => `Versuch ${n}`,
+    eduStateOpen: "Noch nichts abgegeben",
+    eduStateDraft: "Entwurf gespeichert, noch nicht abgegeben",
+    eduStateSubmitted: "Abgegeben",
+    eduStateReopened: "Zur Überarbeitung geöffnet",
+    eduAttemptInprogress: "Läuft",
+    eduAttemptOverdue: "Überfällig",
+    eduAttemptFinished: "Beendet",
+    eduAttemptAbandoned: "Abgebrochen",
+    eduQuizOpens: (d: string) => `Öffnet ${d}`,
+    eduQuizCloses: (d: string) => `Schließt ${d}`,
+    eduQuizLimit: (m: number) => `Zeitlimit ${m} Min.`,
+    eduQuizAllowed: (n: number) => (n === 0 ? "Beliebig viele Versuche" : n === 1 ? "1 Versuch erlaubt" : `${n} Versuche erlaubt`),
+    eduQuizMaxGrade: (n: number) => `Höchstnote ${n}`,
+    eduQuizPoints: (n: number) => `${n} Punkte`,
+    eduAttachments: "Anhänge",
+    eduAttachmentFailed: "Der Anhang konnte nicht geladen werden.",
     eduEmpty: "Keine Einträge vorhanden.",
     courseBack: "Zurück zu den Kursen",
     courseContents: "Kursinhalte",
@@ -349,6 +382,7 @@ const words = {
     homeAbsenceUnits: (open: number, limit: number) => `${open} von ${limit} Einheiten offen`,
     homeAbsenceExcused: (n: number) => `${n} entschuldigt`,
     homeHolidays: "Ferien",
+    homeNews: "Heute an der Schule",
     holidayNow: (date: string) => `Bis ${date}`,
     holidayCountdown: (n: number) => (n === 0 ? "Ab morgen frei" : n === 1 ? "Noch 1 Schultag" : `Noch ${n} Schultage`),
     homeUnread: (n: number) => (n === 1 ? "1 ungelesene Nachricht" : `${n} ungelesene Nachrichten`),
@@ -633,6 +667,28 @@ const words = {
     eduReadUnconfirmed:
       "Eduvidual did not confirm the change. Refresh your notifications.",
     eduAttempts: "Attempts",
+    eduCalendar: "Calendar",
+    eduProgress: (n: number) => `Progress ${n}%`,
+    eduFeedbackGrade: (g: string) => `Grade: ${g}`,
+    eduFeedbackComment: (c: string) => `Teacher comment: ${c}`,
+    eduSubmittedAt: (d: string) => `Submitted ${d}`,
+    eduAttemptNo: (n: number) => `Attempt ${n}`,
+    eduStateOpen: "Nothing submitted yet",
+    eduStateDraft: "Draft saved, not submitted",
+    eduStateSubmitted: "Submitted",
+    eduStateReopened: "Reopened for revision",
+    eduAttemptInprogress: "In progress",
+    eduAttemptOverdue: "Overdue",
+    eduAttemptFinished: "Finished",
+    eduAttemptAbandoned: "Abandoned",
+    eduQuizOpens: (d: string) => `Opens ${d}`,
+    eduQuizCloses: (d: string) => `Closes ${d}`,
+    eduQuizLimit: (m: number) => `Time limit ${m} min`,
+    eduQuizAllowed: (n: number) => (n === 0 ? "Unlimited attempts" : n === 1 ? "1 attempt allowed" : `${n} attempts allowed`),
+    eduQuizMaxGrade: (n: number) => `Maximum grade ${n}`,
+    eduQuizPoints: (n: number) => `${n} points`,
+    eduAttachments: "Attachments",
+    eduAttachmentFailed: "The attachment could not be loaded.",
     eduEmpty: "No entries available.",
     courseBack: "Back to courses",
     courseContents: "Course contents",
@@ -730,6 +786,7 @@ const words = {
     homeAbsenceUnits: (open: number, limit: number) => `${open} of ${limit} units open`,
     homeAbsenceExcused: (n: number) => `${n} excused`,
     homeHolidays: "Holidays",
+    homeNews: "News of the day",
     holidayNow: (date: string) => `Until ${date}`,
     holidayCountdown: (n: number) => (n === 0 ? "Free from tomorrow" : n === 1 ? "1 school day left" : `${n} school days left`),
     homeUnread: (n: number) => (n === 1 ? "1 unread message" : `${n} unread messages`),
@@ -1206,7 +1263,7 @@ export class SchoolShell {
   eduGroups: {
     kind: EduDetail;
     title: string;
-    rows: { id: number; title: string; detail: string; canStart?: boolean }[];
+    rows: { id: number; title: string; detail: string; lines?: string[]; canStart?: boolean }[];
     error: boolean;
     loading: boolean;
     saved?: number;
@@ -1215,9 +1272,18 @@ export class SchoolShell {
     id: number;
     title: string;
     detail: string;
+    lines?: string[];
+    files?: EduPostFile[];
     pinned: boolean;
     canReply: boolean;
   }[] = [];
+  eduCalendar: EduEvent[] = [];
+  eduCalendarBusy = false;
+  eduCalendarError = false;
+  eduCalendarSaved?: number;
+  private eduCalendarRequest = 0;
+  eduPostFileBusy = false;
+  eduPostFileError = false;
   eduForumId = 0;
   eduForumPost?: EduForumPost;
   eduForumBusy = false;
@@ -1316,7 +1382,9 @@ export class SchoolShell {
       homework: this.flag("remindHomework"),
       examDays: this.numberSetting("remindExamDays"),
     };
-    const fresh = unseen(dueReminders(this.summary, options, this.stamp(new Date())), new Set(shown));
+    const today = new Date();
+    const summary = mergeSummaries(this.summary, await this.reminderLookahead(today, options.examDays));
+    const fresh = unseen(dueReminders(summary, options, this.stamp(today)), new Set(shown));
     for (const r of fresh) {
       const text = this.reminderText(r);
       try {
@@ -1331,6 +1399,22 @@ export class SchoolShell {
       store.setItem("schulpult.reminded", JSON.stringify(shown.slice(-200)));
     } catch {
       /* Quota: reminders may repeat. */
+    }
+  }
+  private lookahead?: { at: number; day: number; summary: SchoolSummary };
+  /** Exams and homework of the next days, so reminders do not stop at the end of the shown week. Fetched at most every 15 minutes. */
+  private async reminderLookahead(today: Date, examDays: number): Promise<SchoolSummary | undefined> {
+    const day = this.stamp(today);
+    const cached = this.lookahead;
+    if (cached && cached.day === day && Date.now() - cached.at < 15 * 60_000) return cached.summary;
+    const days = Math.max(LOOKAHEAD_DAYS, examDays);
+    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+    try {
+      const summary = await this.gateway.week(day, this.stamp(end));
+      this.lookahead = { at: Date.now(), day, summary };
+      return summary;
+    } catch {
+      return cached?.summary; // Offline: the shown week still counts.
     }
   }
   private reminderText(r: Reminder): string {
@@ -1639,7 +1723,7 @@ export class SchoolShell {
 
   /** Home cards the web app can show; the others are kept for the sync. */
   readonly startTabs = START_TABS;
-  readonly homeSupported = ["now", "day", "exams", "homework", "absences", "changes", "eduvidual", "holidays", "messages"];
+  readonly homeSupported = ["now", "day", "exams", "homework", "absences", "changes", "eduvidual", "holidays", "messages", "news"];
   get homeCards(): string[] {
     return homeCardOrder(this.preferences.homeCardOrder).filter((id) =>
       this.homeSupported.includes(id),
@@ -1660,6 +1744,8 @@ export class SchoolShell {
   }
   // --- Home cards that need more than the week: loaded quietly, never an error banner.
   homeLessons: Lesson[] = [];
+  /** Plain-text news of today; empty when the school publishes none. */
+  homeNews: { title: string; text: string }[] = [];
   private homeExtrasLoaded = false;
   async loadHomeExtras(force = false) {
     if (!this.connected || (this.homeExtrasLoaded && !force)) return;
@@ -1673,6 +1759,13 @@ export class SchoolShell {
         .then((week) => (this.homeLessons = week.lessons))
         .catch(() => undefined),
       this.loadAbsences().catch(() => undefined),
+      this.gateway
+        .news?.(stamp(today))
+        .then((items) => (this.homeNews = items.map((item) => ({
+          title: this.eduText(item.title),
+          text: this.eduText(item.description),
+        })).filter((item) => item.title || item.text)))
+        .catch(() => undefined),
       this.gateway
         .messages()
         .then((items) => (this.messages = items))
@@ -1758,14 +1851,37 @@ export class SchoolShell {
     };
   }
   async switchProfile(profile?: KnownProfile) {
-    if (this.connected) await this.signOut();
-    if (!this.connected) this.useProfile(profile);
+    if (this.connected) await this.signOut(!!profile && !!this.gateway.connectProfile);
+    if (!this.connected && !(profile && (await this.connectSavedProfile(profile)))) this.useProfile(profile);
+  }
+  /** Desktop: signs in with the login the system keychain holds for this profile, no password. */
+  private async connectSavedProfile(profile: KnownProfile): Promise<boolean> {
+    const connect = this.gateway.connectProfile?.bind(this.gateway);
+    if (!connect || this.busy) return false;
+    this.busy = true;
+    this.error = "";
+    try {
+      if (!(await connect(profile.id))) return false;
+      this.connected = true;
+      this.eduOnly = false;
+      this.rememberLogin = true;
+      await this.openWorkspace();
+      this.applyStartTab();
+      await this.loadWeek();
+      return true;
+    } catch (error) {
+      this.error = error === "vault_unavailable" ? this.t.vaultError : this.t.loginError;
+      return this.connected;
+    } finally {
+      this.finish();
+    }
   }
   async removeProfile(id: string) {
     if (this.workspace?.id === id) {
       await this.signOut();
       if (this.connected) return;
     }
+    await this.gateway.forgetProfile?.(id).catch(() => undefined);
     this.profiles.remove(id);
     const kv = indexedDbKv(this.document.defaultView?.indexedDB);
     await (kv ? new EduFileStore(kv, id, "").clearProfile() : Promise.resolve()).catch(() => undefined);
@@ -2336,6 +2452,7 @@ export class SchoolShell {
       id: course.id,
       title: this.eduText(course.title),
       description: this.eduText(course.description),
+      ...(course.progress !== undefined && { progress: course.progress }),
     }));
     this.eduLoaded = true;
     this.eduOffline = false;
@@ -2344,8 +2461,10 @@ export class SchoolShell {
       id: course.id,
       title: cacheEduText(course.title),
       description: cacheEduText(course.description ?? ""),
+      ...(course.progress !== undefined && { progress: course.progress }),
     })));
     void this.loadEduNotifications();
+    void this.loadEduCalendar();
   }
 
   private showSavedEdu(): void {
@@ -2360,9 +2479,15 @@ export class SchoolShell {
     this.eduOffline = true;
     this.eduLastSync = new Date(saved.savedAt);
     void this.loadEduNotifications();
+    void this.loadEduCalendar();
   }
 
   private resetEduReads(): void {
+    ++this.eduCalendarRequest;
+    this.eduCalendar = [];
+    this.eduCalendarBusy = false;
+    this.eduCalendarError = false;
+    this.eduCalendarSaved = undefined;
     ++this.eduNotificationsRequest;
     this.eduNotifications = [];
     this.eduNotificationsBusy = false;
@@ -2445,6 +2570,91 @@ export class SchoolShell {
       this.eduOffline = false;
       this.resetEduReads();
       this.finish();
+    }
+  }
+
+  async loadEduCalendar(): Promise<void> {
+    if (!this.eduLoaded || this.eduCalendarBusy) return;
+    const request = ++this.eduCalendarRequest;
+    this.eduCalendarBusy = true;
+    this.eduCalendarError = false;
+    this.eduCalendarSaved = undefined;
+    try {
+      if (this.eduOffline) throw new Error("offline");
+      const data = await this.gateway.eduDetail("calendar", 1);
+      if (request !== this.eduCalendarRequest) return;
+      if (!Array.isArray(this.eduRecord(data)["events"])) throw new Error("response");
+      this.eduCalendar = calendarEvents(data).map((e) => ({
+        ...e,
+        title: this.eduText(e.title),
+        course: this.eduText(e.course),
+      }));
+      this.eduCache?.save(this.eduAccount, "calendar", this.eduCalendar.map((e) => ({
+        ...e,
+        title: cacheEduText(e.title),
+        course: cacheEduText(e.course),
+      })));
+    } catch {
+      if (request === this.eduCalendarRequest) {
+        const saved = this.eduCache?.load(this.eduAccount, "calendar");
+        this.eduCalendar = saved?.value ?? [];
+        this.eduCalendarSaved = saved?.savedAt;
+        this.eduCalendarError = !saved;
+      }
+    } finally {
+      if (request === this.eduCalendarRequest) {
+        this.eduCalendarBusy = false;
+        this.changeDetector.markForCheck();
+      }
+    }
+  }
+
+  /** Quiz facts as short lines, in the interface language. */
+  private quizLines(q: ReturnType<typeof quizzes>[number]): string[] {
+    const t = this.t;
+    return [
+      ...(q.opens !== undefined ? [t.eduQuizOpens(this.eduNotificationDate(q.opens))] : []),
+      ...(q.closes !== undefined ? [t.eduQuizCloses(this.eduNotificationDate(q.closes))] : []),
+      ...(q.timeLimitMinutes ? [t.eduQuizLimit(q.timeLimitMinutes)] : []),
+      t.eduQuizAllowed(q.maxAttempts),
+      ...(q.maxGrade ? [t.eduQuizMaxGrade(q.maxGrade)] : []),
+    ];
+  }
+  private attemptLines(a: EduAttempt): string[] {
+    const t = this.t as Record<string, unknown>;
+    const state = t["eduAttempt" + a.state.charAt(0).toUpperCase() + a.state.slice(1)];
+    return [
+      ...(typeof state === "string" ? [state] : []),
+      ...(a.started !== undefined ? [this.eduNotificationDate(a.started)] : []),
+      ...(a.finished !== undefined ? [this.eduNotificationDate(a.finished)] : []),
+      ...(a.points !== undefined ? [this.t.eduQuizPoints(a.points)] : []),
+    ];
+  }
+  private feedbackLines(f: EduFeedback): string[] {
+    const t = this.t;
+    return [
+      ...(f.grade ? [t.eduFeedbackGrade(f.grade)] : []),
+      ...(f.comment ? [t.eduFeedbackComment(f.comment)] : []),
+      ...(f.attempt !== undefined && f.attempt > 0 ? [t.eduAttemptNo(f.attempt + 1)] : []),
+      ...(f.submittedAt !== undefined ? [t.eduSubmittedAt(this.eduNotificationDate(f.submittedAt))] : []),
+    ];
+  }
+
+  async downloadPostFile(postId: number, file: EduPostFile): Promise<void> {
+    const get = this.gateway.eduPostFile;
+    if (!get || this.eduOffline || this.eduDetailSaved || this.eduPostFileBusy) return;
+    const request = this.eduDetailRequest;
+    this.eduPostFileBusy = true;
+    this.eduPostFileError = false;
+    try {
+      const bytes = await get.call(this.gateway, this.eduDetailId, postId, file.index);
+      if (request !== this.eduDetailRequest) return;
+      this.showMaterial({ moduleId: 0, index: file.index, name: file.name, size: file.size, mime: "" }, bytes);
+    } catch {
+      if (request === this.eduDetailRequest) this.eduPostFileError = true;
+    } finally {
+      this.eduPostFileBusy = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -2745,7 +2955,7 @@ export class SchoolShell {
     const groups: {
       kind: EduDetail;
       title: string;
-      rows: { id: number; title: string; detail: string; canStart?: boolean }[];
+      rows: { id: number; title: string; detail: string; lines?: string[]; canStart?: boolean }[];
       error: boolean;
       loading: boolean;
       saved?: number;
@@ -2814,10 +3024,18 @@ export class SchoolShell {
             detail: this.eduText(row["intro"] ?? row["gradeformatted"]),
             canStart: row["cancreatediscussions"] === true,
           }));
+          if (group.kind === "quizzes")
+            group.rows = quizzes(data).map((q) => ({
+              id: q.id,
+              title: this.eduText(q.title),
+              detail: this.eduText(q.intro),
+              lines: this.quizLines(q),
+            }));
           this.eduCache?.save(this.eduAccount, "group", group.rows.map((row) => ({
             id: row.id,
             title: cacheEduText(row.title),
             detail: cacheEduText(row.detail),
+            ...(row.lines && { lines: row.lines.map(cacheEduText) }),
           })), key);
         } catch {
           if (request !== this.courseRequest) return;
@@ -2841,6 +3059,7 @@ export class SchoolShell {
     if (!keepStatus) this.eduForumStatus = undefined;
     const request = ++this.eduDetailRequest;
     this.eduDetailRows = [];
+    this.eduPostFileError = false;
     this.eduDetailError = false;
     this.eduDetailSaved = undefined;
     this.eduDetailBusy = true;
@@ -2897,11 +3116,39 @@ export class SchoolShell {
           .filter(Boolean)
           .join(" · "),
       }));
+      if (kind === "posts")
+        this.eduDetailRows.forEach((row, i) => {
+          const files = postFiles(rows[i]);
+          if (files.length) row.files = files;
+        });
+      if (kind === "submission") {
+        const feedback = submissionFeedback(data);
+        const state = this.t as Record<string, unknown>;
+        const label = state["eduState" + feedback.state.charAt(0).toUpperCase() + feedback.state.slice(1)];
+        this.eduDetailRows = [{
+          id: 0,
+          pinned: false,
+          canReply: false,
+          title: typeof label === "string" ? label : "-",
+          detail: "",
+          lines: this.feedbackLines(feedback).map((line) => this.eduText(line)),
+        }];
+      }
+      if (kind === "attempts")
+        this.eduDetailRows = quizAttempts(data).map((a) => ({
+          id: a.number,
+          pinned: false,
+          canReply: false,
+          title: this.t.eduAttemptNo(a.number),
+          detail: "",
+          lines: this.attemptLines(a),
+        }));
       this.eduCache?.save(this.eduAccount, "detail", this.eduDetailRows.map((row) => ({
         ...row,
         canReply: false,
         title: cacheEduText(row.title),
         detail: cacheEduText(row.detail),
+        ...(row.lines && { lines: row.lines.map(cacheEduText) }),
       })), key);
     } catch {
       if (request === this.eduDetailRequest) {
@@ -3003,7 +3250,7 @@ export class SchoolShell {
       this.changeDetector.markForCheck();
     }
   }
-  async signOut() {
+  async signOut(keepSaved = false) {
     if (
       this.busy ||
       this.documentsBusy ||
@@ -3015,7 +3262,7 @@ export class SchoolShell {
     this.busy = true;
     this.error = "";
     try {
-      await this.gateway.disconnect();
+      await this.gateway.disconnect(keepSaved);
     } catch (error) {
       this.error =
         error === "vault_unavailable" ? this.t.vaultError : this.t.loadError;
@@ -3042,6 +3289,7 @@ export class SchoolShell {
       this.absenceCalendar = undefined;
       this.absenceTotals = null;
       this.homeLessons = [];
+      this.homeNews = [];
       this.messages = [];
       this.homeExtrasLoaded = false;
       this.lessonDetail = undefined;

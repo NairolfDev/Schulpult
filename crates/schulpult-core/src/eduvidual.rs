@@ -1515,3 +1515,84 @@ mod file_set_tests {
         assert!(!same_file_set(&json!({}), &[]));
     }
 }
+/// Attachment `index` (position in the raw list) of post `post_id`: URL and size.
+pub fn post_attachment(body: &Value, post_id: i64, index: usize) -> Option<(String, i64)> {
+    let post = body
+        .get("posts")?
+        .as_array()?
+        .iter()
+        .find(|p| num(p.get("id")) == Some(post_id) && p["isdeleted"] != true)?;
+    let file = post.get("attachments")?.as_array()?.get(index)?;
+    let url = string(file.get("url"));
+    if url.is_empty() {
+        return None;
+    }
+    Some((url, num(file.get("filesize")).unwrap_or(0).max(0)))
+}
+/// Removes attachment URLs before posts are handed to the interface.
+pub fn strip_post_urls(body: &mut Value) {
+    for post in body
+        .get_mut("posts")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        for file in post
+            .get_mut("attachments")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(object) = file.as_object_mut() {
+                object.remove("url");
+            }
+        }
+    }
+}
+/// Completion progress 0 to 100; `None` when the course does not track it.
+pub fn course_progress(value: Option<&Value>) -> Option<i64> {
+    let v = value?;
+    let n = v.as_f64().or_else(|| v.as_str()?.trim().parse().ok())?;
+    n.is_finite().then(|| n.round().clamp(0.0, 100.0) as i64)
+}
+#[cfg(test)]
+mod extras_tests {
+    use super::*;
+    fn posts() -> Value {
+        json!({"posts": [
+            {"id": 900, "attachments": [
+                {"filename": "a.pdf", "url": "https://www.eduvidual.at/pluginfile.php/1/a.pdf", "filesize": 12},
+                {"filename": "b.pdf", "url": "https://www.eduvidual.at/pluginfile.php/1/b.pdf", "filesize": "20"}]},
+            {"id": 901, "isdeleted": true, "attachments": [{"filename": "c", "url": "https://x/c"}]}
+        ]})
+    }
+    #[test]
+    fn attachments_resolve_by_post_and_position() {
+        let p = posts();
+        assert_eq!(
+            post_attachment(&p, 900, 1),
+            Some(("https://www.eduvidual.at/pluginfile.php/1/b.pdf".into(), 20))
+        );
+        assert_eq!(post_attachment(&p, 900, 2), None);
+        assert_eq!(post_attachment(&p, 901, 0), None);
+        assert_eq!(post_attachment(&p, 5, 0), None);
+        assert_eq!(post_attachment(&Value::Null, 900, 0), None);
+    }
+    #[test]
+    fn stripped_posts_keep_names_but_no_urls() {
+        let mut p = posts();
+        strip_post_urls(&mut p);
+        assert!(!p.to_string().contains("pluginfile"));
+        assert_eq!(p["posts"][0]["attachments"][1]["filename"], "b.pdf");
+        strip_post_urls(&mut Value::Null);
+    }
+    #[test]
+    fn progress_is_clamped_and_optional() {
+        assert_eq!(course_progress(Some(&json!(40.4))), Some(40));
+        assert_eq!(course_progress(Some(&json!("75"))), Some(75));
+        assert_eq!(course_progress(Some(&json!(140))), Some(100));
+        assert_eq!(course_progress(Some(&Value::Null)), None);
+        assert_eq!(course_progress(None), None);
+        assert_eq!(course_progress(Some(&json!("x"))), None);
+    }
+}

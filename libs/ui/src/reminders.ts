@@ -30,9 +30,24 @@ function collect(items: SchoolItem[], kind: Reminder["kind"], from: number, to: 
   }
 }
 
+/** Reminders look this many days ahead, across week boundaries. */
+export const LOOKAHEAD_DAYS = 14;
+
+/** The loaded week plus a look-ahead; an item present in both is kept once. */
+export function mergeSummaries(a: SchoolSummary, b?: SchoolSummary): SchoolSummary {
+  const join = (x: SchoolItem[], y: SchoolItem[] = []) => {
+    const seen = new Set<string>();
+    return [...x, ...y].filter((item) => {
+      const key = `${item.id}:${item.date}`;
+      return !seen.has(key) && !!seen.add(key);
+    });
+  };
+  return { lessons: a.lessons, exams: join(a.exams, b?.exams), homeworks: join(a.homeworks, b?.homeworks) };
+}
+
 /**
  * Exams within `examDays` days and homework due today or tomorrow, nearest first.
- * ponytail: only what the loaded week contains; a look-ahead beyond it would need its own fetch.
+ * Pass the look-ahead merged in with {@link mergeSummaries} to cover week boundaries.
  */
 export function dueReminders(summary: SchoolSummary, options: ReminderOptions, today: number): Reminder[] {
   const out: Reminder[] = [];
