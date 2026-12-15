@@ -6,6 +6,7 @@ struct UntisModulesView: View {
     var server = ""
     var schoolName = ""
     var username = ""
+    var keepOffline = false
     var profileChanged: () -> Void = {}
     private let store = PlannerStore()
     @State private var planner = PlannerData()
@@ -19,6 +20,9 @@ struct UntisModulesView: View {
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     var body: some View {
         List {
+            NavigationLink {
+                UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username, keepOffline: keepOffline)
+            } label: { Label(tr("Nachrichten", "Messages"), systemImage: "envelope") }
             Picker(tr("Bereich", "Section"), selection: $module) {
                 ForEach(UntisModule.allCases) { Text($0.title(language)).tag($0) }
             }.pickerStyle(.segmented)

@@ -14,7 +14,7 @@ struct TimetableCache {
         self.directory = directory
     }
 
-    private func profileDirectory(server: String, school: String, username: String) -> URL {
+    fileprivate func profileDirectory(server: String, school: String, username: String) -> URL {
         // Length-prefixed fields avoid collisions; credentials are never included.
         let fields = [server.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
                       school.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -40,5 +40,26 @@ struct TimetableCache {
 
     func clear(server: String, school: String, username: String) {
         try? FileManager.default.removeItem(at: profileDirectory(server: server, school: school, username: username))
+    }
+}
+
+/// Posteingang je Konto, im selben Ordner wie die Wochen (wird mit ihnen zusammen gelöscht).
+extension TimetableCache {
+    struct MessageSnapshot: Codable {
+        let messages: [UntisMessage]
+        let savedAt: Date
+    }
+
+    func loadMessages(server: String, school: String, username: String) -> MessageSnapshot? {
+        let file = profileDirectory(server: server, school: school, username: username).appendingPathComponent("messages.json")
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(MessageSnapshot.self, from: data)
+    }
+
+    func saveMessages(_ messages: [UntisMessage], server: String, school: String, username: String, at: Date = Date()) {
+        let profile = profileDirectory(server: server, school: school, username: username)
+        guard let data = try? JSONEncoder().encode(MessageSnapshot(messages: messages, savedAt: at)) else { return }
+        try? FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        try? data.write(to: profile.appendingPathComponent("messages.json"), options: .atomic)
     }
 }

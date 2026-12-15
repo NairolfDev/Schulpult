@@ -174,7 +174,7 @@ struct SchoolView: View {
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }.tag(0)
             NavigationStack { coursesView }
                 .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }.tag(1)
-            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username) { Task { await syncLanguage(); await refreshPlannerReminders() } } }
+            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember) { Task { await syncLanguage(); await refreshPlannerReminders() } } }
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }.tag(2)
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
