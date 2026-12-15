@@ -789,6 +789,7 @@
             #eduForm="ngForm"
           >
             <h2>{{ t.eduTitle }}</h2>
+            <p *ngIf="eduSessionExpired" role="alert">{{ t.eduSessionExpired }}</p>
             <p *ngIf="eduOffline">{{ t.eduReconnect }}</p>
             <label
               >{{ t.username }}<input
@@ -909,6 +910,19 @@
               >
                 {{ documentsBusy ? t.documentsRunning : t.syncDocuments }}
               </button>
+              <ng-container *ngIf="documentSettings as ds">
+                <p class="sync-status">{{ ds.folder ? t.documentsFolder(ds.folder) : t.documentsNoFolder }}</p>
+                <p class="sync-status" *ngIf="ds.folder && ds.lastSync">{{ t.documentsLast(documentsWhen(ds.lastSync)) }}</p>
+                <label class="sync-status"
+                  >{{ t.documentsLimit }}
+                  <select [disabled]="documentsBusy" [value]="ds.limitMb" (change)="changeDocumentLimit($any($event.target).value)">
+                    <option *ngFor="let mb of ds.limits" [value]="mb" [selected]="mb === ds.limitMb">{{ t.documentsLimitLabel(mb) }}</option>
+                  </select></label
+                >
+                <button type="button" *ngIf="ds.hasDefault && !ds.folder" [disabled]="documentsBusy" (click)="changeDocumentFolder('default')">{{ t.documentsDefault }}</button>
+                <button type="button" [disabled]="documentsBusy" (click)="changeDocumentFolder('choose')">{{ t.documentsChoose }}</button>
+                <button type="button" *ngIf="ds.folder" [disabled]="documentsBusy" (click)="changeDocumentFolder('none')">{{ t.documentsRemove }}</button>
+              </ng-container>
               <p class="sync-status" aria-live="polite" *ngIf="documentsReport">
                 {{ t.documentsResult(documentsReport) }}
               </p>
@@ -1387,10 +1401,22 @@
             <button type="button" class="text-button" *ngIf="!showShortcuts" (click)="showShortcuts = true">
               {{ t.shortcutsTitle }}
             </button>
+            <div class="setting-row">
+              <div>
+                <strong>{{ t.icsExport }}</strong>
+                <p>{{ t.icsHint }}</p>
+                <p *ngIf="icsStatus === 'busy'" role="status">{{ t.icsBusy }}</p>
+                <p *ngIf="icsStatus === 'done'" role="status">{{ t.icsDone(icsCount) }}</p>
+                <p *ngIf="icsStatus === 'empty'" role="status">{{ t.icsEmpty }}</p>
+                <p *ngIf="icsStatus === 'failed'" role="alert">{{ t.icsFailed }}</p>
+              </div>
+              <button type="button" class="secondary" (click)="exportCalendar()" [disabled]="icsStatus === 'busy'">{{ t.icsExport }}</button>
+            </div>
             <div class="setting-row" *ngIf="storage as st">
               <div>
                 <strong>{{ t.storageTitle }}</strong>
                 <p>{{ t.storageUsed(st.files, sizeLabel(st.bytes + st.cache), sizeLabel(storageLimit)) }}</p>
+                <p *ngIf="browserStorage.quota">{{ t.storageBrowser(sizeLabel(browserStorage.usage ?? 0), sizeLabel(browserStorage.quota), browserStorage.persisted) }}</p>
                 <p *ngIf="storageConfirm" role="alert">{{ t.storageConfirm }}</p>
                 <p *ngIf="storageCleared" role="status">{{ t.storageDone }}</p>
               </div>

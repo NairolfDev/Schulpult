@@ -79,6 +79,17 @@ export interface DocumentSyncReport {
   failed: number;
 }
 
+/** Desktop: saved choices of the documents folder. */
+export interface DocumentSettings {
+  folder: string | null;
+  limitMb: number;
+  limits: number[];
+  /** Seconds since 1970 of the last finished sync. */
+  lastSync: number | null;
+  /** The platform can set up `<Documents>/Schulpult` without asking. */
+  hasDefault: boolean;
+}
+
 export interface AbsenceContext {
   schoolYear: unknown;
   timegrid: unknown;
@@ -158,6 +169,8 @@ export interface SchoolGateway {
     courses: SchoolItem[];
   } | null>;
   disconnectEduvidual?(): Promise<void>;
+  /** Browser: the token was rejected; drop it from memory (nothing else is removed). */
+  eduSessionEnded?(): Promise<void>;
   courseContents(id: number): Promise<CourseSection[]>;
   eduDetail(kind: EduDetail, id: number): Promise<unknown>;
   eduCourseFiles?(courseId: number): Promise<EduMaterial[]>;
@@ -193,7 +206,11 @@ export interface SchoolGateway {
   setLanguage?(code: "de" | "en"): Promise<void>;
   getAutoStart?(): Promise<boolean>;
   setAutoStart?(value: boolean): Promise<void>;
-  syncDocuments?(): Promise<DocumentSyncReport | null>;
+  /** `onlyIfDue`: the timer; never asks for a folder and waits for the interval. */
+  syncDocuments?(onlyIfDue?: boolean): Promise<DocumentSyncReport | null>;
+  documentsSettings?(): Promise<DocumentSettings>;
+  setDocumentsFolder?(mode: "choose" | "default" | "none"): Promise<DocumentSettings>;
+  setDocumentsLimit?(mb: number): Promise<DocumentSettings>;
 }
 
 export const SCHOOL_GATEWAY = new InjectionToken<SchoolGateway>(

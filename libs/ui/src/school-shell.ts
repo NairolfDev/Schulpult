@@ -16,6 +16,8 @@ import {
   type EduFeedback,
   type EduPostFile,
 } from "./edu-extras";
+import { buildIcs } from "./ics";
+import { eduErrorCode, eduSessionLost, browserStorageInfo, effectiveLimit, requestPersistence } from "./edu-session";
 import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
@@ -55,7 +57,7 @@ import {
   type FlagKey,
   type NumberKey,
 } from "./settings-ui";
-import { LOOKAHEAD_DAYS, dueReminders, mergeSummaries, unseen, type Reminder } from "./reminders";
+import { LOOKAHEAD_DAYS, REMIND_INTERVAL_MS, dueReminders, mergeSummaries, unseen, type Reminder } from "./reminders";
 import { NATIVE_RELEASES_API, newerNativeRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
@@ -86,6 +88,7 @@ import {
   Lesson,
   UntisLogin,
   PlannerData,
+  DocumentSettings,
 } from "./gateway";
 import {
   ABSENCE_THRESHOLD,
@@ -222,6 +225,7 @@ const words = {
     eduOffline: "Lokal gespeicherte Kurse",
     eduSaved: "Lokal gespeichert",
     eduReconnect: "Zum Aktualisieren erneut anmelden.",
+    eduSessionExpired: "Die Eduvidual-Sitzung ist abgelaufen oder wurde widerrufen. Gespeicherte Inhalte bleiben lesbar; bitte erneut anmelden.",
     eduOpenSaved: "Gespeicherte Eduvidual-Übersicht öffnen",
     eduSavedHint: "Ohne WebUntis, nur lesend und mit dem Stand der letzten Anmeldung.",
     eduBackToLogin: "Mit WebUntis anmelden",
@@ -325,9 +329,17 @@ const words = {
       `Prüfung ${title} ${days === 0 ? "heute" : days === 1 ? "morgen" : `in ${days} Tagen`}`,
     reminderHomework: (title: string, days: number) =>
       `Hausübung ${title} fällig ${days === 0 ? "heute" : "morgen"}`,
+    icsExport: "Kalender exportieren (.ics)",
+    icsHint: "Prüfungen, Hausübungen und Eduvidual-Termine der nächsten vier Monate für deine Kalender-App.",
+    icsBusy: "Kalender wird erstellt …",
+    icsDone: (n: number) => `${n} Termine exportiert.`,
+    icsEmpty: "Keine Termine zum Exportieren.",
+    icsFailed: "Der Kalender konnte nicht erstellt werden.",
     storageTitle: "Offline-Speicher",
     storageUsed: (files: number, size: string, limit: string) =>
       `${files} Dateien, ${size} von höchstens ${limit}. Älteste Dateien werden zuerst entfernt.`,
+    storageBrowser: (usage: string, quota: string, persisted: boolean | undefined) =>
+      `Browser-Speicher: ${usage} von ${quota} belegt${persisted === undefined ? "" : persisted ? ", dauerhaft gesichert" : ", kann vom Browser bei Platzmangel geleert werden"}.`,
     storageClear: "Offline-Speicher leeren",
     storageConfirm: "Wirklich leeren? Gespeicherte Dateien und Übersichten werden gelöscht, Entwürfe bleiben.",
     storageDone: "Der Offline-Speicher wurde geleert.",
@@ -494,6 +506,14 @@ const words = {
     documentsResult: (result: DocumentSyncReport) =>
       `${result.downloaded} Dateien geladen · ${result.notes} Notizen · ${result.unchanged} vorhanden · ${result.skipped} zu groß · ${result.failed} fehlgeschlagen`,
     documentsFailed: "Unterlagen konnten nicht geladen werden.",
+    documentsFolder: (folder: string) => `Ordner: ${folder}`,
+    documentsNoFolder: "Noch kein Ordner gewählt; beim ersten Laden wirst du gefragt.",
+    documentsLast: (when: string) => `Zuletzt geladen: ${when}. Danach alle 3 Stunden, solange die App läuft.`,
+    documentsChoose: "Ordner wählen",
+    documentsDefault: "Standardordner einrichten",
+    documentsRemove: "Ordner vergessen",
+    documentsLimit: "Größte Datei",
+    documentsLimitLabel: (mb: number) => (mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`),
     appearance: "Darstellung",
     light: "Hell",
     dark: "Dunkel",
@@ -626,6 +646,7 @@ const words = {
     eduOffline: "Saved courses",
     eduSaved: "Saved on this device",
     eduReconnect: "Sign in again to refresh.",
+    eduSessionExpired: "The Eduvidual session has expired or was revoked. Saved content stays readable; please sign in again.",
     eduOpenSaved: "Open saved Eduvidual overview",
     eduSavedHint: "Without WebUntis, read-only and as of your last sign-in.",
     eduBackToLogin: "Sign in with WebUntis",
@@ -729,9 +750,17 @@ const words = {
       `Exam ${title} ${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}`,
     reminderHomework: (title: string, days: number) =>
       `Homework ${title} due ${days === 0 ? "today" : "tomorrow"}`,
+    icsExport: "Export calendar (.ics)",
+    icsHint: "Exams, homework and Eduvidual events of the next four months for your calendar app.",
+    icsBusy: "Building the calendar …",
+    icsDone: (n: number) => `${n} events exported.`,
+    icsEmpty: "No events to export.",
+    icsFailed: "The calendar could not be created.",
     storageTitle: "Offline storage",
     storageUsed: (files: number, size: string, limit: string) =>
       `${files} files, ${size} of at most ${limit}. The oldest files are removed first.`,
+    storageBrowser: (usage: string, quota: string, persisted: boolean | undefined) =>
+      `Browser storage: ${usage} of ${quota} used${persisted === undefined ? "" : persisted ? ", kept permanently" : ", the browser may clear it when space runs low"}.`,
     storageClear: "Clear offline storage",
     storageConfirm: "Really clear? Saved files and overviews are deleted, drafts stay.",
     storageDone: "Offline storage was cleared.",
@@ -898,6 +927,14 @@ const words = {
     documentsResult: (result: DocumentSyncReport) =>
       `${result.downloaded} files downloaded · ${result.notes} notes · ${result.unchanged} already present · ${result.skipped} too large · ${result.failed} failed`,
     documentsFailed: "Could not download course materials.",
+    documentsFolder: (folder: string) => `Folder: ${folder}`,
+    documentsNoFolder: "No folder chosen yet; you are asked at the first download.",
+    documentsLast: (when: string) => `Last loaded: ${when}. Then every 3 hours while the app runs.`,
+    documentsChoose: "Choose folder",
+    documentsDefault: "Set up default folder",
+    documentsRemove: "Forget folder",
+    documentsLimit: "Largest file",
+    documentsLimitLabel: (mb: number) => (mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`),
     appearance: "Appearance",
     light: "Light",
     dark: "Dark",
@@ -928,6 +965,7 @@ const words = {
   host: {
     "(document:keydown)": "onKey($event)",
     "(window:schulpult-command)": "onCommand($any($event).detail)",
+    "(window:schulpult-remind)": "remindTick()",
   },
   templateUrl: "./school-shell.html",
   styleUrl: "./school-shell.css",
@@ -1320,10 +1358,55 @@ export class SchoolShell {
       /* The choice only applies to this run. */
     }
   }
+  icsStatus: "" | "busy" | "done" | "empty" | "failed" = "";
+  icsCount = 0;
+  /** Exams, homework and Eduvidual events of the next four months as an .ics file. */
+  async exportCalendar() {
+    if (this.icsStatus === "busy") return;
+    this.icsStatus = "busy";
+    try {
+      const today = new Date();
+      let summary = this.summary;
+      if (this.connected) {
+        const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 120);
+        try {
+          summary = mergeSummaries(summary, await this.gateway.week(this.stamp(today), this.stamp(end)));
+        } catch {
+          /* Offline: the loaded week still counts. */
+        }
+      }
+      const ics = buildIcs({
+        exams: summary.exams,
+        homeworks: summary.homeworks,
+        eduEvents: this.eduCalendar,
+        language: this.language,
+      });
+      this.icsCount = (ics.match(/BEGIN:VEVENT/g) ?? []).length;
+      if (!this.icsCount) {
+        this.icsStatus = "empty";
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+      const link = this.document.createElement("a");
+      link.href = url;
+      link.download = "schulpult.ics";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      this.icsStatus = "done";
+    } catch {
+      this.icsStatus = "failed";
+    } finally {
+      this.changeDetector.markForCheck();
+    }
+  }
   storage: { files: number; bytes: number; cache: number } | null = null;
+  browserStorage: { usage?: number; quota?: number; persisted?: boolean } = {};
   storageConfirm = false;
   storageCleared = false;
-  readonly storageLimit = MAX_TOTAL_BYTES;
+  /** Our cap, lowered when the browser grants less room. */
+  get storageLimit(): number {
+    return effectiveLimit(MAX_TOTAL_BYTES, this.browserStorage);
+  }
   sizeLabel(bytes: number): string {
     return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
@@ -1331,6 +1414,7 @@ export class SchoolShell {
     const kv = indexedDbKv(this.document.defaultView?.indexedDB);
     const files = kv ? await new EduFileStore(kv, "", "").usage().catch(() => ({ files: 0, bytes: 0 })) : { files: 0, bytes: 0 };
     this.storage = { ...files, cache: EduvidualCache.size(this.localStorage()) };
+    this.browserStorage = await browserStorageInfo(this.document.defaultView?.navigator?.storage);
     this.changeDetector.markForCheck();
   }
   /** Saved files and overviews only; unsent drafts are the user's work and stay. */
@@ -1365,6 +1449,12 @@ export class SchoolShell {
     }
     if (turnOn && allowed) void this.remind();
     this.changeDetector.markForCheck();
+  }
+  /** Timer or desktop backend: looks again for due reminders once signed in. */
+  remindTick(): void {
+    if (this.connected) void this.remind();
+    // Desktop: the saved documents folder is loaded again every 3 hours.
+    if (this.eduLoaded && !this.eduOffline && this.canSyncDocuments) void this.syncDocuments(true);
   }
   /** Announces each due exam or homework once; the shown ids are kept in the browser. */
   private async remind() {
@@ -1520,8 +1610,11 @@ export class SchoolShell {
     const timer = window?.setInterval(() => {
       if (this.document.visibilityState === "visible") void this.syncSettings();
     }, 120_000);
+    // Reminders also check while the window is hidden or the tab is in the background.
+    const remindTimer = window?.setInterval(() => this.remindTick(), REMIND_INTERVAL_MS);
     this.destroy.onDestroy(() => {
       if (timer !== undefined) window?.clearInterval(timer);
+      if (remindTimer !== undefined) window?.clearInterval(remindTimer);
       this.darkPreference?.removeEventListener("change", applySystemTheme);
       this.syncClient.disconnect();
     });
@@ -2205,6 +2298,14 @@ export class SchoolShell {
       notes: workspace?.notes() ?? new Map(),
       grades: workspace?.grades() ?? [],
       courses,
+      files: courses.flatMap((course) =>
+        (this.eduCache?.load(account, "files", String(course.id))?.value ?? []).map((file) => ({
+          courseId: Number(course.id),
+          courseTitle: course.title,
+          moduleId: file.moduleId,
+          name: file.name,
+        })),
+      ),
       assignments: courses.flatMap((course) => {
         const rows = this.eduCache?.load(account, "group", `assignments:${course.id}`)?.value ?? [];
         return rows.map((row) => ({
@@ -2456,6 +2557,7 @@ export class SchoolShell {
     }));
     this.eduLoaded = true;
     this.eduOffline = false;
+    this.eduSessionExpired = false;
     this.eduLastSync = new Date();
     this.eduCache?.save(account, "courses", this.eduItems.map((course) => ({
       id: course.id,
@@ -2465,6 +2567,7 @@ export class SchoolShell {
     })));
     void this.loadEduNotifications();
     void this.loadEduCalendar();
+    if (this.canSyncDocuments) void this.loadDocumentSettings();
   }
 
   private showSavedEdu(): void {
@@ -2498,8 +2601,19 @@ export class SchoolShell {
     this.closeCourse();
   }
 
+  /** A rejected token ends the online session: keep the saved overview and ask for a new sign-in. */
+  private noteEduFailure(error: unknown): void {
+    if (!this.eduLoaded || this.eduOffline || !eduSessionLost(error)) return;
+    this.eduOffline = true;
+    this.eduSessionExpired = true;
+    this.eduPassword = "";
+    void this.gateway.eduSessionEnded?.();
+    this.changeDetector.markForCheck();
+  }
+  eduSessionExpired = false;
+
   private eduError(error: unknown): string {
-    switch (error) {
+    switch (eduErrorCode(error)) {
       case "vault_unavailable":
         return this.t.vaultError;
       case "edu_auth":
@@ -2568,6 +2682,7 @@ export class SchoolShell {
       this.eduLastSync = null;
       this.eduAccount = "";
       this.eduOffline = false;
+      this.eduSessionExpired = false;
       this.resetEduReads();
       this.finish();
     }
@@ -2594,7 +2709,8 @@ export class SchoolShell {
         title: cacheEduText(e.title),
         course: cacheEduText(e.course),
       })));
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.eduCalendarRequest) {
         const saved = this.eduCache?.load(this.eduAccount, "calendar");
         this.eduCalendar = saved?.value ?? [];
@@ -2710,7 +2826,8 @@ export class SchoolShell {
         })),
         unread: this.eduUnread,
       });
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.eduNotificationsRequest) {
         const saved = this.eduCache?.load(this.eduAccount, "notifications");
         if (saved) {
@@ -2758,7 +2875,8 @@ export class SchoolShell {
         item.id === id ? { ...item, read: true } : item,
       );
       this.eduUnread = Math.max(0, this.eduUnread - 1);
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.eduNotificationsRequest)
         this.eduNotificationsError = "eduReadUnconfirmed";
     } finally {
@@ -2806,7 +2924,8 @@ export class SchoolShell {
           })),
         })), String(course.id));
       }
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.courseRequest) {
         const saved = this.eduCache?.load(this.eduAccount, "contents", String(course.id));
         this.courseSections = saved?.value ?? [];
@@ -2822,7 +2941,7 @@ export class SchoolShell {
     if (this.fileKv === undefined)
       this.fileKv = indexedDbKv(this.document.defaultView?.indexedDB) ?? null;
     return this.fileKv && this.eduProfile && this.eduAccount
-      ? new EduFileStore(this.fileKv, this.eduProfile, this.eduAccount)
+      ? new EduFileStore(this.fileKv, this.eduProfile, this.eduAccount, this.storageLimit)
       : undefined;
   }
   private async loadCourseFiles(course: SchoolItem, request: number) {
@@ -2840,7 +2959,8 @@ export class SchoolShell {
         files.map((f) => ({ ...f, name: cacheEduText(f.name), mime: cacheEduText(f.mime) })),
         String(id),
       );
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       files = this.eduCache?.load(this.eduAccount, "files", String(id))?.value;
     }
     const saved = await this.fileStore()?.saved(id).catch(() => new Set<string>());
@@ -2887,12 +3007,14 @@ export class SchoolShell {
         if (request !== this.courseRequest) return;
         if (action === "save") {
           await store?.put(courseId, file, bytes);
+          void requestPersistence(this.document.defaultView?.navigator?.storage);
           // The limit may have removed older files.
           this.savedFiles = (await store?.saved(courseId)) ?? new Set();
         }
       }
       if (action === "open") this.showMaterial(file, bytes);
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       this.fileError = true;
     } finally {
       this.fileBusy = "";
@@ -3037,7 +3159,8 @@ export class SchoolShell {
             detail: cacheEduText(row.detail),
             ...(row.lines && { lines: row.lines.map(cacheEduText) }),
           })), key);
-        } catch {
+        } catch (error) {
+          this.noteEduFailure(error);
           if (request !== this.courseRequest) return;
           const saved = this.eduCache?.load(this.eduAccount, "group", key);
           group.rows = saved?.value ?? [];
@@ -3150,7 +3273,8 @@ export class SchoolShell {
         detail: cacheEduText(row.detail),
         ...(row.lines && { lines: row.lines.map(cacheEduText) }),
       })), key);
-    } catch {
+    } catch (error) {
+      this.noteEduFailure(error);
       if (request === this.eduDetailRequest) {
         const saved = this.eduCache?.load(this.eduAccount, "detail", key);
         this.eduDetailRows = saved?.value ?? [];
@@ -3236,19 +3360,56 @@ export class SchoolShell {
     return (template.content.textContent ?? "").replace(/\s+/g, " ").trim();
   }
 
-  async syncDocuments() {
-    if (!this.gateway.syncDocuments || this.documentsBusy) return;
+  async syncDocuments(timer = false) {
+    if (!this.gateway.syncDocuments || this.documentsBusy || this.busy) return;
     this.documentsBusy = true;
-    this.error = "";
-    this.documentsReport = null;
+    if (!timer) {
+      this.error = "";
+      this.documentsReport = null;
+    }
     try {
-      this.documentsReport = await this.gateway.syncDocuments();
+      const report = await this.gateway.syncDocuments(timer);
+      if (report || !timer) this.documentsReport = report;
+    } catch {
+      if (!timer) this.error = this.t.documentsFailed;
+    } finally {
+      this.documentsBusy = false;
+      void this.loadDocumentSettings();
+    }
+  }
+  documentSettings: DocumentSettings | null = null;
+  async loadDocumentSettings() {
+    try {
+      this.documentSettings = (await this.gateway.documentsSettings?.()) ?? null;
+    } catch {
+      this.documentSettings = null;
+    }
+    this.changeDetector.markForCheck();
+  }
+  async changeDocumentFolder(mode: "choose" | "default" | "none") {
+    if (!this.gateway.setDocumentsFolder || this.documentsBusy) return;
+    this.documentsBusy = true;
+    try {
+      this.documentSettings = await this.gateway.setDocumentsFolder(mode);
     } catch {
       this.error = this.t.documentsFailed;
     } finally {
       this.documentsBusy = false;
       this.changeDetector.markForCheck();
     }
+  }
+  async changeDocumentLimit(value: string) {
+    const mb = Number(value);
+    if (!this.gateway.setDocumentsLimit || !this.documentSettings?.limits.includes(mb)) return;
+    try {
+      this.documentSettings = await this.gateway.setDocumentsLimit(mb);
+    } catch {
+      this.error = this.t.documentsFailed;
+    }
+    this.changeDetector.markForCheck();
+  }
+  documentsWhen(seconds: number): string {
+    return new Date(seconds * 1000).toLocaleString(this.language);
   }
   async signOut(keepSaved = false) {
     if (

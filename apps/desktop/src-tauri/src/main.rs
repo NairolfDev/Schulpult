@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod credential_vault;
+mod doc_settings;
 mod documents;
 mod eduvidual_vault;
 use schulpult_core::{
@@ -1331,30 +1332,126 @@ async fn edu_submit(
     Ok(())
 }
 
+fn doc_settings_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app.path().app_config_dir().map_err(safe_error)?.join("documents.json"))
+}
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+fn doc_settings_json(settings: &doc_settings::DocSettings) -> Value {
+    json!({
+        "folder": settings.folder,
+        "limitMb": settings.limit_mb(),
+        "limits": doc_settings::LIMITS_MB,
+        "lastSync": settings.last_sync,
+        "hasDefault": doc_settings::has_default_folder(std::env::consts::OS),
+    })
+}
+#[tauri::command]
+fn documents_settings(app: tauri::AppHandle) -> Result<Value, String> {
+    Ok(doc_settings_json(&doc_settings::DocSettings::load(&doc_settings_path(&app)?)))
+}
+/// `mode`: "choose" (folder dialog), "default" (<Documents>/Schulpult, Windows and Linux) or "none".
+#[tauri::command]
+async fn set_documents_folder(
+    mode: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Value, String> {
+    let _operation = state.documents.try_lock().map_err(safe_error)?;
+    let path = doc_settings_path(&app)?;
+    let mut settings = doc_settings::DocSettings::load(&path);
+    let folder = match mode.as_str() {
+        "choose" => {
+            let handle = app.clone();
+            let picked = tauri::async_runtime::spawn_blocking(move || {
+                handle.dialog().file().blocking_pick_folder()
+            })
+            .await
+            .map_err(safe_error)?;
+            let Some(picked) = picked else {
+                return Ok(doc_settings_json(&settings));
+            };
+            Some(picked.into_path().map_err(safe_error)?)
+        }
+        "default" if doc_settings::has_default_folder(std::env::consts::OS) => {
+            let documents = app.path().document_dir().map_err(safe_error)?;
+            let folder = doc_settings::default_folder(&documents);
+            std::fs::create_dir_all(&folder).map_err(safe_error)?;
+            Some(folder)
+        }
+        "none" => None,
+        _ => return Err("Ungültige Auswahl.".into()),
+    };
+    let new = folder.map(|f| f.to_string_lossy().into_owned());
+    if new != settings.folder {
+        settings.last_sync = None;
+    }
+    settings.folder = new;
+    settings.save(&path).map_err(safe_error)?;
+    Ok(doc_settings_json(&settings))
+}
+#[tauri::command]
+fn set_documents_limit(mb: u64, app: tauri::AppHandle) -> Result<Value, String> {
+    if !doc_settings::LIMITS_MB.contains(&mb) {
+        return Err("Ungültige Auswahl.".into());
+    }
+    let path = doc_settings_path(&app)?;
+    let mut settings = doc_settings::DocSettings::load(&path);
+    settings.limit_mb = Some(mb);
+    settings.save(&path).map_err(safe_error)?;
+    Ok(doc_settings_json(&settings))
+}
+/// Loads the course materials into the saved folder; without one the user picks it first.
+/// `only_if_due` (the timer) never asks and skips until the interval has passed.
 #[tauri::command]
 async fn sync_documents(
+    only_if_due: Option<bool>,
     app: tauri::AppHandle,
     state: tauri::State<'_, SchoolState>,
 ) -> Result<Option<documents::DocumentSyncReport>, String> {
-    let _operation = state.documents.try_lock().map_err(safe_error)?;
-    let client = state
-        .eduvidual
-        .lock()
-        .await
-        .clone()
-        .ok_or_else(|| "Bitte zuerst Eduvidual verbinden.".to_owned())?;
-    let folder =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
-            .await
-            .map_err(safe_error)?;
-    let Some(folder) = folder else {
-        return Ok(None);
+    let only_if_due = only_if_due.unwrap_or(false);
+    let _operation = match state.documents.try_lock() {
+        Ok(guard) => guard,
+        Err(_) if only_if_due => return Ok(None),
+        Err(error) => return Err(safe_error(error)),
     };
-    let folder = folder.into_path().map_err(safe_error)?;
-    documents::synchronize(&client, &folder)
+    let path = doc_settings_path(&app)?;
+    let mut settings = doc_settings::DocSettings::load(&path);
+    if only_if_due && !settings.due(unix_now()) {
+        return Ok(None);
+    }
+    let client = state.eduvidual.lock().await.clone();
+    let Some(client) = client else {
+        return if only_if_due {
+            Ok(None)
+        } else {
+            Err("Bitte zuerst Eduvidual verbinden.".to_owned())
+        };
+    };
+    if settings.folder.is_none() {
+        let handle = app.clone();
+        let picked = tauri::async_runtime::spawn_blocking(move || {
+            handle.dialog().file().blocking_pick_folder()
+        })
         .await
-        .map(Some)
-        .map_err(str::to_owned)
+        .map_err(safe_error)?;
+        let Some(picked) = picked else {
+            return Ok(None);
+        };
+        settings.folder = Some(picked.into_path().map_err(safe_error)?.to_string_lossy().into_owned());
+        settings.last_sync = None;
+        settings.save(&path).map_err(safe_error)?;
+    }
+    let folder = std::path::PathBuf::from(settings.folder.clone().unwrap_or_default());
+    let report = documents::synchronize(&client, &folder, settings.limit_bytes())
+        .await
+        .map_err(str::to_owned)?;
+    settings.last_sync = Some(unix_now());
+    settings.save(&path).map_err(safe_error)?;
+    Ok(Some(report))
 }
 #[tauri::command]
 fn autostart_enabled(app: tauri::AppHandle) -> Result<bool, String> {
@@ -1515,6 +1612,8 @@ fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), Stri
         .show()
         .map_err(safe_error)
 }
+/// Seconds between reminder checks sent to the window (also while it is hidden in the tray).
+const REMIND_SECONDS: u64 = 15 * 60;
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1537,6 +1636,11 @@ fn main() {
             }
         })
         .setup(|app| {
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(REMIND_SECONDS));
+                let _ = handle.emit_to("main", "schulpult-remind", ());
+            });
             app.set_menu(build_menu(app.handle(), false)?)?;
             let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
@@ -1596,6 +1700,9 @@ fn main() {
             edu_clear_files,
             edu_submit,
             sync_documents,
+            documents_settings,
+            set_documents_folder,
+            set_documents_limit,
             autostart_enabled,
             set_autostart,
             set_menu_language,

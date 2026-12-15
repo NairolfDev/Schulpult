@@ -60,3 +60,6 @@ export function dueReminders(summary: SchoolSummary, options: ReminderOptions, t
 export function unseen(all: Reminder[], shown: ReadonlySet<string>): Reminder[] {
   return all.filter((r) => !shown.has(r.id));
 }
+
+/** The shell and the desktop backend check for due reminders this often (ms). */
+export const REMIND_INTERVAL_MS = 15 * 60_000;

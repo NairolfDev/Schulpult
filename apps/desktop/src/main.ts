@@ -11,6 +11,7 @@ import type {
   SchoolSummary,
   SchoolItem,
   DocumentSyncReport,
+  DocumentSettings,
   CourseSection,
   EduDetail,
   EduMaterial,
@@ -82,7 +83,11 @@ const gateway: SchoolGateway = {
     invoke<void>("edu_clear_files", { courseId, assignmentId }),
   eduSubmit: (courseId, assignmentId, expectedStatement) =>
     invoke<void>("edu_submit", { courseId, assignmentId, expectedStatement }),
-  syncDocuments: () => invoke<DocumentSyncReport | null>("sync_documents"),
+  syncDocuments: (onlyIfDue = false) =>
+    invoke<DocumentSyncReport | null>("sync_documents", { onlyIfDue }),
+  documentsSettings: () => invoke<DocumentSettings>("documents_settings"),
+  setDocumentsFolder: (mode) => invoke<DocumentSettings>("set_documents_folder", { mode }),
+  setDocumentsLimit: (mb) => invoke<DocumentSettings>("set_documents_limit", { mb }),
 };
 
 // The native menu sends its commands to the shared shell.
@@ -90,6 +95,11 @@ void listen<string>("schulpult-command", (event) =>
   window.dispatchEvent(
     new CustomEvent("schulpult-command", { detail: event.payload }),
   ),
+);
+
+// The Rust backend keeps ticking in the tray while the window is hidden.
+void listen("schulpult-remind", () =>
+  window.dispatchEvent(new CustomEvent("schulpult-remind")),
 );
 
 bootstrapApplication(SchoolShell, {

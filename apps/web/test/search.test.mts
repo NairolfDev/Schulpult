@@ -66,3 +66,17 @@ test("search opens with slash or Ctrl/Cmd+K, even while typing for the latter", 
   assert.equal(shortcutFor({ key: "k", ctrlKey: true, altKey: true }, []), null);
   assert.deepEqual(menuCommand("search"), { kind: "search" });
 });
+
+test("cached Eduvidual files are found by name and open their course", () => {
+  const hits = search("arbeitsblatt", {
+    ...emptySources,
+    files: [
+      { courseId: 3, courseTitle: "4AHIF Programmieren", moduleId: 11, name: "Arbeitsblatt Joins.pdf" },
+      { courseId: 3, courseTitle: "4AHIF Programmieren", moduleId: 12, name: "Folien.pdf" },
+    ],
+  });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].kind, "eduvidual");
+  assert.equal(hits[0].subtitle, "4AHIF Programmieren");
+  assert.deepEqual(hits[0].target, { view: "eduvidual", courseId: 3 });
+});
