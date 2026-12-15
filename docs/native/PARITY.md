@@ -113,10 +113,17 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 - iOS ([#98](https://github.com/NairolfDev/Schulpult/pull/98)): zusammengefasste Doppelstunden auf der Uhr, lange Lehrernamen, amoledDark und reduceMotion.
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
-## Kleine Restpunkte (Code, niedrige Priorität)
+## Runde 10 am 15. Dezember 2026 (Claude, gemergt in `native`)
 
-- Web: Thema, Hausübung und Anhänge in den Stundendetails (lessonExtraInfo im Gateway).
-- Android: Prüfungen teilen und bewerten, Hero-Karte; Notendiagramme als echte Grafik; Fehlzeiten-Ring und Tagesdruck; Eduvidual-Abgaben in der Hausübungsliste.
+- Web und Desktop ([#103](https://github.com/NairolfDev/Schulpult/pull/103)): Stundendetails mit Thema, Hausübung und Anhängen aus WebUntis.
+- Android ([#102](https://github.com/NairolfDev/Schulpult/pull/102)): Hero-Karte, Teilen und Bewerten von Prüfungen; Notendiagramme als Grafik; Fehlzeiten-Ring, Tagesgruppen und Tagesdruck; Eduvidual-Abgaben in der Hausübungsliste; Aufgabensortierung wie Flutter.
+- iOS ([#101](https://github.com/NairolfDev/Schulpult/pull/101)): „Suche & Räume“ mit Stammdaten und Wochenplan beliebiger Einheiten.
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
+## Bewusst offene Kleinigkeiten (Code)
+
+- Web: Anhänge in Stundendetails nur als Link, kein angemeldeter Download.
+- iOS: freie Räume und Lehrkräfte mit aktuellem Einsatz; Stammdaten offline.
 
 ## Web
 
