@@ -86,9 +86,15 @@ struct HomeView: View {
         if messages.isEmpty, keepOffline, let snapshot = cache.loadMessages(server: server, school: schoolName, username: username) {
             messages = snapshot.messages
         }
+        if news.isEmpty, keepOffline, let snapshot = cache.loadNews(server: server, school: schoolName, username: username) {
+            news = snapshot.items; newsDay = snapshot.day
+        }
         school = await client.untisSchoolCalendar()
         let day = AbsenceStats.number(Date(), .current)
-        if let items = try? await client.untisNews(day: day) { news = items; newsDay = day }
+        if let items = try? await client.untisNews(day: day) {
+            news = items; newsDay = day
+            if keepOffline { cache.saveNews(items, day: day, server: server, school: schoolName, username: username) }
+        }
         if let fresh = try? await client.untisMessages() {
             messages = UntisMessages.merge(fresh: fresh, previous: messages)
         }

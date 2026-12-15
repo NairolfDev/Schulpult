@@ -24,6 +24,14 @@ struct SchoolView: View {
     @AppStorage("homeHiddenCards") private var homeHiddenCards = ""
     @AppStorage("startTab") private var startTab = StartTab.fallback
     @AppStorage("themeMode") private var themeMode = "system"
+    @AppStorage("accentColor") private var accentColor = "blue"
+    @AppStorage("compactDensity") private var compactDensity = false
+    @AppStorage("mergeDoubleLessons") private var mergeDoubleLessons = true
+    @AppStorage("dimPastLessons") private var dimPastLessons = true
+    @AppStorage("timeAxisMode") private var timeAxisMode = "time"
+    @AppStorage("showLegend") private var showLegend = true
+    @AppStorage("haptics") private var haptics = true
+    @State private var timeGrid: [TimegridSlot] = []
     @State private var startTabApplied = false
     @State private var calendarDenied = false
     @State private var server = ""
@@ -244,29 +252,47 @@ struct SchoolView: View {
             }
             ForEach(groupedDates, id: \.self) { date in
                 Section(dayLabel(date)) {
-                    ForEach(lessons.filter { $0.date == date }.sorted { $0.startTime < $1.startTime }, id: \.id) { lesson in
+                    ForEach(shownLessons.filter { $0.date == date }, id: \.id) { lesson in
                         Button { notesLesson = lesson } label: {
                         HStack(alignment: .top, spacing: 14) {
                             VStack(alignment: .leading) {
-                                Text(timeLabel(lesson.startTime)).bold()
-                                Text(timeLabel(lesson.endTime)).foregroundStyle(.secondary)
+                                if timeAxisMode == "periods", let period = DisplayOptions.periodLabel(lesson, grid: timeGrid) {
+                                    Text(period).bold()
+                                    Text(tr("Std.", "Period")).foregroundStyle(.secondary)
+                                } else {
+                                    Text(timeLabel(lesson.startTime)).bold()
+                                    Text(timeLabel(lesson.endTime)).foregroundStyle(.secondary)
+                                }
                             }.font(.subheadline.monospacedDigit()).frame(width: 52, alignment: .leading)
-                            RoundedRectangle(cornerRadius: 2).fill(teal).frame(width: 4)
+                            RoundedRectangle(cornerRadius: 2).fill(statusColor(lesson.code)).frame(width: 4)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(lesson.subject.isEmpty ? tr("Unterricht", "Lesson") : lesson.subject).font(.headline)
                                 let details = [lesson.room, lesson.teacher].filter { !$0.isEmpty }.joined(separator: " · ")
                                 if !details.isEmpty { Text(details).font(.subheadline).foregroundStyle(.secondary) }
                                 if lesson.code == "cancelled" {
-                                    Text(tr("Entfallen", "Cancelled")).font(.caption).foregroundStyle(teal)
+                                    Text(tr("Entfallen", "Cancelled")).font(.caption).foregroundStyle(statusColor(lesson.code))
                                 } else if lesson.code == "irregular" {
-                                    Text(tr("Geändert", "Changed")).font(.caption).foregroundStyle(teal)
+                                    Text(tr("Geändert", "Changed")).font(.caption).foregroundStyle(statusColor(lesson.code))
                                 }
                             }
-                        }.padding(.vertical, 3).contentShape(Rectangle()) }.buttonStyle(.plain)
+                        }.padding(.vertical, compactDensity ? 0 : 3).contentShape(Rectangle()) }.buttonStyle(.plain)
+                        .opacity(dimPastLessons && isPast(lesson) ? 0.5 : 1)
                         .accessibilityHint(tr("Notizen zur Stunde öffnen", "Open lesson notes"))
                     }
                 }
             }
+            if showLegend && !lessons.isEmpty {
+                Section(tr("Legende", "Legend")) {
+                    HStack(spacing: 16) {
+                        legendItem(nil, tr("Normal", "Regular"))
+                        legendItem("irregular", tr("Geändert", "Changed"))
+                        legendItem("cancelled", tr("Entfallen", "Cancelled"))
+                    }.font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: "\(timeAxisMode)-\(connected)") {
+            if timeAxisMode == "periods", connected, timeGrid.isEmpty { timeGrid = await client.untisSchoolCalendar().grid }
         }
         .navigationTitle(tr("Stundenplan", "Timetable"))
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Suche", "Search")) } }
@@ -387,6 +413,25 @@ struct SchoolView: View {
                     Text(tr("System", "System")).tag("system")
                     Text(tr("Hell", "Light")).tag("light")
                     Text(tr("Dunkel", "Dark")).tag("dark")
+                }
+                Picker(tr("Akzentfarbe", "Accent color"), selection: $accentColor) {
+                    Text(tr("Blau", "Blue")).tag("blue")
+                    Text(tr("Türkis", "Teal")).tag("teal")
+                    Text(tr("Grün", "Green")).tag("green")
+                    Text(tr("Orange", "Orange")).tag("orange")
+                    Text("Pink").tag("pink")
+                    Text(tr("System", "System")).tag("system")
+                }
+                Toggle(tr("Kompakte Dichte", "Compact density"), isOn: $compactDensity)
+                Toggle(tr("Haptisches Feedback", "Haptic feedback"), isOn: $haptics)
+            }
+            Section(tr("Stundenplan", "Timetable")) {
+                Toggle(tr("Doppelstunden zusammenfassen", "Merge double lessons"), isOn: $mergeDoubleLessons)
+                Toggle(tr("Vergangene Stunden abdunkeln", "Dim past lessons"), isOn: $dimPastLessons)
+                Toggle(tr("Legende anzeigen", "Show legend"), isOn: $showLegend)
+                Picker(tr("Zeitachse", "Time axis"), selection: $timeAxisMode) {
+                    Text(tr("Uhrzeit", "Time")).tag("time")
+                    Text(tr("Stunden", "Periods")).tag("periods")
                 }
             }
             Section(tr("Startseite", "Home")) {
@@ -684,7 +729,7 @@ struct SchoolView: View {
         connected = false; cachedAt = nil
         WatchPublisher.shared.clear(language: resolvedLanguage)
         signedIn = false; password = ""
-        lessons = []; error = nil
+        lessons = []; timeGrid = []; error = nil
         resetEduvidualView()
     }
 
@@ -1021,7 +1066,29 @@ struct SchoolView: View {
         courseCacheRevision += 1
     }
 
+    private var shownLessons: [SchoolLesson] { DisplayOptions.merge(lessons, enabled: mergeDoubleLessons) }
+
+    private func legendItem(_ code: String?, _ name: String) -> some View {
+        Label { Text(name) } icon: { Circle().fill(statusColor(code)).frame(width: 10, height: 10) }
+    }
+
+    /// Normal Türkis, Änderung Orange, Entfall Rot (Statusfarben wie in Flutter).
+    private func statusColor(_ code: String?) -> Color {
+        switch code {
+        case "cancelled": return Color(red: 220 / 255, green: 38 / 255, blue: 38 / 255)
+        case "irregular": return Color(red: 234 / 255, green: 88 / 255, blue: 12 / 255)
+        default: return teal
+        }
+    }
+
+    private func isPast(_ lesson: SchoolLesson) -> Bool {
+        let now = Date()
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+        return DisplayOptions.isPast(lesson, today: Self.dateNumber(now), time: (parts.hour ?? 0) * 100 + (parts.minute ?? 0))
+    }
+
     private func moveWeek(_ amount: Int) {
+        Haptics.tap()
         if let next = Calendar.current.date(byAdding: .day, value: amount * 7, to: week) {
             week = next; lessons = []; cachedAt = nil; Task { await loadWeek() }
         }

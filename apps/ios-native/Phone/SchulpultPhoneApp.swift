@@ -5,6 +5,8 @@ import SwiftUI
 struct SchulpultPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("themeMode") private var themeMode = "system"
+    @AppStorage("accentColor") private var accentColor = "blue"
+    @AppStorage("compactDensity") private var compactDensity = false
 
     init() {
         _ = WatchPublisher.shared
@@ -14,7 +16,8 @@ struct SchulpultPhoneApp: App {
     var body: some Scene {
         WindowGroup {
             SchoolView()
-                .tint(Color(red: 37 / 255, green: 99 / 255, blue: 235 / 255))
+                .tint(AccentTint.color(accentColor))
+                .environment(\.defaultMinListRowHeight, compactDensity ? 28 : 44)
                 .preferredColorScheme(themeMode == "dark" ? .dark : (themeMode == "light" ? .light : nil))
         }
         .onChange(of: scenePhase) { _, phase in
