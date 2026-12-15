@@ -92,25 +92,30 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 - iOS ([#89](https://github.com/NairolfDev/Schulpult/pull/89)): WebUntis-Nachrichten, Materialien nach Fach mit Ordnern und Links, EventKit-Kalender, Startseite mit Startkarten, weitere Erinnerungseinstellungen im Sync.
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
+## Runde 7 am 15. Dezember 2026 (Claude, gemergt in `native`)
+
+- Web und Desktop ([#94](https://github.com/NairolfDev/Schulpult/pull/94)): abgelaufene Eduvidual-Sitzung erkannt, Browser-Speichergrenzen, Desktop-Erinnerungen bei verstecktem Fenster, ICS-Export, Unterlagenordner mit Limit, Intervall und Standardpfaden.
+- Android ([#93](https://github.com/NairolfDev/Schulpult/pull/93)): Kalender über CalendarContract, verschlüsselte Dateientwürfe, Neuplanung nach Profilwechsel, Fehlzeitenwidget mit Einheiten und Export, Schnelleinstellungen-Kachel und App-Kurzaktionen, Hintergrundänderungen nach Ereignistyp, weitere Einstellungen im Sync.
+- iOS ([#92](https://github.com/NairolfDev/Schulpult/pull/92)): Kalenderabgleich im Hintergrund, Startkarte Neuigkeiten, Suche über WebUntis-Nachrichten, 22 weitere Einstellungen und startTab im Sync. Standard-Farbton im Sync ist Blau (221) statt Violett.
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
 ## Web
 
 - [ ] Download von Kursdateien und behaltenen Dateien gegen echtes Eduvidual prüfen (CORS). Forenanhänge im Browser hängen an CORS.
-- [ ] Wiederanmeldung, Widerruf und manuelles Leeren des Caches gemäß Browser-Speichergrenzen vervollständigen.
-- [ ] Erinnerungen bei geschlossener App.
+- [ ] Erinnerungen bei geschlossener App brauchen einen Push-Dienst (bewusst offen).
 - [ ] Austausch der Einstellungen mit Flutter prüfen.
 
 ## Desktop für Windows, macOS und Linux
 
-- [ ] Die gemeinsamen Web-Funktionen für Planer, Noten, Fehlzeiten, Suche und Einstellungen vervollständigen.
-- [ ] Kalender, Offline-Details und Speicherverwaltung ergänzen. Unterlagenordner mit Größenlimit, Intervall und plattformspezifischen Standardpfaden prüfen. Anmeldung und Widerruf mit den jeweiligen System-Schlüsselbünden abnehmen.
-- [ ] Kalenderintegration. Releases mit Präfix `native-` für den Updatehinweis anlegen, sobald ausgeliefert wird. Menü, Kürzel und Schlüsselbund-Profilwechsel auf echten Systemen prüfen. Windows-Infobereich und Autostart im Betrieb prüfen.
+- [ ] Planer, Noten und Fehlzeiten systematisch gegen Flutter abgleichen.
+- [ ] Unterlagenordner auf echten Systemen prüfen. Anmeldung und Widerruf mit den jeweiligen System-Schlüsselbünden abnehmen.
+- [ ] ICS-Import in Kalender-Apps prüfen. Releases mit Präfix `native-` für den Updatehinweis anlegen, sobald ausgeliefert wird. Menü, Kürzel und Schlüsselbund-Profilwechsel auf echten Systemen prüfen. Windows-Infobereich und Autostart im Betrieb prüfen.
 
 ## Android
 
-- [ ] Kalenderintegration (CalendarContract). Vorgemerkte Dateientwürfe verschlüsseln. Erinnerungen nach Profilwechsel sofort neu planen.
-- [ ] Das Fehlzeitenwidget braucht Unterrichtseinheiten und den Druckzugang.
-- [ ] Wiederaufbau nach Neustart und Zustellung der Erinnerungen auf einem Gerät prüfen. Hintergrundänderungen nach Ereignistyp unterscheiden. Schnelleinstellungen und App-Kurzaktionen vervollständigen.
-- [ ] Gerätesync für verbleibende Einstellungen und Startkarten ausbauen und den Austausch von Einstellungen, Noten und Planerdaten mit Flutter prüfen.
+- [ ] Kalender: Doppelstunden zusammenfassen. remindNextLesson und liveLesson im Sync.
+- [ ] Wiederaufbau nach Neustart und Zustellung der Erinnerungen auf einem Gerät prüfen. Kalender, Kachel, Kurzaktionen und Widgets auf einem Gerät prüfen.
+- [ ] Den Austausch von Einstellungen, Noten und Planerdaten mit Flutter prüfen.
 
 ## Wear OS
 
@@ -118,10 +123,10 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 
 ## iOS
 
-- [ ] Kalenderabgleich im Hintergrund. Startkarte Neuigkeiten mit Daten (newsWidgetData). Suche über WebUntis-Nachrichten.
+- [ ] Gesyncte Anzeige-Einstellungen (Dichte, Zeitachse, Legende, Haptik) wirksam machen. Neuigkeiten offline speichern. Hintergrundlauf auf dem Gerät prüfen.
 - [ ] Fehlzeiten: PDF-Layout und Drucken auf dem Gerät prüfen.
 - [ ] Lokale Zustellung der Morgenübersicht auf dem Gerät abnehmen.
-- [ ] Gerätesync für weitere Einstellungen. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
+- [ ] Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
 
 ## watchOS
 
