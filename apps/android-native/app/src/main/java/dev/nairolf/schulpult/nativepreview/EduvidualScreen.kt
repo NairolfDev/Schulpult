@@ -49,6 +49,9 @@ internal fun EduvidualScreen(
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
     onDeadlinesChanged: () -> Unit = {},
+    /** (course id, assignment id) from a deadline reminder. */
+    openAssignment: Pair<Long, Long>? = null,
+    onAssignmentOpened: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -64,6 +67,18 @@ internal fun EduvidualScreen(
     fun t(de: String, en: String) = if (english) en else de
     fun push(next: EduvidualPage) { history = history + next }
     fun back() { history = history.dropLast(1) }
+    LaunchedEffect(openAssignment, courses, cache) {
+        val (courseId, assignmentId) = openAssignment ?: return@LaunchedEffect
+        val course = courses?.firstOrNull { it.id == courseId } ?: return@LaunchedEffect
+        val row = cache?.activities(EduvidualList.ASSIGNMENTS, courseId)?.value?.firstOrNull { it.id == assignmentId }
+        // Without a saved copy the course list stays; the reminder never triggers a hand-in.
+        if (row != null) history = listOf(
+            EduvidualPage(course.title, course.id),
+            EduvidualPage(t("Aufgaben", "Assignments"), course.id, EduvidualList.ASSIGNMENTS),
+            EduvidualPage(row.title, row.id, assignment = row, courseId = course.id),
+        )
+        onAssignmentOpened()
+    }
 
     key(page) {
         val savedRows = remember(page, cache) { page?.list?.let { cache?.activities(it, page.id) } }

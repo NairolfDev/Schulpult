@@ -8,13 +8,13 @@ import java.util.Locale
 /** Pure local reminder planning. Callers supply already refreshed, non-secret data. */
 internal object PlannerReminders {
     enum class Kind { BRIEFING, EXAM, HOMEWORK, TODO, EXCUSE, EDU }
-    data class EduDue(val id: Long, val course: String, val title: String, val at: Instant)
+    data class EduDue(val id: Long, val course: String, val title: String, val at: Instant, val courseId: Long = 0)
     data class Exam(val id: String, val date: LocalDate, val subject: String, val name: String = "", val type: String = "", val time: LocalTime? = null, val rooms: String = "")
     data class Homework(val id: String, val due: LocalDate, val subject: String, val text: String = "", val done: Boolean = false)
     data class Todo(val id: String, val title: String, val remindAt: ZonedDateTime?, val due: LocalDate? = null, val subject: String = "", val done: Boolean = false, val checklistDone: Int = 0, val checklistTotal: Int = 0)
     data class Day(val date: LocalDate, val first: String = "", val active: Int = 0, val cancelled: Int = 0, val changed: Int = 0)
     data class Settings(val briefing: Boolean = false, val exams: Boolean = false, val homework: Boolean = false, val todos: Boolean = false, val briefingTime: LocalTime = LocalTime.of(6, 45), val eveningTime: LocalTime = LocalTime.of(18, 0), val examDays: Long = 1, val excuse: Boolean = false, val excuseDays: Long = 7, val edu: Boolean = false)
-    data class Reminder(val id: Int, val kind: Kind, val at: Instant, val title: String, val body: String, val destination: String)
+    data class Reminder(val id: Int, val kind: Kind, val at: Instant, val title: String, val body: String, val destination: String, val assignment: Long = 0, val course: Long = 0)
     data class Input(val now: ZonedDateTime, val english: Boolean, val settings: Settings, val days: List<Day> = emptyList(), val exams: List<Exam> = emptyList(), val homework: List<Homework> = emptyList(), val todos: List<Todo> = emptyList(), val absences: List<NativeAbsenceStats.Entry> = emptyList(), val eduDue: List<EduDue> = emptyList())
 
     // Matches Flutter's FNV-1a over UTF-16 code units and kind index.
@@ -30,8 +30,8 @@ internal object PlannerReminders {
         fun stamp(day: LocalDate) = day.format(DateTimeFormatter.BASIC_ISO_DATE)
         fun at(day: LocalDate, time: LocalTime) = day.atTime(time).atZone(now.zone).toInstant()
         val out = mutableListOf<Reminder>()
-        fun add(kind: Kind, key: String, time: Instant, title: String, body: String, dest: String) {
-            if (time.isAfter(now.toInstant())) out += Reminder(id(kind, key), kind, time, title, body, dest)
+        fun add(kind: Kind, key: String, time: Instant, title: String, body: String, dest: String, assignment: Long = 0, course: Long = 0) {
+            if (time.isAfter(now.toInstant())) out += Reminder(id(kind, key), kind, time, title, body, dest, assignment, course)
         }
         val openHomework = input.homework.filter { !it.done && !it.due.isBefore(today) }
         if (s.briefing) input.days.filter { !it.date.isBefore(today) && it.date.isBefore(today.plusDays(8)) }.forEach { day ->
@@ -74,7 +74,7 @@ internal object PlannerReminders {
             val day = due.at.atZone(now.zone).toLocalDate()
             val title = if (en) "Eduvidual deadline tomorrow" else "Eduvidual-Abgabe morgen"
             val body = listOf(due.course, due.title, due.at.atZone(now.zone).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(if (en) Locale.ENGLISH else Locale.GERMAN))).filter { it.isNotBlank() }.joinToString(" · ")
-            add(Kind.EDU, "d:${due.id}:${stamp(day)}", at(day.minusDays(1), s.eveningTime), title, body, "units://eduvidual")
+            add(Kind.EDU, "d:${due.id}:${stamp(day)}", at(day.minusDays(1), s.eveningTime), title, body, "units://eduvidual", due.id, due.courseId)
         }
         val ordered = out.sortedWith(compareBy({ it.at }, { it.id })).distinctBy { it.id }
         if (ordered.size <= 60) return ordered

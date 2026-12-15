@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private var timetableRequest by mutableIntStateOf(0)
     private var plannerRequest by mutableIntStateOf(0)
     private var plannerRequestedSection by mutableStateOf(SchoolSection.PLANNER)
+    private var eduTarget by mutableStateOf<Pair<Long, Long>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +64,7 @@ class MainActivity : ComponentActivity() {
         val vault = CredentialVault(this)
         setContent {
             MaterialTheme(colorScheme = schulpultLightColors) {
-                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection)
+                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget) { eduTarget = null }
             }
         }
     }
@@ -81,6 +82,9 @@ class MainActivity : ComponentActivity() {
             PlannerReminderScheduler.OPEN_EDUVIDUAL -> SchoolSection.COURSES
             else -> return
         }
+        eduTarget = if (plannerRequestedSection == SchoolSection.COURSES) intent?.let { i ->
+            (i.getLongExtra(PlannerReminderScheduler.EXTRA_COURSE, 0) to i.getLongExtra(PlannerReminderScheduler.EXTRA_ASSIGNMENT, 0)).takeIf { it.first > 0 && it.second > 0 }
+        } else null
         plannerRequest++
     }
 }
@@ -96,7 +100,7 @@ private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, AB
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 @Composable
-private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection) {
+private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection, eduTarget: Pair<Long, Long>?, onEduTargetOpened: () -> Unit) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -504,7 +508,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 (ModuleSnapshots.load(context, "absence_ledger") ?: ModuleSnapshots.load(context, "absences"))?.optJSONArray("items"),
                 eduDue = eduCacheScope?.let { saved ->
                     WearExtras.openDeadlines(courses.orEmpty(), java.time.Instant.now(), { saved.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { saved.submission(it)?.value })
-                        .map { PlannerReminders.EduDue(it.id, it.course, it.title, it.at) }
+                        .map { PlannerReminders.EduDue(it.id, it.course, it.title, it.at, it.courseId) }
                 }.orEmpty())
             PlannerReminderScheduler.reschedule(context, input, selected)
             plannerScheduled = PlannerReminderScheduler.scheduledCount(context)
@@ -514,6 +518,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             // Preserve the last successful plan when refresh fails.
         }
     }
+
+    LaunchedEffect(section) { if (section != SchoolSection.COURSES && eduTarget != null) onEduTargetOpened() }
 
     LaunchedEffect(plannerRequest, busy) {
         if (plannerRequest != handledPlannerRequest && !busy) {
@@ -726,6 +732,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             onRefresh = { loadEduvidual() },
                             onDisconnect = ::disconnectEduvidual,
                             onDeadlinesChanged = { reminderRefresh++ },
+                            openAssignment = eduTarget, onAssignmentOpened = onEduTargetOpened,
                         )
                     }
                 } else {
@@ -846,6 +853,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(target)))
                     savedProfiles = vault.loadBook()
                     profileToRemove = null
+                    reminderRefresh++ // the vault changed: re-save the reminder plan for the active profile
                 }) { Text(text("Entfernen", "Remove")) }
             },
             dismissButton = { TextButton(onClick = { profileToRemove = null }) { Text(text("Abbrechen", "Cancel")) } },

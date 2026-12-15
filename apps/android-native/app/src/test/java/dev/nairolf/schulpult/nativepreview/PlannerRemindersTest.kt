@@ -69,4 +69,10 @@ class PlannerRemindersTest {
         val soon = due.copy(id = 9, at = now.plusHours(2).toInstant())
         assertTrue(PlannerReminders.plan(PlannerReminders.Input(now, false, PlannerReminders.Settings(edu = true), eduDue = listOf(soon))).isEmpty())
     }
+    @Test fun eduvidualReminderPointsAtItsAssignment() {
+        val due = PlannerReminders.EduDue(7, "Mathe", "Blatt 1", ZonedDateTime.parse("2026-03-30T09:00:00+02:00[Europe/Vienna]").toInstant(), courseId = 42)
+        val reminder = PlannerReminders.plan(PlannerReminders.Input(now, false, PlannerReminders.Settings(edu = true), eduDue = listOf(due))).single()
+        assertEquals(7L, reminder.assignment)
+        assertEquals(42L, reminder.course)
+    }
 }
