@@ -50,6 +50,7 @@ struct SchoolView: View {
     @State private var notesLesson: SchoolLesson?
     @State private var tab = 5
     @State private var showSearch = false
+    @State private var showFilter = false
     @State private var cachedAt: Date?
     @State private var connected = false
     private let timetableCache = TimetableCache()
@@ -296,7 +297,11 @@ struct SchoolView: View {
             if timeAxisMode == "periods", connected, timeGrid.isEmpty { timeGrid = await client.untisSchoolCalendar().grid }
         }
         .navigationTitle(tr("Stundenplan", "Timetable"))
-        .toolbar { ToolbarItem(placement: .primaryAction) { Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Suche", "Search")) } }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Suche", "Search")) }
+            ToolbarItem(placement: .secondaryAction) { Button { showFilter = true } label: { Label(tr("Suche & Räume", "Search & rooms"), systemImage: "person.2.crop.square.stack") } }
+        }
+        .sheet(isPresented: $showFilter) { FilterView(client: client, language: resolvedLanguage) }
         .sheet(isPresented: $showSearch) {
             GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage, exams: reminderExams,
                              homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope, client: client, keepOffline: remember) { tab = $0 }

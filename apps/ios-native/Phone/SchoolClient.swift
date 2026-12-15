@@ -164,10 +164,11 @@ actor SchoolClient {
         self.personType = type == 0 ? 5 : type
     }
 
-    func timetable(from: Int, through: Int) async throws -> [SchoolLesson] {
+    /// Wochenplan der eigenen Person oder (mit `element`) einer Lehrkraft, Klasse, eines Raums oder Fachs.
+    func timetable(from: Int, through: Int, element: UntisEntity? = nil) async throws -> [SchoolLesson] {
         guard let login = login, let sessionID = sessionID else { throw ClientError.notSignedIn }
         func options() -> [String: Any] {
-            ["element": ["id": personID, "type": personType], "startDate": from, "endDate": through,
+            ["element": ["id": element?.id ?? personID, "type": element?.type ?? personType], "startDate": from, "endDate": through,
              "showInfo": true, "showSubstText": true, "subjectFields": ["id", "name", "longname"],
              "roomFields": ["id", "name", "longname"], "teacherFields": ["id", "name", "longname"]]
         }
@@ -177,6 +178,15 @@ actor SchoolClient {
             response = try await rpc("getTimetable", params: ["options": options()], login: login, sessionID: self.sessionID)
         }
         return try SchoolModels.lessons(from: JSONSerialization.data(withJSONObject: response))
+    }
+
+    /// Stammdatenliste (`getTeachers` u. a.); ohne Berechtigung oder Netz leer.
+    func untisEntities(_ kind: EntityKind) async -> [UntisEntity] {
+        guard let login = login, let sessionID = sessionID else { return [] }
+        let generation = untisGeneration
+        let reply = try? await rpc(kind.method, params: [:], login: login, sessionID: sessionID)
+        guard generation == untisGeneration else { return [] }
+        return MasterData.entities(from: reply?["result"], kind: kind)
     }
 
     enum UntisModuleError: Error { case permission, unavailable, sessionExpired }

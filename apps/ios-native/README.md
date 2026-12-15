@@ -34,3 +34,8 @@ Die Anmeldung liest WebUntis-QR-Codes lokal mit der Kamera oder übernimmt einen
 - Gerätesync: alle übrigen übertragbaren Felder von `UserSettings` (Design, Akzent, Fachfarben, Dichte, Stundenplan-Ansicht, Doppelstunden, Zeitachse, Legende, Lehrkraftnamen, `startTab`, Änderungsmitteilungen, Notenfragen, Aufgabenerinnerung, reines Schwarz, Bewegung, Haptik u. a.). Auswahlwerte stehen als JSON-Text im Dokument (`"dark"`). Geräteeigenes (App-Sperre, Proxy, Hintergrundabgleich, Intervall, Updateprüfung, Uhr, Kalender) bleibt lokal. Wirkung in der App haben bisher `themeMode` und `startTab`; die übrigen Werte werden gespeichert und weitergereicht.
 - `startTab`: Auswahl in den Einstellungen (Flutter-Werte auf Reiter abgebildet: Noten und Aufgaben → Planer, Fehlzeiten und Nachrichten → WebUntis, Suche & Filter → Stundenplan). Der gewählte Reiter öffnet beim Start und steht in der Leiste vorn, damit er auf dem iPhone nicht unter „Mehr“ liegt.
 - Nichts davon ist mit echten Konten oder auf Geräten geprüft; gebaut und getestet nur in der CI.
+
+## Runde 10
+
+- Suche & Räume (Flutter-Filter): im Stundenplan über das Menü „Suche & Räume“. Stammdaten (`getTeachers`, `getKlassen`, `getRooms`, `getSubjects`) nach Lehrkräften, Klassen, Räumen und Fächern durchsuchen (Kürzel oder Langname, höchstens 200 Treffer) und deren Wochenplan ansehen. Gibt die Schule die Stammdaten oder den Plan nicht frei, erscheint ein Hinweis. Noch offen: freie Räume und Lehrkräfte mit aktuellem/nächstem Einsatz (braucht den Schultagesplan), Offline-Kopie der Stammdaten.
+- Nichts davon ist mit echten Konten oder auf Geräten geprüft; gebaut und getestet nur in der CI.
