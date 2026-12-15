@@ -1,0 +1,46 @@
+{
+  "subjectLongNames": {
+    "DBI": "Datenbanken",
+    "SYP": "Systemplanung",
+    "E": "Englisch",
+    "AM": "Angewandte Mathematik"
+  },
+  "cases": [
+    {
+      "course": "SJ 26/27 5B DBI Praxis",
+      "date": "2026-12-08",
+      "parsed": {
+        "startYear": 2026,
+        "klasse": "5B",
+        "rest": "DBI Praxis"
+      },
+      "past": false,
+      "subject": "DBI"
+    },
+    {
+      "course": "SJ 25/26 4B POS",
+      "date": "2026-08-31",
+      "past": false,
+      "subject": null
+    },
+    {
+      "course": "SJ 25/26 4B POS",
+      "date": "2026-09-01",
+      "past": true,
+      "subject": null
+    },
+    {
+      "course": "Digitaler Schulhof",
+      "date": "2026-12-08",
+      "parsed": null,
+      "past": false,
+      "subject": null
+    },
+    {
+      "course": "SJ 26/27 5X SYP-Theorie",
+      "date": "2026-12-08",
+      "past": false,
+      "subject": "SYP"
+    }
+  ]
+}

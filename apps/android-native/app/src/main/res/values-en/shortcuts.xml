@@ -1,0 +1,8 @@
+<resources>
+    <string name="tile_label">Timetable</string>
+    <string name="tile_until">%1$s until %2$s</string>
+    <string name="tile_next">Next: %1$s, %2$s</string>
+    <string name="shortcut_timetable">Timetable</string>
+    <string name="shortcut_planner">Planner</string>
+    <string name="shortcut_absences">Absences</string>
+</resources>

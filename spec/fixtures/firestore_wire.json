@@ -1,0 +1,111 @@
+{
+  "settings": {
+    "getResponse": {
+      "name": "projects/example-project/databases/(default)/documents/users/example-user/schulpult/settings",
+      "fields": {
+        "themeMode": {
+          "mapValue": {
+            "fields": {
+              "t": {
+                "integerValue": "100"
+              },
+              "v": {
+                "stringValue": "\"dark\""
+              }
+            }
+          }
+        }
+      },
+      "updateTime": "2026-12-01T10:00:00Z"
+    },
+    "commitRequest": {
+      "writes": [
+        {
+          "update": {
+            "name": "projects/example-project/databases/(default)/documents/users/example-user/schulpult/settings",
+            "fields": {
+              "themeMode": {
+                "mapValue": {
+                  "fields": {
+                    "t": {
+                      "integerValue": "200"
+                    },
+                    "v": {
+                      "stringValue": "\"light\""
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "updateMask": {
+            "fieldPaths": [
+              "`themeMode`"
+            ]
+          },
+          "currentDocument": {
+            "updateTime": "2026-12-01T10:00:00Z"
+          }
+        }
+      ]
+    }
+  },
+  "profile": {
+    "documentId": "p_0123456789abcdef0123",
+    "commitRequest": {
+      "writes": [
+        {
+          "update": {
+            "name": "projects/example-project/databases/(default)/documents/users/example-user/schulpult/p_0123456789abcdef0123",
+            "fields": {
+              "n:lesson": {
+                "mapValue": {
+                  "fields": {
+                    "t": {
+                      "integerValue": "200"
+                    },
+                    "v": {
+                      "nullValue": null
+                    }
+                  }
+                }
+              },
+              "h:101": {
+                "mapValue": {
+                  "fields": {
+                    "t": {
+                      "integerValue": "100"
+                    },
+                    "v": {
+                      "stringValue": "true"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "updateMask": {
+            "fieldPaths": [
+              "`n:lesson`",
+              "`h:101`"
+            ]
+          },
+          "currentDocument": {
+            "exists": false
+          }
+        }
+      ]
+    }
+  },
+  "conflict": {
+    "responseStatus": 400,
+    "response": {
+      "error": {
+        "status": "FAILED_PRECONDITION",
+        "message": "stale"
+      }
+    },
+    "expectedAction": "read-merge-retry",
+    "maxRetries": 3
+  }
+}

@@ -1,0 +1,184 @@
+:host {
+  display: block;
+  color: var(--ink);
+}
+.tabs,
+.toolbar,
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-block: 0.7rem;
+}
+section + section,
+.card + .card {
+  margin-top: 0.8rem;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.8rem;
+}
+.fields > div,
+.fields > h3,
+.fields > p {
+  grid-column: 1 / -1;
+}
+label {
+  display: grid;
+  gap: 0.3rem;
+}
+.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+input,
+select,
+textarea {
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--panel);
+}
+input[type="checkbox"] {
+  accent-color: #2563eb;
+}
+button {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--panel);
+  cursor: pointer;
+}
+button.primary,
+button[aria-pressed="true"] {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
+}
+button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+:is(input, select, textarea, button):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+.muted {
+  color: var(--muted);
+}
+.note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.error {
+  border-inline-start: 0.25rem solid #b58032;
+  padding-inline-start: 0.6rem;
+}
+dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+dt {
+  font-weight: 700;
+}
+dd {
+  margin: 0;
+}
+.buckets {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+.bucket {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.bucket i {
+  display: block;
+  width: 1.4rem;
+  background: #6b7280;
+  border-radius: 0.25rem 0.25rem 0 0;
+}
+.bucket.low i {
+  background: #d97706;
+}
+.bucket.high i {
+  background: #2563eb;
+}
+
+.chart {
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+}
+.chart .grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart .diagonal {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+.chart .trend {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 2;
+}
+.chart .dot {
+  fill: #2563eb;
+  fill-opacity: 0.85;
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.chart .tick {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+.legend .low {
+  color: #d97706;
+}
+.legend .high {
+  color: #2563eb;
+}
+.recent {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.recent span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge {
+  background: var(--soft);
+  border-radius: 0.4rem;
+  padding: 0 0.4rem;
+}

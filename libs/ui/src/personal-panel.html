@@ -1,0 +1,462 @@
+<nav [attr.aria-label]="text.tasks" class="tabs">
+  <button
+    *ngFor="let panel of views"
+    type="button"
+    [attr.aria-pressed]="view === panel"
+    (click)="view = panel; invalid = false"
+  >
+    {{ text[panel] }}
+  </button>
+</nav>
+<p *ngIf="workspace.storageError" role="alert" class="error">
+  {{ text.localError }}
+</p>
+<p *ngIf="invalid" role="alert" class="error">{{ text.invalid }}</p>
+<button *ngIf="undo" type="button" (click)="restore()">{{ text.undo }}</button>
+
+<section *ngIf="view === 'tasks'">
+  <div class="toolbar">
+    <button type="button" class="primary" (click)="editTask()">
+      {{ text.addTask }}
+    </button>
+    <button
+      *ngFor="let option of filters"
+      type="button"
+      [attr.aria-pressed]="filter === option"
+      (click)="filter = option"
+    >
+      {{ text[option] }}
+    </button>
+    <button *ngIf="hasDone" type="button" (click)="clearDone()">
+      {{ text.clearDone }}
+    </button>
+  </div>
+  <form *ngIf="taskEdit as task" class="card fields" (ngSubmit)="saveTask()">
+    <label
+      >{{ text.title }}<input
+        required
+        name="title"
+        [(ngModel)]="task.title"
+        maxlength="250"
+    /></label>
+    <label
+      >{{ text.subject }}<input
+        name="subject"
+        [(ngModel)]="task.subject"
+        maxlength="48"
+    /></label>
+    <label
+      >{{ text.due }}<input name="due" type="date" [(ngModel)]="task.due"
+    /></label>
+    <label
+      >{{ text.reminder }}<input
+        name="remind"
+        type="datetime-local"
+        [(ngModel)]="task.remindAt"
+    /></label>
+    <label
+      >{{ text.note }}<textarea
+        name="note"
+        [(ngModel)]="task.note"
+        maxlength="12000"
+        rows="3"
+      ></textarea>
+    </label>
+    <label
+      >{{ text.checklist }}<textarea
+        name="checklist"
+        [(ngModel)]="task.checklist"
+        maxlength="12000"
+        rows="3"
+      ></textarea>
+    </label>
+    <div class="toolbar">
+      <button type="submit" class="primary">{{ text.save }}</button
+      ><button type="button" (click)="taskEdit = undefined; invalid = false">
+        {{ text.cancel }}
+      </button>
+    </div>
+  </form>
+  <p *ngIf="!tasks.length">{{ text.noTasks }}</p>
+  <article class="card" *ngFor="let task of tasks">
+    <label class="check"
+      ><input
+        type="checkbox"
+        [ngModel]="task.done"
+        (ngModelChange)="toggleTask(task, $event)"
+      />
+      <strong>{{ task.title }}</strong></label
+    >
+    <p *ngIf="task.subject || task.due" class="muted">
+      {{ task.subject }}
+      <span *ngIf="task.due">{{ text.due }} {{ formatDate(task.due) }}</span>
+    </p>
+    <p *ngIf="task.note" class="note">{{ task.note }}</p>
+    <div *ngIf="task.checklist as steps">
+      <p class="muted">
+        {{ countDone(task) }}/{{ steps.length }} {{ text.progress }}
+      </p>
+      <label class="check" *ngFor="let step of steps; index as index"
+        ><input
+          type="checkbox"
+          [ngModel]="step.done"
+          (ngModelChange)="toggleStep(task, index, $event)"
+        />
+        {{ step.text }}</label
+      >
+    </div>
+    <div class="toolbar">
+      <button type="button" (click)="editTask(task)">{{ text.edit }}</button
+      ><button type="button" (click)="removeTask(task)">
+        {{ text.remove }}
+      </button>
+    </div>
+  </article>
+</section>
+
+<section *ngIf="view === 'grades'">
+  <div class="toolbar">
+    <button type="button" class="primary" (click)="editGrade()">
+      {{ text.addGrade }}
+    </button>
+    <button *ngIf="grades.length" type="button" (click)="csv()">
+      {{ text.csv }}
+    </button>
+    <button
+      type="button"
+      (click)="configWeights ? configWeights = undefined : loadConfiguration('')"
+    >
+      {{ text.configure }}
+    </button>
+  </div>
+  <form *ngIf="gradeEdit as grade" class="card fields" (ngSubmit)="saveGrade()">
+    <label
+      >{{ text.subject }}<input
+        required
+        name="subject"
+        [(ngModel)]="grade.subject"
+        maxlength="48"
+    /></label>
+    <label
+      >{{ text.title }}<input
+        name="title"
+        [(ngModel)]="grade.title"
+        maxlength="250"
+    /></label>
+    <label
+      >{{ text.date }}<input
+        required
+        name="date"
+        type="date"
+        [(ngModel)]="grade.date"
+    /></label>
+    <label
+      >{{ text.category }}<select name="category" [(ngModel)]="grade.category">
+        <option *ngFor="let category of gradeCategories" [ngValue]="category">
+          {{ text[category] }}
+        </option>
+      </select></label
+    >
+    <label
+      >{{ text.result }}<input
+        name="grade"
+        type="number"
+        min="1"
+        max="5"
+        step="any"
+        [(ngModel)]="grade.actualGrade"
+    /></label>
+    <label
+      >{{ text.percent }}<input
+        name="percent"
+        type="number"
+        min="0"
+        max="100"
+        step="any"
+        [(ngModel)]="grade.actualPercent"
+    /></label>
+    <label
+      >{{ text.estimate }}<input
+        name="estimate"
+        type="number"
+        min="1"
+        max="5"
+        step="any"
+        [(ngModel)]="grade.estimateGrade"
+    /></label>
+    <label
+      >{{ text.estimatePercent }}<input
+        name="estimatePercent"
+        type="number"
+        min="0"
+        max="100"
+        step="any"
+        [(ngModel)]="grade.estimatePercent"
+    /></label>
+    <label
+      >{{ text.note }}<textarea
+        name="note"
+        [(ngModel)]="grade.note"
+        maxlength="12000"
+        rows="3"
+      ></textarea>
+    </label>
+    <div class="toolbar">
+      <button type="submit" class="primary">{{ text.save }}</button
+      ><button type="button" (click)="gradeEdit = undefined; invalid = false">
+        {{ text.cancel }}
+      </button>
+    </div>
+  </form>
+  <form
+    *ngIf="configWeights as weights"
+    class="card fields"
+    (ngSubmit)="saveConfiguration()"
+  >
+    <label
+      >{{ text.subject }}<select
+        name="configSubject"
+        [ngModel]="configSubject"
+        (ngModelChange)="loadConfiguration($event)"
+      >
+        <option value="">{{ text.default }}</option>
+        <option *ngFor="let subject of subjects" [value]="subject">
+          {{ subject }}
+        </option>
+      </select></label
+    >
+    <div class="fields">
+      <label *ngFor="let index of [0,1,2,3]"
+        >{{ text.minimum }} {{ index + 1 }}<input
+          type="number"
+          min="0"
+          max="100"
+          step="any"
+          name="gradeKey{{ index }}"
+          [(ngModel)]="configKey[index]"
+      /></label>
+    </div>
+    <div class="fields">
+      <label *ngFor="let category of gradeCategories"
+        >{{ text[category] }} (%)<input
+          type="number"
+          min="0"
+          max="100"
+          step="any"
+          name="weight{{ category }}"
+          [(ngModel)]="weights[category]"
+      /></label>
+    </div>
+    <div class="toolbar">
+      <button type="submit" class="primary">{{ text.save }}</button
+      ><button
+        type="button"
+        (click)="configWeights = undefined; invalid = false"
+      >
+        {{ text.cancel }}
+      </button>
+    </div>
+  </form>
+  <p *ngIf="!grades.length">{{ text.noGrades }}</p>
+  <section class="card" *ngIf="grades.length">
+    <h3>{{ text.statistics }}</h3>
+    <p *ngIf="overall !== null">
+      {{ text.overall }} <strong>{{ formatNumber(overall) }}</strong>
+    </p>
+    <dl *ngFor="let row of subjectAverages">
+      <dt>
+        {{ row.subject }}
+        <strong>{{ formatNumber(row.average) }}</strong>
+        <span *ngIf="rounded(row.average) !== null"> ({{ text.rounded }} {{ rounded(row.average) }})</span>
+      </dt>
+      <dd *ngFor="let category of row.categories">
+        {{ text[category.category] }}
+        <b>{{ formatNumber(category.average) }}</b>
+      </dd>
+    </dl>
+    <h4 *ngIf="categoryRows.length">{{ text.byCategory }}</h4>
+    <p *ngFor="let row of categoryRows">
+      {{ text[row.category] }} <b>{{ formatNumber(row.average) }}</b> ({{ row.count }})
+    </p>
+    <div *ngIf="assessment as stats">
+      <h4>{{ text.accuracy }}: {{ stats.accuracyScore | number: '1.0-0' }} %</h4>
+      <p role="status">{{ biasText(stats) }}</p>
+      <p>{{ text.buckets }}</p>
+      <div class="buckets" role="img" [attr.aria-label]="text.buckets">
+        <span *ngFor="let count of stats.buckets; let i = index" class="bucket" [class.low]="i < 3" [class.high]="i > 3">
+          <i [style.height.px]="count * 12"></i>{{ bucketLabel(i) }} ({{ count }})
+        </span>
+      </div>
+      <p class="legend"><span class="low">{{ text.tooOptimistic }}</span><span class="high">{{ text.tooPessimistic }}</span></p>
+      <p *ngFor="let row of stats.perSubject">
+        {{ text.perSubject }} {{ row.subject }} <b>{{ formatNumber(row.meanAbsoluteError) }}</b>
+      </p>
+    </div>
+    <div *ngIf="recentPairs.length">
+      <h4>{{ text.recent }}</h4>
+      <p *ngFor="let pair of recentPairs" class="recent">
+        <span>{{ pair.entry.subject }} · {{ pair.entry.title || text[pair.entry.category] }}</span>
+        <b class="badge">{{ formatNumber(pair.estimate) }}</b> →
+        <b class="badge">{{ formatNumber(pair.actual) }}</b>
+      </p>
+    </div>
+    <div *ngIf="scatterChart as sc">
+      <h4>{{ text.scatter }}</h4>
+      <p>{{ text.scatterHint }}</p>
+      <svg class="chart" [attr.viewBox]="'0 0 ' + chart.w + ' ' + chart.h" role="img" [attr.aria-label]="text.scatter">
+        <g class="grid">
+          <line *ngFor="let t of sc.yTicks" [attr.x1]="chart.left" [attr.x2]="chart.w - chart.right" [attr.y1]="t.y" [attr.y2]="t.y" />
+          <line *ngFor="let t of sc.xTicks" [attr.y1]="chart.top" [attr.y2]="chart.h - chart.bottom" [attr.x1]="t.x" [attr.x2]="t.x" />
+        </g>
+        <line class="diagonal" [attr.x1]="sc.diagonal.x1" [attr.y1]="sc.diagonal.y1" [attr.x2]="sc.diagonal.x2" [attr.y2]="sc.diagonal.y2" />
+        <text *ngFor="let t of sc.yTicks" class="tick" text-anchor="end" [attr.x]="chart.left - 4" [attr.y]="t.y + 3">{{ t.label }}</text>
+        <text *ngFor="let t of sc.xTicks" class="tick" text-anchor="middle" [attr.x]="t.x" [attr.y]="chart.h - chart.bottom + 12">{{ t.label }}</text>
+        <text class="tick" text-anchor="middle" [attr.x]="chart.w / 2" [attr.y]="chart.h - 2">{{ text.estimateAxis }}</text>
+        <text class="tick" text-anchor="middle" transform="rotate(-90)" [attr.x]="-chart.h / 2 + 8" y="9">{{ text.resultAxis }}</text>
+        <circle *ngFor="let d of sc.dots" class="dot" [attr.cx]="d.x" [attr.cy]="d.y" [attr.r]="d.r"><title>{{ d.label }}</title></circle>
+      </svg>
+    </div>
+    <div *ngIf="trendChart as tc">
+      <h4>{{ text.trend }}</h4>
+      <svg class="chart" [attr.viewBox]="'0 0 ' + chart.w + ' ' + chart.h" role="img" [attr.aria-label]="text.trend">
+        <g class="grid">
+          <line *ngFor="let t of tc.ticks" [attr.x1]="chart.left" [attr.x2]="chart.w - chart.right" [attr.y1]="t.y" [attr.y2]="t.y" />
+        </g>
+        <text *ngFor="let t of tc.ticks" class="tick" text-anchor="end" [attr.x]="chart.left - 4" [attr.y]="t.y + 3">{{ t.label }}</text>
+        <text class="tick" [attr.x]="chart.left" [attr.y]="chart.h - 8">{{ formatDate(tc.from) }}</text>
+        <text class="tick" text-anchor="end" [attr.x]="chart.w - chart.right" [attr.y]="chart.h - 8">{{ formatDate(tc.to) }}</text>
+        <polyline class="trend" [attr.points]="tc.line" />
+        <circle *ngFor="let d of tc.dots" class="dot" [attr.cx]="d.x" [attr.cy]="d.y" r="4"><title>{{ d.label }}</title></circle>
+      </svg>
+    </div>
+    <div *ngIf="statistics as stats" class="metrics">
+      <span
+        >{{ text.deviation }} <b>{{ formatNumber(stats.deviation) }}</b></span
+      ><span>{{ text.hitRate }} <b>{{ formatPercent(stats.hitRate) }}</b></span>
+    </div>
+  </section>
+  <section class="card fields" *ngIf="subjects.length">
+    <h3>{{ text.target }}</h3>
+    <label
+      >{{ text.subject }}<select
+        [ngModel]="targetSubject"
+        (ngModelChange)="loadTarget($event)"
+      >
+        <option value="">—</option>
+        <option *ngFor="let subject of subjects" [value]="subject">
+          {{ subject }}
+        </option>
+      </select></label
+    >
+    <label
+      >{{ text.target }}<select
+        [disabled]="!targetSubject"
+        [ngModel]="targetValue"
+        (ngModelChange)="saveTarget($event)"
+      >
+        <option *ngFor="let value of [1,2,3,4,5]" [ngValue]="value">
+          {{ value }}
+        </option>
+      </select></label
+    >
+    <label
+      >{{ text.next }}<select [(ngModel)]="targetCategory">
+        <option *ngFor="let category of gradeCategories" [ngValue]="category">
+          {{ text[category] }}
+        </option>
+      </select></label
+    >
+    <p *ngIf="target as calculation" role="status">
+      {{ calculation.state === 'safe' ? text.safe : calculation.state ===
+      'unreachable' ? text.unreachable : text.required + ' ' +
+      formatNumber(calculation.grade) + ' · ' + calculation.percent + ' %' }}
+    </p>
+  </section>
+  <h3 *ngIf="grades.length">{{ text.trend }}</h3>
+  <article class="card" *ngFor="let grade of grades">
+    <strong
+      >{{ grade.subject }} · {{ grade.title || text[grade.category] }}</strong
+    >
+    <p>
+      {{ formatDate(grade.date) }} · {{ text[grade.category] }} · {{
+      result(grade) ?? '–' }}
+    </p>
+    <p *ngIf="grade.note" class="note">{{ grade.note }}</p>
+    <div class="toolbar">
+      <button type="button" (click)="editGrade(grade)">{{ text.edit }}</button
+      ><button type="button" (click)="removeGrade(grade)">
+        {{ text.remove }}
+      </button>
+    </div>
+  </article>
+</section>
+
+<section *ngIf="view === 'notes'" class="card">
+  <form (ngSubmit)="saveNote()" class="fields">
+    <label
+      >{{ text.noteSubject }}<input
+        required
+        name="subject"
+        [ngModel]="noteSubject"
+        (ngModelChange)="loadNote($event)"
+        maxlength="48"
+    /></label>
+    <label
+      >{{ text.note }}<textarea
+        name="note"
+        [(ngModel)]="noteDraft"
+        [disabled]="!noteSubject.trim()"
+        maxlength="12000"
+        rows="6"
+      ></textarea>
+    </label>
+    <div class="toolbar">
+      <button class="primary" type="submit" [disabled]="!noteSubject.trim()">
+        {{ text.save }}
+      </button>
+    </div>
+  </form>
+</section>
+
+<section *ngIf="view === 'backup'" class="card fields">
+  <p class="muted">{{ text.backupHint }}</p>
+  <div class="toolbar">
+    <button type="button" class="primary" (click)="exportBackup()">
+      {{ text.backupExport }}
+    </button>
+  </div>
+  <label
+    >{{ text.backupFile }}<input
+      type="file"
+      accept=".json,application/json"
+      (change)="readBackupFile($event)"
+  /></label>
+  <label
+    >{{ text.backupPaste }}<textarea
+      name="paste"
+      rows="5"
+      [(ngModel)]="backupPaste"
+    ></textarea>
+  </label>
+  <div class="toolbar">
+    <button
+      type="button"
+      [disabled]="!backupPaste.trim()"
+      (click)="checkBackup(backupPaste)"
+    >
+      {{ text.backupRead }}
+    </button>
+  </div>
+  <p *ngIf="backupMessage" role="status">{{ backupMessage }}</p>
+  <div *ngIf="backupPending" class="card" role="alertdialog">
+    <p>{{ backupSummary }}</p>
+    <div class="toolbar">
+      <button type="button" class="primary" (click)="confirmBackup()">
+        {{ text.backupConfirm }}
+      </button>
+      <button type="button" (click)="backupPending = undefined">
+        {{ text.cancel }}
+      </button>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,70 @@
+name: Native Web- und Desktop-Oberfläche
+
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'apps/desktop/**'
+      - 'libs/ui/**'
+      - 'crates/schulpult-core/**'
+      - 'spec/fixtures/**'
+      - 'assets/brand/app_icon.png'
+      - 'angular.json'
+      - 'tsconfig.json'
+      - 'package*.json'
+      - '.github/workflows/native-angular.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'apps/desktop/**'
+      - 'libs/ui/**'
+      - 'crates/schulpult-core/**'
+      - 'spec/fixtures/**'
+      - 'assets/brand/app_icon.png'
+      - 'angular.json'
+      - 'tsconfig.json'
+      - 'package*.json'
+      - '.github/workflows/native-angular.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  angular:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:web
+      - run: npm run build:web
+      - run: npm run build:desktop
+
+  desktop:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+      - run: rustup toolchain install stable --profile minimal
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:desktop
+      - run: cargo +stable test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+      - run: cargo +stable build --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --release --features custom-protocol

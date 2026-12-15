@@ -1,0 +1,77 @@
+{
+  "calendar": {
+    "response": {
+      "events": [
+        { "id": 12, "name": "Abgabe fällig", "activityname": "Aufsatz", "modulename": "assign", "timesort": 1792000000, "course": { "id": 5, "fullname": "Deutsch 5A" } },
+        { "id": 11, "name": "Test", "modulename": "quiz", "timestart": 1791900000, "course": { "id": 6, "fullname": "Mathe 5A" } },
+        { "id": 13, "name": "Ohne Zeit", "timesort": 0 },
+        { "name": "Ohne Kennung", "timesort": 1791900000 }
+      ]
+    },
+    "expected": [
+      [11, "Test", "quiz", "Mathe 5A", 1791900000000],
+      [12, "Aufsatz", "assign", "Deutsch 5A", 1792000000000]
+    ]
+  },
+  "feedback": {
+    "graded": {
+      "response": {
+        "lastattempt": { "gradingstatus": "graded", "submission": { "status": "submitted", "attemptnumber": 1, "timemodified": 1791900000 } },
+        "feedback": {
+          "gradefordisplay": "<b>8,00</b> / 10,00",
+          "plugins": [
+            { "type": "comments", "editorfields": [{ "text": "<p>Gut gemacht.</p><p>Bitte Quellen &amp; Belege ergänzen.</p>" }, { "text": " " }] },
+            { "type": "file", "editorfields": [{ "text": "ignoriert" }] }
+          ]
+        }
+      },
+      "expected": { "state": "submitted", "graded": true, "attempt": 1, "grade": "8,00 / 10,00", "comment": "Gut gemacht. Bitte Quellen & Belege ergänzen.", "submittedAt": 1791900000000 }
+    },
+    "open": {
+      "response": { "lastattempt": { "submission": { "status": "draft", "attemptnumber": 0, "timemodified": 1791900000 } } },
+      "expected": { "state": "draft", "graded": false, "attempt": 0 }
+    }
+  },
+  "quiz": {
+    "response": {
+      "quizzes": [
+        { "id": 30, "name": "Wiederholung", "intro": "<p>Kapitel 3</p>", "timeopen": 1791900000, "timeclose": 0, "timelimit": 900, "attempts": 2, "grade": 10 },
+        { "id": 31, "name": "Offen", "attempts": 0, "grade": 0 },
+        { "name": "Ohne Kennung" }
+      ]
+    },
+    "expected": [
+      { "id": 30, "title": "Wiederholung", "intro": "Kapitel 3", "maxAttempts": 2, "opens": 1791900000000, "timeLimitMinutes": 15, "maxGrade": 10 },
+      { "id": 31, "title": "Offen", "intro": "", "maxAttempts": 0, "maxGrade": 0 }
+    ]
+  },
+  "attempts": {
+    "response": {
+      "attempts": [
+        { "attempt": 2, "state": "inprogress", "timestart": 1791900500 },
+        { "attempt": 1, "state": "finished", "timestart": 1791900000, "timefinish": 1791900300, "sumgrades": 7.5 }
+      ]
+    },
+    "expected": [
+      { "number": 1, "state": "finished", "started": 1791900000000, "finished": 1791900300000, "points": 7.5 },
+      { "number": 2, "state": "inprogress", "started": 1791900500000 }
+    ]
+  },
+  "posts": {
+    "response": {
+      "posts": [
+        {
+          "id": 900,
+          "attachments": [
+            { "filename": "a.pdf", "url": "https://www.eduvidual.at/pluginfile.php/1/a.pdf", "filesize": 12 },
+            { "filename": "b.pdf", "url": "https://www.eduvidual.at/pluginfile.php/1/b.pdf", "filesize": 20 }
+          ]
+        }
+      ]
+    },
+    "files": [
+      { "index": 0, "name": "a.pdf", "size": 12 },
+      { "index": 1, "name": "b.pdf", "size": 20 }
+    ]
+  }
+}

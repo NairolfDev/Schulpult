@@ -1,0 +1,62 @@
+{
+  "timetable_response": {
+    "jsonrpc": "2.0",
+    "id": "fixture-1",
+    "result": [
+      {
+        "id": 101,
+        "date": 20261125,
+        "startTime": 800,
+        "endTime": 850,
+        "su": [
+          {
+            "id": 1,
+            "name": "DBI",
+            "longname": "Datenbanken"
+          }
+        ],
+        "te": [
+          {
+            "id": 2,
+            "name": "ABC",
+            "longname": "Lehrkraft Beispiel"
+          }
+        ],
+        "ro": [
+          {
+            "id": 3,
+            "name": "R1"
+          }
+        ]
+      }
+    ]
+  },
+  "permission_response": {
+    "jsonrpc": "2.0",
+    "id": "fixture-2",
+    "error": {
+      "code": -8509,
+      "message": "no right"
+    }
+  },
+  "homeworks_response": {
+    "data": {
+      "homeworks": [
+        {
+          "id": 201,
+          "date": 20261125,
+          "dueDate": 20261128,
+          "lessonId": 101,
+          "text": "Übung 1",
+          "completed": false
+        }
+      ],
+      "lessons": [
+        {
+          "id": 101,
+          "subject": "DBI"
+        }
+      ]
+    }
+  }
+}

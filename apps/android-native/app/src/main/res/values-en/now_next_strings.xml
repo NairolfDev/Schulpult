@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_now_next_name">Now &amp; Next</string>
+    <string name="widget_now">Now</string>
+    <string name="widget_next">Next</string>
+    <string name="widget_free">Free time</string>
+    <string name="widget_until">Until %1$s</string>
+</resources>

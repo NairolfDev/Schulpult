@@ -1,0 +1,228 @@
+import { InjectionToken } from "@angular/core";
+
+export interface UntisLogin {
+  server: string;
+  school: string;
+  username: string;
+  password: string;
+}
+
+export interface SchoolItem {
+  id: string | number;
+  title: string;
+  date?: number | string | null;
+  description?: string;
+  endDate?: number | null;
+  startTime?: number | null;
+  endTime?: number | null;
+  isExcused?: boolean | null;
+  excuseStatus?: string;
+  deadline?: string | number | null;
+  /** Messages: false while unread. Missing when the source does not tell. */
+  isRead?: boolean;
+  /** Eduvidual courses: completion progress 0 to 100, when tracked. */
+  progress?: number;
+}
+
+/** Teacher, room or class of a lesson; `orgName` is the planned entry that was replaced. */
+export interface LessonEntity {
+  name: string;
+  longName?: string;
+  orgName?: string;
+}
+
+export interface CourseSection {
+  id: number;
+  title: string;
+  description: string;
+  modules: { id: number; title: string; description: string; type: string }[];
+}
+
+export interface Lesson {
+  id: number;
+  date: number;
+  startTime: number;
+  endTime: number;
+  subjects: LessonEntity[];
+  rooms: LessonEntity[];
+  teachers: LessonEntity[];
+  classes?: LessonEntity[];
+  code?: string | null;
+  /** WebUntis lesson type, e.g. `ex` for an exam. */
+  lstype?: string | null;
+  substText?: string | null;
+  /** Topic of the lesson (Lehrstoff). */
+  lessonText?: string | null;
+  info?: string | null;
+  studentGroup?: string | null;
+}
+
+export interface SchoolSummary {
+  lessons: Lesson[];
+  exams: SchoolItem[];
+  homeworks: SchoolItem[];
+  unavailable?: ("exams" | "homeworks")[];
+}
+
+/** Raw WebUntis answers for the planner; a part is `null` when the school does not allow it. */
+export interface PlannerData {
+  exams: unknown;
+  grades: unknown;
+  classbook: unknown;
+}
+
+export interface DocumentSyncReport {
+  downloaded: number;
+  notes: number;
+  unchanged: number;
+  skipped: number;
+  failed: number;
+}
+
+/** Desktop: saved choices of the documents folder. */
+export interface DocumentSettings {
+  folder: string | null;
+  limitMb: number;
+  limits: number[];
+  /** Seconds since 1970 of the last finished sync. */
+  lastSync: number | null;
+  /** The platform can set up `<Documents>/Schulpult` without asking. */
+  hasDefault: boolean;
+}
+
+export interface AbsenceContext {
+  schoolYear: unknown;
+  timegrid: unknown;
+  holidays: unknown;
+}
+
+export interface AbsenceReport {
+  startDate: number;
+  endDate: number;
+  startTime: number;
+  endTime: number;
+  reason: "Krankheit" | "Arzttermin" | "Privater Grund";
+  note: string;
+}
+
+export type EduDetail =
+  | "assignments"
+  | "submission"
+  | "forums"
+  | "discussions"
+  | "posts"
+  | "quizzes"
+  | "attempts"
+  | "grades"
+  /** Upcoming events of all courses; the id is ignored (pass 1). */
+  | "calendar";
+
+export interface EduFileAdd {
+  name: string;
+  bytes: number[];
+}
+
+/** One downloadable file of a course module. The URL stays inside the gateway. */
+export interface EduMaterial {
+  moduleId: number;
+  /** Position among the file entries of the module. */
+  index: number;
+  name: string;
+  size: number;
+  mime: string;
+}
+
+export interface EduForumPost {
+  kind: "topic" | "reply";
+  scopeId: number;
+  id: number;
+  subject: string;
+  text: string;
+}
+
+/** Topic, homework and attachments of one lesson (WebUntis calendar entry). */
+export interface LessonInfo {
+  topic: string;
+  homework: string[];
+  notes: string;
+  attachments: { name: string; url: string }[];
+}
+
+export interface SchoolGateway {
+  connect(login: UntisLogin, remember?: boolean): Promise<void>;
+  connectSaved?(): Promise<boolean>;
+  profileId(): Promise<string | null>;
+  /** `keepSaved` (desktop): keeps the saved logins of the profiles for a later switch. */
+  disconnect(keepSaved?: boolean): Promise<void>;
+  /** Desktop: signs in with the login saved in the system keychain for this profile; false when none. */
+  connectProfile?(id: string): Promise<boolean>;
+  /** Desktop: removes the saved logins of one profile from the system keychain. */
+  forgetProfile?(id: string): Promise<void>;
+  week(start: number, end: number): Promise<SchoolSummary>;
+  /** Exams with grades, grade list and class book between two `yyyymmdd` days. */
+  plannerData?(start: number, end: number): Promise<PlannerData>;
+  absences(start: number, end: number): Promise<SchoolItem[]>;
+  absenceContext(): Promise<AbsenceContext>;
+  reportAbsence(report: AbsenceReport): Promise<void>;
+  messages(): Promise<SchoolItem[]>;
+  /** "News of the day" of the school for a `yyyymmdd` day: title is the subject, description the text (may hold HTML). */
+  news?(date: number): Promise<SchoolItem[]>;
+  /** Topic, homework and attachments of a lesson; null when the school does not offer them. */
+  lessonInfo?(lesson: Lesson): Promise<LessonInfo | null>;
+  connectEduvidual(
+    username: string,
+    password: string,
+    remember?: boolean,
+  ): Promise<SchoolItem[]>;
+  restoreEduvidual?(): Promise<{
+    username: string;
+    courses: SchoolItem[];
+  } | null>;
+  disconnectEduvidual?(): Promise<void>;
+  /** Browser: the token was rejected; drop it from memory (nothing else is removed). */
+  eduSessionEnded?(): Promise<void>;
+  courseContents(id: number): Promise<CourseSection[]>;
+  eduDetail(kind: EduDetail, id: number): Promise<unknown>;
+  eduCourseFiles?(courseId: number): Promise<EduMaterial[]>;
+  /** Raw file content, at most 25 MiB. */
+  eduFile?(courseId: number, moduleId: number, index: number): Promise<Uint8Array>;
+  /** Attachment of a forum post, at most 25 MiB. */
+  eduPostFile?(discussionId: number, postId: number, index: number): Promise<Uint8Array>;
+  eduPostForum(post: EduForumPost): Promise<void>;
+  eduNotifications(): Promise<unknown>;
+  eduMarkRead(id: number): Promise<void>;
+  eduSaveDraft(
+    courseId: number,
+    assignmentId: number,
+    text: string,
+  ): Promise<void>;
+  eduAddFirstFile?(courseId: number, assignmentId: number, name: string, bytes: number[]): Promise<void>;
+  /** Final file list: kept existing names plus new files. Never submits. */
+  eduSetFiles?(courseId: number, assignmentId: number, keep: string[], added: EduFileAdd[]): Promise<void>;
+  /** Removes all files of the draft, including the last one. Never submits. */
+  eduClearFiles?(courseId: number, assignmentId: number): Promise<void>;
+  eduSubmit(
+    courseId: number,
+    assignmentId: number,
+    expectedStatement: string | null,
+  ): Promise<void>;
+  /** Desktop only: version of the running app, for the update notice. */
+  appVersion?(): Promise<string>;
+  /** Desktop only: opens a GitHub release page in the system browser. */
+  openExternal?(url: string): Promise<void>;
+  /** Desktop only: system notification (the browser uses the Notification API). */
+  notify?(title: string, body: string): Promise<void>;
+  /** Desktop only: language of the native menu. */
+  setLanguage?(code: "de" | "en"): Promise<void>;
+  getAutoStart?(): Promise<boolean>;
+  setAutoStart?(value: boolean): Promise<void>;
+  /** `onlyIfDue`: the timer; never asks for a folder and waits for the interval. */
+  syncDocuments?(onlyIfDue?: boolean): Promise<DocumentSyncReport | null>;
+  documentsSettings?(): Promise<DocumentSettings>;
+  setDocumentsFolder?(mode: "choose" | "default" | "none"): Promise<DocumentSettings>;
+  setDocumentsLimit?(mb: number): Promise<DocumentSettings>;
+}
+
+export const SCHOOL_GATEWAY = new InjectionToken<SchoolGateway>(
+  "Schulpult school gateway",
+);

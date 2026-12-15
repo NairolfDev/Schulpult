@@ -1,0 +1,34 @@
+name: Nativer Rust-Kern
+
+on:
+  pull_request:
+    paths:
+      - 'crates/schulpult-core/**'
+      - 'spec/fixtures/**'
+      - '.github/workflows/native-rust-core.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'crates/schulpult-core/**'
+      - 'spec/fixtures/**'
+      - '.github/workflows/native-rust-core.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: crates/schulpult-core
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt
+      - run: cargo +stable fmt --check
+      - run: cargo +stable test --locked

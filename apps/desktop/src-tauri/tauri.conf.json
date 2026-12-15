@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Schulpult Preview",
+  "version": "0.1.0",
+  "identifier": "dev.nairolf.schulpult.preview",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../.. run start:desktop",
+    "beforeBuildCommand": "npm --prefix ../.. run build:desktop",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist/browser"
+  },
+  "app": {
+    "windows": [{ "label": "main", "title": "Schulpult Preview", "width": 1200, "height": 800, "minWidth": 720, "minHeight": 520 }],
+    "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.github.com; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline'" }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"] }
+}

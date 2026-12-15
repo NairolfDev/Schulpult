@@ -1,0 +1,14 @@
+{
+  "scope": "profile-fixture-a",
+  "snapshotKey": "weeks",
+  "snapshot": {
+    "lessons": [
+      {
+        "id": 101,
+        "subject": "DBI"
+      }
+    ]
+  },
+  "otherScope": "profile-fixture-b",
+  "otherScopeExpected": null
+}

@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/nn_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_background" android:orientation="vertical" android:padding="14dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_now" android:textColor="#DBEAFE" android:textSize="11sp" android:textStyle="bold" />
+    <TextView android:id="@+id/nn_now_subject" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/nn_now_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#DBEAFE" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/widget_next" android:textColor="#DBEAFE" android:textSize="11sp" android:textStyle="bold" />
+    <TextView android:id="@+id/nn_next_subject" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/nn_next_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#DBEAFE" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/nn_updated" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="#DBEAFE" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>
