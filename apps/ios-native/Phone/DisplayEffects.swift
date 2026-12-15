@@ -19,3 +19,20 @@ enum Haptics {
         UISelectionFeedbackGenerator().selectionChanged()
     }
 }
+
+/// Wirkung von `amoledDark` (reines Schwarz im dunklen Modus) und `reduceMotion` (keine Animationen, auch bei Systemeinstellung).
+struct DisplayEffectsModifier: ViewModifier {
+    @AppStorage("amoledDark") private var amoledDark = false
+    @AppStorage("reduceMotion") private var reduceMotion = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
+    func body(content: Content) -> some View {
+        let amoled = DisplayOptions.usesAmoled(setting: amoledDark, dark: colorScheme == .dark)
+        let still = DisplayOptions.motionReduced(setting: reduceMotion, system: systemReduceMotion)
+        content
+            .scrollContentBackground(amoled ? .hidden : .automatic)
+            .background { if amoled { Color.black.ignoresSafeArea() } }
+            .transaction { if still { $0.animation = nil } }
+    }
+}

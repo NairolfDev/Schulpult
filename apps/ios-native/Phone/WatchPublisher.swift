@@ -27,26 +27,9 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
         session?.activate()
     }
 
-    func publish(lessons: [SchoolLesson], language: String, extras newExtras: WatchExtras? = nil) {
+    func publish(lessons: [SchoolLesson], language: String, extras newExtras: WatchExtras? = nil, merge: Bool = true) {
         if let newExtras { extras = newExtras }
-        let grouped = Dictionary(grouping: lessons, by: \.date)
-        let days = grouped.keys.sorted().compactMap { number -> WatchDay? in
-            let date = String(format: "%04d-%02d-%02d", number / 10000, number / 100 % 100, number % 100)
-            guard WatchDate.parse(date) != nil else { return nil }
-            let rows = grouped[number, default: []].sorted { $0.startTime < $1.startTime }.compactMap { lesson -> WatchLesson? in
-                guard let start = lessonDate(date, at: lesson.startTime), let end = lessonDate(date, at: lesson.endTime), start < end else { return nil }
-                let state: LessonState
-                switch lesson.code {
-                case "cancelled": state = .cancelled
-                case "irregular": state = .changed
-                default: state = .normal
-                }
-                return WatchLesson(s: start, e: end, sub: lesson.subject, name: nil, room: lesson.room,
-                                   teacher: lesson.teacher, st: state, c: nil, note: nil)
-            }
-            return WatchDay(date: date, lessons: rows)
-        }
-        enqueue(days: Array(days.prefix(7)), language: language)
+        enqueue(days: WatchPayload.days(from: lessons, merge: merge), language: language)
     }
 
     func clear(language: String) {
@@ -82,11 +65,6 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
         } catch {
             // Retry the latest snapshot when the watch session changes.
         }
-    }
-
-    private func lessonDate(_ date: String, at time: Int) -> String? {
-        guard (0..<24).contains(time / 100), (0..<60).contains(time % 100) else { return nil }
-        return date + String(format: "T%02d:%02d", time / 100, time % 100)
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

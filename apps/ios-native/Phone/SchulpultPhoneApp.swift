@@ -16,6 +16,7 @@ struct SchulpultPhoneApp: App {
     var body: some Scene {
         WindowGroup {
             SchoolView()
+                .modifier(DisplayEffectsModifier())
                 .tint(AccentTint.color(accentColor))
                 .environment(\.defaultMinListRowHeight, compactDensity ? 28 : 44)
                 .preferredColorScheme(themeMode == "dark" ? .dark : (themeMode == "light" ? .light : nil))

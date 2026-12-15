@@ -14,6 +14,8 @@ struct SchoolLesson: Codable, Identifiable {
     let room: String
     let teacher: String
     let code: String?
+    /// Langname der Lehrkraft (WebUntis longname) für „Lange Lehrernamen“. Optional, damit ältere Zwischenspeicher lesbar bleiben.
+    var teacherLong: String? = nil
 }
 
 struct SchoolCourse: Codable, Identifiable {
@@ -65,8 +67,9 @@ enum SchoolModels {
             guard let id = row["id"] as? Int, let date = row["date"] as? Int,
                   let start = row["startTime"] as? Int, let end = row["endTime"] as? Int else { throw ParseError.invalidResponse }
             func name(_ key: String) -> String { (row[key] as? [[String: Any]])?.first?["name"] as? String ?? "" }
+            let teacherLong = ((row["te"] as? [[String: Any]])?.first?["longname"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             return SchoolLesson(id: id, date: date, startTime: start, endTime: end,
-                                subject: name("su"), room: name("ro"), teacher: name("te"), code: row["code"] as? String)
+                                subject: name("su"), room: name("ro"), teacher: name("te"), code: row["code"] as? String, teacherLong: teacherLong)
         }.sorted { ($0.date, $0.startTime) < ($1.date, $1.startTime) }
     }
 
