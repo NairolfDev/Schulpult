@@ -743,6 +743,16 @@
               <p>{{ t.plannerHint }}</p>
             </div>
           </div>
+          <exam-planner
+            *ngIf="workspace as profile"
+            [workspace]="profile"
+            [language]="language"
+            [data]="plannerData"
+            [lessons]="plannerLessons"
+            [loading]="plannerLoading"
+            [importedCount]="plannerImported"
+            (changed)="workspaceChanged()"
+          />
           <personal-panel
             *ngIf="workspace as profile"
             [workspace]="profile"
@@ -1323,6 +1333,20 @@
             <button type="button" class="text-button" *ngIf="!showShortcuts" (click)="showShortcuts = true">
               {{ t.shortcutsTitle }}
             </button>
+            <div class="setting-row" *ngIf="storage as st">
+              <div>
+                <strong>{{ t.storageTitle }}</strong>
+                <p>{{ t.storageUsed(st.files, sizeLabel(st.bytes + st.cache), sizeLabel(storageLimit)) }}</p>
+                <p *ngIf="storageConfirm" role="alert">{{ t.storageConfirm }}</p>
+                <p *ngIf="storageCleared" role="status">{{ t.storageDone }}</p>
+              </div>
+              <button type="button" class="secondary" (click)="clearStorage()">{{ t.storageClear }}</button>
+            </div>
+            <label class="setting-row"
+              ><strong>{{ t.notifyReminders }}</strong
+              ><input type="checkbox" [checked]="notifyOn" (change)="toggleNotify()"
+            /></label>
+            <p *ngIf="notifyDenied" role="alert">{{ t.notifyDenied }}</p>
             <ng-container *ngIf="gateway.appVersion">
               <label class="setting-row"
                 ><strong>{{ t.updateAuto }}</strong

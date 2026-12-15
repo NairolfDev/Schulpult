@@ -17,6 +17,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Mutex;
 
 #[derive(Default)]
@@ -225,6 +226,35 @@ async fn week(start: i64, end: i64, state: tauri::State<'_, SchoolState>) -> Res
     Ok(
         json!({"lessons": webuntis::normalize_timetable(&timetable), "exams": exams, "homeworks": homeworks, "unavailable": unavailable}),
     )
+}
+/// A planner part the school does not allow stays `null`; login and network errors still fail.
+fn planner_part(result: Result<Value, webuntis::Error>) -> Result<Value, String> {
+    match result {
+        Ok(data) => Ok(data),
+        Err(
+            webuntis::Error::Permission
+            | webuntis::Error::NotAvailable
+            | webuntis::Error::InvalidResponse
+            | webuntis::Error::Api(_),
+        ) => Ok(Value::Null),
+        Err(error) => Err(safe_error(error)),
+    }
+}
+#[tauri::command]
+async fn planner_data(
+    start: i64,
+    end: i64,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Value, String> {
+    if start > end {
+        return Err("Ungültiger Zeitraum.".into());
+    }
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let exams = planner_part(client.exams(start, end).await)?;
+    let grades = planner_part(client.grades(start, end).await)?;
+    let classbook = planner_part(client.class_register_events(start, end).await)?;
+    Ok(json!({"exams": exams, "grades": grades, "classbook": classbook}))
 }
 #[tauri::command]
 async fn absence_context(state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
@@ -1308,6 +1338,19 @@ fn open_external(url: String) -> Result<(), String> {
     let mut command = std::process::Command::new("xdg-open");
     command.arg(&url).spawn().map(|_| ()).map_err(safe_error)
 }
+/// Shortens a reminder text so a bad caller cannot flood the notification centre.
+fn short_text(text: &str, max: usize) -> String {
+    text.chars().filter(|c| !c.is_control()).take(max).collect()
+}
+#[tauri::command]
+fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title(short_text(&title, 80))
+        .body(short_text(&body, 300))
+        .show()
+        .map_err(safe_error)
+}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1318,6 +1361,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(SchoolState::default())
         .on_menu_event(|app, event| {
             if let Some(command) = menu_command(event.id.as_ref()) {
@@ -1364,6 +1408,7 @@ fn main() {
             disconnect,
             week,
             absence_context,
+            planner_data,
             absences,
             report_absence,
             messages,
@@ -1386,7 +1431,8 @@ fn main() {
             autostart_enabled,
             set_autostart,
             set_menu_language,
-            open_external
+            open_external,
+            notify
         ])
         .run(tauri::generate_context!())
         .expect("Schulpult konnte nicht gestartet werden");
@@ -1394,6 +1440,11 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reminder_text_is_cut_and_stripped() {
+        assert_eq!(super::short_text("a\nb\u{7}c", 10), "abc");
+        assert_eq!(super::short_text("abcdef", 3), "abc");
+    }
     #[test]
     fn school_items_keep_the_read_flag_only_when_present() {
         use super::*;
@@ -1477,6 +1528,13 @@ mod tests {
                 .is_err()
         );
         assert_eq!(unavailable, vec!["exams"]);
+    }
+    #[test]
+    fn planner_parts_hide_only_missing_permission() {
+        assert_eq!(planner_part(Err(webuntis::Error::Permission)).unwrap(), Value::Null);
+        assert_eq!(planner_part(Ok(json!([1]))).unwrap(), json!([1]));
+        assert!(planner_part(Err(webuntis::Error::Authentication)).is_err());
+        assert!(planner_part(Err(webuntis::Error::Network)).is_err());
     }
     #[test]
     fn rejects_unknown_record_envelope() {

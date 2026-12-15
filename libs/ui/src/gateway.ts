@@ -62,6 +62,13 @@ export interface SchoolSummary {
   unavailable?: ("exams" | "homeworks")[];
 }
 
+/** Raw WebUntis answers for the planner; a part is `null` when the school does not allow it. */
+export interface PlannerData {
+  exams: unknown;
+  grades: unknown;
+  classbook: unknown;
+}
+
 export interface DocumentSyncReport {
   downloaded: number;
   notes: number;
@@ -124,6 +131,8 @@ export interface SchoolGateway {
   profileId(): Promise<string | null>;
   disconnect(): Promise<void>;
   week(start: number, end: number): Promise<SchoolSummary>;
+  /** Exams with grades, grade list and class book between two `yyyymmdd` days. */
+  plannerData?(start: number, end: number): Promise<PlannerData>;
   absences(start: number, end: number): Promise<SchoolItem[]>;
   absenceContext(): Promise<AbsenceContext>;
   reportAbsence(report: AbsenceReport): Promise<void>;
@@ -165,6 +174,8 @@ export interface SchoolGateway {
   appVersion?(): Promise<string>;
   /** Desktop only: opens a GitHub release page in the system browser. */
   openExternal?(url: string): Promise<void>;
+  /** Desktop only: system notification (the browser uses the Notification API). */
+  notify?(title: string, body: string): Promise<void>;
   /** Desktop only: language of the native menu. */
   setLanguage?(code: "de" | "en"): Promise<void>;
   getAutoStart?(): Promise<boolean>;

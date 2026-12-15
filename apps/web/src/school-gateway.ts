@@ -10,6 +10,7 @@ import type {
   EduFileAdd,
   EduForumPost,
   EduMaterial,
+  PlannerData,
   SchoolGateway,
   SchoolItem,
   SchoolSummary,
@@ -183,6 +184,37 @@ export class BrowserSchoolGateway implements SchoolGateway {
       homeworks: homeworks(summary[2]),
       unavailable,
     };
+  }
+
+  async plannerData(start: number, end: number): Promise<PlannerData> {
+    const session = this.active();
+    const dates = { startDate: start, endDate: end };
+    // A part the school does not allow stays null; login and network errors still fail.
+    const part = async (request: Promise<unknown>): Promise<unknown> => {
+      try {
+        return await request;
+      } catch (error) {
+        if (error instanceof SchoolRequestError && (error.kind === "permission" || error.kind === "response")) return null;
+        throw error;
+      }
+    };
+    const [exams, grades, classbook] = await Promise.all([
+      part(
+        this.rest(session, "exams", {
+          ...dates,
+          ...(session.personId ? { studentId: session.personId } : {}),
+          klasseId: -1,
+          withGrades: "true",
+        }),
+      ),
+      part(this.rest(session, "classreg/grade/gradeList", { ...dates, personId: session.personId })),
+      part(
+        this.rpc(session, "getClassregEvents", dates).then((v) =>
+          Array.isArray(v) ? v : this.rest(session, "classreg/events", dates),
+        ),
+      ),
+    ]);
+    return { exams, grades, classbook };
   }
 
   async absenceContext() {

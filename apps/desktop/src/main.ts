@@ -14,6 +14,7 @@ import type {
   CourseSection,
   EduDetail,
   EduMaterial,
+  PlannerData,
 } from "@schulpult/ui";
 
 const gateway: SchoolGateway = {
@@ -25,6 +26,8 @@ const gateway: SchoolGateway = {
   week: (start: number, end: number) =>
     invoke<SchoolSummary>("week", { start, end }),
   absenceContext: () => invoke<AbsenceContext>("absence_context"),
+  plannerData: (start: number, end: number) =>
+    invoke<PlannerData>("planner_data", { start, end }),
   absences: (start: number, end: number) =>
     invoke<SchoolItem[]>("absences", { start, end }),
   reportAbsence: (report: AbsenceReport) =>
@@ -32,6 +35,7 @@ const gateway: SchoolGateway = {
   messages: () => invoke<SchoolItem[]>("messages"),
   appVersion: () => getVersion(),
   openExternal: (url: string) => invoke<void>("open_external", { url }),
+  notify: (title: string, body: string) => invoke<void>("notify", { title, body }),
   setLanguage: (code) => invoke<void>("set_menu_language", { code }),
   getAutoStart: () => invoke<boolean>("autostart_enabled"),
   setAutoStart: (value: boolean) =>
