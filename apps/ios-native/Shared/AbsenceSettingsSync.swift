@@ -54,12 +54,7 @@ enum AbsenceSettingsSync {
 
     /// Je Feld gewinnt der neuere Zeitstempel; bei Gleichstand der entfernte Wert.
     static func merge(local: [String: Entry], remote: [String: Entry]) -> [String: Entry] {
-        var result = remote
-        for (key, entry) in local where keys.contains(key) {
-            if let other = remote[key], other.timestamp >= entry.timestamp { continue }
-            result[key] = entry
-        }
-        return result
+        SettingsWire.merge(local: local, remote: remote, keys: keys)
     }
 
     /// Unlesbare oder unzulässige entfernte Werte lassen den lokalen Wert stehen und werden nicht überschrieben.
@@ -79,23 +74,11 @@ enum AbsenceSettingsSync {
                                excuseDays: number(deadlineKey, AbsenceSettings.deadlineRange, base.excuseDays), remindExcuse: remind)
     }
 
-    static func read(document: [String: Any]) -> [String: Entry] {
-        guard let fields = document["fields"] as? [String: Any] else { return [:] }
-        var result: [String: Entry] = [:]
-        for key in keys {
-            guard let wrapped = fields[key] as? [String: Any], let map = wrapped["mapValue"] as? [String: Any],
-                  let entry = map["fields"] as? [String: Any], let time = entry["t"] as? [String: Any],
-                  let rawTime = time["integerValue"] as? String, let timestamp = Int64(rawTime),
-                  abs(Double(timestamp)) <= 9_007_199_254_740_991, let value = entry["v"] as? [String: Any] else { continue }
-            if let text = value["stringValue"] as? String { result[key] = Entry(timestamp: timestamp, value: text) }
-            else if value["nullValue"] is NSNull { result[key] = Entry(timestamp: timestamp, value: nil) }
-        }
-        return result
-    }
+    static func read(document: [String: Any]) -> [String: Entry] { SettingsWire.read(document: document, keys: keys) }
 
     /// Nur geänderte Felder; `updateMask` und `currentDocument` schützen parallele Änderungen. `nil`, wenn nichts zu schreiben ist.
     static func changes(merged: [String: Entry], remote: [String: Entry]) -> [String: Entry] {
-        merged.filter { keys.contains($0.key) && remote[$0.key] != $0.value }
+        SettingsWire.changes(merged: merged, remote: remote, keys: keys)
     }
 }
 
@@ -114,5 +97,38 @@ enum SettingsWire {
             "updateMask": ["fieldPaths": changes.keys.sorted().map { "`\($0)`" }],
             "currentDocument": precondition,
         ]]]
+    }
+}
+
+extension SettingsWire {
+    typealias Entry = LanguageSync.Entry
+
+    /// Je Feld gewinnt der neuere Zeitstempel; bei Gleichstand der entfernte Wert.
+    static func merge(local: [String: Entry], remote: [String: Entry], keys: [String]) -> [String: Entry] {
+        var result = remote
+        for (key, entry) in local where keys.contains(key) {
+            if let other = remote[key], other.timestamp >= entry.timestamp { continue }
+            result[key] = entry
+        }
+        return result
+    }
+
+    /// Felder `{t, v}` des Einstellungsdokuments, nur die genannten Schlüssel.
+    static func read(document: [String: Any], keys: [String]) -> [String: Entry] {
+        guard let fields = document["fields"] as? [String: Any] else { return [:] }
+        var result: [String: Entry] = [:]
+        for key in keys {
+            guard let wrapped = fields[key] as? [String: Any], let map = wrapped["mapValue"] as? [String: Any],
+                  let entry = map["fields"] as? [String: Any], let time = entry["t"] as? [String: Any],
+                  let rawTime = time["integerValue"] as? String, let timestamp = Int64(rawTime),
+                  abs(Double(timestamp)) <= 9_007_199_254_740_991, let value = entry["v"] as? [String: Any] else { continue }
+            if let text = value["stringValue"] as? String { result[key] = Entry(timestamp: timestamp, value: text) }
+            else if value["nullValue"] is NSNull { result[key] = Entry(timestamp: timestamp, value: nil) }
+        }
+        return result
+    }
+
+    static func changes(merged: [String: Entry], remote: [String: Entry], keys: [String]) -> [String: Entry] {
+        merged.filter { keys.contains($0.key) && remote[$0.key] != $0.value }
     }
 }

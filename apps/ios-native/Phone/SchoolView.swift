@@ -20,6 +20,8 @@ struct SchoolView: View {
     @AppStorage("excuseDeadlineDays") private var excuseDeadlineDays = 7
     @AppStorage("absenceThresholdHours") private var absenceThresholdHours = 32
     @AppStorage("calendarSync") private var calendarSync = false
+    @AppStorage("homeCardOrder") private var homeCardOrder = ""
+    @AppStorage("homeHiddenCards") private var homeHiddenCards = ""
     @State private var calendarDenied = false
     @State private var server = ""
     @State private var school = ""
@@ -34,7 +36,7 @@ struct SchoolView: View {
     @State private var error: String?
     @State private var lessons: [SchoolLesson] = []
     @State private var notesLesson: SchoolLesson?
-    @State private var tab = 0
+    @State private var tab = 5
     @State private var showSearch = false
     @State private var cachedAt: Date?
     @State private var connected = false
@@ -110,6 +112,7 @@ struct SchoolView: View {
             } catch { self.error = tr("Anmeldung konnte nicht geladen werden.", "Could not load the saved sign-in.") }
         }
         .onChange(of: profileSyncRevision) { _, _ in Task { await refreshPlannerReminders() } }
+        .onChange(of: GeneralSettingsStore.read()) { _, _ in if syncConnected { Task { await syncLanguage() } } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, syncConnected { Task { await syncLanguage() } }
         }
@@ -172,6 +175,10 @@ struct SchoolView: View {
 
     private var mainView: some View {
         TabView(selection: $tab) {
+            NavigationStack {
+                HomeView(input: homeInput, client: client, language: resolvedLanguage, server: server, schoolName: school, username: username,
+                         keepOffline: remember) { tab = $0 }
+            }.tabItem { Label(tr("Start", "Home"), systemImage: "house") }.tag(5)
             NavigationStack { timetableView }
                 .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }.tag(0)
             NavigationStack { coursesView }
@@ -352,6 +359,9 @@ struct SchoolView: View {
                         }
                     }
             }
+            Section(tr("Startseite", "Home")) {
+                NavigationLink(tr("Startkarten anpassen", "Customize home cards")) { HomeCardsEditor(language: resolvedLanguage) }
+            }
             timetableReminderSettings
             calendarSettings
         }.navigationTitle(tr("Einstellungen", "Settings"))
@@ -396,6 +406,14 @@ struct SchoolView: View {
         let entries = CalendarSync.desired(now: now, german: german, lessons: reminderLessons, exams: reminderExams, homework: reminderHomework,
                                            deadlines: reminderDeadlines, subjectNames: names)
         await DeviceCalendar.shared.sync(profile: activeProfileId, desired: entries, now: now, german: german, lessonDays: Set(reminderLessons.map(\.date)))
+    }
+
+    private var homeInput: HomeInput {
+        var seen = Set<String>()
+        let merged = (reminderLessons + lessons).filter { seen.insert("\($0.id)-\($0.date)-\($0.startTime)").inserted }
+        let done = Set((try? PlannerStore().load(server: server, school: school, username: username).homeworkDone) ?? [])
+        return HomeInput(lessons: merged, exams: reminderExams, homework: reminderHomework, homeworkDone: done, absences: reminderAbsences,
+                         absenceLimit: absenceThresholdHours, deadlines: reminderDeadlines)
     }
 
     private var timetableReminderSettings: some View {
@@ -522,9 +540,10 @@ struct SchoolView: View {
         defer { syncBusy = false; syncPassword = "" }
         do {
             let current = LanguageSync.Language(rawValue: language) ?? .de
-            let synced = try await settingsSync.connect(email: syncEmail, password: syncPassword, local: current, absence: absenceSettings)
+            let synced = try await settingsSync.connect(email: syncEmail, password: syncPassword, local: current, absence: absenceSettings, general: GeneralSettingsStore.read())
             language = synced.0.rawValue
             apply(synced.1)
+            GeneralSettingsStore.apply(synced.2)
             syncConnected = true
             do {
                 try await syncSchoolProfile()
@@ -544,9 +563,10 @@ struct SchoolView: View {
             syncAgain = false
             do {
                 let current = LanguageSync.Language(rawValue: language) ?? .de
-                let synced = try await settingsSync.sync(local: current, absence: absenceSettings)
+                let synced = try await settingsSync.sync(local: current, absence: absenceSettings, general: GeneralSettingsStore.read())
                 language = synced.0.rawValue
                 apply(synced.1)
+                GeneralSettingsStore.apply(synced.2)
                 try await syncSchoolProfile()
                 syncStatus = .updated
             } catch { syncStatus = .updateFailed }

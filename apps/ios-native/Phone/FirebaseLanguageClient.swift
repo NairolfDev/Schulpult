@@ -21,6 +21,7 @@ actor FirebaseLanguageClient {
     private var expiresAt = Date.distantPast
     private var syncState = LanguageSync.State()
     private var absenceState = AbsenceSettingsSync.State()
+    private var generalState = GeneralSettingsSync.State()
     private var running = false
 
     func disconnect() {
@@ -30,10 +31,11 @@ actor FirebaseLanguageClient {
         uid = ""; idToken = ""; refreshToken = ""; expiresAt = .distantPast
         syncState = LanguageSync.State()
         absenceState = AbsenceSettingsSync.State()
+        generalState = GeneralSettingsSync.State()
         running = false
     }
 
-    func connect(email: String, password: String, local: LanguageSync.Language, absence: AbsenceSettings) async throws -> (LanguageSync.Language, AbsenceSettings) {
+    func connect(email: String, password: String, local: LanguageSync.Language, absence: AbsenceSettings, general: [String: String]) async throws -> (LanguageSync.Language, AbsenceSettings, [String: String]) {
         disconnect()
         let current = generation
         let body: [String: Any] = ["email": email.trimmingCharacters(in: .whitespacesAndNewlines), "password": password, "returnSecureToken": true]
@@ -45,14 +47,14 @@ actor FirebaseLanguageClient {
               let refresh = object["refreshToken"] as? String, !refresh.isEmpty else { throw ClientError.invalidResponse }
         uid = newUID; idToken = token; refreshToken = refresh
         expiresAt = expiry(object["expiresIn"])
-        do { return try await sync(local: local, absence: absence) }
+        do { return try await sync(local: local, absence: absence, general: general) }
         catch {
             if generation == current { disconnect() }
             throw error
         }
     }
 
-    func sync(local: LanguageSync.Language, absence: AbsenceSettings) async throws -> (LanguageSync.Language, AbsenceSettings) {
+    func sync(local: LanguageSync.Language, absence: AbsenceSettings, general: [String: String]) async throws -> (LanguageSync.Language, AbsenceSettings, [String: String]) {
         guard !uid.isEmpty else { throw ClientError.disconnected }
         guard !running else { throw ClientError.busy }
         running = true
@@ -60,16 +62,20 @@ actor FirebaseLanguageClient {
         defer { if current == generation { running = false } }
         let mine = syncState.prepare(local, now: Int64(Date().timeIntervalSince1970 * 1000))
         let mineAbsence = absenceState.prepare(absence, now: Int64(Date().timeIntervalSince1970 * 1000))
+        let mineGeneral = generalState.prepare(general, now: Int64(Date().timeIntervalSince1970 * 1000))
         let merged = try await mergeDocument("settings", generation: current) { document, name in
             let remote = LanguageSync.read(document: document)
             let merged = LanguageSync.merge(local: mine, remote: remote)
             let remoteAbsence = AbsenceSettingsSync.read(document: document)
             let mergedAbsence = AbsenceSettingsSync.merge(local: mineAbsence, remote: remoteAbsence)
             var changes = AbsenceSettingsSync.changes(merged: mergedAbsence, remote: remoteAbsence)
+            let remoteGeneral = GeneralSettingsSync.read(document: document)
+            let mergedGeneral = GeneralSettingsSync.merge(local: mineGeneral, remote: remoteGeneral)
+            changes.merge(GeneralSettingsSync.changes(merged: mergedGeneral, remote: remoteGeneral)) { first, _ in first }
             if let merged, merged != remote { changes["languageCode"] = merged }
-            return ((merged, mergedAbsence), SettingsWire.commit(name: name, document: document, changes: changes))
+            return ((merged, mergedAbsence, mergedGeneral), SettingsWire.commit(name: name, document: document, changes: changes))
         }
-        return (syncState.finish(merged.0, fallback: local), absenceState.finish(merged.1, fallback: absence))
+        return (syncState.finish(merged.0, fallback: local), absenceState.finish(merged.1, fallback: absence), generalState.finish(merged.2, fallback: general))
     }
 
     func syncProfile(id: String, local: [String: String], editedAt: [String: Int64]) async throws -> [String: String] {
