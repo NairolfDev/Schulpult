@@ -48,4 +48,11 @@ final class BackgroundCalendarTests: XCTestCase {
         XCTAssertTrue(BackgroundCalendar.isGerman(nil, preferred: ["de-AT"]))
         XCTAssertTrue(BackgroundCalendar.isGerman("system", preferred: []))
     }
+
+    func testIdentifierIsPermittedInProjectConfiguration() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("project.yml")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("BGTaskSchedulerPermittedIdentifiers: [\(BackgroundCalendar.identifier)]"))
+        XCTAssertTrue(text.contains("UIBackgroundModes: [fetch]"))
+    }
 }

@@ -62,7 +62,7 @@ final class GeneralSettingsSyncTests: XCTestCase {
     func testReadsFlutterDocumentAndWritesOnlyChangedOwnedFields() throws {
         let document: [String: Any] = ["updateTime": "2026-12-01T10:00:00Z", "fields": [
             "homeCardOrder": ["mapValue": ["fields": ["t": ["integerValue": "100"], "v": ["stringValue": #"["messages","now"]"#]]]],
-            "themeMode": ["mapValue": ["fields": ["t": ["integerValue": "100"], "v": ["stringValue": "\"dark\""]]]],
+            "appLock": ["mapValue": ["fields": ["t": ["integerValue": "100"], "v": ["stringValue": "true"]]]],
             "calendarSync": ["mapValue": ["fields": ["t": ["integerValue": "100"], "v": ["stringValue": "true"]]]],
         ]]
         let remote = GeneralSettingsSync.read(document: document)
@@ -77,11 +77,11 @@ final class GeneralSettingsSyncTests: XCTestCase {
         let changes = GeneralSettingsSync.changes(merged: merged, remote: remote)
         XCTAssertEqual(changes["remindBriefing"]?.value, "true")
         XCTAssertNil(changes["homeCardOrder"], "entfernter Wert mit neuerem Zeitstempel bleibt")
-        XCTAssertNil(changes["themeMode"])
+        XCTAssertNil(changes["appLock"])
         XCTAssertNil(changes["calendarSync"])
         let request = try XCTUnwrap(SettingsWire.commit(name: "settings", document: document, changes: changes))
         let write = try XCTUnwrap((request["writes"] as? [[String: Any]])?.first)
-        XCTAssertTrue(((write["updateMask"] as? [String: [String]])?["fieldPaths"] ?? []).allSatisfy { !$0.contains("themeMode") && !$0.contains("calendarSync") })
+        XCTAssertTrue(((write["updateMask"] as? [String: [String]])?["fieldPaths"] ?? []).allSatisfy { !$0.contains("appLock") && !$0.contains("calendarSync") })
     }
 }
 

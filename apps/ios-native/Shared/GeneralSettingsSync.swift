@@ -5,10 +5,49 @@ import Foundation
 enum GeneralSettingsSync {
     typealias Entry = LanguageSync.Entry
 
-    enum Kind { case bool, int(ClosedRange<Int>), cardOrder, cardHidden }
+    /// `choice`: Text aus einer festen Liste, im Dokument als JSON-Text (`"dark"`, mit Anführungszeichen) wie bei Flutters `jsonEncode`.
+    enum Kind { case bool, int(ClosedRange<Int>), choice([String]), cardOrder, cardHidden }
     struct Field { let key: String; let kind: Kind; let fallback: String }
 
-    static let fields: [Field] = [
+    /// JSON-Text einer Auswahl; die Werte sind feste ASCII-Wörter ohne Sonderzeichen außer `/`, das Dart nicht maskiert.
+    static func quote(_ value: String) -> String { "\"" + value + "\"" }
+
+    static func unquote(_ text: String?) -> String? {
+        guard let data = text?.data(using: .utf8), let value = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) as? String else { return nil }
+        return value
+    }
+
+    private static func choice(_ key: String, _ options: [String]) -> Field { Field(key: key, kind: .choice(options), fallback: quote(options[0])) }
+    private static func flag(_ key: String, _ fallback: Bool) -> Field { Field(key: key, kind: .bool, fallback: fallback ? "true" : "false") }
+
+    /// Weitere Felder von `UserSettings` (Flutter). Geräteeigenes (Abgleich, App-Sperre, Proxy, Updates, Kalender, Uhr) fehlt absichtlich;
+    /// `languageCode` und die Fehlzeiten-Felder laufen über ihren eigenen Abgleich.
+    static let displayFields: [Field] = [
+        choice("themeMode", ["system", "light", "dark"]),
+        choice("accentColor", ["blue", "teal", "green", "orange", "pink", "system"]),
+        choice("subjectColorSource", ["units", "webuntis"]),
+        flag("compactDensity", false),
+        choice("defaultTimetableView", ["week", "day"]),
+        flag("mergeDoubleLessons", true),
+        flag("dimPastLessons", true),
+        choice("timeAxisMode", ["time", "periods"]),
+        flag("showLegend", true),
+        flag("preferLongTeacherNames", false),
+        Field(key: "startTab", kind: .choice(StartTab.ids), fallback: quote(StartTab.fallback)),
+        flag("notifyCancellations", true),
+        flag("notifySubstitutions", true),
+        flag("notifyRoomChanges", true),
+        flag("notifyNewExams", true),
+        flag("gradePromptsEnabled", true),
+        flag("remindTodos", true),
+        flag("liveLesson", false),
+        flag("amoledDark", false),
+        Field(key: "accentHue", kind: .int(0...359), fallback: "265"),
+        flag("reduceMotion", false),
+        flag("haptics", true),
+    ]
+
+    static let fields: [Field] = displayFields + [
         Field(key: "remindBriefing", kind: .bool, fallback: "false"),
         Field(key: "remindBriefingMinutes", kind: .int(0...1439), fallback: "405"),
         Field(key: "remindNextLesson", kind: .bool, fallback: "false"),
@@ -31,6 +70,8 @@ enum GeneralSettingsSync {
         case .int(let range):
             guard let number = Double(text), number.isFinite, abs(number) < 1e9 else { return nil }
             return String(min(max(Int(number), range.lowerBound), range.upperBound))
+        case .choice(let options):
+            return unquote(text).flatMap { options.contains($0) ? quote($0) : nil }
         case .cardOrder: return HomeCards.decode(text).map { HomeCards.encode(HomeCards.order($0)) }
         case .cardHidden: return HomeCards.decode(text).map { HomeCards.encode(HomeCards.hidden($0)) }
         }
