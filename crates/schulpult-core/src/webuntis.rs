@@ -1011,7 +1011,9 @@ pub fn normalize_exams(v: &Value) -> Vec<Value> {
 /// Topic, homework, notes and attachments of the first calendar entry (like Flutter's
 /// `getLessonExtraInfo`); `None` when the answer holds no entry.
 pub fn normalize_lesson_info(v: &Value) -> Option<Value> {
-    let entry = records(v, &["calendarEntries", "entries", "items"]).into_iter().next()?;
+    let entry = records(v, &["calendarEntries", "entries", "items"])
+        .into_iter()
+        .next()?;
     let text = |x: &Value| dart_string(x).trim().to_string();
     let files = |x: &Value| -> Vec<Value> {
         x.as_array()
@@ -1027,7 +1029,12 @@ pub fn normalize_lesson_info(v: &Value) -> Option<Value> {
     };
     let mut attachments = files(&entry["attachments"]);
     let mut homework = Vec::new();
-    for hw in entry["homeworks"].as_array().into_iter().flatten().filter(|h| h.is_object()) {
+    for hw in entry["homeworks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|h| h.is_object())
+    {
         let line: Vec<String> = [text(&hw["text"]), text(&hw["remark"])]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -1149,7 +1156,11 @@ mod normalization_tests {
                    "attachments": [{"name": "Skript.pdf", "url": "https://x.example/a"}, {"name": "Blatt", "url": ""}]})
         );
         assert!(normalize_lesson_info(&json!({"calendarEntries": []})).is_none());
-        assert_eq!(normalize_lesson_info(&json!({"data": {"entries": [{"topic": "A"}]}})).unwrap()["topic"], "A");
+        assert_eq!(
+            normalize_lesson_info(&json!({"data": {"entries": [{"topic": "A"}]}})).unwrap()
+                ["topic"],
+            "A"
+        );
     }
 
     #[test]
