@@ -1177,3 +1177,21 @@ h2 {
   gap: 8px;
   margin-bottom: 8px;
 }
+
+.absence-gauge {
+  display: block;
+  width: 168px;
+  height: 168px;
+  margin: 4px auto;
+}
+.absence-gauge .gauge-track {
+  stroke: var(--soft);
+}
+.absence-gauge .gauge-num {
+  font-size: 34px;
+  font-weight: 800;
+}
+.absence-gauge .gauge-of {
+  font-size: 13px;
+  fill: var(--muted);
+}

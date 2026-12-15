@@ -480,6 +480,7 @@
               {{ t.detailsClose }}
             </button>
             <p *ngIf="workspace && lesson.subjects.length && workspace.note('L:' + lesson.date + ':' + lesson.subjects[0].name.toUpperCase() + ':' + lesson.startTime) as saved" class="muted">{{ saved }}</p>
+            <p *ngIf="workspace && lesson.subjects.length && workspace.note('S:' + lesson.subjects[0].name.toUpperCase()) as savedSubject" class="muted">{{ t.subjectNote }}: {{ savedSubject }}</p>
           </section>
           <form
             *ngIf="lessonNoteEditor as note"
@@ -491,6 +492,14 @@
                 rows="4"
                 name="note"
                 [(ngModel)]="note.text"
+                maxlength="12000"
+              ></textarea>
+            </label>
+            <label *ngIf="note.subject"
+              >{{ t.subjectNote }} · {{ note.subject }}<textarea
+                rows="3"
+                name="subjectNote"
+                [(ngModel)]="note.subjectText"
                 maxlength="12000"
               ></textarea>
             </label>
@@ -707,11 +716,18 @@
           >
             <h2>{{ t.absenceUnitsLabel }}</h2>
             <p>{{ absenceYearLabel() }}</p>
+            <svg class="absence-gauge" viewBox="0 0 120 120" role="img" [attr.aria-label]="absenceTotals.open + ' / ' + absenceLimit">
+              <circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" class="gauge-track" [attr.stroke-dasharray]="gauge.track + ' ' + (100 - gauge.track)"/>
+              <ng-container *ngIf="gauge.value > 0"><circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" [attr.stroke]="gaugeColor" [attr.stroke-dasharray]="gauge.value + ' ' + (100 - gauge.value)"/></ng-container>
+              <text x="60" y="66" text-anchor="middle" class="gauge-num" [attr.fill]="gaugeColor">{{ absenceTotals.open }}</text>
+              <text x="60" y="86" text-anchor="middle" class="gauge-of">/ {{ absenceLimit }}</text>
+            </svg>
             <p>
               {{ t.absenceOpen }}: {{ absenceTotals.open }} / {{ absenceLimit }} · {{
               t.absenceExcused }}: {{ absenceTotals.excused }} · {{
               t.absenceUnknown }}: {{ absenceTotals.unknown }}
             </p>
+            <p>{{ t.absenceMinutes }}: {{ absenceTotals.minutes }}</p>
             <p
               [style.color]="absenceTotals.open >= absenceLimit ? '#b91c1c' : absenceTotals.open >= absenceLimit * 0.75 ? '#c2410c' : null"
             >
@@ -729,15 +745,11 @@
             </p>
           </div>
           <div *ngIf="active==='absences'" class="card edu-form">
-            <label
-              >{{ t.absenceFilter }}
-              <select [(ngModel)]="absenceFilter">
-                <option value="all">{{ t.absenceAll }}</option>
-                <option value="open">{{ t.absenceOpen }}</option>
-                <option value="excused">{{ t.absenceExcused }}</option>
-                <option value="unknown">{{ t.absenceUnknown }}</option>
-              </select>
-            </label>
+            <div class="segmented" role="group" [attr.aria-label]="t.absenceFilter">
+              <button type="button" *ngFor="let f of ['open', 'excused', 'all']" [class.on]="absenceFilter === f" [attr.aria-pressed]="absenceFilter === f" (click)="absenceFilter = $any(f)">
+                {{ f === 'open' ? t.absenceOpen : f === 'excused' ? t.absenceExcused : t.absenceAll }}
+              </button>
+            </div>
             <button type="button" (click)="exportAbsences()" [disabled]="busy">
               {{ t.absenceExport }}
             </button>

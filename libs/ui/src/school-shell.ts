@@ -3,6 +3,9 @@ import {
   absenceStamp,
   absenceLevel,
   absenceUnits,
+  absenceMinutes,
+  gaugeDash,
+  GAUGE_COLORS,
   type AbsenceCalendar,
 } from "./absence-calendar";
 import { EduDraftStore } from "./edu-drafts";
@@ -128,6 +131,7 @@ const words = {
       "Die lokalen Profildaten konnten nicht geöffnet werden.",
     completedHomework: "Hausübung erledigt",
     lessonNote: "Stundennotiz",
+    subjectNote: "Fachnotiz",
     saveLessonNote: "Notiz speichern",
     closeLessonNote: "Schließen",
     absences: "Fehlzeiten",
@@ -178,6 +182,7 @@ const words = {
       "Ferientermine nicht verfügbar; Stunden können zu hoch sein.",
     absenceUnitsLabel: "Fehlstunden",
     absenceThreshold: "Warngrenze (Standard)",
+    absenceMinutes: "Unentschuldigte Minuten",
     absenceFilter: "Status",
     absenceAll: "Alle",
     absenceOpen: "Offen",
@@ -555,6 +560,7 @@ const words = {
     plannerUnavailable: "Could not open this school's local profile data.",
     completedHomework: "Homework completed",
     lessonNote: "Lesson note",
+    subjectNote: "Subject note",
     saveLessonNote: "Save note",
     closeLessonNote: "Close",
     absences: "Absences",
@@ -606,6 +612,7 @@ const words = {
       "Holiday dates unavailable; period totals may be too high.",
     absenceUnitsLabel: "Missed periods",
     absenceThreshold: "Warning threshold (default)",
+    absenceMinutes: "Unexcused minutes",
     absenceFilter: "Status",
     absenceAll: "All",
     absenceOpen: "Open",
@@ -1000,7 +1007,7 @@ export class SchoolShell {
   syncResult: "success" | "error" | null = null;
   private syncAgain = false;
   workspace: PersonalWorkspace | null = null;
-  lessonNoteEditor?: { key: string; subject: string; text: string };
+  lessonNoteEditor?: { key: string; subject: string; text: string; subjectKey: string; subjectText: string };
   readonly views: View[] = [
     "home",
     "timetable",
@@ -1056,9 +1063,9 @@ export class SchoolShell {
   documentsReport: DocumentSyncReport | null = null;
   summary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
   absences: SchoolItem[] = [];
-  absenceFilter: "all" | "open" | "excused" | "unknown" = "all";
+  absenceFilter: "all" | "open" | "excused" = "open";
   absenceCalendar?: AbsenceCalendar;
-  absenceTotals: { open: number; excused: number; unknown: number } | null =
+  absenceTotals: { open: number; excused: number; unknown: number; minutes: number } | null =
     null;
   private async loadAbsences() {
     const previous = this.absenceCalendar;
@@ -1091,14 +1098,17 @@ export class SchoolShell {
       absenceStamp(calendar.year.start),
       absenceStamp(calendar.year.end),
     );
-    const totals = { open: 0, excused: 0, unknown: 0 };
+    const totals = { open: 0, excused: 0, unknown: 0, minutes: 0 };
     for (const item of this.absences) {
       const date = Number(item.date);
       if (
         date >= absenceStamp(calendar.year.start) &&
         date <= absenceStamp(calendar.year.end)
-      )
-        totals[this.absenceState(item)] += absenceUnits(item, calendar);
+      ) {
+        const state = this.absenceState(item);
+        totals[state] += absenceUnits(item, calendar);
+        if (state !== "excused") totals.minutes += absenceMinutes(item);
+      }
     }
     this.absenceTotals = totals;
   }
@@ -1130,6 +1140,12 @@ export class SchoolShell {
       : state === "excused"
         ? this.t.absenceExcused
         : this.t.absenceUnknown;
+  }
+  get gauge() {
+    return gaugeDash(this.absenceTotals?.open ?? 0, this.absenceLimit);
+  }
+  get gaugeColor(): string {
+    return GAUGE_COLORS[absenceLevel(this.absenceTotals?.open ?? 0, this.absenceLimit)];
   }
   get absenceLevelMessage(): string {
     const open = this.absenceTotals?.open ?? 0;
@@ -1748,7 +1764,8 @@ export class SchoolShell {
           ? this.absences.filter(
               (item) =>
                 this.absenceFilter === "all" ||
-                this.absenceState(item) === this.absenceFilter,
+                (this.absenceState(item) === "excused") ===
+                  (this.absenceFilter === "excused"),
             )
           : this.active === "messages"
             ? this.messages
@@ -2363,13 +2380,21 @@ export class SchoolShell {
     if (!this.workspace) return;
     const subject = lesson.subjects[0]?.name.toUpperCase() ?? "";
     const key = `L:${lesson.date}:${subject}:${lesson.startTime}`;
-    this.lessonNoteEditor = { key, subject, text: this.workspace.note(key) };
+    const subjectKey = `S:${subject}`;
+    this.lessonNoteEditor = {
+      key,
+      subject,
+      text: this.workspace.note(key),
+      subjectKey,
+      subjectText: this.workspace.note(subjectKey),
+    };
   }
 
   saveLessonNote(): void {
     const note = this.lessonNoteEditor;
     if (!this.workspace || !note) return;
     this.workspace.saveNote(note.key, note.text);
+    if (note.subject) this.workspace.saveNote(note.subjectKey, note.subjectText);
     this.lessonNoteEditor = undefined;
     this.workspaceChanged();
   }

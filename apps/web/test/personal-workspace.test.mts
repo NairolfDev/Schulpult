@@ -213,3 +213,19 @@ test("Selbsteinschätzung, Kategorie-Schnitte und Rundung wie Flutter", async ()
   );
   assert.equal(selfAssessment(new PersonalWorkspace(profile, memory())).bias, "spotOn");
 });
+
+test("Aufgaben sortiert wie PlannerLogic.sortTodos", async () => {
+  const { compareTodos } = await import("../../../libs/ui/src/personal-workspace.ts");
+  const t = (id: string, o: object = {}) => ({ id, title: id, createdAt: "2026-01-01", done: false, ...o });
+  const list = [
+    t("done-old", { done: true, doneAt: "2026-02-01" }),
+    t("nodate-new", { createdAt: "2026-03-01" }),
+    t("late", { due: "2026-05-01" }),
+    t("done-new", { done: true, doneAt: "2026-03-01" }),
+    t("early", { due: "2026-04-01" }),
+    t("nodate-old"),
+  ];
+  assert.deepEqual(list.sort(compareTodos).map((x) => x.id), [
+    "early", "late", "nodate-old", "nodate-new", "done-new", "done-old",
+  ]);
+});

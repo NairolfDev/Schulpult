@@ -125,3 +125,60 @@ dd {
 .bucket.high i {
   background: #2563eb;
 }
+
+.chart {
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+}
+.chart .grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart .diagonal {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+.chart .trend {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 2;
+}
+.chart .dot {
+  fill: #2563eb;
+  fill-opacity: 0.85;
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.chart .tick {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+.legend .low {
+  color: #d97706;
+}
+.legend .high {
+  color: #2563eb;
+}
+.recent {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.recent span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge {
+  background: var(--soft);
+  border-radius: 0.4rem;
+  padding: 0 0.4rem;
+}

@@ -287,9 +287,47 @@
           <i [style.height.px]="count * 12"></i>{{ bucketLabel(i) }} ({{ count }})
         </span>
       </div>
+      <p class="legend"><span class="low">{{ text.tooOptimistic }}</span><span class="high">{{ text.tooPessimistic }}</span></p>
       <p *ngFor="let row of stats.perSubject">
         {{ text.perSubject }} {{ row.subject }} <b>{{ formatNumber(row.meanAbsoluteError) }}</b>
       </p>
+    </div>
+    <div *ngIf="recentPairs.length">
+      <h4>{{ text.recent }}</h4>
+      <p *ngFor="let pair of recentPairs" class="recent">
+        <span>{{ pair.entry.subject }} · {{ pair.entry.title || text[pair.entry.category] }}</span>
+        <b class="badge">{{ formatNumber(pair.estimate) }}</b> →
+        <b class="badge">{{ formatNumber(pair.actual) }}</b>
+      </p>
+    </div>
+    <div *ngIf="scatterChart as sc">
+      <h4>{{ text.scatter }}</h4>
+      <p>{{ text.scatterHint }}</p>
+      <svg class="chart" [attr.viewBox]="'0 0 ' + chart.w + ' ' + chart.h" role="img" [attr.aria-label]="text.scatter">
+        <g class="grid">
+          <line *ngFor="let t of sc.yTicks" [attr.x1]="chart.left" [attr.x2]="chart.w - chart.right" [attr.y1]="t.y" [attr.y2]="t.y" />
+          <line *ngFor="let t of sc.xTicks" [attr.y1]="chart.top" [attr.y2]="chart.h - chart.bottom" [attr.x1]="t.x" [attr.x2]="t.x" />
+        </g>
+        <line class="diagonal" [attr.x1]="sc.diagonal.x1" [attr.y1]="sc.diagonal.y1" [attr.x2]="sc.diagonal.x2" [attr.y2]="sc.diagonal.y2" />
+        <text *ngFor="let t of sc.yTicks" class="tick" text-anchor="end" [attr.x]="chart.left - 4" [attr.y]="t.y + 3">{{ t.label }}</text>
+        <text *ngFor="let t of sc.xTicks" class="tick" text-anchor="middle" [attr.x]="t.x" [attr.y]="chart.h - chart.bottom + 12">{{ t.label }}</text>
+        <text class="tick" text-anchor="middle" [attr.x]="chart.w / 2" [attr.y]="chart.h - 2">{{ text.estimateAxis }}</text>
+        <text class="tick" text-anchor="middle" transform="rotate(-90)" [attr.x]="-chart.h / 2 + 8" y="9">{{ text.resultAxis }}</text>
+        <circle *ngFor="let d of sc.dots" class="dot" [attr.cx]="d.x" [attr.cy]="d.y" [attr.r]="d.r"><title>{{ d.label }}</title></circle>
+      </svg>
+    </div>
+    <div *ngIf="trendChart as tc">
+      <h4>{{ text.trend }}</h4>
+      <svg class="chart" [attr.viewBox]="'0 0 ' + chart.w + ' ' + chart.h" role="img" [attr.aria-label]="text.trend">
+        <g class="grid">
+          <line *ngFor="let t of tc.ticks" [attr.x1]="chart.left" [attr.x2]="chart.w - chart.right" [attr.y1]="t.y" [attr.y2]="t.y" />
+        </g>
+        <text *ngFor="let t of tc.ticks" class="tick" text-anchor="end" [attr.x]="chart.left - 4" [attr.y]="t.y + 3">{{ t.label }}</text>
+        <text class="tick" [attr.x]="chart.left" [attr.y]="chart.h - 8">{{ formatDate(tc.from) }}</text>
+        <text class="tick" text-anchor="end" [attr.x]="chart.w - chart.right" [attr.y]="chart.h - 8">{{ formatDate(tc.to) }}</text>
+        <polyline class="trend" [attr.points]="tc.line" />
+        <circle *ngFor="let d of tc.dots" class="dot" [attr.cx]="d.x" [attr.cy]="d.y" r="4"><title>{{ d.label }}</title></circle>
+      </svg>
     </div>
     <div *ngIf="statistics as stats" class="metrics">
       <span
