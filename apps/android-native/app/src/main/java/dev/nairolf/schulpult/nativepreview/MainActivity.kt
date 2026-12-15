@@ -176,6 +176,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var syncedRevision by remember { mutableIntStateOf(0) }
     var syncBusy by remember { mutableStateOf(false) }
     var syncStatus by remember { mutableStateOf<LanguageSyncStatus?>(null) }
+    var syncNotifyBlocked by remember { mutableStateOf(false) }
     var syncEmail by remember { mutableStateOf("") }
     var syncPassword by remember { mutableStateOf("") }
     var connected by remember { mutableStateOf(false) }
@@ -253,15 +254,18 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 if (language == sentLanguage) applyLanguage(syncedLanguage)
                 if (homeCards.applyMerged(firebase.syncProfile(user, "settings", homeCards.entries(), NativeHomeCards::accepts))) homeRevision++
                 val active = profile?.let { NativeProfileSync.profileId(it.server, it.school, it.username) }
-                val settingsLocal = NativeSettingsSync.local(preferences.all, active)
+                val settingsLocal = NativeSettingsSync.local(preferences.all + mapOf("remindNextLesson" to NextLessonReminderScheduler.enabled(context), "liveLesson" to LessonNotification.enabled(context)), active)
                 val settingsSent = NativeSettingsSync.prepare(settingsLocal, NativeSettingsSync.decode(preferences.getString("settingsSyncEntries", null)), System.currentTimeMillis())
                 val settingsMerged = firebase.syncProfile(user, "settings", settingsSent, NativeSettingsSync::accepts)
                 val canNotify = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 val settingsResult = NativeSettingsSync.apply(settingsMerged, settingsSent, settingsLocal, active, canNotify)
                 preferences.edit().also { edit ->
-                    settingsResult.writes.forEach { (k, v) -> if (v is Boolean) edit.putBoolean(k, v) else edit.putInt(k, v as Int) }
+                    settingsResult.writes.filterKeys { it !in NativeSettingsSync.LOCAL_SWITCHES }.forEach { (k, v) -> if (v is Boolean) edit.putBoolean(k, v) else edit.putInt(k, v as Int) }
                     edit.putString("settingsSyncEntries", NativeSettingsSync.encode(settingsResult.entries))
                 }.apply()
+                (settingsResult.writes["remindNextLesson"] as? Boolean)?.let { NextLessonReminderScheduler.setEnabled(context, it); nextLessonReminders = it }
+                (settingsResult.writes["liveLesson"] as? Boolean)?.let { LessonNotification.setEnabled(context, it); lessonNotifications = it }
+                syncNotifyBlocked = settingsResult.blocked
                 if (settingsResult.writes.isNotEmpty()) {
                     plannerEnabled = plannerKeys.associateWith { preferences.getBoolean("plannerReminder_$it", false) }
                     briefingMinute = preferences.getInt("remindBriefingMinutes", 405).coerceIn(0, 1439)
@@ -808,7 +812,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 lessonPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             } else {
                                 LessonNotification.setEnabled(context, enabled)
-                                lessonNotifications = enabled
+                                lessonNotifications = enabled; requestSync()
                             }
                         })
                     }
@@ -1024,7 +1028,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                     nextLessonPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
                                     NextLessonReminderScheduler.setEnabled(context, enabled)
-                                    nextLessonReminders = enabled
+                                    nextLessonReminders = enabled; requestSync()
                                 }
                             })
                         }
@@ -1128,6 +1132,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }
                     }
                     if (syncBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (syncNotifyBlocked) Text(text("Erinnerungen von einem anderen Gerät bleiben aus, bis die Benachrichtigungs-Berechtigung erteilt ist.", "Reminders from another device stay off until notification permission is granted."), style = MaterialTheme.typography.bodySmall)
                     when (syncStatus) {
                         LanguageSyncStatus.UPDATED -> Text(text("Geräteabgleich abgeschlossen.", "Device sync complete."))
                         LanguageSyncStatus.SIGN_IN_FAILED -> Text(text("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account."), color = MaterialTheme.colorScheme.error)
