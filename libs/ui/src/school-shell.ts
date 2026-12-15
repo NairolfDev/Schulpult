@@ -55,7 +55,7 @@ import {
   type FlagKey,
   type NumberKey,
 } from "./settings-ui";
-import { dueReminders, unseen, type Reminder } from "./reminders";
+import { LOOKAHEAD_DAYS, dueReminders, mergeSummaries, unseen, type Reminder } from "./reminders";
 import { NATIVE_RELEASES_API, newerNativeRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
@@ -1380,7 +1380,9 @@ export class SchoolShell {
       homework: this.flag("remindHomework"),
       examDays: this.numberSetting("remindExamDays"),
     };
-    const fresh = unseen(dueReminders(this.summary, options, this.stamp(new Date())), new Set(shown));
+    const today = new Date();
+    const summary = mergeSummaries(this.summary, await this.reminderLookahead(today, options.examDays));
+    const fresh = unseen(dueReminders(summary, options, this.stamp(today)), new Set(shown));
     for (const r of fresh) {
       const text = this.reminderText(r);
       try {
@@ -1395,6 +1397,22 @@ export class SchoolShell {
       store.setItem("schulpult.reminded", JSON.stringify(shown.slice(-200)));
     } catch {
       /* Quota: reminders may repeat. */
+    }
+  }
+  private lookahead?: { at: number; day: number; summary: SchoolSummary };
+  /** Exams and homework of the next days, so reminders do not stop at the end of the shown week. Fetched at most every 15 minutes. */
+  private async reminderLookahead(today: Date, examDays: number): Promise<SchoolSummary | undefined> {
+    const day = this.stamp(today);
+    const cached = this.lookahead;
+    if (cached && cached.day === day && Date.now() - cached.at < 15 * 60_000) return cached.summary;
+    const days = Math.max(LOOKAHEAD_DAYS, examDays);
+    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+    try {
+      const summary = await this.gateway.week(day, this.stamp(end));
+      this.lookahead = { at: Date.now(), day, summary };
+      return summary;
+    } catch {
+      return cached?.summary; // Offline: the shown week still counts.
     }
   }
   private reminderText(r: Reminder): string {

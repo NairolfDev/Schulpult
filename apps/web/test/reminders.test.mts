@@ -33,3 +33,18 @@ test("announced reminders are not repeated", () => {
   const due = dueReminders(summary, { exams: true, homework: true, examDays: 3 }, 20261215);
   assert.deepEqual(unseen(due, new Set(["exam:1:20261217"])).map((r) => r.id), ["homework:5:20261216"]);
 });
+
+test("the look-ahead reaches into the next week and does not repeat items", async () => {
+  const { mergeSummaries, LOOKAHEAD_DAYS } = await import("../../../libs/ui/src/reminders.ts");
+  const next = {
+    lessons: [],
+    exams: [{ id: 1, title: "Mathe", date: 20261217 }, { id: 7, title: "Bio", date: 20261222 }],
+    homeworks: [],
+  };
+  const merged = mergeSummaries(summary, next);
+  assert.equal(LOOKAHEAD_DAYS, 14);
+  assert.deepEqual(merged.exams.map((e) => e.id), [1, 2, 3, 4, 7]);
+  const due = dueReminders(merged, { exams: true, homework: false, examDays: 14 }, 20261215);
+  assert.deepEqual(due.map((r) => r.id), ["exam:1:20261217", "exam:7:20261222"]);
+  assert.equal(mergeSummaries(summary).exams.length, 4);
+});
