@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
     private var plannerRequest by mutableIntStateOf(0)
     private var plannerRequestedSection by mutableStateOf(SchoolSection.PLANNER)
     private var eduTarget by mutableStateOf<Pair<Long, Long>?>(null)
+    private var absenceExport by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,7 +65,7 @@ class MainActivity : ComponentActivity() {
         val vault = CredentialVault(this)
         setContent {
             MaterialTheme(colorScheme = schulpultLightColors) {
-                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget) { eduTarget = null }
+                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget, { eduTarget = null }, absenceExport) { absenceExport = false }
             }
         }
     }
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
         eduTarget = if (plannerRequestedSection == SchoolSection.COURSES) intent?.let { i ->
             (i.getLongExtra(PlannerReminderScheduler.EXTRA_COURSE, 0) to i.getLongExtra(PlannerReminderScheduler.EXTRA_ASSIGNMENT, 0)).takeIf { it.first > 0 && it.second > 0 }
         } else null
+        absenceExport = plannerRequestedSection == SchoolSection.ABSENCES && intent?.getBooleanExtra(PlannerReminderScheduler.EXTRA_EXPORT, false) == true
         plannerRequest++
     }
 }
@@ -100,7 +102,7 @@ private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, AB
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 @Composable
-private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection, eduTarget: Pair<Long, Long>?, onEduTargetOpened: () -> Unit) {
+private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection, eduTarget: Pair<Long, Long>?, onEduTargetOpened: () -> Unit, openAbsenceExport: Boolean = false, onAbsenceExportOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -347,6 +349,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         eduLoadedAt = null; eduStale = false; courses = null
         lessons = emptyList(); reminderLessons = emptyList(); cacheTime = null; loadFailed = false
         PlannerReminderScheduler.clear(context)
+        // The previous profile's lesson reminders, notification, widget timetable and watch copy must not outlive the switch.
+        NextLessonReminderScheduler.clear(context)
+        LessonNotification.clear(context)
+        PlatformHooks.clearTimetable(context)
+        scope.launch { try { PlatformHooks.clearWearTimetable(context) } catch (c: CancellationException) { throw c } catch (_: Exception) { /* no watch */ } }
         plannerScheduled = 0
         week = currentWeek()
         section = SchoolSection.HOME
@@ -365,6 +372,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             keepLogin = rememberLogin
             profile = credentials
             ModuleSnapshots.activate(context, credentials)
+            reminderRefresh++ // re-plan reminders for the new profile right away
             authenticated = true
             connected = true
             showCachedWeek(week)
@@ -716,7 +724,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 } else if (section == SchoolSection.MESSAGES) {
                     profile?.let { NativeMessagesScreen(repository, it, authenticated, english) }
                 } else if (section == SchoolSection.ABSENCES) {
-                    profile?.let { NativeAbsenceScreen(repository, it, authenticated, english) { plannerRevision++ } }
+                    profile?.let { NativeAbsenceScreen(repository, it, authenticated, english, openAbsenceExport, onAbsenceExportOpened) { plannerRevision++ } }
                 } else if (section == SchoolSection.COURSES) {
                     if (!eduConnected) {
                         if (eduFailed) Text(

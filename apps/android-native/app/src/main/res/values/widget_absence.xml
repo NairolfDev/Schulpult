@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_absence_unexcused">Unentschuldigt: %1$d von %2$d Einheiten</string>
+    <string name="widget_absence_excused_units">Entschuldigt: %1$d Einheiten</string>
+    <string name="widget_absence_unknown_units">Status unbekannt: %1$d Einheiten</string>
+    <string name="widget_absence_row">%1$s \u00b7 %2$d Einheiten</string>
+    <string name="widget_absence_print">Drucken / Exportieren</string>
+</resources>
