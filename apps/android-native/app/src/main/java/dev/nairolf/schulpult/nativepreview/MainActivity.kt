@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.nairolf.schulpult.nativepreview.platform.CalendarExport
+import dev.nairolf.schulpult.nativepreview.platform.DeviceCalendar
 import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +121,12 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
     var nextLessonReminders by remember { mutableStateOf(NextLessonReminderScheduler.enabled(context)) }
     var reminderRefresh by remember { mutableIntStateOf(0) }
+    var calendarSync by remember { mutableStateOf(DeviceCalendar.enabled(context) && DeviceCalendar.hasAccess(context)) }
+    val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val granted = grants.isNotEmpty() && grants.values.all { it }
+        DeviceCalendar.setEnabled(context, granted)
+        calendarSync = granted
+    }
     val plannerKeys = remember { listOf("briefing", "exams", "homework", "todos", "excuse", "edu") }
     var plannerEnabled by remember { mutableStateOf(plannerKeys.associateWith { preferences.getBoolean("plannerReminder_$it", false) }) }
     var briefingMinute by remember { mutableIntStateOf(preferences.getInt("remindBriefingMinutes", 405).coerceIn(0, 1439)) }
@@ -527,6 +534,27 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
+    // Schulpult's own device calendar (only with the switch and the calendar permission); never blocks a refresh.
+    LaunchedEffect(calendarSync, authenticated, profile, busy, english, reminderRefresh, reminderLessons, courses, eduCacheScope) {
+        if (!calendarSync || !authenticated || busy || reminderLessons.isEmpty()) return@LaunchedEffect
+        val selected = profile ?: return@LaunchedEffect
+        val id = NativeProfileSync.profileId(selected.server, selected.school, selected.username)
+        val lessonsNow = reminderLessons
+        val edu = eduCacheScope?.let { saved ->
+            courses.orEmpty().flatMap { course ->
+                saved.activities(EduvidualList.ASSIGNMENTS, course.id)?.value.orEmpty().mapNotNull { item ->
+                    item.at?.let { WearExtras.Due(course.title, item.title, it, item.id, course.id) }
+                }
+            }
+        }.orEmpty()
+        val exams = ModuleSnapshots.load(context, "exams")?.optJSONArray("items")
+        val homework = ModuleSnapshots.load(context, "homework")?.optJSONArray("items")
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val wanted = CalendarSync.desired(Instant.now(), !english, lessonsNow, exams, homework, edu)
+            DeviceCalendar.sync(context, id, wanted, lessonsNow.map { it.date }.toSet(), !english)
+        }
+    }
+
     LaunchedEffect(section) { if (section != SchoolSection.COURSES && eduTarget != null) onEduTargetOpened() }
 
     LaunchedEffect(plannerRequest, busy) {
@@ -620,6 +648,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         plannerEnabled = plannerKeys.associateWith { false }
                         preferences.edit().also { edit -> plannerKeys.forEach { edit.remove("plannerReminder_$it") } }.apply()
                         PlatformHooks.cancelSync(context)
+                        DeviceCalendar.setEnabled(context, false)
+                        calendarSync = false
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) { DeviceCalendar.remove(context) }
                         ModuleSnapshots.clear(context)
                         PlatformHooks.clearTimetable(context)
                         background = false
@@ -936,6 +967,20 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }) { Text(text("Zwischenspeicher leeren", "Clear cache")) }
                     if (connected) {
                         HorizontalDivider()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text("Eigenen Kalender „Schulpult“ pflegen", "Keep a \"Schulpult\" calendar"), Modifier.weight(1f))
+                            Switch(checked = calendarSync, onCheckedChange = { enabled ->
+                                if (!enabled) {
+                                    DeviceCalendar.setEnabled(context, false)
+                                    scope.launch(kotlinx.coroutines.Dispatchers.IO) { DeviceCalendar.remove(context) }
+                                    calendarSync = false
+                                } else if (DeviceCalendar.hasAccess(context)) {
+                                    DeviceCalendar.setEnabled(context, true)
+                                    calendarSync = true
+                                } else calendarPermission.launch(DeviceCalendar.PERMISSIONS)
+                            })
+                        }
+                        Text(text("Prüfungen, Entfall, Supplierungen, Abgaben. Nur dieser eigene Kalender wird geändert; beim Ausschalten wird er gelöscht.", "Exams, cancellations, substitutions, due dates. Only this own calendar is changed; turning it off deletes it."), style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text("Vor der nächsten Stunde erinnern", "Remind me before class"), Modifier.weight(1f))
                             Switch(checked = nextLessonReminders, onCheckedChange = { enabled ->
