@@ -5,6 +5,17 @@ import {
   type AbsenceCalendar,
 } from "./absence-calendar";
 import { EduDraftStore } from "./edu-drafts";
+import {
+  calendarEvents,
+  postFiles,
+  quizAttempts,
+  quizzes,
+  submissionFeedback,
+  type EduAttempt,
+  type EduEvent,
+  type EduFeedback,
+  type EduPostFile,
+} from "./edu-extras";
 import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
@@ -252,6 +263,28 @@ const words = {
     eduReadUnconfirmed:
       "Eduvidual hat die Änderung nicht bestätigt. Aktualisiere die Mitteilungen.",
     eduAttempts: "Versuche",
+    eduCalendar: "Kalender",
+    eduProgress: (n: number) => `Fortschritt ${n} %`,
+    eduFeedbackGrade: (g: string) => `Bewertung: ${g}`,
+    eduFeedbackComment: (c: string) => `Kommentar der Lehrkraft: ${c}`,
+    eduSubmittedAt: (d: string) => `Abgegeben am ${d}`,
+    eduAttemptNo: (n: number) => `Versuch ${n}`,
+    eduStateOpen: "Noch nichts abgegeben",
+    eduStateDraft: "Entwurf gespeichert, noch nicht abgegeben",
+    eduStateSubmitted: "Abgegeben",
+    eduStateReopened: "Zur Überarbeitung geöffnet",
+    eduAttemptInprogress: "Läuft",
+    eduAttemptOverdue: "Überfällig",
+    eduAttemptFinished: "Beendet",
+    eduAttemptAbandoned: "Abgebrochen",
+    eduQuizOpens: (d: string) => `Öffnet ${d}`,
+    eduQuizCloses: (d: string) => `Schließt ${d}`,
+    eduQuizLimit: (m: number) => `Zeitlimit ${m} Min.`,
+    eduQuizAllowed: (n: number) => (n === 0 ? "Beliebig viele Versuche" : n === 1 ? "1 Versuch erlaubt" : `${n} Versuche erlaubt`),
+    eduQuizMaxGrade: (n: number) => `Höchstnote ${n}`,
+    eduQuizPoints: (n: number) => `${n} Punkte`,
+    eduAttachments: "Anhänge",
+    eduAttachmentFailed: "Der Anhang konnte nicht geladen werden.",
     eduEmpty: "Keine Einträge vorhanden.",
     courseBack: "Zurück zu den Kursen",
     courseContents: "Kursinhalte",
@@ -633,6 +666,28 @@ const words = {
     eduReadUnconfirmed:
       "Eduvidual did not confirm the change. Refresh your notifications.",
     eduAttempts: "Attempts",
+    eduCalendar: "Calendar",
+    eduProgress: (n: number) => `Progress ${n}%`,
+    eduFeedbackGrade: (g: string) => `Grade: ${g}`,
+    eduFeedbackComment: (c: string) => `Teacher comment: ${c}`,
+    eduSubmittedAt: (d: string) => `Submitted ${d}`,
+    eduAttemptNo: (n: number) => `Attempt ${n}`,
+    eduStateOpen: "Nothing submitted yet",
+    eduStateDraft: "Draft saved, not submitted",
+    eduStateSubmitted: "Submitted",
+    eduStateReopened: "Reopened for revision",
+    eduAttemptInprogress: "In progress",
+    eduAttemptOverdue: "Overdue",
+    eduAttemptFinished: "Finished",
+    eduAttemptAbandoned: "Abandoned",
+    eduQuizOpens: (d: string) => `Opens ${d}`,
+    eduQuizCloses: (d: string) => `Closes ${d}`,
+    eduQuizLimit: (m: number) => `Time limit ${m} min`,
+    eduQuizAllowed: (n: number) => (n === 0 ? "Unlimited attempts" : n === 1 ? "1 attempt allowed" : `${n} attempts allowed`),
+    eduQuizMaxGrade: (n: number) => `Maximum grade ${n}`,
+    eduQuizPoints: (n: number) => `${n} points`,
+    eduAttachments: "Attachments",
+    eduAttachmentFailed: "The attachment could not be loaded.",
     eduEmpty: "No entries available.",
     courseBack: "Back to courses",
     courseContents: "Course contents",
@@ -1206,7 +1261,7 @@ export class SchoolShell {
   eduGroups: {
     kind: EduDetail;
     title: string;
-    rows: { id: number; title: string; detail: string; canStart?: boolean }[];
+    rows: { id: number; title: string; detail: string; lines?: string[]; canStart?: boolean }[];
     error: boolean;
     loading: boolean;
     saved?: number;
@@ -1215,9 +1270,18 @@ export class SchoolShell {
     id: number;
     title: string;
     detail: string;
+    lines?: string[];
+    files?: EduPostFile[];
     pinned: boolean;
     canReply: boolean;
   }[] = [];
+  eduCalendar: EduEvent[] = [];
+  eduCalendarBusy = false;
+  eduCalendarError = false;
+  eduCalendarSaved?: number;
+  private eduCalendarRequest = 0;
+  eduPostFileBusy = false;
+  eduPostFileError = false;
   eduForumId = 0;
   eduForumPost?: EduForumPost;
   eduForumBusy = false;
@@ -2336,6 +2400,7 @@ export class SchoolShell {
       id: course.id,
       title: this.eduText(course.title),
       description: this.eduText(course.description),
+      ...(course.progress !== undefined && { progress: course.progress }),
     }));
     this.eduLoaded = true;
     this.eduOffline = false;
@@ -2344,8 +2409,10 @@ export class SchoolShell {
       id: course.id,
       title: cacheEduText(course.title),
       description: cacheEduText(course.description ?? ""),
+      ...(course.progress !== undefined && { progress: course.progress }),
     })));
     void this.loadEduNotifications();
+    void this.loadEduCalendar();
   }
 
   private showSavedEdu(): void {
@@ -2360,9 +2427,15 @@ export class SchoolShell {
     this.eduOffline = true;
     this.eduLastSync = new Date(saved.savedAt);
     void this.loadEduNotifications();
+    void this.loadEduCalendar();
   }
 
   private resetEduReads(): void {
+    ++this.eduCalendarRequest;
+    this.eduCalendar = [];
+    this.eduCalendarBusy = false;
+    this.eduCalendarError = false;
+    this.eduCalendarSaved = undefined;
     ++this.eduNotificationsRequest;
     this.eduNotifications = [];
     this.eduNotificationsBusy = false;
@@ -2445,6 +2518,91 @@ export class SchoolShell {
       this.eduOffline = false;
       this.resetEduReads();
       this.finish();
+    }
+  }
+
+  async loadEduCalendar(): Promise<void> {
+    if (!this.eduLoaded || this.eduCalendarBusy) return;
+    const request = ++this.eduCalendarRequest;
+    this.eduCalendarBusy = true;
+    this.eduCalendarError = false;
+    this.eduCalendarSaved = undefined;
+    try {
+      if (this.eduOffline) throw new Error("offline");
+      const data = await this.gateway.eduDetail("calendar", 1);
+      if (request !== this.eduCalendarRequest) return;
+      if (!Array.isArray(this.eduRecord(data)["events"])) throw new Error("response");
+      this.eduCalendar = calendarEvents(data).map((e) => ({
+        ...e,
+        title: this.eduText(e.title),
+        course: this.eduText(e.course),
+      }));
+      this.eduCache?.save(this.eduAccount, "calendar", this.eduCalendar.map((e) => ({
+        ...e,
+        title: cacheEduText(e.title),
+        course: cacheEduText(e.course),
+      })));
+    } catch {
+      if (request === this.eduCalendarRequest) {
+        const saved = this.eduCache?.load(this.eduAccount, "calendar");
+        this.eduCalendar = saved?.value ?? [];
+        this.eduCalendarSaved = saved?.savedAt;
+        this.eduCalendarError = !saved;
+      }
+    } finally {
+      if (request === this.eduCalendarRequest) {
+        this.eduCalendarBusy = false;
+        this.changeDetector.markForCheck();
+      }
+    }
+  }
+
+  /** Quiz facts as short lines, in the interface language. */
+  private quizLines(q: ReturnType<typeof quizzes>[number]): string[] {
+    const t = this.t;
+    return [
+      ...(q.opens !== undefined ? [t.eduQuizOpens(this.eduNotificationDate(q.opens))] : []),
+      ...(q.closes !== undefined ? [t.eduQuizCloses(this.eduNotificationDate(q.closes))] : []),
+      ...(q.timeLimitMinutes ? [t.eduQuizLimit(q.timeLimitMinutes)] : []),
+      t.eduQuizAllowed(q.maxAttempts),
+      ...(q.maxGrade ? [t.eduQuizMaxGrade(q.maxGrade)] : []),
+    ];
+  }
+  private attemptLines(a: EduAttempt): string[] {
+    const t = this.t as Record<string, unknown>;
+    const state = t["eduAttempt" + a.state.charAt(0).toUpperCase() + a.state.slice(1)];
+    return [
+      ...(typeof state === "string" ? [state] : []),
+      ...(a.started !== undefined ? [this.eduNotificationDate(a.started)] : []),
+      ...(a.finished !== undefined ? [this.eduNotificationDate(a.finished)] : []),
+      ...(a.points !== undefined ? [this.t.eduQuizPoints(a.points)] : []),
+    ];
+  }
+  private feedbackLines(f: EduFeedback): string[] {
+    const t = this.t;
+    return [
+      ...(f.grade ? [t.eduFeedbackGrade(f.grade)] : []),
+      ...(f.comment ? [t.eduFeedbackComment(f.comment)] : []),
+      ...(f.attempt !== undefined && f.attempt > 0 ? [t.eduAttemptNo(f.attempt + 1)] : []),
+      ...(f.submittedAt !== undefined ? [t.eduSubmittedAt(this.eduNotificationDate(f.submittedAt))] : []),
+    ];
+  }
+
+  async downloadPostFile(postId: number, file: EduPostFile): Promise<void> {
+    const get = this.gateway.eduPostFile;
+    if (!get || this.eduOffline || this.eduDetailSaved || this.eduPostFileBusy) return;
+    const request = this.eduDetailRequest;
+    this.eduPostFileBusy = true;
+    this.eduPostFileError = false;
+    try {
+      const bytes = await get.call(this.gateway, this.eduDetailId, postId, file.index);
+      if (request !== this.eduDetailRequest) return;
+      this.showMaterial({ moduleId: 0, index: file.index, name: file.name, size: file.size, mime: "" }, bytes);
+    } catch {
+      if (request === this.eduDetailRequest) this.eduPostFileError = true;
+    } finally {
+      this.eduPostFileBusy = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -2745,7 +2903,7 @@ export class SchoolShell {
     const groups: {
       kind: EduDetail;
       title: string;
-      rows: { id: number; title: string; detail: string; canStart?: boolean }[];
+      rows: { id: number; title: string; detail: string; lines?: string[]; canStart?: boolean }[];
       error: boolean;
       loading: boolean;
       saved?: number;
@@ -2814,10 +2972,18 @@ export class SchoolShell {
             detail: this.eduText(row["intro"] ?? row["gradeformatted"]),
             canStart: row["cancreatediscussions"] === true,
           }));
+          if (group.kind === "quizzes")
+            group.rows = quizzes(data).map((q) => ({
+              id: q.id,
+              title: this.eduText(q.title),
+              detail: this.eduText(q.intro),
+              lines: this.quizLines(q),
+            }));
           this.eduCache?.save(this.eduAccount, "group", group.rows.map((row) => ({
             id: row.id,
             title: cacheEduText(row.title),
             detail: cacheEduText(row.detail),
+            ...(row.lines && { lines: row.lines.map(cacheEduText) }),
           })), key);
         } catch {
           if (request !== this.courseRequest) return;
@@ -2841,6 +3007,7 @@ export class SchoolShell {
     if (!keepStatus) this.eduForumStatus = undefined;
     const request = ++this.eduDetailRequest;
     this.eduDetailRows = [];
+    this.eduPostFileError = false;
     this.eduDetailError = false;
     this.eduDetailSaved = undefined;
     this.eduDetailBusy = true;
@@ -2897,11 +3064,39 @@ export class SchoolShell {
           .filter(Boolean)
           .join(" · "),
       }));
+      if (kind === "posts")
+        this.eduDetailRows.forEach((row, i) => {
+          const files = postFiles(rows[i]);
+          if (files.length) row.files = files;
+        });
+      if (kind === "submission") {
+        const feedback = submissionFeedback(data);
+        const state = this.t as Record<string, unknown>;
+        const label = state["eduState" + feedback.state.charAt(0).toUpperCase() + feedback.state.slice(1)];
+        this.eduDetailRows = [{
+          id: 0,
+          pinned: false,
+          canReply: false,
+          title: typeof label === "string" ? label : "-",
+          detail: "",
+          lines: this.feedbackLines(feedback).map((line) => this.eduText(line)),
+        }];
+      }
+      if (kind === "attempts")
+        this.eduDetailRows = quizAttempts(data).map((a) => ({
+          id: a.number,
+          pinned: false,
+          canReply: false,
+          title: this.t.eduAttemptNo(a.number),
+          detail: "",
+          lines: this.attemptLines(a),
+        }));
       this.eduCache?.save(this.eduAccount, "detail", this.eduDetailRows.map((row) => ({
         ...row,
         canReply: false,
         title: cacheEduText(row.title),
         detail: cacheEduText(row.detail),
+        ...(row.lines && { lines: row.lines.map(cacheEduText) }),
       })), key);
     } catch {
       if (request === this.eduDetailRequest) {

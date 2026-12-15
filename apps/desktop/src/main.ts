@@ -57,6 +57,10 @@ const gateway: SchoolGateway = {
     ),
   eduDetail: (kind: EduDetail, id: number) =>
     invoke<unknown>("edu_detail", { kind, id }),
+  eduPostFile: async (discussionId, postId, index) =>
+    new Uint8Array(
+      await invoke<ArrayBuffer>("edu_post_file", { discussionId, postId, index }),
+    ),
   eduPostForum: (post) => invoke<void>("edu_post_forum", { post }),
   eduNotifications: () => invoke<unknown>("edu_notifications"),
   eduMarkRead: (id) => invoke<void>("edu_mark_read", { id }),

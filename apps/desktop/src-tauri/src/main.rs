@@ -3,7 +3,7 @@ mod credential_vault;
 mod documents;
 mod eduvidual_vault;
 use schulpult_core::{
-    eduvidual::{EduvidualClient, ErrorKind as EduErrorKind},
+    eduvidual::{course_progress, post_attachment, strip_post_urls, EduvidualClient, ErrorKind as EduErrorKind},
     sync::profile_document_id,
     webuntis::{self, WebUntisClient},
 };
@@ -424,12 +424,16 @@ fn edu_courses(courses: &[Value]) -> Vec<Value> {
     courses
         .iter()
         .map(|x| {
-            school_item(
+            let mut item = school_item(
                 x,
                 &["fullname", "displayname", "shortname"],
                 &[],
                 &["summary"],
-            )
+            );
+            if let Some(progress) = course_progress(x.get("progress")) {
+                item["progress"] = json!(progress);
+            }
+            item
         })
         .collect()
 }
@@ -655,6 +659,7 @@ async fn edu_detail(
         "forums" => client.forums(&[id]).await,
         "discussions" => client.discussions(id, 50).await,
         "posts" => client.posts(id).await,
+        "calendar" => client.calendar().await,
         "quizzes" => client.quizzes(&[id]).await,
         "attempts" => client.quiz_attempts(id).await,
         "grades" => {
@@ -672,7 +677,33 @@ async fn edu_detail(
     if kind == "submission" {
         redact_file_urls(&mut result);
     }
+    if kind == "posts" {
+        strip_post_urls(&mut result);
+    }
     Ok(result)
+}
+
+#[tauri::command]
+async fn edu_post_file(
+    discussion_id: i64,
+    post_id: i64,
+    index: usize,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<tauri::ipc::Response, String> {
+    if discussion_id <= 0 || post_id <= 0 {
+        return Err("Ungueltige Kennung.".into());
+    }
+    let client = state.eduvidual.lock().await.clone().ok_or("Bitte zuerst Eduvidual verbinden.")?;
+    let posts = client.posts(discussion_id).await.map_err(safe_error)?;
+    let (url, size) = post_attachment(&posts, post_id, index).ok_or("Datei nicht gefunden.")?;
+    if size > MAX_MATERIAL_BYTES as i64 {
+        return Err("Datei ist zu groß.".into());
+    }
+    let bytes = client
+        .download_file_bounded(&url, MAX_MATERIAL_BYTES)
+        .await
+        .map_err(safe_error)?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 fn redact_file_urls(value: &mut Value) {
@@ -1419,6 +1450,7 @@ fn main() {
             edu_course_files,
             edu_file,
             edu_detail,
+            edu_post_file,
             edu_post_forum,
             edu_notifications,
             edu_mark_read,

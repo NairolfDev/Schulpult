@@ -1,5 +1,6 @@
 import { validAbsenceReport } from "../../../libs/ui/src/absence-validation.ts";
 import { MAX_MATERIAL_BYTES } from "../../../libs/ui/src/edu-files.ts";
+import { courseProgress, postAttachment, stripPostUrls } from "../../../libs/ui/src/edu-extras.ts";
 import { schoolProfileId } from "../../../libs/ui/src/profile-sync.ts";
 import type {
   AbsenceReport,
@@ -361,6 +362,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
             id,
             title: string(course["fullname"] ?? course["shortname"]),
             description: string(course["summary"]),
+            ...progressField(course["progress"]),
           });
         }
       }
@@ -434,7 +436,21 @@ export class BrowserSchoolGateway implements SchoolGateway {
   async eduDetail(kind: EduDetail, id: number): Promise<unknown> {
     const result = await this.eduFetch(kind, id);
     if (kind === "submission") redactFileUrls(result);
+    if (kind === "posts") stripPostUrls(result);
     return result;
+  }
+
+  async eduPostFile(discussionId: number, postId: number, index: number): Promise<Uint8Array> {
+    const token = this.eduToken;
+    if (!token) throw new SchoolRequestError("auth");
+    const file = postAttachment(await this.eduFetch("posts", discussionId), postId, index);
+    if (!file || file.size > MAX_MATERIAL_BYTES) throw new SchoolRequestError("input");
+    const response = await this.send(tokenFileUrl(file.url, token), { method: "GET" }, this.operations.signal);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (/json/i.test(response.headers.get("content-type") ?? "") && /"(?:exception|errorcode)"/.test(new TextDecoder().decode(bytes.subarray(0, 2000))))
+      throw new SchoolRequestError("response");
+    if (bytes.length > MAX_MATERIAL_BYTES) throw new SchoolRequestError("response");
+    return bytes;
   }
 
   // Internal only: the result may still contain file URLs.
@@ -458,6 +474,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
           "gradereport_user_get_grade_items",
           { courseid: id, userid: this.eduUserId },
         ],
+        calendar: ["core_calendar_get_calendar_upcoming_view", {}],
       };
     const call = calls[kind];
     if (!call || (kind === "grades" && !this.eduUserId))
@@ -1065,6 +1082,10 @@ function fileEditAllowed(assignment: Fields, last: Fields): boolean {
   const enabled = records(assignment["configs"]).some((c) => c["subtype"] === "assignsubmission" && c["plugin"] === "file" && c["name"] === "enabled" && String(c["value"]) === "1");
   const files = submissionFiles(last);
   return integer(assignment["submissiondrafts"]) === 1 && enabled && last["canedit"] === true && files !== null && files.length === 0;
+}
+function progressField(value: unknown): { progress?: number } {
+  const progress = courseProgress(value);
+  return progress === undefined ? {} : { progress };
 }
 function redactFileUrls(value: unknown): void {
   if (Array.isArray(value)) { value.forEach(redactFileUrls); return; }

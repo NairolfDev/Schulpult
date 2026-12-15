@@ -865,6 +865,30 @@
                 </button>
               </article>
             </section>
+            <section class="card edu-form" *ngIf="!selectedCourse">
+              <h2>{{ t.eduCalendar }}</h2>
+              <button
+                type="button"
+                class="text-button"
+                *ngIf="!eduOffline"
+                [disabled]="eduCalendarBusy"
+                (click)="loadEduCalendar()"
+              >
+                {{ eduCalendarBusy ? t.loading : t.refresh }}
+              </button>
+              <p *ngIf="eduCalendarSaved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
+              <p *ngIf="eduCalendarError" role="alert">{{ t.eduUnavailable }}</p>
+              <p *ngIf="!eduCalendarBusy && !eduCalendarError && !eduCalendar.length">
+                {{ t.eduEmpty }}
+              </p>
+              <article *ngFor="let event of eduCalendar">
+                <strong>{{ event.title || t.noTitle }}</strong>
+                <p>
+                  <time [attr.datetime]="event.at | date:'yyyy-MM-ddTHH:mm'">{{ eduNotificationDate(event.at) }}</time>
+                  <span *ngIf="event.course"> · {{ event.course }}</span>
+                </p>
+              </article>
+            </section>
             <section class="card edu-form sync-card" *ngIf="canSyncDocuments && !eduOffline">
               <button
                 type="button"
@@ -892,6 +916,10 @@
                     {{ course.title || t.noTitle }}
                   </button>
                   <p *ngIf="course.description">{{ course.description }}</p>
+                  <p *ngIf="course.progress !== undefined">
+                    <progress max="100" [value]="course.progress" [attr.aria-label]="t.eduProgress(course.progress)"></progress>
+                    {{ t.eduProgress(course.progress) }}
+                  </p>
                 </div>
               </article>
             </div>
@@ -920,6 +948,7 @@
                 <article *ngFor="let row of group.rows">
                   <strong>{{ row.title || t.noTitle }}</strong>
                   <p *ngIf="row.detail">{{ row.detail }}</p>
+                  <p *ngFor="let line of row.lines">{{ line }}</p>
                   <button
                     *ngIf="row.id && group.kind !== 'grades'"
                     type="button"
@@ -975,10 +1004,24 @@
                 <p *ngIf="eduDetailError" role="alert">
                   {{ t.eduUnavailable }}
                 </p>
+                <p *ngIf="eduPostFileError" role="alert">{{ t.eduAttachmentFailed }}</p>
                 <article *ngFor="let row of eduDetailRows">
                   <strong>{{ row.title || t.noTitle }}</strong>
                   <span *ngIf="row.pinned"> · {{ t.eduPinned }}</span>
                   <p *ngIf="row.detail">{{ row.detail }}</p>
+                  <p *ngFor="let line of row.lines">{{ line }}</p>
+                  <ng-container *ngIf="row.files?.length">
+                    <small>{{ t.eduAttachments }}</small>
+                    <button
+                      *ngFor="let file of row.files"
+                      type="button"
+                      class="text-button"
+                      [disabled]="eduPostFileBusy || eduOffline || !!eduDetailSaved"
+                      (click)="downloadPostFile(row.id, file)"
+                    >
+                      {{ file.name }} ({{ fileSize(file.size) }})
+                    </button>
+                  </ng-container>
                   <button
                     *ngIf="eduDetailKind === 'discussions' && row.id"
                     type="button"

@@ -20,6 +20,8 @@ export interface SchoolItem {
   deadline?: string | number | null;
   /** Messages: false while unread. Missing when the source does not tell. */
   isRead?: boolean;
+  /** Eduvidual courses: completion progress 0 to 100, when tracked. */
+  progress?: number;
 }
 
 /** Teacher, room or class of a lesson; `orgName` is the planned entry that was replaced. */
@@ -100,7 +102,9 @@ export type EduDetail =
   | "posts"
   | "quizzes"
   | "attempts"
-  | "grades";
+  | "grades"
+  /** Upcoming events of all courses; the id is ignored (pass 1). */
+  | "calendar";
 
 export interface EduFileAdd {
   name: string;
@@ -152,6 +156,8 @@ export interface SchoolGateway {
   eduCourseFiles?(courseId: number): Promise<EduMaterial[]>;
   /** Raw file content, at most 25 MiB. */
   eduFile?(courseId: number, moduleId: number, index: number): Promise<Uint8Array>;
+  /** Attachment of a forum post, at most 25 MiB. */
+  eduPostFile?(discussionId: number, postId: number, index: number): Promise<Uint8Array>;
   eduPostForum(post: EduForumPost): Promise<void>;
   eduNotifications(): Promise<unknown>;
   eduMarkRead(id: number): Promise<void>;

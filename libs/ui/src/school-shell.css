@@ -41,6 +41,7 @@ button:disabled {
 }
 .app {
   --accent: #2563eb;
+  accent-color: #2563eb;
   --bg: #f6f8fc;
   --panel: #fff;
   --line: #e6ebf2;
