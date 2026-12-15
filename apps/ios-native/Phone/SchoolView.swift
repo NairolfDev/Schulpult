@@ -27,6 +27,7 @@ struct SchoolView: View {
     @AppStorage("accentColor") private var accentColor = "blue"
     @AppStorage("compactDensity") private var compactDensity = false
     @AppStorage("mergeDoubleLessons") private var mergeDoubleLessons = true
+    @AppStorage("preferLongTeacherNames") private var longTeacherNames = false
     @AppStorage("dimPastLessons") private var dimPastLessons = true
     @AppStorage("timeAxisMode") private var timeAxisMode = "time"
     @AppStorage("showLegend") private var showLegend = true
@@ -267,7 +268,7 @@ struct SchoolView: View {
                             RoundedRectangle(cornerRadius: 2).fill(statusColor(lesson.code)).frame(width: 4)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(lesson.subject.isEmpty ? tr("Unterricht", "Lesson") : lesson.subject).font(.headline)
-                                let details = [lesson.room, lesson.teacher].filter { !$0.isEmpty }.joined(separator: " · ")
+                                let details = [lesson.room, DisplayOptions.teacher(lesson, long: longTeacherNames)].filter { !$0.isEmpty }.joined(separator: " · ")
                                 if !details.isEmpty { Text(details).font(.subheadline).foregroundStyle(.secondary) }
                                 if lesson.code == "cancelled" {
                                     Text(tr("Entfallen", "Cancelled")).font(.caption).foregroundStyle(statusColor(lesson.code))
@@ -832,7 +833,7 @@ struct SchoolView: View {
         let current = profileSyncGeneration
         let visible = currentLessons.filter { $0.date >= today }
         reminderLessons = visible
-        if syncToWatch { WatchPublisher.shared.publish(lessons: visible, language: resolvedLanguage) }
+        if syncToWatch { WatchPublisher.shared.publish(lessons: visible, language: resolvedLanguage, merge: mergeDoubleLessons) }
         watchRefresh = Task {
             guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: currentWeek),
                   let nextEnd = calendar.date(byAdding: .day, value: 6, to: nextWeek),
@@ -866,7 +867,7 @@ struct SchoolView: View {
                 exam: UntisModuleParser.nextWatchExam(reminderExams, from: today),
                 abs: reminderAbsences == nil ? nil : WatchAbsence(hours: summary.openHours, limit: absenceThresholdHours),
                 due: EduvidualDeadline.nextWatchDue(reminderDeadlines, at: Date(), calendar: calendar))
-            WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, extras: extras)
+            WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, extras: extras, merge: mergeDoubleLessons)
         }
     }
 

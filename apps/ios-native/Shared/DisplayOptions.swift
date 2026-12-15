@@ -29,7 +29,8 @@ enum DisplayOptions {
                 guard (0...maxGap).contains(gap), block.subject == lesson.subject, block.room == lesson.room,
                       block.teacher == lesson.teacher, block.code == lesson.code else { continue }
                 result[index] = SchoolLesson(id: block.id, date: block.date, startTime: block.startTime, endTime: lesson.endTime,
-                                             subject: block.subject, room: block.room, teacher: block.teacher, code: block.code)
+                                             subject: block.subject, room: block.room, teacher: block.teacher, code: block.code,
+                                             teacherLong: block.teacherLong)
                 merged = true
                 break
             }
@@ -50,4 +51,17 @@ enum DisplayOptions {
     static func isPast(_ lesson: SchoolLesson, today: Int, time: Int) -> Bool {
         lesson.date < today || (lesson.date == today && lesson.endTime <= time)
     }
+}
+
+extension DisplayOptions {
+    /// Lehrkraft der Stunde; mit `long` der Langname, falls vorhanden (Flutter `formatEntities`).
+    static func teacher(_ lesson: SchoolLesson, long: Bool) -> String {
+        long ? (lesson.teacherLong.flatMap { $0.isEmpty ? nil : $0 } ?? lesson.teacher) : lesson.teacher
+    }
+
+    /// Animationsfrei, wenn der App-Schalter `reduceMotion` oder die Systemeinstellung aktiv ist.
+    static func motionReduced(setting: Bool, system: Bool) -> Bool { setting || system }
+
+    /// Reines Schwarz nur im dunklen Modus mit `amoledDark`.
+    static func usesAmoled(setting: Bool, dark: Bool) -> Bool { setting && dark }
 }
