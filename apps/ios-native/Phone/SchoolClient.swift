@@ -222,6 +222,15 @@ actor SchoolClient {
         return try UntisGradeParser.collect(try await untisRequest(path: "/WebUntis/api/classreg/grade/gradeList", query: query))
     }
 
+    /// Fachkürzel und Langnamen der Schule (`getSubjects`); ohne Netz oder Berechtigung leer.
+    func untisSubjectNames() async -> [String: String] {
+        guard let login = login, let sessionID = sessionID else { return [:] }
+        let generation = untisGeneration
+        let reply = try? await rpc("getSubjects", params: [:], login: login, sessionID: sessionID)
+        guard generation == untisGeneration else { return [:] }
+        return MaterialIndex.longNames(from: reply?["result"])
+    }
+
     /// Posteingang (`rest/view/v1/messages`).
     func untisMessages() async throws -> [UntisMessage] {
         try UntisMessages.inbox(try await untisRequest(path: "/WebUntis/api/rest/view/v1/messages", query: []))

@@ -287,6 +287,10 @@ struct SchoolView: View {
                         MoodleNotificationsView(client: client, language: resolvedLanguage, cacheScope: courseCacheScope)
                             .id(courseCacheRevision)
                     }
+                    NavigationLink(tr("Materialien", "Materials")) {
+                        MaterialsView(courses: courses, knownSubjects: Array(Set(lessons.map(\.subject))), client: client, language: resolvedLanguage, cacheScope: courseCacheScope)
+                            .id(courseCacheRevision)
+                    }
                 }
                 Section(tr("Meine Kurse", "My courses")) {
                     if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }

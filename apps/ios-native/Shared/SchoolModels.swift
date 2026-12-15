@@ -31,6 +31,10 @@ struct SchoolCourseFile: Codable, Identifiable, Equatable {
     let name: String
     let size: Int
     let url: String
+    /// Unterordner in einem Ordner-Kurselement, z. B. `/Arbeitsblätter/`.
+    var path: String? = nil
+    /// Letzte Änderung auf dem Server (`timemodified`, Sekunden seit 1970).
+    var modified: Int? = nil
     var id: String { url }
 }
 
@@ -42,6 +46,12 @@ struct SchoolCourseActivity: Codable, Identifiable {
     /// Moodle-Abschlussstatus: 0 offen, 1 erledigt, 2 bestanden, 3 nicht bestanden.
     var state: Int? = nil
     var files: [SchoolCourseFile]? = nil
+    /// Moodle-Modulname: `resource`, `folder`, `url`, `assign`, …
+    var module: String? = nil
+    /// Seite der Aktivität auf Eduvidual (für den Browser, nie mit Token).
+    var pageURL: String? = nil
+    /// Ziel einer `url`-Aktivität.
+    var link: String? = nil
 }
 
 enum SchoolModels {
@@ -82,10 +92,13 @@ enum SchoolModels {
                 let files = (module["contents"] as? [[String: Any]] ?? []).compactMap { file -> SchoolCourseFile? in
                     guard (file["type"] as? String) == "file", let name = file["filename"] as? String, !name.isEmpty,
                           let url = file["fileurl"] as? String else { return nil }
-                    return SchoolCourseFile(name: name, size: (file["filesize"] as? Int) ?? 0, url: url)
+                    let path = (file["filepath"] as? String).flatMap { $0.isEmpty || $0 == "/" ? nil : $0 }
+                    return SchoolCourseFile(name: name, size: (file["filesize"] as? Int) ?? 0, url: url, path: path, modified: file["timemodified"] as? Int)
                 }
+                let link = (module["contents"] as? [[String: Any]] ?? []).first { ($0["type"] as? String) == "url" }?["fileurl"] as? String
                 return SchoolCourseActivity(id: id, name: name, tracking: module["completion"] as? Int, state: data?["state"] as? Int,
-                                            files: files.isEmpty ? nil : files)
+                                            files: files.isEmpty ? nil : files, module: module["modname"] as? String,
+                                            pageURL: module["url"] as? String, link: link)
             }
             return SchoolCourseSection(id: id, name: name, activities: activities)
         }
