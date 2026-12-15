@@ -634,6 +634,19 @@ actor SchoolClient {
         }
     }
 
+    /// Lädt eine Materialdatei eines Kurses (nur HTTPS zum Eduvidual-Host, Größenlimit, keine Weiterleitungen).
+    func downloadMaterial(_ file: SchoolCourseFile) async throws -> Data {
+        let generation = eduvidualGeneration
+        let token = try await currentEduvidualToken(generation: generation)
+        guard file.size <= MaterialStore.maxFileBytes, let url = EduvidualFileStatus.downloadURL(file.url, token: token) else { throw FileError.transferFailed }
+        let (data, response) = try await session.data(from: url)
+        let type = ((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        let failure = type.contains("json") && (String(data: data.prefix(400), encoding: .utf8) ?? "").contains("\"errorcode\"")
+        guard generation == eduvidualGeneration, let http = response as? HTTPURLResponse, http.statusCode == 200, !failure,
+              data.count <= MaterialStore.maxFileBytes else { throw FileError.transferFailed }
+        return data
+    }
+
     private func downloadSubmissionFile(_ file: EduvidualFileStatus.RemoteFile, token: String) async throws -> Data {
         guard file.size > 0, file.size <= EduvidualFileStatus.maxFileBytes,
               let url = EduvidualFileStatus.downloadURL(file.url, token: token) else { throw FileError.transferFailed }

@@ -272,6 +272,7 @@ struct SchoolView: View {
                         )
                     }
                     Button(tr("Jetzt abgleichen", "Sync now")) { Task { await refreshCourses() } }
+                    StorageRow(profile: eduvidualProfile, language: resolvedLanguage, revision: courseCacheRevision)
                     if courseCacheScope != nil {
                         Button(tr("Offline-Daten leeren", "Clear offline data")) { clearEduvidualCache() }
                     }
@@ -637,6 +638,7 @@ struct SchoolView: View {
         signingOut = wasActive
         do {
             try eduvidualCache.clear(profile: key)
+            try MaterialStore().clear(profile: key)
             try DraftKeyVault.store()?.clear(profile: key)
             try EduvidualVault.clear(profile: key)
             try CredentialVault.clear(profile: entry.id)
@@ -871,6 +873,7 @@ struct SchoolView: View {
     private func clearEduvidualCache() {
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
+            try MaterialStore().clear(profile: eduvidualProfile)
             courseCacheScope?.invalidate()
             if let account = linkedCourseUsername { courseCacheScope = .init(profile: eduvidualProfile, account: account) }
             courseCacheRevision += 1
@@ -888,6 +891,7 @@ struct SchoolView: View {
         defer { busy = false }
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
+            try MaterialStore().clear(profile: eduvidualProfile)
             try DraftKeyVault.store()?.clear(profile: eduvidualProfile)
             try EduvidualVault.clear(profile: eduvidualProfile)
             courseCacheScope?.invalidate()
@@ -1057,10 +1061,31 @@ private struct CourseContentsView: View {
             }
             if let sections {
                 if sections.isEmpty { Text(tr("Keine Kursinhalte gefunden.", "No course contents found.")).foregroundStyle(.secondary) }
+                let progress = CourseProgress(sections)
+                if progress.total > 0 {
+                    Section(tr("Fortschritt", "Progress")) {
+                        ProgressView(value: progress.fraction) {
+                            Text(tr("\(progress.done) von \(progress.total) Aktivitäten abgeschlossen", "\(progress.done) of \(progress.total) activities completed"))
+                        }.tint(Color(red: 0.145, green: 0.388, blue: 0.922))
+                    }
+                }
                 ForEach(sections) { section in
                     Section(section.name) {
                         if section.activities.isEmpty { Text(tr("Keine Aktivitäten.", "No activities.")).foregroundStyle(.secondary) }
-                        ForEach(section.activities) { activity in Text(activity.name) }
+                        ForEach(section.activities) { activity in
+                            HStack {
+                                Text(activity.name)
+                                if (activity.tracking ?? 0) > 0 {
+                                    Spacer()
+                                    Image(systemName: (1...3).contains(activity.state ?? 0) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle((1...3).contains(activity.state ?? 0) ? Color.green : Color.secondary)
+                                        .accessibilityLabel((1...3).contains(activity.state ?? 0) ? tr("Abgeschlossen", "Completed") : tr("Offen", "Open"))
+                                }
+                            }
+                            ForEach(activity.files ?? []) { file in
+                                MaterialFileRow(file: file, client: client, scope: cacheScope, language: language)
+                            }
+                        }
                     }
                 }
             }

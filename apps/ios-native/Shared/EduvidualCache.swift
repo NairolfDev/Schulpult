@@ -106,3 +106,15 @@ struct EduvidualCache {
         catch CocoaError.fileNoSuchFile { return }
     }
 }
+
+extension EduvidualCache {
+    /// Belegter Speicher des Zwischenspeichers (alle Profile oder eines).
+    func byteCount(profile key: String? = nil) -> Int {
+        MaterialStore.size(of: key.map { directory.appendingPathComponent($0, isDirectory: true) } ?? directory)
+    }
+
+    func clearAll() throws {
+        do { try FileManager.default.removeItem(at: directory) }
+        catch CocoaError.fileNoSuchFile { return }
+    }
+}
