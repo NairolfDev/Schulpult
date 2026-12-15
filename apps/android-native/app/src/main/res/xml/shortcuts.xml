@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="timetable" android:enabled="true" android:shortcutShortLabel="@string/shortcut_timetable" android:shortcutLongLabel="@string/shortcut_timetable">
+        <intent android:action="dev.nairolf.schulpult.nativepreview.OPEN_TIMETABLE" android:targetPackage="dev.nairolf.schulpult.nativepreview" android:targetClass="dev.nairolf.schulpult.nativepreview.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="planner" android:enabled="true" android:shortcutShortLabel="@string/shortcut_planner" android:shortcutLongLabel="@string/shortcut_planner">
+        <intent android:action="dev.nairolf.schulpult.nativepreview.OPEN_PLANNER" android:targetPackage="dev.nairolf.schulpult.nativepreview" android:targetClass="dev.nairolf.schulpult.nativepreview.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="absences" android:enabled="true" android:shortcutShortLabel="@string/shortcut_absences" android:shortcutLongLabel="@string/shortcut_absences">
+        <intent android:action="dev.nairolf.schulpult.nativepreview.OPEN_ABSENCES" android:targetPackage="dev.nairolf.schulpult.nativepreview" android:targetClass="dev.nairolf.schulpult.nativepreview.MainActivity" />
+    </shortcut>
+</shortcuts>

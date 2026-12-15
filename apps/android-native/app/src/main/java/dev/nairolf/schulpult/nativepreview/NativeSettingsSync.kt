@@ -1,0 +1,88 @@
+package dev.nairolf.schulpult.nativepreview
+
+import org.json.JSONObject
+
+/**
+ * Further Flutter settings in the shared `settings` document: reminder times, reminder switches, the four background-change
+ * types, the absence limit and deadline. Values are JSON text as in Flutter ("405", "true"). Device-only settings
+ * (calendarSync, syncToWatch, backgroundSyncEnabled ...) are never synced, like Flutter's SyncShape.deviceSettings.
+ * ponytail: remindNextLesson and liveLesson stay local, enabling them needs the notification permission flow.
+ */
+internal object NativeSettingsSync {
+    private enum class Kind { INT, BOOL }
+    private class Field(val name: String, val pref: String, val kind: Kind, val default: String, val range: IntRange = 0..0, val perProfile: Boolean = false, val notifies: Boolean = false)
+
+    private val fields = listOf(
+        Field("remindBriefingMinutes", "remindBriefingMinutes", Kind.INT, "405", 0..1439),
+        Field("remindEveningMinutes", "remindEveningMinutes", Kind.INT, "1080", 0..1439),
+        Field("remindExamDays", "remindExamDays", Kind.INT, "1", 1..7),
+        Field("remindNextLessonLead", "remindNextLessonLead", Kind.INT, "5", 2..15),
+        Field("absenceThresholdHours", "absenceThresholdHours", Kind.INT, "32", 1..500, perProfile = true),
+        Field("excuseDeadlineDays", "excuseDeadlineDays", Kind.INT, "7", 1..60, perProfile = true),
+        Field("remindBriefing", "plannerReminder_briefing", Kind.BOOL, "false", notifies = true),
+        Field("remindExams", "plannerReminder_exams", Kind.BOOL, "false", notifies = true),
+        Field("remindHomework", "plannerReminder_homework", Kind.BOOL, "false", notifies = true),
+        Field("remindTodos", "plannerReminder_todos", Kind.BOOL, "false", notifies = true),
+        Field("remindExcuse", "plannerReminder_excuse", Kind.BOOL, "false", notifies = true),
+        Field("notifyCancellations", "notifyCancellations", Kind.BOOL, "true"),
+        Field("notifySubstitutions", "notifySubstitutions", Kind.BOOL, "true"),
+        Field("notifyRoomChanges", "notifyRoomChanges", Kind.BOOL, "true"),
+        Field("notifyNewExams", "notifyNewExams", Kind.BOOL, "true"),
+    )
+
+    fun accepts(field: String) = fields.any { it.name == field }
+    private fun key(f: Field, profile: String?) = if (f.perProfile) profile?.let { "${f.pref}:$it" } else f.pref
+
+    private fun valid(f: Field, raw: String?): String? = when (f.kind) {
+        Kind.BOOL -> raw?.trim()?.takeIf { it == "true" || it == "false" }
+        Kind.INT -> raw?.trim()?.toIntOrNull()?.takeIf { it in f.range }?.toString()
+    }
+
+    /** Current local values as Flutter JSON text. Profile settings are left out without an active [profile]. */
+    fun local(prefs: Map<String, *>, profile: String?): Map<String, String> = fields.mapNotNull { f ->
+        val key = key(f, profile) ?: return@mapNotNull null
+        f.name to (valid(f, prefs[key]?.toString()) ?: f.default)
+    }.toMap()
+
+    /** Entries to send: a value that differs from the last known one counts as edited now; a first sighting loses against anything remote. */
+    fun prepare(local: Map<String, String>, known: Map<String, NativeProfileSync.Entry>, now: Long): Map<String, NativeProfileSync.Entry> =
+        local.mapValues { (name, value) ->
+            val old = known[name]
+            when {
+                old == null -> NativeProfileSync.Entry(0, value)
+                old.value != value -> NativeProfileSync.Entry(maxOf(now, old.timestamp + 1), value)
+                else -> old
+            }
+        }
+
+    class Result(val writes: Map<String, Any>, val entries: Map<String, NativeProfileSync.Entry>)
+
+    /**
+     * Preferences to write after a merge: only valid values that differ and won against what we sent.
+     * Switching a reminder on needs [canNotify] (notification permission); otherwise it stays off locally.
+     */
+    fun apply(merged: Map<String, NativeProfileSync.Entry>, sent: Map<String, NativeProfileSync.Entry>, local: Map<String, String>, profile: String?, canNotify: Boolean): Result {
+        val writes = mutableMapOf<String, Any>()
+        val entries = sent.toMutableMap()
+        for (f in fields) {
+            val prefKey = key(f, profile) ?: continue
+            val m = merged[f.name] ?: continue
+            val mine = sent[f.name]
+            if (mine != null && m == mine) continue
+            val value = valid(f, m.value) ?: continue
+            if (value == local[f.name]) { entries[f.name] = m; continue }
+            if (f.notifies && value == "true" && !canNotify) continue
+            writes[prefKey] = if (f.kind == Kind.BOOL) value.toBoolean() else value.toInt()
+            entries[f.name] = m
+        }
+        return Result(writes, entries)
+    }
+
+    fun encode(entries: Map<String, NativeProfileSync.Entry>): String =
+        JSONObject().also { out -> entries.forEach { (k, e) -> out.put(k, JSONObject().put("t", e.timestamp).put("v", e.value)) } }.toString()
+
+    fun decode(text: String?): Map<String, NativeProfileSync.Entry> = runCatching {
+        val json = JSONObject(text ?: return emptyMap())
+        json.keys().asSequence().filter(::accepts).associateWith { json.getJSONObject(it).let { e -> NativeProfileSync.Entry(e.getLong("t"), e.optString("v")) } }
+    }.getOrDefault(emptyMap())
+}

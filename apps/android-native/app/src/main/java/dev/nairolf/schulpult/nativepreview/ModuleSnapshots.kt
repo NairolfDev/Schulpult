@@ -47,7 +47,11 @@ internal object ModuleSnapshots {
         return MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
     fun activate(context: Context, c: Credentials) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("active", key(c)).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = key(c)
+        val changed = prefs.getString("active", null) != id
+        prefs.edit().putString("active", id).putString("activeProfile", NativeProfileSync.profileId(c.server, c.school, c.username)).apply()
+        if (changed) PlatformHooks.refreshWidgets(context) // widgets show the new profile's saved modules immediately
     }
     fun save(context: Context, c: Credentials, modules: Map<String, JSONArray?>) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -58,6 +62,12 @@ internal object ModuleSnapshots {
         edit.apply()
         PlatformHooks.refreshWidgets(context)
     }
+    /** The settings profile id (see [NativeProfileSync.profileId]) of the active profile, for per-profile settings read by widgets. */
+    fun activeProfile(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("activeProfile", null)
+    /** Saved module of exactly this profile, active or not. */
+    fun loadFor(context: Context, c: Credentials, name: String): JSONObject? = try {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("${key(c)}:$name", null)?.let(::JSONObject)
+    } catch (_: Exception) { null }
     fun load(context: Context, name: String): JSONObject? {
         return try {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

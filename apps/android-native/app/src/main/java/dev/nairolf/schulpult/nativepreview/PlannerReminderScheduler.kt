@@ -28,6 +28,7 @@ internal object PlannerReminderScheduler {
     /** Eduvidual reminders carry the assignment so a tap opens it directly. */
     const val EXTRA_ASSIGNMENT = "edu_assignment"
     const val EXTRA_COURSE = "edu_course"
+    const val EXTRA_EXPORT = "open_export"
     private const val ACTION = "dev.nairolf.schulpult.nativepreview.PLANNER_REMINDER"
     private const val CHANNEL = "units_planner_reminders"
     private const val TAG = "planner_reminder:"

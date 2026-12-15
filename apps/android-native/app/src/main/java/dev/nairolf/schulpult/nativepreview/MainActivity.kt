@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.nairolf.schulpult.nativepreview.platform.CalendarExport
+import dev.nairolf.schulpult.nativepreview.platform.DeviceCalendar
 import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,15 +57,17 @@ class MainActivity : ComponentActivity() {
     private var plannerRequest by mutableIntStateOf(0)
     private var plannerRequestedSection by mutableStateOf(SchoolSection.PLANNER)
     private var eduTarget by mutableStateOf<Pair<Long, Long>?>(null)
+    private var absenceExport by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++ // shortcut or tile on a cold start
         handlePlannerIntent(intent)
         val repository = SchoolRepository()
         val vault = CredentialVault(this)
         setContent {
             MaterialTheme(colorScheme = schulpultLightColors) {
-                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget) { eduTarget = null }
+                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget, { eduTarget = null }, absenceExport) { absenceExport = false }
             }
         }
     }
@@ -85,6 +88,7 @@ class MainActivity : ComponentActivity() {
         eduTarget = if (plannerRequestedSection == SchoolSection.COURSES) intent?.let { i ->
             (i.getLongExtra(PlannerReminderScheduler.EXTRA_COURSE, 0) to i.getLongExtra(PlannerReminderScheduler.EXTRA_ASSIGNMENT, 0)).takeIf { it.first > 0 && it.second > 0 }
         } else null
+        absenceExport = plannerRequestedSection == SchoolSection.ABSENCES && intent?.getBooleanExtra(PlannerReminderScheduler.EXTRA_EXPORT, false) == true
         plannerRequest++
     }
 }
@@ -100,7 +104,7 @@ private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, AB
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 @Composable
-private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection, eduTarget: Pair<Long, Long>?, onEduTargetOpened: () -> Unit) {
+private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection, eduTarget: Pair<Long, Long>?, onEduTargetOpened: () -> Unit, openAbsenceExport: Boolean = false, onAbsenceExportOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -118,8 +122,16 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
     var nextLessonReminders by remember { mutableStateOf(NextLessonReminderScheduler.enabled(context)) }
     var reminderRefresh by remember { mutableIntStateOf(0) }
+    var calendarSync by remember { mutableStateOf(DeviceCalendar.enabled(context) && DeviceCalendar.hasAccess(context)) }
+    val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val granted = grants.isNotEmpty() && grants.values.all { it }
+        DeviceCalendar.setEnabled(context, granted)
+        calendarSync = granted
+    }
     val plannerKeys = remember { listOf("briefing", "exams", "homework", "todos", "excuse", "edu") }
     var plannerEnabled by remember { mutableStateOf(plannerKeys.associateWith { preferences.getBoolean("plannerReminder_$it", false) }) }
+    val notifyKeys = remember { listOf("notifyCancellations", "notifySubstitutions", "notifyRoomChanges", "notifyNewExams") }
+    var notifyKinds by remember { mutableStateOf(notifyKeys.associateWith { preferences.getBoolean(it, true) }) }
     var briefingMinute by remember { mutableIntStateOf(preferences.getInt("remindBriefingMinutes", 405).coerceIn(0, 1439)) }
     var eveningMinute by remember { mutableIntStateOf(preferences.getInt("remindEveningMinutes", 1080).coerceIn(0, 1439)) }
     var examDays by remember { mutableIntStateOf(preferences.getInt("remindExamDays", 1).coerceIn(1, 7)) }
@@ -240,6 +252,26 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 val syncedLanguage = firebase.sync(sentLanguage)
                 if (language == sentLanguage) applyLanguage(syncedLanguage)
                 if (homeCards.applyMerged(firebase.syncProfile(user, "settings", homeCards.entries(), NativeHomeCards::accepts))) homeRevision++
+                val active = profile?.let { NativeProfileSync.profileId(it.server, it.school, it.username) }
+                val settingsLocal = NativeSettingsSync.local(preferences.all, active)
+                val settingsSent = NativeSettingsSync.prepare(settingsLocal, NativeSettingsSync.decode(preferences.getString("settingsSyncEntries", null)), System.currentTimeMillis())
+                val settingsMerged = firebase.syncProfile(user, "settings", settingsSent, NativeSettingsSync::accepts)
+                val canNotify = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val settingsResult = NativeSettingsSync.apply(settingsMerged, settingsSent, settingsLocal, active, canNotify)
+                preferences.edit().also { edit ->
+                    settingsResult.writes.forEach { (k, v) -> if (v is Boolean) edit.putBoolean(k, v) else edit.putInt(k, v as Int) }
+                    edit.putString("settingsSyncEntries", NativeSettingsSync.encode(settingsResult.entries))
+                }.apply()
+                if (settingsResult.writes.isNotEmpty()) {
+                    plannerEnabled = plannerKeys.associateWith { preferences.getBoolean("plannerReminder_$it", false) }
+                    briefingMinute = preferences.getInt("remindBriefingMinutes", 405).coerceIn(0, 1439)
+                    eveningMinute = preferences.getInt("remindEveningMinutes", 1080).coerceIn(0, 1439)
+                    examDays = preferences.getInt("remindExamDays", 1).coerceIn(1, 7)
+                    reminderLead = preferences.getInt("remindNextLessonLead", 5).takeIf { it in reminderLeadOptions } ?: reminderLead
+                    notifyKinds = notifyKeys.associateWith { preferences.getBoolean(it, true) }
+                    reminderRefresh++
+                    plannerRevision++
+                }
                 if (stores != null && activeSyncStores === stores && syncUid == user) {
                     val snapshot = stores.prepare()
                     val merged = firebase.syncProfile(user, stores.profileId, snapshot.entries)
@@ -347,6 +379,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         eduLoadedAt = null; eduStale = false; courses = null
         lessons = emptyList(); reminderLessons = emptyList(); cacheTime = null; loadFailed = false
         PlannerReminderScheduler.clear(context)
+        // The previous profile's lesson reminders, notification, widget timetable and watch copy must not outlive the switch.
+        NextLessonReminderScheduler.clear(context)
+        LessonNotification.clear(context)
+        PlatformHooks.clearTimetable(context)
+        scope.launch { try { PlatformHooks.clearWearTimetable(context) } catch (c: CancellationException) { throw c } catch (_: Exception) { /* no watch */ } }
         plannerScheduled = 0
         week = currentWeek()
         section = SchoolSection.HOME
@@ -365,6 +402,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             keepLogin = rememberLogin
             profile = credentials
             ModuleSnapshots.activate(context, credentials)
+            reminderRefresh++ // re-plan reminders for the new profile right away
             authenticated = true
             connected = true
             showCachedWeek(week)
@@ -519,6 +557,27 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
+    // Schulpult's own device calendar (only with the switch and the calendar permission); never blocks a refresh.
+    LaunchedEffect(calendarSync, authenticated, profile, busy, english, reminderRefresh, reminderLessons, courses, eduCacheScope) {
+        if (!calendarSync || !authenticated || busy || reminderLessons.isEmpty()) return@LaunchedEffect
+        val selected = profile ?: return@LaunchedEffect
+        val id = NativeProfileSync.profileId(selected.server, selected.school, selected.username)
+        val lessonsNow = reminderLessons
+        val edu = eduCacheScope?.let { saved ->
+            courses.orEmpty().flatMap { course ->
+                saved.activities(EduvidualList.ASSIGNMENTS, course.id)?.value.orEmpty().mapNotNull { item ->
+                    item.at?.let { WearExtras.Due(course.title, item.title, it, item.id, course.id) }
+                }
+            }
+        }.orEmpty()
+        val exams = ModuleSnapshots.load(context, "exams")?.optJSONArray("items")
+        val homework = ModuleSnapshots.load(context, "homework")?.optJSONArray("items")
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val wanted = CalendarSync.desired(Instant.now(), !english, lessonsNow, exams, homework, edu)
+            DeviceCalendar.sync(context, id, wanted, lessonsNow.map { it.date }.toSet(), !english)
+        }
+    }
+
     LaunchedEffect(section) { if (section != SchoolSection.COURSES && eduTarget != null) onEduTargetOpened() }
 
     LaunchedEffect(plannerRequest, busy) {
@@ -612,6 +671,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         plannerEnabled = plannerKeys.associateWith { false }
                         preferences.edit().also { edit -> plannerKeys.forEach { edit.remove("plannerReminder_$it") } }.apply()
                         PlatformHooks.cancelSync(context)
+                        DeviceCalendar.setEnabled(context, false)
+                        calendarSync = false
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) { DeviceCalendar.remove(context) }
                         ModuleSnapshots.clear(context)
                         PlatformHooks.clearTimetable(context)
                         background = false
@@ -716,7 +778,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 } else if (section == SchoolSection.MESSAGES) {
                     profile?.let { NativeMessagesScreen(repository, it, authenticated, english) }
                 } else if (section == SchoolSection.ABSENCES) {
-                    profile?.let { NativeAbsenceScreen(repository, it, authenticated, english) { plannerRevision++ } }
+                    profile?.let { NativeAbsenceScreen(repository, it, authenticated, english, openAbsenceExport, onAbsenceExportOpened) { plannerRevision++; requestSync() } }
                 } else if (section == SchoolSection.COURSES) {
                     if (!eduConnected) {
                         if (eduFailed) Text(
@@ -787,6 +849,19 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 }
                             })
                         }
+                        if (background) {
+                            val kindLabels = listOf(text("Entfall", "Cancellations"), text("Supplierungen", "Substitutions"), text("Raumänderungen", "Room changes"), text("Neue Prüfungen", "New exams"))
+                            notifyKeys.forEachIndexed { index, key ->
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(text("Benachrichtigen: ", "Notify: ") + kindLabels[index], Modifier.weight(1f))
+                                    Switch(checked = notifyKinds[key] == true, onCheckedChange = { enabled ->
+                                        preferences.edit().putBoolean(key, enabled).apply()
+                                        notifyKinds = notifyKinds + (key to enabled)
+                                        requestSync()
+                                    })
+                                }
+                            }
+                        }
                     }
                     cacheTime?.let { cachedAt ->
                         val stamp = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -850,7 +925,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     cache.clear(target)
                     eduCache.clear(target)
                     eduVault.clear(target)
-                    EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts")).clearScope(eduCache.profileKey(target))
+                    EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts"), keystoreDraftSealer()).clearScope(eduCache.profileKey(target))
                     vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(target)))
                     savedProfiles = vault.loadBook()
                     profileToRemove = null
@@ -929,6 +1004,20 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     if (connected) {
                         HorizontalDivider()
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text("Eigenen Kalender „Schulpult“ pflegen", "Keep a \"Schulpult\" calendar"), Modifier.weight(1f))
+                            Switch(checked = calendarSync, onCheckedChange = { enabled ->
+                                if (!enabled) {
+                                    DeviceCalendar.setEnabled(context, false)
+                                    scope.launch(kotlinx.coroutines.Dispatchers.IO) { DeviceCalendar.remove(context) }
+                                    calendarSync = false
+                                } else if (DeviceCalendar.hasAccess(context)) {
+                                    DeviceCalendar.setEnabled(context, true)
+                                    calendarSync = true
+                                } else calendarPermission.launch(DeviceCalendar.PERMISSIONS)
+                            })
+                        }
+                        Text(text("Prüfungen, Entfall, Supplierungen, Abgaben. Nur dieser eigene Kalender wird geändert; beim Ausschalten wird er gelöscht.", "Exams, cancellations, substitutions, due dates. Only this own calendar is changed; turning it off deletes it."), style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text("Vor der nächsten Stunde erinnern", "Remind me before class"), Modifier.weight(1f))
                             Switch(checked = nextLessonReminders, onCheckedChange = { enabled ->
                                 if (enabled && Build.VERSION.SDK_INT >= 33) {
@@ -946,7 +1035,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         selected = reminderLead == minutes,
                                         onClick = {
                                             reminderLead = minutes
-                                            preferences.edit().putInt("remindNextLessonLead", minutes).apply()
+                                            preferences.edit().putInt("remindNextLessonLead", minutes).apply(); requestSync()
                                         },
                                         label = { Text(text("$minutes Min.", "$minutes min")) },
                                     )
@@ -967,7 +1056,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         pendingPlannerPermission = key
                                         plannerPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
-                                        preferences.edit().putBoolean("plannerReminder_$key", enabled).apply()
+                                        preferences.edit().putBoolean("plannerReminder_$key", enabled).apply(); requestSync()
                                         if (!enabled) PlannerReminderScheduler.clear(context)
                                         plannerEnabled = plannerEnabled + (key to enabled)
                                     }
@@ -977,13 +1066,13 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         if (plannerEnabled["briefing"] == true) TextButton(onClick = {
                             chooseReminderTime(briefingMinute) { value ->
                                 briefingMinute = value
-                                preferences.edit().putInt("remindBriefingMinutes", value).apply()
+                                preferences.edit().putInt("remindBriefingMinutes", value).apply(); requestSync()
                             }
                         }) { Text(text("Morgenübersicht", "Morning briefing") + " · ${minuteTime(briefingMinute)}") }
                         if (plannerEnabled["homework"] == true || plannerEnabled["exams"] == true || plannerEnabled["excuse"] == true || plannerEnabled["edu"] == true) TextButton(onClick = {
                             chooseReminderTime(eveningMinute) { value ->
                                 eveningMinute = value
-                                preferences.edit().putInt("remindEveningMinutes", value).apply()
+                                preferences.edit().putInt("remindEveningMinutes", value).apply(); requestSync()
                             }
                         }) { Text(text("Erinnerungszeit am Abend", "Evening reminder time") + " · ${minuteTime(eveningMinute)}") }
                         if (plannerEnabled["exams"] == true) {
@@ -992,7 +1081,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 for (days in listOf(1, 2, 3, 5, 7)) {
                                     FilterChip(selected = examDays == days, onClick = {
                                         examDays = days
-                                        preferences.edit().putInt("remindExamDays", days).apply()
+                                        preferences.edit().putInt("remindExamDays", days).apply(); requestSync()
                                     }, label = { Text(if (days == 1) text("1 Tag", "1 day") else text("$days Tage", "$days days")) })
                                 }
                             }

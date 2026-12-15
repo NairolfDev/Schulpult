@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.widget.RemoteViews
 import dev.nairolf.schulpult.nativepreview.MainActivity
 import dev.nairolf.schulpult.nativepreview.ModuleSnapshots
+import dev.nairolf.schulpult.nativepreview.PlannerReminderScheduler
 import dev.nairolf.schulpult.nativepreview.R
 import org.json.JSONObject
 import java.time.LocalDate
@@ -65,23 +66,35 @@ class AgendaWidget : AppWidgetProvider() {
 class AbsenceWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val strings = localized(context)
-        val snapshot = ModuleSnapshots.load(context, "absences")
-        val rows = snapshot?.optJSONArray("items")
         val locale = strings.resources.configuration.locales[0]
         val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale)
-        val entries = if (rows == null) emptyList() else (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.map { row ->
-            val day = date(row.optInt("startDate"))?.format(dateFormat).orEmpty()
-            val rawStatus = row.opt("excuseStatus")
-            val status = (if (rawStatus is JSONObject) rawStatus.optString("name").ifBlank { rawStatus.optString("longname") } else if (rawStatus is String) rawStatus else "").ifBlank {
-                val key = if (row.has("isExcused")) "isExcused" else if (row.has("excused")) "excused" else ""
-                if (key.isEmpty()) "" else strings.getString(if (row.optBoolean(key)) R.string.widget_excused else R.string.widget_unexcused)
-            }
-            listOf(day, status, row.optString("reason").ifBlank { row.optString("reasonName") }).filter { it.isNotBlank() }.joinToString(" · ")
-        }.filter { it.isNotBlank() }
+        val ledger = ModuleSnapshots.load(context, "absence_ledger")
+        val basis = ModuleSnapshots.load(context, "absence_calendar")?.optJSONArray("items")?.optJSONObject(0)
+        val limit = ModuleSnapshots.activeProfile(context)
+            ?.let { context.getSharedPreferences("native_settings", Context.MODE_PRIVATE).getInt("absenceThresholdHours:$it", 32) } ?: 32
+        val summary = AbsenceWidgetModel.summary(ledger?.optJSONArray("items"), basis, limit, LocalDate.now())
         val view = shell(context, strings.getString(R.string.widget_absence_name))
-        view.setTextViewText(R.id.module_first, if (rows == null) strings.getString(R.string.widget_module_unavailable) else strings.getString(R.string.widget_absence_count, rows.length()))
-        view.setTextViewText(R.id.module_second, entries.joinToString("\n"))
-        view.setTextViewText(R.id.module_updated, updated(snapshot, strings))
+        if (summary == null) {
+            view.setTextViewText(R.id.module_first, strings.getString(R.string.widget_module_unavailable))
+            view.setTextViewText(R.id.module_second, "")
+        } else {
+            view.setTextViewText(R.id.module_first, listOfNotNull(
+                strings.getString(R.string.widget_absence_unexcused, summary.open, summary.limit),
+                strings.getString(R.string.widget_absence_excused_units, summary.excused),
+                strings.getString(R.string.widget_absence_unknown_units, summary.unknown).takeIf { summary.unknown > 0 },
+            ).joinToString("\n"))
+            view.setTextViewText(R.id.module_second, summary.openRows.take(5).joinToString("\n") {
+                val range = if (it.start == it.end) it.start.format(dateFormat) else "${it.start.format(dateFormat)} \u2013 ${it.end.format(dateFormat)}"
+                strings.getString(R.string.widget_absence_row, range, it.units)
+            })
+            // Print access: opens the absence screen with its export dialog (PDF / print) ready.
+            view.setViewVisibility(R.id.module_action, android.view.View.VISIBLE)
+            view.setTextViewText(R.id.module_action, strings.getString(R.string.widget_absence_print))
+            val intent = Intent(context, MainActivity::class.java).setAction(PlannerReminderScheduler.OPEN_ABSENCES)
+                .putExtra(PlannerReminderScheduler.EXTRA_EXPORT, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            view.setOnClickPendingIntent(R.id.module_action, PendingIntent.getActivity(context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
+        view.setTextViewText(R.id.module_updated, updated(ledger, strings))
         ids.forEach { manager.updateAppWidget(it, view) }
     }
 }

@@ -6,5 +6,6 @@
             <TextView android:id="@+id/module_second" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textColor="#FFFFFF" android:textSize="13sp" />
         </LinearLayout>
     </ScrollView>
+    <TextView android:id="@+id/module_action" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" android:paddingTop="6dp" android:paddingBottom="6dp" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
     <TextView android:id="@+id/module_updated" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#DBEAFE" android:textSize="11sp" />
 </LinearLayout>

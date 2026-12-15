@@ -17,7 +17,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
-internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Credentials, online: Boolean, english: Boolean, onChanged: () -> Unit) {
+internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Credentials, online: Boolean, english: Boolean, openExport: Boolean = false, onExportOpened: () -> Unit = {}, onChanged: () -> Unit) {
     val context = LocalContext.current
     val today = LocalDate.now()
     val preferences = remember(context) { context.getSharedPreferences("native_settings", Context.MODE_PRIVATE) }
@@ -37,6 +37,8 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
     var showSettings by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
+    // Widget shortcut "Print / Export": open the export dialog as soon as the saved entries are there.
+    LaunchedEffect(openExport, rows != null) { if (openExport && rows != null) { showExport = true; onExportOpened() } }
 
     LaunchedEffect(credentials, online, refresh) {
         if (!online) return@LaunchedEffect
@@ -147,6 +149,7 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                     limit = hours; deadlineDays = days
                     preferences.edit().putInt("absenceThresholdHours:$profile", limit).putInt("excuseDeadlineDays:$profile", deadlineDays).apply()
                     onChanged()
+                    PlatformHooks.refreshWidgets(context)
                     showSettings = false
                 }
             }) { Text(t("Speichern", "Save")) }

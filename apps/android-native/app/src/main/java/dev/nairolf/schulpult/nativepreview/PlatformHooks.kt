@@ -98,7 +98,9 @@ object PlatformHooks {
         if (!wearTransferEnabled(context)) return null
         val profile = NativeProfileSync.profileId(credentials.server, credentials.school, credentials.username)
         val limit = context.applicationContext.getSharedPreferences("native_settings", Context.MODE_PRIVATE).getInt("absenceThresholdHours:$profile", 32)
-        WearExtras.absenceFrom(repository.modules(today, absenceOnly = true), limit, today)
+        val modules = repository.modules(today, absenceOnly = true)
+        ModuleSnapshots.save(context, credentials, modules) // the absence widget reads the same ledger
+        WearExtras.absenceFrom(modules, limit, today)
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (_: Exception) { null }

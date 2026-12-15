@@ -48,8 +48,14 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 current.secret != credentials.secret || isStopped) return Result.success()
             val old = PlatformHooks.cachedTimetable(applicationContext)
             val changed = old != null && old.optJSONArray("days")?.toString() != snapshot.optJSONArray("days")?.toString()
+            val oldExams = ModuleSnapshots.loadFor(applicationContext, credentials, "exams")?.optJSONArray("items")
+            val settings = applicationContext.getSharedPreferences("native_settings", Context.MODE_PRIVATE)
+            val summary = ChangeSummary.diff(old, snapshot, oldExams, modules["exams"]).only(
+                settings.getBoolean("notifyCancellations", true), settings.getBoolean("notifySubstitutions", true),
+                settings.getBoolean("notifyRoomChanges", true), settings.getBoolean("notifyNewExams", true))
             try { PlatformHooks.publishTimetable(applicationContext, snapshot, PlatformHooks.buildWeeklyPayload(lessons)) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* widget was saved; watch can sync next time */ }
-            if (changed) notifyChanged()
+            // Only kinds the user left on notify; a change that matches none of them stays silent (the widget still updates).
+            if (!summary.isEmpty) notifyChanged(summary)
             val afterModules = vault.load()
             if (PlatformHooks.backgroundEnabled(applicationContext) && !isStopped && afterModules != null &&
                 afterModules.server == credentials.server && afterModules.school == credentials.school &&
@@ -59,14 +65,14 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         } catch (e: CancellationException) { throw e } catch (_: Exception) { Result.retry() }
     }
 
-    private fun notifyChanged() {
+    private fun notifyChanged(summary: ChangeSummary) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, applicationContext.getString(R.string.sync_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_sync)
-            .setContentTitle(applicationContext.getString(R.string.sync_changed_title))
-            .setContentText(applicationContext.getString(R.string.sync_changed_body))
+            .setContentTitle(applicationContext.getString(if (summary.exams > 0 && summary.cancelled + summary.changed + summary.extra + summary.rooms == 0) R.string.sync_news_title else R.string.sync_changed_title))
+            .setContentText(summary.text(PlatformHooks.wearLanguage(applicationContext) == "de").ifBlank { applicationContext.getString(R.string.sync_changed_body) })
             .setAutoCancel(true).build()
         manager.notify(7301, notification)
     }
