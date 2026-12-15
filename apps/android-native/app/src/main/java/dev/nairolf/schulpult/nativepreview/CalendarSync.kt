@@ -44,6 +44,22 @@ internal object CalendarSync {
     private fun date(value: Int): LocalDate? = runCatching { LocalDate.parse(value.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
     private fun ms(day: LocalDate, hhmm: Int, zone: ZoneId) = LocalDateTime.of(day, java.time.LocalTime.of(hhmm / 100, hhmm % 100)).atZone(zone).toInstant().toEpochMilli()
     private fun midnight(day: LocalDate, zone: ZoneId) = day.atStartOfDay(zone).toInstant().toEpochMilli()
+    private fun minutes(hhmm: Int) = hhmm / 100 * 60 + hhmm % 100
+
+    /** Joins back-to-back periods of the same lesson (gap up to [maxGapMinutes]) into one, like Flutter's mergeConsecutiveLessons. */
+    fun mergeConsecutive(lessons: List<Lesson>, maxGapMinutes: Int = 15): List<Lesson> {
+        val out = mutableListOf<Lesson>()
+        for (l in lessons.sortedWith(compareBy({ it.date }, { it.start }, { it.end }, { it.id }))) {
+            val i = out.indexOfLast { c ->
+                val gap = minutes(l.start) - minutes(c.end)
+                c.date == l.date && gap in 0..maxGapMinutes && c.subject == l.subject && c.longName == l.longName &&
+                    c.room == l.room && c.teacher == l.teacher && c.status == l.status
+            }
+            if (i >= 0) out[i] = out[i].copy(end = l.end) else out += l
+        }
+        return out
+    }
+
     private fun lines(vararg parts: String?) = parts.filter { !it.isNullOrBlank() }.joinToString("\n")
     private fun subjectOf(row: JSONObject): String = when (val v = row.opt("subject")) {
         is JSONObject -> v.optString("name").ifBlank { v.optString("longName") }
@@ -53,7 +69,7 @@ internal object CalendarSync {
 
     /**
      * Entries for exams, cancelled and changed lessons, a later school start, WebUntis homework and Eduvidual deadlines.
-     * Only entries that have not ended yet. ponytail: lessons are not merged to double periods; add when users ask.
+     * Only entries that have not ended yet. Back-to-back identical periods count as one lesson (double period), as in Flutter.
      */
     fun desired(
         now: Instant, de: Boolean, lessons: List<Lesson>, exams: JSONArray?, homework: JSONArray?, edu: List<WearExtras.Due>,
@@ -61,7 +77,7 @@ internal object CalendarSync {
     ): List<CalendarEntry> {
         val source = if (de) "Quelle" else "Source"
         val out = mutableListOf<CalendarEntry>()
-        val real = lessons.filter { it.status != "exam" && date(it.date) != null && it.end > it.start }
+        val real = mergeConsecutive(lessons.filter { it.status != "exam" && date(it.date) != null && it.end > it.start })
         for (l in real) {
             val cancelled = l.status == "cancelled"
             if (!cancelled && l.status != "changed") continue
