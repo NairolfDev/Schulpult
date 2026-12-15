@@ -850,6 +850,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     cache.clear(target)
                     eduCache.clear(target)
                     eduVault.clear(target)
+                    EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts")).clearScope(eduCache.profileKey(target))
                     vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(target)))
                     savedProfiles = vault.loadBook()
                     profileToRemove = null

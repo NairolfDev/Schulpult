@@ -26,7 +26,7 @@ internal class EduvidualCache(context: Context) {
 
     data class Snapshot<T>(val value: T, val at: Instant)
 
-    inner class Scope internal constructor(private val id: String) {
+    inner class Scope internal constructor(val id: String) {
         private var active = true
 
         fun invalidate() { active = false }
@@ -102,6 +102,7 @@ internal class EduvidualCache(context: Context) {
         return hash(fields.joinToString("") { "${it.length}:$it" })
     }
 
+    fun profileKey(profile: Credentials) = profileId(profile)
     fun scope(profile: Credentials, username: String) = Scope("${profileId(profile)}:${hash(username.trim())}")
 
     private fun key(): SecretKey {

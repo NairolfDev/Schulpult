@@ -106,7 +106,16 @@ internal fun EduvidualScreen(
         var socialFailed by remember { mutableStateOf(false) }
         BackHandler(enabled = page != null) { if (!writing) back() }
         var removed by remember { mutableStateOf(emptySet<String>()) }
-        var pending by remember { mutableStateOf(emptyList<EduFileAdd>()) }
+        val fileDrafts = remember { EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts")) }
+        // Files queued on this device (also offline) come back here; they are never sent without the user's save and confirmation.
+        val queuedFiles = remember(page, cache) { if (page?.assignment != null && cache != null) fileDrafts.load(cache.id, page.id) else emptyList() }
+        var pending by remember(page, cache) { mutableStateOf(queuedFiles) }
+        LaunchedEffect(pending) {
+            val current = page
+            if (cache != null && current?.assignment != null && pending !== queuedFiles) {
+                withContext(kotlinx.coroutines.Dispatchers.IO) { fileDrafts.save(cache.id, current.id, pending) }
+            }
+        }
         var replaceName by remember { mutableStateOf<String?>(null) }
         var confirmFiles by remember { mutableStateOf(false) }
         var filesNote by remember { mutableStateOf("") }
@@ -281,6 +290,18 @@ internal fun EduvidualScreen(
                     }
                     item {
                         val edit = editState
+                        if (cache != null && (edit == null || stale || failure != null)) {
+                            Text(t("Dateien vormerken", "Queue files"), style = MaterialTheme.typography.titleSmall)
+                            Text(t("Ohne Verbindung nur auf diesem Gerät vorgemerkt. Sie werden erst nach deiner Bestätigung als Entwurf gespeichert und nie automatisch abgegeben.", "Without a connection they are only queued on this device. They are saved as a draft only after you confirm, and never handed in automatically."), style = MaterialTheme.typography.bodySmall)
+                            pending.forEach { file ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${file.name} (${file.bytes.size} B)", Modifier.weight(1f))
+                                    TextButton(onClick = { pending = pending - file }) { Text(t("Entfernen", "Remove")) }
+                                }
+                            }
+                            if (filesNote.isNotBlank()) Text(filesNote)
+                            OutlinedButton(onClick = { replaceName = null; addPicker.launch(arrayOf("*/*")) }) { Text(t("Dateien vormerken", "Queue files")) }
+                        }
                         if (edit != null && !stale && failure == null) {
                             val changed = edit.textEnabled && draftText.trim() != plain(edit.html).trim()
                             if (edit.drafts && edit.textEnabled && edit.canEdit) {
