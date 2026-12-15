@@ -764,6 +764,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             stores.planner, english, syncedRevision, lessons,
                             exams = examRows, classbook = classbookRows, materials = materialRows,
                             subjectNames = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName },
+                            homework = remember(reminderRefresh, lessons) { ModuleSnapshots.load(context, "homework")?.optJSONArray("items") },
                         ) { plannerRevision++; requestSync() }
                     }
                 } else if (section == SchoolSection.GRADES) {

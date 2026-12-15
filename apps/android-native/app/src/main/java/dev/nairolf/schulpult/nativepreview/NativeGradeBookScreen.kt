@@ -15,7 +15,9 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 private fun categoryLabel(category: String, english: Boolean): String {
     val i = gradeCategories.indexOf(category).coerceAtLeast(0)
@@ -81,7 +83,10 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
         if (averages.isNotEmpty()) Text("${t("Gesamtschnitt", "Overall average")} · ${formatGrade(averages.average(), english)}")
         subjects.forEach { s ->
             val avg = NativeGradeMath.average(entries, s, store.weights(s), store.cutoffs(s))
+            val summary = NativeGradeStats.subject(entries, s, store.weights(s), store.cutoffs(s))
             Text("$s: ${avg?.let { formatGrade(it, english) } ?: "–"}", style = MaterialTheme.typography.titleMedium)
+            Text(listOfNotNull(t("${summary.graded} Noten", "${summary.graded} grades"), summary.pending.takeIf { it > 0 }?.let { t("$it offen", "$it pending") },
+                summary.rounded?.let { t("Fachnote $it", "Subject grade $it") }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             entries.filter { it.optString("subject") == s }.forEach { e ->
                 fun display(gradeKey: String, percentKey: String) = listOfNotNull(
                     NativeGradeMath.number(e, gradeKey)?.let { formatGrade(it, english) },
@@ -98,6 +103,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
                 } }
             }
         }
+        if (entries.isNotEmpty()) GradeStatsSection(entries, { store.cutoffs(it) }, english)
         if (subject.isNotEmpty()) {
             HorizontalDivider()
             Text(t("Zielnotenrechner", "Target grade calculator"), style = MaterialTheme.typography.titleLarge)
@@ -233,5 +239,53 @@ internal fun NativeGradePromptDialog(store: NativeGradeBookStore, lessons: List<
                 onSkip = { persist { store.upsert(NativeGradeImport.skip(prompt.entry)) } })
             if (failed) Text(if (english) "The change could not be saved." else "Die Änderung konnte nicht gespeichert werden.", color = MaterialTheme.colorScheme.error)
         }
+    }
+}
+
+/** Treffsicherheit, Abweichung, Fachgenauigkeit, letzte Vergleiche und Kategorie-Schnitte wie der Statistik-Tab in Flutter. */
+@Composable
+private fun GradeStatsSection(entries: List<JSONObject>, cutoffs: (String) -> List<Double>, english: Boolean) {
+    fun t(de: String, en: String) = if (english) en else de
+    val stats = remember(entries) { NativeGradeStats.selfAssessment(entries, cutoffs) }
+    val categories = remember(entries) { NativeGradeStats.categories(entries, cutoffs) }
+    fun one(v: Double) = String.format(if (english) Locale.UK else Locale.GERMANY, "%.1f", v)
+    HorizontalDivider()
+    Text(t("Statistik", "Statistics"), style = MaterialTheme.typography.titleLarge)
+    if (stats.isEmpty) {
+        Text(t("Noch keine Statistik", "No statistics yet"), style = MaterialTheme.typography.titleSmall)
+        Text(t("Sobald du Prüfungen eingeschätzt und das Ergebnis erhalten hast, siehst du hier, wie gut du dich einschätzt.", "Once you have rated exams and received the result, you will see how well you estimate yourself."), style = MaterialTheme.typography.bodySmall)
+    } else {
+        val n = stats.pairs.size
+        Text("${t("Treffsicherheit", "Accuracy")} · ${stats.accuracy.roundToInt()} % (${t(if (n == 1) "aus 1 Prüfung" else "aus $n Prüfungen", if (n == 1) "from 1 exam" else "from $n exams")})", style = MaterialTheme.typography.titleSmall)
+        Text("${t("Treffer (± 0,5)", "Hits (± 0.5)")} · ${(stats.hitRate * 100).roundToInt()} %")
+        Text("${t("Ø Abweichung", "Mean error")} · ${one(abs(stats.meanError))}")
+        Text(when {
+            abs(stats.meanError) < 0.05 -> t("Deine Einschätzungen sind im Schnitt genau richtig.", "Your estimates are right on average.")
+            stats.meanError > 0 -> t("Du schätzt dich im Schnitt um ${one(stats.meanError)} Noten zu schlecht ein.", "On average you rate yourself ${one(stats.meanError)} grades too low.")
+            else -> t("Du schätzt dich im Schnitt um ${one(-stats.meanError)} Noten zu gut ein.", "On average you rate yourself ${one(-stats.meanError)} grades too high.")
+        }, style = MaterialTheme.typography.bodySmall)
+        Text(t("Wie weit lagst du daneben?", "How far off were you?"), style = MaterialTheme.typography.titleSmall)
+        Text(t("Einschätzung minus Ergebnis, in Noten (← zu optimistisch, zu pessimistisch →)", "Estimate minus result, in grades (← too optimistic, too pessimistic →)"), style = MaterialTheme.typography.bodySmall)
+        val buckets = stats.buckets(); val max = buckets.max().coerceAtLeast(1)
+        buckets.forEachIndexed { i, count -> StatBar((i - 3).let { if (it > 0) "+$it" else "$it" }, count.toFloat() / max, count.toString()) }
+        Text(t("Genauigkeit pro Fach", "Accuracy per subject"), style = MaterialTheme.typography.titleSmall)
+        stats.perSubject.entries.sortedBy { it.value }.forEach { (subject, error) -> StatBar(subject, (1 - error / 2).toFloat().coerceIn(0.04f, 1f), t("Ø ${one(error)} daneben", "avg ${one(error)} off")) }
+        Text(t("Letzte Vergleiche", "Recent comparisons"), style = MaterialTheme.typography.titleSmall)
+        stats.pairs.takeLast(8).reversed().forEach { p ->
+            Text("${p.entry.optString("subject")} · ${p.entry.optString("title").ifBlank { categoryLabel(p.entry.optString("category"), english) }}: ${one(p.estimate)} → ${one(p.actual)}")
+        }
+    }
+    if (categories.size >= 2) {
+        Text(t("Schnitt je Kategorie", "Average per category"), style = MaterialTheme.typography.titleSmall)
+        categories.forEach { (category, mean, count) -> StatBar(categoryLabel(category, english), (1 - (mean - 1) / 4).toFloat().coerceIn(0.04f, 1f), "${one(mean)} ($count)") }
+    }
+}
+
+@Composable
+private fun StatBar(label: String, share: Float, value: String) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.width(96.dp), maxLines = 1, style = MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(progress = { share }, Modifier.weight(1f).height(8.dp), color = androidx.compose.ui.graphics.Color(0xFF2563EB))
+        Text(value, Modifier.widthIn(min = 56.dp), style = MaterialTheme.typography.bodySmall)
     }
 }
