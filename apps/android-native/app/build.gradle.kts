@@ -1,3 +1,4 @@
+import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -5,7 +6,21 @@ plugins {
 android {
     namespace = "dev.nairolf.schulpult.nativepreview"
     compileSdk = 36
-    defaultConfig { applicationId = "dev.nairolf.schulpult.nativepreview"; minSdk = 26; targetSdk = 36; versionCode = 1; versionName = "0.1.0" }
+    defaultConfig { applicationId = "dev.nairolf.schulpult"; minSdk = 26; targetSdk = 36; versionCode = 50000; versionName = "5.0.0-native.1" }
+    val keyProps = Properties()
+    val keyFile = rootProject.file("../../android/key.properties")
+    if (keyFile.exists()) keyFile.inputStream().use { keyProps.load(it) }
+    fun signing(p: String, env: String): String? = keyProps.getProperty(p) ?: System.getenv(env)
+    val releaseStore = signing("storeFile", "UNITS_KEYSTORE_PATH")
+    signingConfigs {
+        if (releaseStore != null) create("release") {
+            storeFile = file(releaseStore)
+            storePassword = signing("storePassword", "UNITS_KEYSTORE_PASSWORD")
+            keyAlias = signing("keyAlias", "UNITS_KEY_ALIAS")
+            keyPassword = signing("keyPassword", "UNITS_KEY_PASSWORD")
+        }
+    }
+    buildTypes { release { signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") } }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
