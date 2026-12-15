@@ -106,10 +106,17 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 - iOS ([#96](https://github.com/NairolfDev/Schulpult/pull/96)): Akzentfarbe, Dichte, Doppelstunden, Zeitachse, Legende, vergangene Stunden und Haptik wirken; Neuigkeiten offline.
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
-## Kleine Restpunkte (Code)
+## Runde 9 am 15. Dezember 2026 (Claude, gemergt in `native`)
 
-- Web: Notenverlauf- und Streudiagramm, Fehlzeiten-Ring und Filtertabelle, Planer-Feinabgleich mit Flutter.
-- Android und iOS: Planer, Noten und Fehlzeiten im Detail gegen Flutter abgleichen. iOS: Uhr bekommt noch unzusammengefasste Stunden; amoledDark, reduceMotion, lange Lehrernamen.
+- Web und Desktop ([#99](https://github.com/NairolfDev/Schulpult/pull/99)): Notenverlauf, Streudiagramm, letzte Vergleiche; Fehlzeiten-Ring, unentschuldigte Minuten, Filter Offen/Entschuldigt/Alle; Fachnotizen und Aufgabenreihenfolge wie Flutter.
+- Android ([#100](https://github.com/NairolfDev/Schulpult/pull/100)): Planer-Tab Hausübungen mit Abhaken; Notenstatistik wie Flutter; Fehlzeiten mit fünf Warnstufen und Fristen-Countdown.
+- iOS ([#98](https://github.com/NairolfDev/Schulpult/pull/98)): zusammengefasste Doppelstunden auf der Uhr, lange Lehrernamen, amoledDark und reduceMotion.
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
+## Kleine Restpunkte (Code, niedrige Priorität)
+
+- Web: Thema, Hausübung und Anhänge in den Stundendetails (lessonExtraInfo im Gateway).
+- Android: Prüfungen teilen und bewerten, Hero-Karte; Notendiagramme als echte Grafik; Fehlzeiten-Ring und Tagesdruck; Eduvidual-Abgaben in der Hausübungsliste.
 
 ## Web
 
