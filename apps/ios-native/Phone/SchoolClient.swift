@@ -222,6 +222,34 @@ actor SchoolClient {
         return try UntisGradeParser.collect(try await untisRequest(path: "/WebUntis/api/classreg/grade/gradeList", query: query))
     }
 
+    /// Fachkürzel und Langnamen der Schule (`getSubjects`); ohne Netz oder Berechtigung leer.
+    func untisSubjectNames() async -> [String: String] {
+        guard let login = login, let sessionID = sessionID else { return [:] }
+        let generation = untisGeneration
+        let reply = try? await rpc("getSubjects", params: [:], login: login, sessionID: sessionID)
+        guard generation == untisGeneration else { return [:] }
+        return MaterialIndex.longNames(from: reply?["result"])
+    }
+
+    /// Posteingang (`rest/view/v1/messages`).
+    func untisMessages() async throws -> [UntisMessage] {
+        try UntisMessages.inbox(try await untisRequest(path: "/WebUntis/api/rest/view/v1/messages", query: []))
+    }
+
+    /// Volltext und Anhänge; WebUntis markiert die Nachricht dabei serverseitig als gelesen.
+    func untisMessageDetail(_ message: UntisMessage) async throws -> UntisMessage {
+        guard message.id > 0 else { throw ClientError.requestFailed }
+        return try UntisMessages.opened(try await untisRequest(path: "/WebUntis/api/rest/view/v1/messages/\(message.id)", query: []), message)
+    }
+
+    /// Webseite von WebUntis (z. B. für Anhänge ohne Adresse); nur HTTPS auf dem angemeldeten Server.
+    func untisWebURL(fragment: String) -> URL? {
+        guard let login, let base = try? endpoint(login), var parts = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        parts.path = "/WebUntis/"
+        parts.fragment = fragment
+        return parts.url
+    }
+
     /// Meldet eine Abwesenheit; 403 und 405 gelten als fehlende Berechtigung.
     func reportAbsence(_ report: AbsenceReport) async throws {
         guard report.isValid else { throw ClientError.requestFailed }
