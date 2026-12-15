@@ -85,28 +85,32 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 - iOS ([#87](https://github.com/NairolfDev/Schulpult/pull/87)): Mehrprofilverwaltung, Prüfungsfragen über den ganzen Stundenplan, Kursfortschritt und Materialdateien, Speicherverwaltung, Suche über Nachrichten und Materialien.
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
+## Runde 6 am 15. Dezember 2026 (Claude, gemergt in `native`)
+
+- Web und Desktop ([#91](https://github.com/NairolfDev/Schulpult/pull/91)): Eduvidual-Kalender, Kursfortschritt, volles Feedback, Quizdetails und Forenanhänge; Startkarte „Heute an der Schule“; Desktop-Profilwechsel über den Schlüsselbund; Menü je Plattform; Erinnerungen über 14 Tage. Schul- und Schülerdaten der Entschuldigung bleiben lokal (Flutter synct sie nicht).
+- Android ([#90](https://github.com/NairolfDev/Schulpult/pull/90)): Mehrprofilverwaltung, Speicherverwaltung, Unterlagen nach Fach, Erinnerung öffnet die einzelne Abgabe, Offline-Warteschlange für Dateientwürfe.
+- iOS ([#89](https://github.com/NairolfDev/Schulpult/pull/89)): WebUntis-Nachrichten, Materialien nach Fach mit Ordnern und Links, EventKit-Kalender, Startseite mit Startkarten, weitere Erinnerungseinstellungen im Sync.
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
 ## Web
 
-- [ ] Download von Kursdateien und behaltenen Dateien gegen echtes Eduvidual prüfen (CORS). Gesamtgrenze für den Offline-Speicher. Vollständiges Feedback, Quizdetails und Browserstart, Kalender, Kursfortschritt und Forenanhänge ergänzen.
+- [ ] Download von Kursdateien und behaltenen Dateien gegen echtes Eduvidual prüfen (CORS). Forenanhänge im Browser hängen an CORS.
 - [ ] Wiederanmeldung, Widerruf und manuelles Leeren des Caches gemäß Browser-Speichergrenzen vervollständigen.
-- [ ] Erinnerungen über Wochengrenzen und bei geschlossener App.
-- [ ] Oberfläche für die weiteren gesyncten Einstellungen und Startkarten (Nachrichten, Fehlzeiten, Ferien, Eduvidual …). Schul- und Schülerdaten der Entschuldigung syncen. Austausch mit Flutter prüfen.
-- [ ] Startkarte „Heute an der Schule“, Profilwechsel ohne erneutes Passwort und Browser-Erinnerungen ergänzen.
+- [ ] Erinnerungen bei geschlossener App.
+- [ ] Austausch der Einstellungen mit Flutter prüfen.
 
 ## Desktop für Windows, macOS und Linux
 
 - [ ] Die gemeinsamen Web-Funktionen für Planer, Noten, Fehlzeiten, Suche und Einstellungen vervollständigen.
 - [ ] Kalender, Offline-Details und Speicherverwaltung ergänzen. Unterlagenordner mit Größenlimit, Intervall und plattformspezifischen Standardpfaden prüfen. Anmeldung und Widerruf mit den jeweiligen System-Schlüsselbünden abnehmen.
-- [ ] Plattformspezifisches Menü (Über, Fenster), systemgerechte Erinnerungen und Kalenderintegration. Updatehinweis vergleicht gegen Flutter-Releases (Vorschau 0.1.0 meldet immer ein Update): eigene Versionierung festlegen. Menü und Kürzel auf echten Fenstern prüfen. Windows-Infobereich und Autostart im Betrieb prüfen.
+- [ ] Kalenderintegration. Releases mit Präfix `native-` für den Updatehinweis anlegen, sobald ausgeliefert wird. Menü, Kürzel und Schlüsselbund-Profilwechsel auf echten Systemen prüfen. Windows-Infobereich und Autostart im Betrieb prüfen.
 
 ## Android
 
-- [ ] Kalender, Materialdateien und Speicherverwaltung ergänzen. Offline-Warteschlange für Dateientwürfe. Erinnerungs-Tipp öffnet bisher den Bereich, nicht die einzelne Abgabe.
-- [ ] Unterlagen nach Fach gruppieren.
+- [ ] Kalenderintegration (CalendarContract). Vorgemerkte Dateientwürfe verschlüsseln. Erinnerungen nach Profilwechsel sofort neu planen.
 - [ ] Das Fehlzeitenwidget braucht Unterrichtseinheiten und den Druckzugang.
 - [ ] Wiederaufbau nach Neustart und Zustellung der Erinnerungen auf einem Gerät prüfen. Hintergrundänderungen nach Ereignistyp unterscheiden. Schnelleinstellungen und App-Kurzaktionen vervollständigen.
 - [ ] Gerätesync für verbleibende Einstellungen und Startkarten ausbauen und den Austausch von Einstellungen, Noten und Planerdaten mit Flutter prüfen.
-- [ ] Mehrprofilverwaltung, Speicherverwaltung und Kalenderintegration ergänzen.
 
 ## Wear OS
 
@@ -114,11 +118,10 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 
 ## iOS
 
-- [ ] Kalender ergänzen.
-- [ ] Nachrichten öffnen und lesen. Materialien nach Fach gruppieren, Ordner- und Linkinhalte.
+- [ ] Kalenderabgleich im Hintergrund. Startkarte Neuigkeiten mit Daten (newsWidgetData). Suche über WebUntis-Nachrichten.
 - [ ] Fehlzeiten: PDF-Layout und Drucken auf dem Gerät prüfen.
 - [ ] Lokale Zustellung der Morgenübersicht auf dem Gerät abnehmen.
-- [ ] Gerätesync für weitere Einstellungen; Startseite und Kalender vervollständigen; Suche um Nachrichten und Materialien erweitern. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
+- [ ] Gerätesync für weitere Einstellungen. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
 
 ## watchOS
 
