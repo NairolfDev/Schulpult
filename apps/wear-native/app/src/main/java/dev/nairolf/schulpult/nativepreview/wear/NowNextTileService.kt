@@ -88,7 +88,8 @@ class NowNextTileService : TileService() {
             current != null -> {
                 column.addContent(label(texts.now, ACCENT))
                 column.addContent(title(current.label))
-                column.addContent(detail(listOf(current.room, texts.until(payload.time(current.end)))))
+                column.addContent(detail(listOf(current.room, current.teacher)))
+                column.addContent(detail(listOf(texts.minutesLeft(kotlin.math.ceil((current.end - time) / 60_000.0).toInt())), SECONDARY, 12f))
                 if (next != null) {
                     column.addContent(gap(10f))
                     column.addContent(label(texts.then, SECONDARY))
@@ -157,12 +158,34 @@ class NowNextTileService : TileService() {
                     )
                     .build(),
             )
+            .addContent(card(content))
+            .build()
+
+    /** Dunkle, abgerundete Karte wie die JETZT-Karte der Uhr-App. */
+    private fun card(content: LayoutElementBuilders.LayoutElement) =
+        LayoutElementBuilders.Box.Builder()
+            .setWidth(expand())
+            .setModifiers(
+                ModifiersBuilders.Modifiers.Builder()
+                    .setBackground(
+                        ModifiersBuilders.Background.Builder()
+                            .setColor(argb(SURFACE))
+                            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(22f)).build())
+                            .build(),
+                    )
+                    .setBorder(ModifiersBuilders.Border.Builder().setWidth(dp(1f)).setColor(argb(BORDER)).build())
+                    .setPadding(
+                        ModifiersBuilders.Padding.Builder()
+                            .setAll(dp(10f)).build(),
+                    )
+                    .build(),
+            )
             .addContent(content)
             .build()
 
     private fun label(text: String, color: Int) = text(text, color, 12f, bold = true)
 
-    private fun title(text: String) = text(text, PRIMARY, 20f, bold = true, maxLines = 2)
+    private fun title(text: String) = text(text, PRIMARY, 22f, bold = true, maxLines = 2)
 
     private fun detail(
         parts: List<String>,
@@ -212,7 +235,9 @@ class NowNextTileService : TileService() {
         private const val MAX_ENTRIES = 24
 
         // The watch app's colors (lib/src/theme.dart).
-        private const val ACCENT = 0xFF2563EB.toInt()
+        private const val ACCENT = 0xFF93C5FD.toInt()
+        private const val SURFACE = 0xFF161A26.toInt()
+        private const val BORDER = 0x592563EB
         private const val PRIMARY = 0xFFF2F3F8.toInt()
         private const val SECONDARY = 0xFFA2A8BA.toInt()
     }

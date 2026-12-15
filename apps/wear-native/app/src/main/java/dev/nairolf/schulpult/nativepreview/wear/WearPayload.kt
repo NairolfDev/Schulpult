@@ -103,6 +103,10 @@ class WearPayload(
         const val LINK = "phone_connected"
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
+        /** Uhrzeit für die Kopfzeile. */
+        fun clock(now: Long, @Suppress("UNUSED_PARAMETER") language: String, zone: ZoneId = ZoneId.systemDefault()): String =
+            Instant.ofEpochMilli(now).atZone(zone).toLocalTime().format(TIME)
+
         /** Phone connection as last seen via NodeClient; null if never checked. */
         fun phoneConnected(context: Context): Boolean? =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).takeIf { it.contains(LINK) }?.getBoolean(LINK, false)
@@ -220,6 +224,16 @@ class WearTexts(language: String) {
         WearStatus.STALE -> staleShort
         WearStatus.PHONE_OFFLINE -> phoneOfflineShort
         WearStatus.TRANSFER_OFF -> transferOff
+    }
+    val cancelled get() = if (de) "Entfall" else "Cancelled"
+    val exam get() = if (de) "Prüfung" else "Exam"
+    val changed get() = if (de) "Geändert" else "Changed"
+    val extra get() = if (de) "Zusatzstunde" else "Extra lesson"
+    val absenceShort get() = if (de) "Fehlstunden" else "Absences"
+    fun minutesLeft(m: Int) = if (de) "noch $m min" else "$m min left"
+    fun inMinutes(m: Int): String {
+        val t = if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60} min"
+        return if (de) "in $t" else "in $t"
     }
     val stale get() = if (de) "Gespeicherter Stand. Öffne Schulpult am Handy zum Aktualisieren." else "Saved snapshot. Open Schulpult on your phone to refresh."
 
