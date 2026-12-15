@@ -27,9 +27,21 @@ struct SchoolCourseSection: Codable, Identifiable {
     let activities: [SchoolCourseActivity]
 }
 
+struct SchoolCourseFile: Codable, Identifiable, Equatable {
+    let name: String
+    let size: Int
+    let url: String
+    var id: String { url }
+}
+
 struct SchoolCourseActivity: Codable, Identifiable {
     let id: Int
     let name: String
+    /// Moodle-Abschlussverfolgung: 0 keine, 1 manuell, 2 automatisch. Optional, damit ältere Zwischenspeicher lesbar bleiben.
+    var tracking: Int? = nil
+    /// Moodle-Abschlussstatus: 0 offen, 1 erledigt, 2 bestanden, 3 nicht bestanden.
+    var state: Int? = nil
+    var files: [SchoolCourseFile]? = nil
 }
 
 enum SchoolModels {
@@ -66,7 +78,14 @@ enum SchoolModels {
                   let modules = row["modules"] as? [[String: Any]] else { throw ParseError.invalidResponse }
             let activities = try modules.map { module in
                 guard let id = module["id"] as? Int, let name = module["name"] as? String else { throw ParseError.invalidResponse }
-                return SchoolCourseActivity(id: id, name: name)
+                let data = module["completiondata"] as? [String: Any]
+                let files = (module["contents"] as? [[String: Any]] ?? []).compactMap { file -> SchoolCourseFile? in
+                    guard (file["type"] as? String) == "file", let name = file["filename"] as? String, !name.isEmpty,
+                          let url = file["fileurl"] as? String else { return nil }
+                    return SchoolCourseFile(name: name, size: (file["filesize"] as? Int) ?? 0, url: url)
+                }
+                return SchoolCourseActivity(id: id, name: name, tracking: module["completion"] as? Int, state: data?["state"] as? Int,
+                                            files: files.isEmpty ? nil : files)
             }
             return SchoolCourseSection(id: id, name: name, activities: activities)
         }

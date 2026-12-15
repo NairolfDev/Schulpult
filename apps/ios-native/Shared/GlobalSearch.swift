@@ -2,10 +2,10 @@ import Foundation
 
 /// Gruppen der globalen Suche in Anzeigereihenfolge (lib/core/services/search_index.dart, soweit Daten auf dem Gerät liegen).
 enum SearchKind: Int, CaseIterable {
-    case todo, exam, homework, course, subject, note, grade
+    case todo, exam, homework, course, subject, note, grade, message, material
     func title(_ language: String) -> String {
-        let de = ["Aufgaben", "Prüfungen", "Hausaufgaben", "Kurse", "Fächer", "Notizen", "Noten"]
-        let en = ["Tasks", "Exams", "Homework", "Courses", "Subjects", "Notes", "Grades"]
+        let de = ["Aufgaben", "Prüfungen", "Hausaufgaben", "Kurse", "Fächer", "Notizen", "Noten", "Nachrichten", "Materialien"]
+        let en = ["Tasks", "Exams", "Homework", "Courses", "Subjects", "Notes", "Grades", "Messages", "Materials"]
         return (language == "en" ? en : de)[rawValue]
     }
 }
@@ -18,6 +18,13 @@ struct SearchHit: Identifiable, Equatable {
     let id: String
 }
 
+/// Materialdatei eines Kurses für die Suche (aus dem Offline-Stand der Kursinhalte).
+struct SearchMaterial: Equatable {
+    let course: String
+    let activity: String
+    let file: SchoolCourseFile
+}
+
 struct SearchSources {
     var todos: [PlannerTask] = []
     var exams: [UntisModuleItem] = []
@@ -26,6 +33,8 @@ struct SearchSources {
     var lessons: [SchoolLesson] = []
     var notes: [String: String] = [:]
     var grades: [GradeEntry] = []
+    var messages: [MoodleNotification] = []
+    var materials: [SearchMaterial] = []
 }
 
 enum SearchIndex {
@@ -85,6 +94,14 @@ enum SearchIndex {
         for grade in sources.grades {
             add(.grade, grade.id, title: [grade.subject, grade.title].filter { !$0.isEmpty }.joined(separator: " · "),
                 subtitle: grade.category.rawValue, fields: [grade.title, grade.subject, grade.subjectLongName])
+        }
+        for message in sources.messages {
+            add(.message, String(message.id), title: message.subject.isEmpty ? message.text : message.subject, subtitle: message.subject.isEmpty ? "" : message.text,
+                fields: [message.subject, message.text], bonus: message.read ? 0 : 5)
+        }
+        for material in sources.materials {
+            add(.material, material.file.url, title: material.file.name, subtitle: [material.course, material.activity].filter { !$0.isEmpty }.joined(separator: " · "),
+                fields: [material.file.name, material.activity, material.course])
         }
         var perGroup: [SearchKind: Int] = [:]
         return hits.sorted { ($0.score, $1.id) > ($1.score, $0.id) }.filter { hit in

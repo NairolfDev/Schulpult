@@ -31,3 +31,20 @@ final class GlobalSearchTests: XCTestCase {
         XCTAssertTrue(SearchIndex.search("   ", sources, today: 0).isEmpty)
     }
 }
+
+final class MessageMaterialSearchTests: XCTestCase {
+    func testFindsMessagesAndMaterials() {
+        let unread = MoodleNotification(id: 1, subject: "Neue Aufgabe", text: "Abgabe Mathe bis Freitag", created: nil, read: false)
+        let read = MoodleNotification(id: 2, subject: "Forum", text: "Mathe Hinweis", created: nil, read: true)
+        let file = SchoolCourseFile(name: "Mathe Skript.pdf", size: 10, url: "https://www.eduvidual.at/pluginfile.php/1/skript.pdf")
+        let sources = SearchSources(messages: [read, unread], materials: [SearchMaterial(course: "AM 3A", activity: "Woche 1", file: file)])
+        let hits = SearchIndex.search("mathe", sources, today: 0)
+        XCTAssertEqual(Set(hits.filter { $0.kind == .message }.map(\.title)), ["Neue Aufgabe", "Forum"])
+        let material = hits.first { $0.kind == .material }
+        XCTAssertEqual(material?.title, "Mathe Skript.pdf")
+        XCTAssertEqual(material?.subtitle, "AM 3A · Woche 1")
+        XCTAssertEqual(SearchKind.allCases.count, 9)
+        XCTAssertEqual(SearchKind.material.title("en"), "Materials")
+        XCTAssertTrue(SearchIndex.search("woche", sources, today: 0).contains { $0.kind == .material })
+    }
+}

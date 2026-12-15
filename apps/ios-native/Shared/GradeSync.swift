@@ -208,6 +208,18 @@ extension GradeBook {
         return result.sorted { (PlannerDates.date($0.entry.date) ?? .distantPast) < (PlannerDates.date($1.entry.date) ?? .distantPast) }
     }
 
+    /// Zeitraum (yyyymmdd), dessen Stunden für Ergebnisfragen nötig sind: vom frühesten Eintrag, der auf sein Ergebnis wartet, bis heute.
+    /// Nil, wenn nichts wartet. Höchstens ein Jahr zurück.
+    func resultPromptRange(now: Date, calendar: Calendar = .current) -> (from: Int, through: Int)? {
+        guard let first = entries.filter({ $0.status == "awaitingResult" }).compactMap({ PlannerDates.date($0.date) }).min() else { return nil }
+        let floor = calendar.date(byAdding: .day, value: -365, to: now) ?? first
+        func number(_ date: Date) -> Int {
+            let c = calendar.dateComponents([.year, .month, .day], from: date)
+            return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+        }
+        return (number(max(first, floor)), number(now))
+    }
+
     /// Entfernt einen Eintrag; bei Prüfungen merkt sich das Buch die Id, damit sie nicht wieder angelegt wird.
     func removing(ids: Set<String>) -> GradeBook {
         var next = self
@@ -216,5 +228,25 @@ extension GradeBook {
         }
         next.entries.removeAll { ids.contains($0.id) }
         return next
+    }
+}
+
+enum DayRange {
+    /// Teilt einen Zeitraum (yyyymmdd, beide Grenzen eingeschlossen) in Abschnitte von höchstens `days` Tagen.
+    static func chunks(from: Int, through: Int, days: Int = 35, calendar: Calendar = .current) -> [(from: Int, through: Int)] {
+        func date(_ n: Int) -> Date? { calendar.date(from: DateComponents(year: n / 10000, month: n / 100 % 100, day: n % 100)) }
+        func number(_ d: Date) -> Int {
+            let c = calendar.dateComponents([.year, .month, .day], from: d)
+            return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+        }
+        guard days > 0, var start = date(from), let end = date(through), start <= end else { return [] }
+        var result: [(Int, Int)] = []
+        while start <= end {
+            let last = min(calendar.date(byAdding: .day, value: days - 1, to: start) ?? end, end)
+            result.append((number(start), number(last)))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: last) else { break }
+            start = next
+        }
+        return result
     }
 }

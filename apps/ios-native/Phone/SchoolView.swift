@@ -53,6 +53,11 @@ struct SchoolView: View {
     private let eduvidualCache = EduvidualCache()
     private var eduvidualProfile: String { EduvidualCache.profileKey(server: server, school: school, username: username) }
     @State private var restored = false
+    @State private var registry = ProfileRegistry()
+    @State private var addingProfile = false
+    @State private var removeCandidate: ProfileEntry?
+    private let registryStore = ProfileRegistryStore()
+    private var activeProfileId: String { ProfileSync.profileId(server: server, school: school, user: username) }
     @State private var client = SchoolClient()
     @State private var settingsSync = FirebaseLanguageClient()
     @State private var syncEmail = ""
@@ -66,6 +71,8 @@ struct SchoolView: View {
     @State private var profileSyncRevision = 0
     @State private var watchRefresh: Task<Void, Never>?
     @State private var reminderLessons: [SchoolLesson] = []
+    /// Vergangene Stunden seit der ältesten offenen Prüfung (für Ergebnisfragen), nicht nur die letzten zwei Wochen.
+    @State private var promptLessons: [SchoolLesson] = []
     @State private var schoolReminderStatus: PlannerReminderScheduler.Result?
     @State private var reminderExams: [UntisModuleItem] = []
     @State private var reminderHomework: [UntisModuleItem] = []
@@ -89,16 +96,14 @@ struct SchoolView: View {
             guard !restored else { return }
             restored = true
             do {
-                if let login = try CredentialVault.load() {
-                    server = login.server
-                    school = login.school
-                    username = login.username
-                    remember = true
-                    signedIn = true
-                    PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
-                    let eduvidual = prepareEduvidualRestore()
-                    await loadWeek()
-                    await restoreEduvidual(eduvidual)
+                var stored = registryStore.load()
+                if let legacy = try CredentialVault.migrateLegacy() {
+                    stored.upsert(server: legacy.server, school: legacy.school, username: legacy.username)
+                    registryStore.save(stored)
+                }
+                registry = stored
+                if let entry = stored.active, try CredentialVault.load(profile: entry.id) != nil {
+                    await openStored(entry, syncSettings: false)
                 }
             } catch { self.error = tr("Anmeldung konnte nicht geladen werden.", "Could not load the saved sign-in.") }
         }
@@ -152,6 +157,11 @@ struct SchoolView: View {
                 languageSyncSection
             }
             .navigationTitle(tr("Willkommen", "Welcome"))
+            .toolbar {
+                if addingProfile && registry.active != nil {
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Abbrechen", "Cancel")) { Task { await cancelAddingProfile() } } }
+                }
+            }
             .sheet(isPresented: $showQRScanner) {
                 QRScannerView(language: resolvedLanguage) { qrLink = $0 }
             }
@@ -168,7 +178,7 @@ struct SchoolView: View {
                 .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }.tag(2)
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
-                            profileRevision: profileSyncRevision, lessons: lessons + reminderLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
+                            profileRevision: profileSyncRevision, lessons: lessons + reminderLessons + promptLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
             }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }.tag(3)
             NavigationStack { settingsView }
                 .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }.tag(4)
@@ -230,7 +240,7 @@ struct SchoolView: View {
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Suche", "Search")) } }
         .sheet(isPresented: $showSearch) {
             GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage, exams: reminderExams,
-                             homeworks: reminderHomework, courses: courses, lessons: lessons) { tab = $0 }
+                             homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope) { tab = $0 }
         }
         .sheet(item: $notesLesson) { lesson in
             LessonNotesView(lesson: lesson, server: server, school: school, username: username, language: resolvedLanguage) { Task { await syncLanguage() } }
@@ -262,6 +272,7 @@ struct SchoolView: View {
                         )
                     }
                     Button(tr("Jetzt abgleichen", "Sync now")) { Task { await refreshCourses() } }
+                    StorageRow(profile: eduvidualProfile, language: resolvedLanguage, revision: courseCacheRevision)
                     if courseCacheScope != nil {
                         Button(tr("Offline-Daten leeren", "Clear offline data")) { clearEduvidualCache() }
                     }
@@ -300,8 +311,28 @@ struct SchoolView: View {
             Section(tr("Konto", "Account")) {
                 LabeledContent(tr("Schule", "School"), value: school)
                 LabeledContent(tr("Benutzername", "Username"), value: username)
-                Button(tr("Abmelden", "Sign out"), role: .destructive) { Task { await signOut() } }
-                    .disabled(busy)
+                Button(tr("Profil entfernen", "Remove profile"), role: .destructive) {
+                    removeCandidate = ProfileEntry(id: activeProfileId, server: server, school: school, username: username)
+                }.disabled(busy)
+            }
+            Section(tr("Profile", "Profiles")) {
+                ForEach(registry.entries) { entry in
+                    Button { Task { await switchProfile(entry) } } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(entry.username)
+                                Text(entry.school).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if entry.id == activeProfileId { Image(systemName: "checkmark").foregroundStyle(teal) }
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                    .swipeActions { Button(tr("Entfernen", "Remove"), role: .destructive) { removeCandidate = entry } }
+                }
+                Button { Task { await startAddingProfile() } } label: {
+                    Label(tr("Profil hinzufügen", "Add profile"), systemImage: "plus")
+                }.disabled(busy)
             }
             languagePicker
             languageSyncSection
@@ -317,6 +348,10 @@ struct SchoolView: View {
             }
             timetableReminderSettings
         }.navigationTitle(tr("Einstellungen", "Settings"))
+        .confirmationDialog(tr("Profil mit allen Offline-Daten entfernen?", "Remove this profile and its offline data?"),
+                            isPresented: Binding(get: { removeCandidate != nil }, set: { if !$0 { removeCandidate = nil } }), titleVisibility: .visible, presenting: removeCandidate) { entry in
+            Button(tr("Profil entfernen", "Remove profile"), role: .destructive) { Task { await removeProfile(entry) } }
+        }
     }
 
     private var timetableReminderSettings: some View {
@@ -516,7 +551,15 @@ struct SchoolView: View {
             let login = useQR ? try UntisQR.parse(qrLink) : SchoolLogin(server: server.trimmingCharacters(in: .whitespacesAndNewlines), school: school.trimmingCharacters(in: .whitespacesAndNewlines), username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
             try await client.signIn(login)
             server = login.server; school = login.school; username = login.username
-            if remember { try CredentialVault.save(login) } else { try CredentialVault.clear() }
+            if remember {
+                try CredentialVault.save(login)
+                registry.upsert(server: login.server, school: login.school, username: login.username)
+            } else {
+                try CredentialVault.clear(profile: CredentialVault.id(login))
+                registry.remove(CredentialVault.id(login))
+            }
+            registryStore.save(registry)
+            addingProfile = false
             connected = true
             signedIn = true
             profileSyncGeneration = UUID()
@@ -531,35 +574,86 @@ struct SchoolView: View {
         }
     }
 
-    private func signOut() async {
-        guard !busy else { return }
-        busy = true
-        signingOut = true
-        defer { busy = false; signingOut = false }
-        do {
-            try eduvidualCache.clear(profile: eduvidualProfile)
-            try DraftKeyVault.store()?.clear(profile: eduvidualProfile)
-            try EduvidualVault.clear(profile: eduvidualProfile)
-            try CredentialVault.clear()
-        }
-        catch {
-            self.error = tr("Anmeldung konnte nicht entfernt werden.", "Could not remove the saved sign-in.")
-            return
-        }
-        timetableCache.clear(server: server, school: school, username: username)
-        courseCacheScope?.invalidate()
+    /// Beendet die laufende Sitzung, ohne gespeicherte Daten zu löschen (Wechsel, Hinzufügen).
+    private func endSession() async {
         profileSyncGeneration = UUID()
         watchRefresh?.cancel()
-        reminderLessons = []
+        courseCacheScope?.invalidate()
+        reminderLessons = []; promptLessons = []
         schoolReminderStatus = nil
         reminderExams = []; reminderHomework = []; reminderAbsences = nil; reminderDeadlines = []
-        await PlannerReminderScheduler.shared.clear(profile: eduvidualProfile)
         await client.signOut()
         connected = false; cachedAt = nil
         WatchPublisher.shared.clear(language: resolvedLanguage)
         signedIn = false; password = ""
         lessons = []; error = nil
         resetEduvidualView()
+    }
+
+    /// Öffnet ein gespeichertes Profil; das Passwort kommt erst beim Laden aus dem Schlüsselbund.
+    private func openStored(_ entry: ProfileEntry, syncSettings: Bool) async {
+        server = entry.server; school = entry.school; username = entry.username
+        remember = true
+        error = nil
+        profileSyncGeneration = UUID()
+        signedIn = true
+        PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
+        let eduvidual = prepareEduvidualRestore()
+        await loadWeek()
+        await restoreEduvidual(eduvidual)
+        if syncSettings, syncConnected { await syncLanguage() }
+    }
+
+    private func switchProfile(_ entry: ProfileEntry) async {
+        guard !busy, entry.id != activeProfileId else { return }
+        guard (try? CredentialVault.load(profile: entry.id)) != nil else {
+            error = tr("Zugangsdaten für dieses Profil fehlen.", "Credentials for this profile are missing.")
+            return
+        }
+        await endSession()
+        registry.activate(entry.id)
+        registryStore.save(registry)
+        await openStored(entry, syncSettings: true)
+    }
+
+    private func startAddingProfile() async {
+        guard !busy else { return }
+        await endSession()
+        server = ""; school = ""; username = ""; useQR = false
+        remember = true
+        addingProfile = true
+    }
+
+    private func cancelAddingProfile() async {
+        addingProfile = false
+        if let entry = registry.active { await openStored(entry, syncSettings: false) }
+    }
+
+    /// Löscht genau dieses Profil (Schlüsselbund, Caches, Erinnerungen) und wechselt ggf. zum nächsten.
+    private func removeProfile(_ entry: ProfileEntry) async {
+        guard !busy else { return }
+        let wasActive = entry.id == activeProfileId
+        let key = EduvidualCache.profileKey(server: entry.server, school: entry.school, username: entry.username)
+        busy = true
+        signingOut = wasActive
+        do {
+            try eduvidualCache.clear(profile: key)
+            try MaterialStore().clear(profile: key)
+            try DraftKeyVault.store()?.clear(profile: key)
+            try EduvidualVault.clear(profile: key)
+            try CredentialVault.clear(profile: entry.id)
+        } catch {
+            self.error = tr("Anmeldung konnte nicht entfernt werden.", "Could not remove the saved sign-in.")
+            busy = false; signingOut = false
+            return
+        }
+        timetableCache.clear(server: entry.server, school: entry.school, username: entry.username)
+        await PlannerReminderScheduler.shared.clear(profile: key)
+        registry.remove(entry.id)
+        registryStore.save(registry)
+        if wasActive { await endSession() }
+        busy = false; signingOut = false
+        if wasActive, let next = registry.active { await openStored(next, syncSettings: true) }
     }
 
     private func loadWeek() async {
@@ -571,7 +665,7 @@ struct SchoolView: View {
         defer { busy = false }
         do {
             if !connected {
-                guard let login = try CredentialVault.load() else { throw SchoolClient.ClientError.notSignedIn }
+                guard let login = try CredentialVault.load(profile: activeProfileId) else { throw SchoolClient.ClientError.notSignedIn }
                 try await client.signIn(login)
                 connected = true
             }
@@ -616,6 +710,7 @@ struct SchoolView: View {
             guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
             if let exams { reminderExams = exams }
             if pastExams != nil || released != nil { importGrades(exams: pastExams ?? [], grades: released ?? []) }
+            await loadPromptLessons()
             if let homework { reminderHomework = homework }
             if let absences { reminderAbsences = absences }
             if let deadlines { reminderDeadlines = deadlines }
@@ -629,6 +724,20 @@ struct SchoolView: View {
                 due: EduvidualDeadline.nextWatchDue(reminderDeadlines, at: Date(), calendar: calendar))
             WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, extras: extras)
         }
+    }
+
+    /// Lädt den Stundenplan seit der ältesten Prüfung, die auf ihr Ergebnis wartet, in Abschnitten (ganzer Stundenplan statt zwei Wochen).
+    private func loadPromptLessons() async {
+        let current = profileSyncGeneration
+        guard let book = try? GradeBookStore().load(server: server, school: school, username: username),
+              let range = book.resultPromptRange(now: .now) else { promptLessons = []; return }
+        var all: [SchoolLesson] = []
+        for part in DayRange.chunks(from: range.from, through: range.through) {
+            guard let lessons = try? await client.timetable(from: part.from, through: part.through) else { continue }
+            all += lessons
+        }
+        guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
+        promptLessons = all
     }
 
     /// Legt Einträge für beendete Prüfungen an und füllt freigegebene Noten ein (wie Flutter `_updateGradeBookFromSync`).
@@ -764,6 +873,7 @@ struct SchoolView: View {
     private func clearEduvidualCache() {
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
+            try MaterialStore().clear(profile: eduvidualProfile)
             courseCacheScope?.invalidate()
             if let account = linkedCourseUsername { courseCacheScope = .init(profile: eduvidualProfile, account: account) }
             courseCacheRevision += 1
@@ -781,6 +891,7 @@ struct SchoolView: View {
         defer { busy = false }
         do {
             try eduvidualCache.clear(profile: eduvidualProfile)
+            try MaterialStore().clear(profile: eduvidualProfile)
             try DraftKeyVault.store()?.clear(profile: eduvidualProfile)
             try EduvidualVault.clear(profile: eduvidualProfile)
             courseCacheScope?.invalidate()
@@ -950,10 +1061,31 @@ private struct CourseContentsView: View {
             }
             if let sections {
                 if sections.isEmpty { Text(tr("Keine Kursinhalte gefunden.", "No course contents found.")).foregroundStyle(.secondary) }
+                let progress = CourseProgress(sections)
+                if progress.total > 0 {
+                    Section(tr("Fortschritt", "Progress")) {
+                        ProgressView(value: progress.fraction) {
+                            Text(tr("\(progress.done) von \(progress.total) Aktivitäten abgeschlossen", "\(progress.done) of \(progress.total) activities completed"))
+                        }.tint(Color(red: 0.145, green: 0.388, blue: 0.922))
+                    }
+                }
                 ForEach(sections) { section in
                     Section(section.name) {
                         if section.activities.isEmpty { Text(tr("Keine Aktivitäten.", "No activities.")).foregroundStyle(.secondary) }
-                        ForEach(section.activities) { activity in Text(activity.name) }
+                        ForEach(section.activities) { activity in
+                            HStack {
+                                Text(activity.name)
+                                if (activity.tracking ?? 0) > 0 {
+                                    Spacer()
+                                    Image(systemName: (1...3).contains(activity.state ?? 0) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle((1...3).contains(activity.state ?? 0) ? Color.green : Color.secondary)
+                                        .accessibilityLabel((1...3).contains(activity.state ?? 0) ? tr("Abgeschlossen", "Completed") : tr("Offen", "Open"))
+                                }
+                            }
+                            ForEach(activity.files ?? []) { file in
+                                MaterialFileRow(file: file, client: client, scope: cacheScope, language: language)
+                            }
+                        }
                     }
                 }
             }
