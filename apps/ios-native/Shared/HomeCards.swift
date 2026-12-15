@@ -79,6 +79,9 @@ struct HomeInput {
     var deadlines: [EduvidualDeadline] = []
     var school = SchoolCalendar()
     var messages: [UntisMessage] = []
+    var news: [UntisNewsItem] = []
+    /// Tag (yyyymmdd), für den `news` geladen wurde; nur die Neuigkeiten von heute werden gezeigt (wie Flutter `todayNews`).
+    var newsDay = 0
 }
 
 enum HomeContent {
@@ -155,7 +158,12 @@ enum HomeContent {
             let head = unread == 0 ? (en ? "No unread messages" : "Keine ungelesenen Nachrichten") : (en ? "\(unread) unread" : "\(unread) ungelesen")
             return [head] + (newest.map { [$0.subject.isEmpty ? "–" : $0.subject] } ?? [])
         case .news:
-            return []
+            guard input.newsDay == today else { return [] }
+            return input.news.prefix(3).flatMap { item -> [String] in
+                let subject = item.subject.trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = UntisMessages.plainText(item.text)
+                return [subject == card.title(language) ? "" : subject, text].filter { !$0.isEmpty }
+            }
         }
     }
 }

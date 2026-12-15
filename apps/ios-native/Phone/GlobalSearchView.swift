@@ -12,17 +12,20 @@ struct GlobalSearchView: View {
     let courses: [SchoolCourse]
     let lessons: [SchoolLesson]
     let scope: EduvidualCache.Scope?
+    let client: SchoolClient
+    let keepOffline: Bool
     /// Tab-Index: 0 Stundenplan, 1 Kurse, 2 WebUntis, 3 Planer.
     let open: (Int) -> Void
     @State private var query = ""
     @State private var planner = PlannerData()
     @State private var book = GradeBook()
     @State private var messages: [MoodleNotification] = []
+    @State private var untisMessages: [UntisMessage] = []
     @State private var materials: [SearchMaterial] = []
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     private var sources: SearchSources {
         SearchSources(todos: planner.todos, exams: exams, homeworks: homeworks, courses: courses, lessons: lessons, notes: planner.notes, grades: book.entries,
-                      messages: messages, materials: materials)
+                      messages: messages, materials: materials, untisMessages: untisMessages)
     }
     private func tab(_ kind: SearchKind) -> Int {
         switch kind {
@@ -44,7 +47,7 @@ struct GlobalSearchView: View {
                 ForEach(groups, id: \.0) { kind, hits in
                     Section(kind.title(language)) {
                         ForEach(hits) { hit in
-                            Button { dismiss(); open(tab(kind)) } label: {
+                            Button { dismiss(); open(hit.isUntisMessage ? 2 : tab(kind)) } label: {
                                 VStack(alignment: .leading) {
                                     Text(hit.title).foregroundStyle(.primary)
                                     if !hit.subtitle.isEmpty { Text(hit.subtitle).font(.caption).foregroundStyle(.secondary) }
@@ -68,6 +71,9 @@ struct GlobalSearchView: View {
                         }
                     }
                 }
+                if keepOffline, let snapshot = TimetableCache().loadMessages(server: server, school: school, username: username) { untisMessages = snapshot.messages }
+                // Nur die Liste des Posteingangs: das Öffnen einer Nachricht würde sie auf dem Server als gelesen markieren.
+                if let fresh = try? await client.untisMessages() { untisMessages = UntisMessages.merge(fresh: fresh, previous: untisMessages) }
             }
         }
     }

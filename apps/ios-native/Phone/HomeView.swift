@@ -15,6 +15,8 @@ struct HomeView: View {
     @AppStorage("homeHiddenCards") private var hiddenText = ""
     @State private var school = SchoolCalendar()
     @State private var messages: [UntisMessage] = []
+    @State private var news: [UntisNewsItem] = []
+    @State private var newsDay = 0
     private let cache = TimetableCache()
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
@@ -26,6 +28,8 @@ struct HomeView: View {
         var data = input
         data.school = school
         data.messages = messages
+        data.news = news
+        data.newsDay = newsDay
         let now = Date()
         return cards.map { ($0, HomeContent.lines($0, data, now: now, language: language)) }.filter { !$0.1.isEmpty }
     }
@@ -83,6 +87,8 @@ struct HomeView: View {
             messages = snapshot.messages
         }
         school = await client.untisSchoolCalendar()
+        let day = AbsenceStats.number(Date(), .current)
+        if let items = try? await client.untisNews(day: day) { news = items; newsDay = day }
         if let fresh = try? await client.untisMessages() {
             messages = UntisMessages.merge(fresh: fresh, previous: messages)
         }
