@@ -2,7 +2,7 @@ import { bootstrapApplication } from "@angular/platform-browser";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { SCHOOL_GATEWAY, SchoolShell } from "@schulpult/ui";
+import { SCHOOL_GATEWAY, SchoolShell, lessonRange } from "@schulpult/ui";
 import type {
   AbsenceReport,
   AbsenceContext,
@@ -16,6 +16,7 @@ import type {
   EduDetail,
   EduMaterial,
   PlannerData,
+  LessonInfo,
 } from "@schulpult/ui";
 
 const gateway: SchoolGateway = {
@@ -37,6 +38,10 @@ const gateway: SchoolGateway = {
     invoke<void>("report_absence", { report }),
   messages: () => invoke<SchoolItem[]>("messages"),
   news: (date: number) => invoke<SchoolItem[]>("news", { date }),
+  lessonInfo: (lesson) => {
+    const { start, end } = lessonRange(lesson);
+    return invoke<LessonInfo | null>("lesson_info", { start, end });
+  },
   appVersion: () => getVersion(),
   openExternal: (url: string) => invoke<void>("open_external", { url }),
   notify: (title: string, body: string) => invoke<void>("notify", { title, body }),

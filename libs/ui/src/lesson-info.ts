@@ -1,4 +1,4 @@
-import type { Lesson, LessonEntity } from "./gateway";
+import type { Lesson, LessonEntity, LessonInfo } from "./gateway";
 
 export type LessonKind =
   | "cancelled"
@@ -125,4 +125,54 @@ export function mergeDoubles(lessons: Lesson[]): Lesson[] {
     else result.push(lesson);
   }
   return result;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Local `yyyy-mm-ddThh:mm:00` start and end of a lesson, as the calendar API wants them. */
+export function lessonRange(lesson: Lesson): { start: string; end: string } {
+  const d = String(lesson.date);
+  const at = (hhmm: number) =>
+    `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T${pad(Math.floor(hhmm / 100))}:${pad(hhmm % 100)}:00`;
+  return { start: at(lesson.startTime), end: at(lesson.endTime) };
+}
+
+const text = (v: unknown): string =>
+  typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "";
+const objects = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x)) : [];
+
+function files(v: unknown): LessonInfo["attachments"] {
+  return objects(v)
+    .map((a) => ({
+      name: text(a["name"] ?? a["fileName"] ?? a["displayName"]),
+      url: text(a["src"] ?? a["url"] ?? a["downloadUrl"] ?? a["link"]),
+    }))
+    .filter((a) => a.name || a.url);
+}
+
+/** First calendar entry of the answer, like Flutter's `getLessonExtraInfo`; null when there is none. */
+export function lessonInfoFrom(value: unknown): LessonInfo | null {
+  const root = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const nested = root["data"] ?? value;
+  const list = Array.isArray(nested)
+    ? nested
+    : ["calendarEntries", "entries", "items"]
+        .map((k) => (nested && typeof nested === "object" ? (nested as Record<string, unknown>)[k] : undefined))
+        .find(Array.isArray);
+  const entry = objects(list)[0];
+  if (!entry) return null;
+  const homework: string[] = [];
+  const attachments = files(entry["attachments"]);
+  for (const hw of objects(entry["homeworks"])) {
+    const line = [text(hw["text"]), text(hw["remark"])].filter(Boolean).join(" – ");
+    if (line) homework.push(line);
+    attachments.push(...files(hw["attachments"]));
+  }
+  return {
+    topic: text(entry["teachingContent"] ?? entry["lessonTopic"] ?? entry["topic"]),
+    homework,
+    notes: text(entry["notesAll"] ?? entry["lessonInfo"]),
+    attachments,
+  };
 }

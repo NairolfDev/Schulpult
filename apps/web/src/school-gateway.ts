@@ -1,11 +1,13 @@
 import { validAbsenceReport } from "../../../libs/ui/src/absence-validation.ts";
 import { MAX_MATERIAL_BYTES } from "../../../libs/ui/src/edu-files.ts";
 import { courseProgress, postAttachment, stripPostUrls } from "../../../libs/ui/src/edu-extras.ts";
+import { lessonInfoFrom, lessonRange } from "../../../libs/ui/src/lesson-info.ts";
 import { schoolProfileId } from "../../../libs/ui/src/profile-sync.ts";
 import type {
   AbsenceReport,
   Lesson,
   LessonEntity,
+  LessonInfo,
   CourseSection,
   EduDetail,
   EduFileAdd,
@@ -309,6 +311,20 @@ export class BrowserSchoolGateway implements SchoolGateway {
     if (!Number.isInteger(date) || date < 20000101 || date > 29991231) throw new SchoolRequestError("input");
     const result = await this.rest(this.active(), "public/news/newsWidgetData", { date });
     return newsItems(result);
+  }
+
+  async lessonInfo(lesson: Lesson): Promise<LessonInfo | null> {
+    const session = this.active();
+    const { start, end } = lessonRange(lesson);
+    return lessonInfoFrom(
+      await this.rest(session, "rest/view/v2/calendar-entry/detail", {
+        elementId: session.personId,
+        elementType: session.personType || 5,
+        startDateTime: start,
+        endDateTime: end,
+        homeworkOption: "DUE",
+      }),
+    );
   }
 
   async connectEduvidual(

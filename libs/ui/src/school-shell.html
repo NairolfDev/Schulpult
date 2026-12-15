@@ -473,6 +473,30 @@
                 </dd>
               </ng-container>
             </dl>
+            <p *ngIf="lessonExtraLoading" class="muted" role="status">{{ t.detailsLoadingTopic }}</p>
+            <dl *ngIf="lessonExtra && !lessonExtraEmpty" class="lesson-extra">
+              <ng-container *ngIf="lessonExtra.topic">
+                <dt>{{ t.detailsLessonText }}</dt>
+                <dd>{{ lessonExtra.topic }}</dd>
+              </ng-container>
+              <ng-container *ngIf="lessonExtra.homework.length">
+                <dt>{{ t.detailsHomework }}</dt>
+                <dd><span *ngFor="let hw of lessonExtra.homework">• {{ hw }}<br /></span></dd>
+              </ng-container>
+              <ng-container *ngIf="lessonExtra.notes">
+                <dt>{{ t.detailsLessonNotes }}</dt>
+                <dd>{{ lessonExtra.notes }}</dd>
+              </ng-container>
+              <ng-container *ngIf="lessonExtra.attachments.length">
+                <dt>{{ t.detailsAttachments }}</dt>
+                <dd>
+                  <span *ngFor="let a of lessonExtra.attachments">
+                    <a *ngIf="safeUrl(a.url) as href; else plainName" [href]="href" target="_blank" rel="noopener noreferrer">{{ a.name || href }}</a>
+                    <ng-template #plainName>{{ a.name }}</ng-template><br />
+                  </span>
+                </dd>
+              </ng-container>
+            </dl>
             <button *ngIf="workspace && lesson.subjects.length" type="button" (click)="openLessonNote(lesson)">
               {{ t.detailsEditNote }}
             </button>
