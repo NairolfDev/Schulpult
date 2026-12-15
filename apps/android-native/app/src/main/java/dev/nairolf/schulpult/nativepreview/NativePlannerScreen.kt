@@ -15,7 +15,7 @@ import java.time.LocalDateTime
 
 /** Mount while a profile is selected. */
 @Composable
-internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), exams: List<NativeStudyPlan.Exam> = emptyList(), classbook: List<NativeStudyPlan.ClassbookEntry> = emptyList(), materials: List<Pair<SchoolEntry, List<EduvidualItem>>> = emptyList(), subjectNames: Map<String, String> = emptyMap(), onChanged: () -> Unit) {
+internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), exams: List<NativeStudyPlan.Exam> = emptyList(), classbook: List<NativeStudyPlan.ClassbookEntry> = emptyList(), materials: List<Pair<SchoolEntry, List<EduvidualItem>>> = emptyList(), subjectNames: Map<String, String> = emptyMap(), homework: JSONArray? = null, onChanged: () -> Unit) {
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
     var deleted by remember(store) { mutableStateOf<JSONObject?>(null) }
@@ -41,13 +41,14 @@ internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, sy
     var tab by remember(store) { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
     ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-        listOf(t("Aufgaben", "Tasks"), t("Prüfungen", "Exams"), t("Unterlagen", "Materials"), t("Klassenbuch", "Class register")).forEachIndexed { i, label ->
+        listOf(t("Aufgaben", "Tasks"), t("Hausübungen", "Homework"), t("Prüfungen", "Exams"), t("Unterlagen", "Materials"), t("Klassenbuch", "Class register")).forEachIndexed { i, label ->
             Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
         }
     }
-    if (tab == 1) PlannerExamsTab(store, exams, english, syncedRevision + revision) { revision++; onChanged() }
-    else if (tab == 2) PlannerMaterialsTab(materials, english, subjectNames)
-    else if (tab == 3) PlannerClassbookTab(classbook, english)
+    if (tab == 1) PlannerHomeworkTab(store, homework, english, subjectNames, syncedRevision + revision) { revision++; onChanged() }
+    else if (tab == 2) PlannerExamsTab(store, exams, english, syncedRevision + revision) { revision++; onChanged() }
+    else if (tab == 3) PlannerMaterialsTab(materials, english, subjectNames)
+    else if (tab == 4) PlannerClassbookTab(classbook, english)
     else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Meine Aufgaben", "My tasks"), style = MaterialTheme.typography.headlineSmall)
         Button(onClick = { editing = NativePlannerStore.newTask() }) { Text(t("Aufgabe hinzufügen", "Add task")) }

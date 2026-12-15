@@ -71,6 +71,48 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
     }
 }
 
+/** WebUntis-Hausübungen: abhaken (nur lokal, wie Flutter), offen/alle, anstehend und vergangen. */
+@Composable
+internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONArray?, english: Boolean, subjectNames: Map<String, String>, revision: Int, onChanged: () -> Unit) {
+    fun t(de: String, en: String) = if (english) en else de
+    var local by remember(store) { mutableIntStateOf(0) }
+    var showAll by remember(store) { mutableStateOf(false) }
+    val today = LocalDate.now()
+    val items = remember(rows, store, local, revision) { NativeHomework.items(rows, store.homeworkDone()) }
+    val (upcoming, past) = NativeHomework.split(items, today, showAll)
+    @Composable fun tile(item: NativeHomework.Item) {
+        val overdue = item.overdue(today)
+        val long = subjectNames[item.subject.uppercase()].orEmpty()
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(4.dp, 4.dp, 12.dp, 8.dp)) {
+                Checkbox(checked = item.done, enabled = !item.locked, onCheckedChange = { store.setHomeworkDone(item.id, it); local++; onChanged() })
+                Column(Modifier.weight(1f).padding(top = 12.dp)) {
+                    Text(if (long.isNotBlank()) "$long (${item.subject})" else item.subject, style = MaterialTheme.typography.titleSmall)
+                    if (item.text.isNotBlank()) Text(item.text)
+                    if (item.remark.isNotBlank()) Text(item.remark, style = MaterialTheme.typography.bodySmall)
+                    Text(listOfNotNull(t("Fällig ", "Due ") + shortDate(item.due), item.teacher.takeIf { it.isNotBlank() }?.let { t("Lehrer: ", "Teacher: ") + it },
+                        if (item.done) t("Erledigt", "Done") else null, if (overdue) t("Überfällig", "Overdue") else null).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (items.isEmpty()) {
+            Text(t("Keine Hausübungen", "No homework"))
+            Text(t("Es sind keine Hausübungen eingetragen.", "No homework is entered."), style = MaterialTheme.typography.bodySmall)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !showAll, onClick = { showAll = false }, label = { Text(t("Offen", "Open")) })
+                FilterChip(selected = showAll, onClick = { showAll = true }, label = { Text(t("Alle", "All")) })
+            }
+            if (upcoming.isEmpty() && past.isEmpty()) Text(t("Alles erledigt", "All done"))
+        }
+        if (upcoming.isNotEmpty()) { Text(t("Anstehend", "Upcoming"), style = MaterialTheme.typography.titleSmall); upcoming.forEach { tile(it) } }
+        if (past.isNotEmpty()) { Text(t("Vergangen", "Past"), style = MaterialTheme.typography.titleSmall); past.forEach { tile(it) } }
+    }
+}
+
 /** Klassenbucheinträge, neueste zuerst; ein nicht angebotenes Klassenbuch ist ein leerer Zustand, kein Fehler. */
 @Composable
 internal fun PlannerClassbookTab(entries: List<NativeStudyPlan.ClassbookEntry>, english: Boolean) {

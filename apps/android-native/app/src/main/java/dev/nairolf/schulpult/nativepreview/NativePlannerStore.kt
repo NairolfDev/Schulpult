@@ -79,6 +79,12 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
         val subjectKey = subject.trim().uppercase(); require(subjectKey.isNotEmpty())
         setNoteKey("S:$subjectKey", text)
     }
+    /** Wie PlannerStore.setHomeworkDone: Menge von WebUntis-IDs, als Zahlen gespeichert wie in Flutter. */
+    fun setHomeworkDone(id: Long, done: Boolean) = change { planner ->
+        val ids = NativeHomework.doneIds(planner).let { if (done) it + id else it - id }.sorted()
+        planner.put("homeworkDone", JSONArray(ids))
+    }
+    fun homeworkDone(): Set<Long> = NativeHomework.doneIds(data)
     /** Alle privaten Notizen (Schlüssel wie NativeNotes), nach Schlüssel sortiert. */
     fun notes(): Map<String, String> = data.optJSONObject("notes")?.let { n -> n.keys().asSequence().associateWith { n.optString(it) } }.orEmpty().toSortedMap()
     fun noteFor(key: String): String = data.optJSONObject("notes")?.optString(key).orEmpty()
