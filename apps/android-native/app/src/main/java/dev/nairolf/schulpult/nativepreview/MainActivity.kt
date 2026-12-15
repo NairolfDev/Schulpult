@@ -170,6 +170,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var wearTransfer by remember { mutableStateOf(PlatformHooks.wearTransferEnabled(context)) }
     var section by remember { mutableStateOf(SchoolSection.HOME) }
     var homeRevision by remember { mutableIntStateOf(0) }
+    var promptsShown by rememberSaveable { mutableStateOf(false) }
     val homeCards = remember(preferences) { NativeHomeCards(object : NativeHomeCards.Storage {
         override fun read() = preferences.getString("homeCardsSync", null)
         override fun write(value: String) { preferences.edit().putString("homeCardsSync", value).apply() }
@@ -592,6 +593,13 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }) { Text(text("Abmelden", "Sign out")) }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                // Prüfungsfragen einmal pro Start, sobald Stundenplan und Notenbuch bereit sind.
+                val promptStore = profileStores?.book
+                if (promptStore != null && authenticated && !busy && !promptsShown && homeRevision >= 0 && homeCards.gradePromptsEnabled()) {
+                    val open = remember(promptStore, lessons, reminderLessons) { NativeGradeImport.pending(promptStore.entries(), lessons + reminderLessons, java.time.LocalDateTime.now()).isNotEmpty() }
+                    if (open) NativeGradePromptDialog(promptStore, lessons + reminderLessons, english, ::requestSync) { promptsShown = true }
+                    else if (lessons.isNotEmpty()) LaunchedEffect(Unit) { promptsShown = true }
+                }
                 if (section == SchoolSection.HOME) {
                     val content = remember(lessons, reminderLessons, reminderRefresh, plannerRevision, profileStores, english) {
                         NativeHome.build(
@@ -662,7 +670,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             val changes = NativeGradeImport.changes(stores.book, exams, ModuleSnapshots.load(context, "grades")?.optJSONArray("items"), java.time.LocalDateTime.now(), names)
                             if (changes.isNotEmpty() && runCatching { stores.book.upsertAll(changes) }.isSuccess) { gradeImports++; requestSync() }
                         }
-                        NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons)
+                        NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons, homeCards.gradePromptsEnabled())
                     }
                 } else if (section == SchoolSection.MESSAGES) {
                     profile?.let { NativeMessagesScreen(repository, it, authenticated, english) }
@@ -698,6 +706,15 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 LessonNotification.setEnabled(context, enabled)
                                 lessonNotifications = enabled
                             }
+                        })
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(text("Nach Prüfungen fragen", "Ask after exams"))
+                            Text(text("Beim Start und im Notenbuch. Wird mit anderen Geräten abgeglichen.", "At start and in the grade book. Synced with other devices."), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = homeCards.gradePromptsEnabled(), onCheckedChange = { on ->
+                            homeCards.setGradePromptsEnabled(on); homeRevision++; requestSync()
                         })
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {

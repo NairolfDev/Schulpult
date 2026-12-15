@@ -20,7 +20,9 @@ internal class NativeHomeCards(private val storage: Storage) {
     companion object {
         val ids = listOf("now", "day", "news", "absences", "exams", "changes", "homework", "eduvidual", "holidays", "messages")
         const val ORDER = "homeCardOrder"; const val HIDDEN = "homeHiddenCards"
-        fun accepts(field: String) = field == ORDER || field == HIDDEN
+        /** Einstellung „Nach Prüfungen fragen“, Flutter-Feldname und Wert als JSON-Bool ("true"/"false"). */
+        const val GRADE_PROMPTS = "gradePromptsEnabled"
+        fun accepts(field: String) = field == ORDER || field == HIDDEN || field == GRADE_PROMPTS
         /** Bekannte IDs in gespeicherter Reihenfolge ohne Doppelte; fehlende werden angehängt. */
         fun parse(raw: String?): List<String> {
             val array = runCatching { JSONArray(raw) }.getOrNull()
@@ -34,6 +36,9 @@ internal class NativeHomeCards(private val storage: Storage) {
     }.getOrDefault(emptyMap())
     fun order(): List<String> = parse(entries[ORDER]?.value)
     fun hidden(): Set<String> = runCatching { JSONArray(entries[HIDDEN]?.value) }.getOrNull()?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it in ids }.toSet() }.orEmpty()
+    /** Standard ist an wie in Flutter; unlesbare Werte zählen als an. */
+    fun gradePromptsEnabled(): Boolean = entries[GRADE_PROMPTS]?.value?.trim() != "false"
+    fun setGradePromptsEnabled(on: Boolean) = put(GRADE_PROMPTS, on.toString())
     /** Nur lokal bearbeitete Felder; sie gehen mit ihrem Zeitstempel in den Abgleich. */
     fun entries(): Map<String, NativeProfileSync.Entry> = entries
     private fun put(field: String, value: String) {
@@ -51,13 +56,13 @@ internal class NativeHomeCards(private val storage: Storage) {
     fun reset() { setOrder(ids); setHidden(emptySet()) }
     /** Übernimmt das Ergebnis von syncProfile; true, wenn sich die Anzeige geändert hat. */
     fun applyMerged(merged: Map<String, NativeProfileSync.Entry>): Boolean {
-        val before = order() to hidden()
+        val before = Triple(order(), hidden(), gradePromptsEnabled())
         // Eine lokale Änderung während des Abgleichs bleibt erhalten und geht beim nächsten Abgleich hinaus.
         entries = (merged.keys + entries.keys).filter(::accepts).mapNotNull { f ->
             listOfNotNull(entries[f], merged[f]).maxByOrNull { it.timestamp }?.takeIf { it.value != null }?.let { f to it }
         }.toMap()
         save()
-        return before != (order() to hidden())
+        return before != Triple(order(), hidden(), gradePromptsEnabled())
     }
 }
 
