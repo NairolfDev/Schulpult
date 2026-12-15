@@ -32,3 +32,22 @@ class NativeAbsenceStatsTest {
         assertEquals(2, NativeAbsenceStats.units(entry, calendar))
     }
 }
+
+class NativeAbsenceSeverityTest {
+    @Test fun levelsFollowFlutterThresholds() {
+        assertEquals(listOf(0, 1, 1, 2, 2, 3, 3, 4, 4), listOf(0, 1, 12, 13, 23, 24, 31, 32, 40).map { NativeAbsenceStats.severity(it, 32) })
+        assertEquals(1, NativeAbsenceStats.severity(5, 0))
+    }
+    @Test fun colorsAreGreenAtZeroDeepRedAtLimitAndBlendBetween() {
+        assertEquals(0xFF16A34AL, NativeAbsenceStats.severityColor(0, 32))
+        assertEquals(0xFFB91C1CL, NativeAbsenceStats.severityColor(32, 32))
+        assertEquals(0xFFEAB308L, NativeAbsenceStats.severityColor(12, 30))
+        assertNotEquals(0xFF16A34AL, NativeAbsenceStats.severityColor(5, 32))
+    }
+    @Test fun daysLeftIsNegativeWhenPast() {
+        val today = LocalDate.of(2026, 12, 15)
+        assertEquals(-1, NativeAbsenceStats.daysLeft(today.minusDays(1), today))
+        assertEquals(0, NativeAbsenceStats.daysLeft(today, today))
+        assertEquals(3, NativeAbsenceStats.daysLeft(today.plusDays(3), today))
+    }
+}

@@ -72,4 +72,27 @@ internal object NativeAbsenceStats {
         generateSequence(entry.start) { it.plusDays(1) }.takeWhile { !it.isAfter(entry.end) }.take(400).filter { unitsOn(entry, it, calendar) > 0 }.toList()
 
     fun units(entry: Entry, calendar: Calendar): Int = days(entry, calendar).sumOf { unitsOn(entry, it, calendar) }
+
+    /** Warnstufen wie AbsenceSeverity in lib/core/services/absence_stats.dart: 0 keine, 1 niedrig (<40 %), 2 erhöht (<75 %), 3 hoch (<100 %), 4 kritisch. */
+    fun severity(hours: Int, threshold: Int): Int {
+        val ratio = if (threshold <= 0) 0.0 else hours.toDouble() / threshold
+        return when { hours <= 0 -> 0; ratio >= 1 -> 4; ratio >= 0.75 -> 3; ratio >= 0.4 -> 2; else -> 1 }
+    }
+
+    /** Verlaufsfarbe grün → gelb → orange → rot, tiefes Rot ab 100 %; ARGB. */
+    fun severityColor(hours: Int, threshold: Int): Long {
+        val level = severity(hours, threshold)
+        if (level == 0) return 0xFF16A34A
+        if (level == 4) return 0xFFB91C1C
+        val r = hours.toDouble() / threshold
+        fun mix(a: Long, b: Long, f: Double): Long = (0 until 3).fold(0xFFL shl 24) { acc, i ->
+            val shift = 16 - 8 * i
+            val ca = (a shr shift) and 0xFF; val cb = (b shr shift) and 0xFF
+            acc or ((ca + ((cb - ca) * f).roundToInt()) shl shift)
+        }
+        return when { r < 0.4 -> mix(0xFF16A34A, 0xFFEAB308, r / 0.4); r < 0.75 -> mix(0xFFEAB308, 0xFFF97316, (r - 0.4) / 0.35); else -> mix(0xFFF97316, 0xFFDC2626, (r - 0.75) / 0.25) }
+    }
+
+    /** Tage bis zur Frist (negativ = abgelaufen), wie _DayTile.daysLeft. */
+    fun daysLeft(deadline: LocalDate, today: LocalDate): Int = java.time.temporal.ChronoUnit.DAYS.between(today, deadline).toInt()
 }

@@ -96,7 +96,22 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                 val open = displayed.filter { it.first.status == NativeAbsenceStats.Status.OPEN }.sumOf { it.second }
                 val excused = displayed.filter { it.first.status == NativeAbsenceStats.Status.EXCUSED }.sumOf { it.second }
                 val unknown = displayed.filter { it.first.status == NativeAbsenceStats.Status.UNKNOWN }.sumOf { it.second }
-                Text(t("Unentschuldigte Fehlstunden", "Unexcused class periods") + " · $open / $limit", color = if (open >= limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                val level = NativeAbsenceStats.severity(open, limit)
+                val warn = level >= 3
+                val tint = androidx.compose.ui.graphics.Color(NativeAbsenceStats.severityColor(open, limit))
+                Text(t("Unentschuldigte Fehlstunden", "Unexcused class periods") + " · $open / $limit", color = if (warn) tint else MaterialTheme.colorScheme.onSurface)
+                LinearProgressIndicator(progress = { if (limit <= 0) 0f else (open.toFloat() / limit).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = tint)
+                Text(when (level) {
+                    0 -> t("Alles entschuldigt – super!", "Everything excused – great!")
+                    1 -> t("Noch im grünen Bereich.", "Still in the green.")
+                    2 -> t("Behalte das im Auge und entschuldige bald.", "Keep an eye on it and excuse soon.")
+                    3 -> t("Achtung: nur noch ${(limit - open).coerceAtLeast(0)} Stunden bis zur Grenze! Bitte jetzt entschuldigen.", "Careful: only ${(limit - open).coerceAtLeast(0)} periods left before the limit! Please excuse now.")
+                    else -> t("$limit unentschuldigte Stunden erreicht! Entschuldige SOFORT – sonst droht die Abmeldung vom Schulbesuch.", "$limit unexcused periods reached! Excuse IMMEDIATELY – otherwise you risk being deregistered from school.")
+                }, color = if (warn) tint else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                val openEntries = displayed.count { it.first.status == NativeAbsenceStats.Status.OPEN }
+                val overdue = displayed.count { (e, _) -> e.status == NativeAbsenceStats.Status.OPEN && NativeAbsenceStats.daysLeft(e.deadline ?: e.end.plusDays(deadlineDays.toLong()), today) < 0 }
+                Text(t("Offene Einträge", "Open entries") + " · $openEntries")
+                if (overdue > 0) Text(t(if (overdue == 1) "1 Eintrag ist älter als die Frist" else "$overdue Einträge sind älter als die Frist", if (overdue == 1) "1 entry is past the deadline" else "$overdue entries are past the deadline"), color = MaterialTheme.colorScheme.error)
                 Text(t("Entschuldigte Fehlstunden", "Excused class periods") + " · $excused")
                 if (unknown > 0) Text(t("Fehlstunden mit unbekanntem Status", "Class periods with unknown status") + " · $unknown")
                 if (calendar.yearFallback) Text(t("Geschätztes Schuljahr", "Estimated school year"), style = MaterialTheme.typography.bodySmall)
@@ -121,7 +136,14 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                         if (entry.status == NativeAbsenceStats.Status.OPEN) {
                             val until = entry.deadline ?: entry.end.plusDays(deadlineDays.toLong())
                             val prefix = if (entry.deadline == null) t("Geschätzte Frist", "Estimated deadline") else t("Frist", "Deadline")
-                            Text("$prefix · ${until.format(format)}", color = if (until.isBefore(today)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                            val left = NativeAbsenceStats.daysLeft(until, today)
+                            val countdown = when {
+                                left < 0 -> t("Frist abgelaufen am ${until.format(format)}", "Deadline passed on ${until.format(format)}")
+                                left == 0 -> t("Frist läuft heute ab", "deadline is today")
+                                left == 1 -> t("noch 1 Tag Frist", "1 day left")
+                                else -> t("noch $left Tage Frist", "$left days left")
+                            }
+                            Text("$prefix · ${until.format(format)} · $countdown", color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
