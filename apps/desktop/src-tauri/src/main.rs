@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tauri::{
-    menu::{Menu, MenuBuilder, MenuItem, MenuItemBuilder, SubmenuBuilder},
+    menu::{AboutMetadataBuilder, Menu, MenuBuilder, MenuItem, MenuItemBuilder, SubmenuBuilder},
     tray::TrayIconBuilder,
     Emitter, Manager,
 };
@@ -111,15 +111,22 @@ async fn connect(
 ) -> Result<(), String> {
     let _authentication = state.authentication.lock().await;
     let vault = credential_vault::Vault::new(&app)?;
+    let profile_vault = credential_vault::Vault::for_profile(
+        &app,
+        &profile_document_id(&login.server, &login.school, &login.username),
+    )?;
     if !remember {
-        tauri::async_runtime::spawn_blocking(move || vault.forget())
+        tauri::async_runtime::spawn_blocking(move || vault.forget().and(profile_vault.forget()))
             .await
             .map_err(safe_error)??;
         return establish(&login, &state).await;
     }
     establish(&login, &state).await?;
-    if let Err(error) = tauri::async_runtime::spawn_blocking(move || vault.save(&login))
-        .await
+    if let Err(error) = tauri::async_runtime::spawn_blocking(move || {
+        vault.save(&login)?;
+        profile_vault.save(&login)
+    })
+    .await
         .map_err(safe_error)
         .and_then(|result| result)
     {
@@ -147,25 +154,72 @@ async fn connect_saved(
     establish(&login, &state).await?;
     Ok(true)
 }
+/// Signs in with the login saved for this profile; `false` when none is saved.
+#[tauri::command]
+async fn connect_profile(
+    id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<bool, String> {
+    let _authentication = state.authentication.lock().await;
+    let vault = credential_vault::Vault::for_profile(&app, &id)?;
+    let legacy = credential_vault::Vault::new(&app)?;
+    let Some(login) = tauri::async_runtime::spawn_blocking(move || vault.load())
+        .await
+        .map_err(safe_error)??
+    else {
+        return Ok(false);
+    };
+    if profile_document_id(&login.server, &login.school, &login.username) != id {
+        return Ok(false);
+    }
+    establish(&login, &state).await?;
+    // The next start restores this profile.
+    tauri::async_runtime::spawn_blocking(move || legacy.save(&login))
+        .await
+        .map_err(safe_error)??;
+    Ok(true)
+}
+/// Removes everything saved for one profile (WebUntis and Eduvidual login).
+#[tauri::command]
+async fn forget_profile(id: String, app: tauri::AppHandle) -> Result<(), String> {
+    let vault = credential_vault::Vault::for_profile(&app, &id)?;
+    let edu = eduvidual_vault::EduVault::new(&app, &id)?;
+    tauri::async_runtime::spawn_blocking(move || vault.forget().and(edu.forget()))
+        .await
+        .map_err(safe_error)?
+}
+/// `keep_saved`: leaves the per-profile logins for a later switch back; only the
+/// restore-at-start login is removed.
 #[tauri::command]
 async fn disconnect(
+    keep_saved: Option<bool>,
     app: tauri::AppHandle,
     state: tauri::State<'_, SchoolState>,
 ) -> Result<(), String> {
+    let keep_saved = keep_saved.unwrap_or(false);
     let _authentication = state.authentication.lock().await;
     let _edu_operation = state.edu_writes.lock().await;
     let client = state.untis.lock().await.take();
     let profile = state.profile_id.lock().await.take();
     *state.eduvidual.lock().await = None;
     let vault = credential_vault::Vault::new(&app)?;
+    let profile_vault = profile
+        .as_deref()
+        .map(|id| credential_vault::Vault::for_profile(&app, id))
+        .transpose()?;
     let edu_vault = profile
         .as_deref()
         .map(|id| eduvidual_vault::EduVault::new(&app, id))
         .transpose()?;
     let removal = tauri::async_runtime::spawn_blocking(move || {
         let untis = vault.forget();
+        if keep_saved {
+            return untis;
+        }
+        let saved = profile_vault.map_or(Ok(()), |vault| vault.forget());
         let edu = edu_vault.map_or(Ok(()), |vault| vault.forget());
-        untis.and(edu)
+        untis.and(saved).and(edu)
     });
     if let Some(mut client) = client {
         client.logout().await;
@@ -1338,25 +1392,81 @@ const MENU: &[(&str, &str, &str, &str, &str, &str)] = &[
     ("Hilfe", "Help", "check-update", "Nach Updates suchen", "Check for updates", ""),
 ];
 const MENU_PREFIX: &str = "cmd:";
+/// Top-level menus in order. macOS leads with the application menu (About, Hide,
+/// Quit) and keeps Quit out of File; Windows and Linux put Quit into File and
+/// About into Help. Every platform gets Edit (copy and paste) and Window.
+fn menu_layout(macos: bool) -> Vec<&'static str> {
+    let mut layout = Vec::new();
+    if macos {
+        layout.push("app");
+    }
+    layout.extend(["Datei", "edit", "Gehen zu", "window", "Hilfe"]);
+    layout
+}
 fn build_menu(app: &tauri::AppHandle, english: bool) -> tauri::Result<Menu<tauri::Wry>> {
     let pick = |de: &'static str, en: &'static str| if english { en } else { de };
+    let macos = cfg!(target_os = "macos");
+    let about = AboutMetadataBuilder::new()
+        .name(Some("Schulpult"))
+        .version(Some(env!("CARGO_PKG_VERSION")))
+        .website(Some("https://github.com/NairolfDev/Schulpult"))
+        .build();
     let mut menu = MenuBuilder::new(app);
-    let mut index = 0;
-    while index < MENU.len() {
-        let group = MENU[index];
-        let mut submenu = SubmenuBuilder::new(app, pick(group.0, group.1));
-        while index < MENU.len() && MENU[index].0 == group.0 {
-            let (_, _, id, de, en, accelerator) = MENU[index];
-            let mut item = MenuItemBuilder::with_id(format!("{MENU_PREFIX}{id}"), pick(de, en));
-            if !accelerator.is_empty() {
-                item = item.accelerator(accelerator);
+    for name in menu_layout(macos) {
+        let submenu = match name {
+            "app" => SubmenuBuilder::new(app, "Schulpult")
+                .about_with_text(pick("Über Schulpult", "About Schulpult"), Some(about.clone()))
+                .separator()
+                .services()
+                .separator()
+                .hide()
+                .hide_others()
+                .show_all()
+                .separator()
+                .quit_with_text(pick("Schulpult beenden", "Quit Schulpult")),
+            "edit" => SubmenuBuilder::new(app, pick("Bearbeiten", "Edit"))
+                .undo()
+                .redo()
+                .separator()
+                .cut()
+                .copy()
+                .paste()
+                .select_all(),
+            "window" => {
+                let builder = SubmenuBuilder::new(app, pick("Fenster", "Window"))
+                    .minimize()
+                    .maximize();
+                if macos {
+                    builder.fullscreen().separator().close_window()
+                } else {
+                    builder.separator().close_window()
+                }
             }
-            submenu = submenu.item(&item.build(app)?);
-            index += 1;
-        }
-        if group.0 == "Datei" {
-            submenu = submenu.separator().quit_with_text(pick("Beenden", "Quit"));
-        }
+            group => {
+                let mut submenu = SubmenuBuilder::new(
+                    app,
+                    MENU.iter()
+                        .find(|entry| entry.0 == group)
+                        .map_or(group, |entry| pick(entry.0, entry.1)),
+                );
+                for (_, _, id, de, en, accelerator) in MENU.iter().filter(|entry| entry.0 == group) {
+                    let mut item = MenuItemBuilder::with_id(format!("{MENU_PREFIX}{id}"), pick(de, en));
+                    if !accelerator.is_empty() {
+                        item = item.accelerator(*accelerator);
+                    }
+                    submenu = submenu.item(&item.build(app)?);
+                }
+                if group == "Datei" && !macos {
+                    submenu = submenu.separator().quit_with_text(pick("Beenden", "Quit"));
+                }
+                if group == "Hilfe" && !macos {
+                    submenu = submenu
+                        .separator()
+                        .about_with_text(pick("Über Schulpult", "About Schulpult"), Some(about.clone()));
+                }
+                submenu
+            }
+        };
         menu = menu.item(&submenu.build()?);
     }
     menu.build()
@@ -1472,6 +1582,8 @@ fn main() {
             course_contents,
             edu_course_files,
             edu_file,
+            connect_profile,
+            forget_profile,
             edu_detail,
             edu_post_file,
             news,
@@ -1636,6 +1748,21 @@ mod tests {
         assert_eq!(items[0]["title"], "Ausflug");
         assert_eq!(items[1]["description"], "Nur Text");
         assert!(news_items(&json!({"x": 1})).is_err());
+    }
+
+    #[test]
+    fn menu_layout_follows_the_platform() {
+        let mac = menu_layout(true);
+        let other = menu_layout(false);
+        assert_eq!(mac[0], "app");
+        assert!(!other.contains(&"app"));
+        for layout in [&mac, &other] {
+            assert!(layout.contains(&"window") && layout.contains(&"edit"));
+            // Every command group of the table is part of the layout.
+            for entry in MENU {
+                assert!(layout.contains(&entry.0), "{}", entry.0);
+            }
+        }
     }
 
     #[test]

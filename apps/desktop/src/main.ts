@@ -22,7 +22,9 @@ const gateway: SchoolGateway = {
     invoke<void>("connect", { login, remember }),
   connectSaved: () => invoke<boolean>("connect_saved"),
   profileId: () => invoke<string | null>("profile_id"),
-  disconnect: () => invoke<void>("disconnect"),
+  disconnect: (keepSaved = false) => invoke<void>("disconnect", { keepSaved }),
+  connectProfile: (id: string) => invoke<boolean>("connect_profile", { id }),
+  forgetProfile: (id: string) => invoke<void>("forget_profile", { id }),
   week: (start: number, end: number) =>
     invoke<SchoolSummary>("week", { start, end }),
   absenceContext: () => invoke<AbsenceContext>("absence_context"),

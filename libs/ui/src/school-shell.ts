@@ -1851,14 +1851,37 @@ export class SchoolShell {
     };
   }
   async switchProfile(profile?: KnownProfile) {
-    if (this.connected) await this.signOut();
-    if (!this.connected) this.useProfile(profile);
+    if (this.connected) await this.signOut(!!profile && !!this.gateway.connectProfile);
+    if (!this.connected && !(profile && (await this.connectSavedProfile(profile)))) this.useProfile(profile);
+  }
+  /** Desktop: signs in with the login the system keychain holds for this profile, no password. */
+  private async connectSavedProfile(profile: KnownProfile): Promise<boolean> {
+    const connect = this.gateway.connectProfile?.bind(this.gateway);
+    if (!connect || this.busy) return false;
+    this.busy = true;
+    this.error = "";
+    try {
+      if (!(await connect(profile.id))) return false;
+      this.connected = true;
+      this.eduOnly = false;
+      this.rememberLogin = true;
+      await this.openWorkspace();
+      this.applyStartTab();
+      await this.loadWeek();
+      return true;
+    } catch (error) {
+      this.error = error === "vault_unavailable" ? this.t.vaultError : this.t.loginError;
+      return this.connected;
+    } finally {
+      this.finish();
+    }
   }
   async removeProfile(id: string) {
     if (this.workspace?.id === id) {
       await this.signOut();
       if (this.connected) return;
     }
+    await this.gateway.forgetProfile?.(id).catch(() => undefined);
     this.profiles.remove(id);
     const kv = indexedDbKv(this.document.defaultView?.indexedDB);
     await (kv ? new EduFileStore(kv, id, "").clearProfile() : Promise.resolve()).catch(() => undefined);
@@ -3227,7 +3250,7 @@ export class SchoolShell {
       this.changeDetector.markForCheck();
     }
   }
-  async signOut() {
+  async signOut(keepSaved = false) {
     if (
       this.busy ||
       this.documentsBusy ||
@@ -3239,7 +3262,7 @@ export class SchoolShell {
     this.busy = true;
     this.error = "";
     try {
-      await this.gateway.disconnect();
+      await this.gateway.disconnect(keepSaved);
     } catch (error) {
       this.error =
         error === "vault_unavailable" ? this.t.vaultError : this.t.loadError;
