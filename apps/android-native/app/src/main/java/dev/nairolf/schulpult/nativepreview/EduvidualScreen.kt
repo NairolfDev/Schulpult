@@ -106,7 +106,7 @@ internal fun EduvidualScreen(
         var socialFailed by remember { mutableStateOf(false) }
         BackHandler(enabled = page != null) { if (!writing) back() }
         var removed by remember { mutableStateOf(emptySet<String>()) }
-        val fileDrafts = remember { EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts")) }
+        val fileDrafts = remember { EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts"), keystoreDraftSealer()) }
         // Files queued on this device (also offline) come back here; they are never sent without the user's save and confirmation.
         val queuedFiles = remember(page, cache) { if (page?.assignment != null && cache != null) fileDrafts.load(cache.id, page.id) else emptyList() }
         var pending by remember(page, cache) { mutableStateOf(queuedFiles) }
