@@ -141,6 +141,8 @@ export interface SchoolGateway {
   absenceContext(): Promise<AbsenceContext>;
   reportAbsence(report: AbsenceReport): Promise<void>;
   messages(): Promise<SchoolItem[]>;
+  /** "News of the day" of the school for a `yyyymmdd` day: title is the subject, description the text (may hold HTML). */
+  news?(date: number): Promise<SchoolItem[]>;
   connectEduvidual(
     username: string,
     password: string,

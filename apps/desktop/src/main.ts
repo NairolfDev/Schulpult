@@ -33,6 +33,7 @@ const gateway: SchoolGateway = {
   reportAbsence: (report: AbsenceReport) =>
     invoke<void>("report_absence", { report }),
   messages: () => invoke<SchoolItem[]>("messages"),
+  news: (date: number) => invoke<SchoolItem[]>("news", { date }),
   appVersion: () => getVersion(),
   openExternal: (url: string) => invoke<void>("open_external", { url }),
   notify: (title: string, body: string) => invoke<void>("notify", { title, body }),

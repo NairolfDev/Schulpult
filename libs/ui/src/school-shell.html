@@ -341,6 +341,17 @@
               </button>
             </section>
             <section
+              *ngIf="homeShown('news') && homeNews.length"
+              [style.order]="homeIndex('news')"
+              class="card home-card"
+            >
+              <strong>{{ t.homeNews }}</strong>
+              <p *ngFor="let item of homeNews">
+                <b *ngIf="item.title && item.title !== t.homeNews">{{ item.title }}</b>
+                <span *ngIf="item.text"> {{ item.text }}</span>
+              </p>
+            </section>
+            <section
               *ngIf="homeShown('holidays') && homeHoliday as holiday"
               [style.order]="homeIndex('holidays')"
               class="card home-card"

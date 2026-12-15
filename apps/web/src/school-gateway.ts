@@ -305,6 +305,12 @@ export class BrowserSchoolGateway implements SchoolGateway {
     );
   }
 
+  async news(date: number): Promise<SchoolItem[]> {
+    if (!Number.isInteger(date) || date < 20000101 || date > 29991231) throw new SchoolRequestError("input");
+    const result = await this.rest(this.active(), "public/news/newsWidgetData", { date });
+    return newsItems(result);
+  }
+
   async connectEduvidual(
     username: string,
     password: string,
@@ -1082,6 +1088,13 @@ function fileEditAllowed(assignment: Fields, last: Fields): boolean {
   const enabled = records(assignment["configs"]).some((c) => c["subtype"] === "assignsubmission" && c["plugin"] === "file" && c["name"] === "enabled" && String(c["value"]) === "1");
   const files = submissionFiles(last);
   return integer(assignment["submissiondrafts"]) === 1 && enabled && last["canedit"] === true && files !== null && files.length === 0;
+}
+/** Items of the news answer; entries without subject and text are dropped. */
+export function newsItems(value: unknown): SchoolItem[] {
+  return records(value, "messagesOfDay", "messages", "items").flatMap((item, index) => {
+    const title = string(item["subject"]).trim(), description = string(item["text"]).trim();
+    return title || description ? [{ id: index, title, description }] : [];
+  });
 }
 function progressField(value: unknown): { progress?: number } {
   const progress = courseProgress(value);

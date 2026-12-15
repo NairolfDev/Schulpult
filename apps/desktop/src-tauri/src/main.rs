@@ -409,6 +409,29 @@ async fn messages(state: tauri::State<'_, SchoolState>) -> Result<Vec<Value>, St
             .collect(),
     )
 }
+/// News items (subject as title, text as description); empty ones are dropped.
+fn news_items(data: &Value) -> Result<Vec<Value>, String> {
+    Ok(records(data, &["messagesOfDay", "messages", "items"])?
+        .iter()
+        .map(|x| school_item(x, &["subject"], &[], &["text"]))
+        .enumerate()
+        .filter(|(_, x)| !x["title"].as_str().unwrap_or("").trim().is_empty() || !x["description"].as_str().unwrap_or("").trim().is_empty())
+        .map(|(i, mut x)| {
+            x["id"] = json!(i);
+            x
+        })
+        .collect())
+}
+#[tauri::command]
+async fn news(date: i64, state: tauri::State<'_, SchoolState>) -> Result<Vec<Value>, String> {
+    if !(20000101..=29991231).contains(&date) {
+        return Err("Ungueltiges Datum.".into());
+    }
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let data = client.news(date).await.map_err(safe_error)?;
+    news_items(&data)
+}
 fn edu_error(error: schulpult_core::eduvidual::Error) -> String {
     match error.kind {
         EduErrorKind::Auth => "edu_auth",
@@ -1451,6 +1474,7 @@ fn main() {
             edu_file,
             edu_detail,
             edu_post_file,
+            news,
             edu_post_forum,
             edu_notifications,
             edu_mark_read,
@@ -1598,6 +1622,20 @@ mod tests {
         assignment["requiresubmissionstatement"] = json!(0);
         assert!(submission_acceptance(&assignment, Some(accepted)).is_err());
         assert_eq!(submission_acceptance(&assignment, None), Ok(false));
+    }
+
+    #[test]
+    fn news_keeps_subject_and_text_and_drops_empty_entries() {
+        let data = json!({"data": {"messagesOfDay": [
+            {"subject": "Ausflug", "text": "<p>Morgen</p>"},
+            {"subject": " ", "text": ""},
+            {"text": "Nur Text"}
+        ]}});
+        let items = news_items(&data).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["title"], "Ausflug");
+        assert_eq!(items[1]["description"], "Nur Text");
+        assert!(news_items(&json!({"x": 1})).is_err());
     }
 
     #[test]

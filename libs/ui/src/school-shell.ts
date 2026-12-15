@@ -382,6 +382,7 @@ const words = {
     homeAbsenceUnits: (open: number, limit: number) => `${open} von ${limit} Einheiten offen`,
     homeAbsenceExcused: (n: number) => `${n} entschuldigt`,
     homeHolidays: "Ferien",
+    homeNews: "Heute an der Schule",
     holidayNow: (date: string) => `Bis ${date}`,
     holidayCountdown: (n: number) => (n === 0 ? "Ab morgen frei" : n === 1 ? "Noch 1 Schultag" : `Noch ${n} Schultage`),
     homeUnread: (n: number) => (n === 1 ? "1 ungelesene Nachricht" : `${n} ungelesene Nachrichten`),
@@ -785,6 +786,7 @@ const words = {
     homeAbsenceUnits: (open: number, limit: number) => `${open} of ${limit} units open`,
     homeAbsenceExcused: (n: number) => `${n} excused`,
     homeHolidays: "Holidays",
+    homeNews: "News of the day",
     holidayNow: (date: string) => `Until ${date}`,
     holidayCountdown: (n: number) => (n === 0 ? "Free from tomorrow" : n === 1 ? "1 school day left" : `${n} school days left`),
     homeUnread: (n: number) => (n === 1 ? "1 unread message" : `${n} unread messages`),
@@ -1721,7 +1723,7 @@ export class SchoolShell {
 
   /** Home cards the web app can show; the others are kept for the sync. */
   readonly startTabs = START_TABS;
-  readonly homeSupported = ["now", "day", "exams", "homework", "absences", "changes", "eduvidual", "holidays", "messages"];
+  readonly homeSupported = ["now", "day", "exams", "homework", "absences", "changes", "eduvidual", "holidays", "messages", "news"];
   get homeCards(): string[] {
     return homeCardOrder(this.preferences.homeCardOrder).filter((id) =>
       this.homeSupported.includes(id),
@@ -1742,6 +1744,8 @@ export class SchoolShell {
   }
   // --- Home cards that need more than the week: loaded quietly, never an error banner.
   homeLessons: Lesson[] = [];
+  /** Plain-text news of today; empty when the school publishes none. */
+  homeNews: { title: string; text: string }[] = [];
   private homeExtrasLoaded = false;
   async loadHomeExtras(force = false) {
     if (!this.connected || (this.homeExtrasLoaded && !force)) return;
@@ -1755,6 +1759,13 @@ export class SchoolShell {
         .then((week) => (this.homeLessons = week.lessons))
         .catch(() => undefined),
       this.loadAbsences().catch(() => undefined),
+      this.gateway
+        .news?.(stamp(today))
+        .then((items) => (this.homeNews = items.map((item) => ({
+          title: this.eduText(item.title),
+          text: this.eduText(item.description),
+        })).filter((item) => item.title || item.text)))
+        .catch(() => undefined),
       this.gateway
         .messages()
         .then((items) => (this.messages = items))
@@ -3255,6 +3266,7 @@ export class SchoolShell {
       this.absenceCalendar = undefined;
       this.absenceTotals = null;
       this.homeLessons = [];
+      this.homeNews = [];
       this.messages = [];
       this.homeExtrasLoaded = false;
       this.lessonDetail = undefined;
