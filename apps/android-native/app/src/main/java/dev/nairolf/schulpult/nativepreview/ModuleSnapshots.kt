@@ -64,6 +64,10 @@ internal object ModuleSnapshots {
     }
     /** The settings profile id (see [NativeProfileSync.profileId]) of the active profile, for per-profile settings read by widgets. */
     fun activeProfile(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("activeProfile", null)
+    /** Saved module of exactly this profile, active or not. */
+    fun loadFor(context: Context, c: Credentials, name: String): JSONObject? = try {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("${key(c)}:$name", null)?.let(::JSONObject)
+    } catch (_: Exception) { null }
     fun load(context: Context, name: String): JSONObject? {
         return try {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

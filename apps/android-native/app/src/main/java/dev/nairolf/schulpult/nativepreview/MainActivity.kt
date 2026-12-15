@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++ // shortcut or tile on a cold start
         handlePlannerIntent(intent)
         val repository = SchoolRepository()
         val vault = CredentialVault(this)
@@ -129,6 +130,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
     val plannerKeys = remember { listOf("briefing", "exams", "homework", "todos", "excuse", "edu") }
     var plannerEnabled by remember { mutableStateOf(plannerKeys.associateWith { preferences.getBoolean("plannerReminder_$it", false) }) }
+    val notifyKeys = remember { listOf("notifyCancellations", "notifySubstitutions", "notifyRoomChanges", "notifyNewExams") }
+    var notifyKinds by remember { mutableStateOf(notifyKeys.associateWith { preferences.getBoolean(it, true) }) }
     var briefingMinute by remember { mutableIntStateOf(preferences.getInt("remindBriefingMinutes", 405).coerceIn(0, 1439)) }
     var eveningMinute by remember { mutableIntStateOf(preferences.getInt("remindEveningMinutes", 1080).coerceIn(0, 1439)) }
     var examDays by remember { mutableIntStateOf(preferences.getInt("remindExamDays", 1).coerceIn(1, 7)) }
@@ -249,6 +252,26 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 val syncedLanguage = firebase.sync(sentLanguage)
                 if (language == sentLanguage) applyLanguage(syncedLanguage)
                 if (homeCards.applyMerged(firebase.syncProfile(user, "settings", homeCards.entries(), NativeHomeCards::accepts))) homeRevision++
+                val active = profile?.let { NativeProfileSync.profileId(it.server, it.school, it.username) }
+                val settingsLocal = NativeSettingsSync.local(preferences.all, active)
+                val settingsSent = NativeSettingsSync.prepare(settingsLocal, NativeSettingsSync.decode(preferences.getString("settingsSyncEntries", null)), System.currentTimeMillis())
+                val settingsMerged = firebase.syncProfile(user, "settings", settingsSent, NativeSettingsSync::accepts)
+                val canNotify = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val settingsResult = NativeSettingsSync.apply(settingsMerged, settingsSent, settingsLocal, active, canNotify)
+                preferences.edit().also { edit ->
+                    settingsResult.writes.forEach { (k, v) -> if (v is Boolean) edit.putBoolean(k, v) else edit.putInt(k, v as Int) }
+                    edit.putString("settingsSyncEntries", NativeSettingsSync.encode(settingsResult.entries))
+                }.apply()
+                if (settingsResult.writes.isNotEmpty()) {
+                    plannerEnabled = plannerKeys.associateWith { preferences.getBoolean("plannerReminder_$it", false) }
+                    briefingMinute = preferences.getInt("remindBriefingMinutes", 405).coerceIn(0, 1439)
+                    eveningMinute = preferences.getInt("remindEveningMinutes", 1080).coerceIn(0, 1439)
+                    examDays = preferences.getInt("remindExamDays", 1).coerceIn(1, 7)
+                    reminderLead = preferences.getInt("remindNextLessonLead", 5).takeIf { it in reminderLeadOptions } ?: reminderLead
+                    notifyKinds = notifyKeys.associateWith { preferences.getBoolean(it, true) }
+                    reminderRefresh++
+                    plannerRevision++
+                }
                 if (stores != null && activeSyncStores === stores && syncUid == user) {
                     val snapshot = stores.prepare()
                     val merged = firebase.syncProfile(user, stores.profileId, snapshot.entries)
@@ -755,7 +778,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 } else if (section == SchoolSection.MESSAGES) {
                     profile?.let { NativeMessagesScreen(repository, it, authenticated, english) }
                 } else if (section == SchoolSection.ABSENCES) {
-                    profile?.let { NativeAbsenceScreen(repository, it, authenticated, english, openAbsenceExport, onAbsenceExportOpened) { plannerRevision++ } }
+                    profile?.let { NativeAbsenceScreen(repository, it, authenticated, english, openAbsenceExport, onAbsenceExportOpened) { plannerRevision++; requestSync() } }
                 } else if (section == SchoolSection.COURSES) {
                     if (!eduConnected) {
                         if (eduFailed) Text(
@@ -825,6 +848,19 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                     PlatformHooks.cancelSync(context)
                                 }
                             })
+                        }
+                        if (background) {
+                            val kindLabels = listOf(text("Entfall", "Cancellations"), text("Supplierungen", "Substitutions"), text("Raumänderungen", "Room changes"), text("Neue Prüfungen", "New exams"))
+                            notifyKeys.forEachIndexed { index, key ->
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(text("Benachrichtigen: ", "Notify: ") + kindLabels[index], Modifier.weight(1f))
+                                    Switch(checked = notifyKinds[key] == true, onCheckedChange = { enabled ->
+                                        preferences.edit().putBoolean(key, enabled).apply()
+                                        notifyKinds = notifyKinds + (key to enabled)
+                                        requestSync()
+                                    })
+                                }
+                            }
                         }
                     }
                     cacheTime?.let { cachedAt ->
@@ -999,7 +1035,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         selected = reminderLead == minutes,
                                         onClick = {
                                             reminderLead = minutes
-                                            preferences.edit().putInt("remindNextLessonLead", minutes).apply()
+                                            preferences.edit().putInt("remindNextLessonLead", minutes).apply(); requestSync()
                                         },
                                         label = { Text(text("$minutes Min.", "$minutes min")) },
                                     )
@@ -1020,7 +1056,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         pendingPlannerPermission = key
                                         plannerPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
-                                        preferences.edit().putBoolean("plannerReminder_$key", enabled).apply()
+                                        preferences.edit().putBoolean("plannerReminder_$key", enabled).apply(); requestSync()
                                         if (!enabled) PlannerReminderScheduler.clear(context)
                                         plannerEnabled = plannerEnabled + (key to enabled)
                                     }
@@ -1030,13 +1066,13 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         if (plannerEnabled["briefing"] == true) TextButton(onClick = {
                             chooseReminderTime(briefingMinute) { value ->
                                 briefingMinute = value
-                                preferences.edit().putInt("remindBriefingMinutes", value).apply()
+                                preferences.edit().putInt("remindBriefingMinutes", value).apply(); requestSync()
                             }
                         }) { Text(text("Morgenübersicht", "Morning briefing") + " · ${minuteTime(briefingMinute)}") }
                         if (plannerEnabled["homework"] == true || plannerEnabled["exams"] == true || plannerEnabled["excuse"] == true || plannerEnabled["edu"] == true) TextButton(onClick = {
                             chooseReminderTime(eveningMinute) { value ->
                                 eveningMinute = value
-                                preferences.edit().putInt("remindEveningMinutes", value).apply()
+                                preferences.edit().putInt("remindEveningMinutes", value).apply(); requestSync()
                             }
                         }) { Text(text("Erinnerungszeit am Abend", "Evening reminder time") + " · ${minuteTime(eveningMinute)}") }
                         if (plannerEnabled["exams"] == true) {
@@ -1045,7 +1081,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 for (days in listOf(1, 2, 3, 5, 7)) {
                                     FilterChip(selected = examDays == days, onClick = {
                                         examDays = days
-                                        preferences.edit().putInt("remindExamDays", days).apply()
+                                        preferences.edit().putInt("remindExamDays", days).apply(); requestSync()
                                     }, label = { Text(if (days == 1) text("1 Tag", "1 day") else text("$days Tage", "$days days")) })
                                 }
                             }
