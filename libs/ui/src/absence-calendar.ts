@@ -140,3 +140,34 @@ export function absenceLevel(hours: number, threshold: number): AbsenceLevel {
           ? "elevated"
           : "low";
 }
+
+/** Wie AbsenceStats.minutes in Flutter: mehrtägig 50 Min. je Einheit ohne Zeitraster, sonst Ende minus Beginn. */
+export function absenceMinutes(item: SchoolItem): number {
+  const start = dateValue(item.date),
+    end = dateValue(item.endDate);
+  if (end > start)
+    return absenceUnits(item, {
+      year: { start, end },
+      yearFallback: false,
+      slots: [],
+      gridFallback: true,
+      holidays: [],
+      holidaysUnavailable: false,
+    }) * 50;
+  return Math.max(0, mins(item.endTime) - mins(item.startTime));
+}
+
+/** Ring wie AbsenceGauge: 270 Grad, Strichlängen für Spur und Füllung (Umfang 100). */
+export function gaugeDash(hours: number, threshold: number) {
+  const ratio = threshold <= 0 ? 0 : Math.min(1, Math.max(0, hours / threshold));
+  return { track: 75, value: 75 * ratio };
+}
+
+/** Statusfarben wie AbsenceSeverity in Flutter (Grau, Grün, Gelb, Orange, Rot). */
+export const GAUGE_COLORS: Record<AbsenceLevel, string> = {
+  none: "#94a3b8",
+  low: "#16a34a",
+  elevated: "#eab308",
+  high: "#f97316",
+  critical: "#dc2626",
+};
