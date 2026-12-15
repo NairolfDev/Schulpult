@@ -1,1 +1,2 @@
 "NSCameraUsageDescription" = "The camera scans your WebUntis QR code to sign in.";
+"NSCalendarsFullAccessUsageDescription" = "Schulpult creates its own calendar for exams, cancelled lessons and due dates. Your other calendars stay untouched.";

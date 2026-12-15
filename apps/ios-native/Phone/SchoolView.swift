@@ -19,6 +19,8 @@ struct SchoolView: View {
     @AppStorage("remindEveningMinutes") private var remindEveningMinutes = 1080
     @AppStorage("excuseDeadlineDays") private var excuseDeadlineDays = 7
     @AppStorage("absenceThresholdHours") private var absenceThresholdHours = 32
+    @AppStorage("calendarSync") private var calendarSync = false
+    @State private var calendarDenied = false
     @State private var server = ""
     @State private var school = ""
     @State private var username = ""
@@ -351,11 +353,49 @@ struct SchoolView: View {
                     }
             }
             timetableReminderSettings
+            calendarSettings
         }.navigationTitle(tr("Einstellungen", "Settings"))
         .confirmationDialog(tr("Profil mit allen Offline-Daten entfernen?", "Remove this profile and its offline data?"),
                             isPresented: Binding(get: { removeCandidate != nil }, set: { if !$0 { removeCandidate = nil } }), titleVisibility: .visible, presenting: removeCandidate) { entry in
             Button(tr("Profil entfernen", "Remove profile"), role: .destructive) { Task { await removeProfile(entry) } }
         }
+    }
+
+    private var calendarSettings: some View {
+        Section(tr("Kalender", "Calendar")) {
+            Toggle(tr("Im Gerätekalender anzeigen", "Show in device calendar"), isOn: $calendarSync)
+                .onChange(of: calendarSync) { _, enabled in Task { await setCalendar(enabled) } }
+            Text(tr("Schulpult legt einen eigenen Kalender „Schulpult“ an (Prüfungen, Entfälle, Änderungen, Abgabefristen). Andere Kalender bleiben unberührt; beim Ausschalten wird er entfernt.",
+                    "Schulpult creates its own “Schulpult” calendar (exams, cancelled lessons, changes, due dates). Other calendars stay untouched; turning this off removes it."))
+                .font(.footnote).foregroundStyle(.secondary)
+            if calendarDenied {
+                Text(tr("Kalenderzugriff wurde nicht erlaubt. Erlaube ihn in den iOS-Einstellungen.", "Calendar access was not allowed. Allow it in iOS Settings."))
+                    .font(.footnote).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func setCalendar(_ enabled: Bool) async {
+        if enabled {
+            calendarDenied = false
+            guard await DeviceCalendar.shared.requestAccess() else { calendarSync = false; calendarDenied = true; return }
+            await refreshCalendar()
+        } else {
+            DeviceCalendar.shared.remove()
+        }
+    }
+
+    /// Schreibt Prüfungen, Entfälle, Änderungen und Fristen in den Schulpult-Kalender (nur mit Erlaubnis und Schalter).
+    private func refreshCalendar() async {
+        guard signedIn, !signingOut, calendarSync else { return }
+        let current = profileSyncGeneration
+        let names = await client.untisSubjectNames()
+        guard current == profileSyncGeneration, signedIn, calendarSync else { return }
+        let now = Date()
+        let german = resolvedLanguage != "en"
+        let entries = CalendarSync.desired(now: now, german: german, lessons: reminderLessons, exams: reminderExams, homework: reminderHomework,
+                                           deadlines: reminderDeadlines, subjectNames: names)
+        await DeviceCalendar.shared.sync(profile: activeProfileId, desired: entries, now: now, german: german, lessonDays: Set(reminderLessons.map(\.date)))
     }
 
     private var timetableReminderSettings: some View {
@@ -720,6 +760,7 @@ struct SchoolView: View {
             if let deadlines { reminderDeadlines = deadlines }
             await refreshExtraReminders()
             await refreshSchoolReminders()
+            await refreshCalendar()
             guard !Task.isCancelled, current == profileSyncGeneration, syncToWatch else { return }
             let summary = AbsenceStats.summary(reminderAbsences ?? [], year: year, calendar: calendar, school: school)
             let extras = WatchExtras(
