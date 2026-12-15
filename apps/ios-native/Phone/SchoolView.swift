@@ -240,7 +240,7 @@ struct SchoolView: View {
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Suche", "Search")) } }
         .sheet(isPresented: $showSearch) {
             GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage, exams: reminderExams,
-                             homeworks: reminderHomework, courses: courses, lessons: lessons) { tab = $0 }
+                             homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope) { tab = $0 }
         }
         .sheet(item: $notesLesson) { lesson in
             LessonNotesView(lesson: lesson, server: server, school: school, username: username, language: resolvedLanguage) { Task { await syncLanguage() } }

@@ -11,19 +11,23 @@ struct GlobalSearchView: View {
     let homeworks: [UntisModuleItem]
     let courses: [SchoolCourse]
     let lessons: [SchoolLesson]
+    let scope: EduvidualCache.Scope?
     /// Tab-Index: 0 Stundenplan, 1 Kurse, 2 WebUntis, 3 Planer.
     let open: (Int) -> Void
     @State private var query = ""
     @State private var planner = PlannerData()
     @State private var book = GradeBook()
+    @State private var messages: [MoodleNotification] = []
+    @State private var materials: [SearchMaterial] = []
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     private var sources: SearchSources {
-        SearchSources(todos: planner.todos, exams: exams, homeworks: homeworks, courses: courses, lessons: lessons, notes: planner.notes, grades: book.entries)
+        SearchSources(todos: planner.todos, exams: exams, homeworks: homeworks, courses: courses, lessons: lessons, notes: planner.notes, grades: book.entries,
+                      messages: messages, materials: materials)
     }
     private func tab(_ kind: SearchKind) -> Int {
         switch kind {
         case .subject: return 0
-        case .course: return 1
+        case .course, .message, .material: return 1
         case .exam, .homework: return 2
         case .todo, .note, .grade: return 3
         }
@@ -33,7 +37,7 @@ struct GlobalSearchView: View {
             let groups = SearchIndex.grouped(SearchIndex.search(query, sources, today: Self.today()))
             List {
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(tr("Suche in Aufgaben, Prüfungen, Hausaufgaben, Kursen, Fächern, Notizen und Noten.", "Search tasks, exams, homework, courses, subjects, notes and grades.")).foregroundStyle(.secondary)
+                    Text(tr("Suche in Aufgaben, Prüfungen, Hausaufgaben, Kursen, Fächern, Notizen, Noten, Nachrichten und Materialien.", "Search tasks, exams, homework, courses, subjects, notes, grades, messages and materials.")).foregroundStyle(.secondary)
                 } else if groups.isEmpty {
                     Text(tr("Keine Treffer.", "No results.")).foregroundStyle(.secondary)
                 }
@@ -56,6 +60,14 @@ struct GlobalSearchView: View {
             .task {
                 planner = (try? PlannerStore().load(server: server, school: school, username: username)) ?? PlannerData()
                 book = (try? GradeBookStore().load(server: server, school: school, username: username)) ?? GradeBook()
+                messages = scope?.load([MoodleNotification].self, resource: "notifications")?.value ?? []
+                materials = courses.flatMap { course in
+                    (scope?.load([SchoolCourseSection].self, resource: "contents-\(course.id)")?.value ?? []).flatMap { section in
+                        section.activities.flatMap { activity in
+                            (activity.files ?? []).map { SearchMaterial(course: course.title, activity: activity.name, file: $0) }
+                        }
+                    }
+                }
             }
         }
     }
