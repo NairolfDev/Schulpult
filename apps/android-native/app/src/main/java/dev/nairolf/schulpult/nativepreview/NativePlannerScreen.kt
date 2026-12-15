@@ -15,7 +15,7 @@ import java.time.LocalDateTime
 
 /** Mount while a profile is selected. */
 @Composable
-internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), exams: List<NativeStudyPlan.Exam> = emptyList(), classbook: List<NativeStudyPlan.ClassbookEntry> = emptyList(), materials: List<Pair<SchoolEntry, List<EduvidualItem>>> = emptyList(), onChanged: () -> Unit) {
+internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), exams: List<NativeStudyPlan.Exam> = emptyList(), classbook: List<NativeStudyPlan.ClassbookEntry> = emptyList(), materials: List<Pair<SchoolEntry, List<EduvidualItem>>> = emptyList(), subjectNames: Map<String, String> = emptyMap(), onChanged: () -> Unit) {
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
     var deleted by remember(store) { mutableStateOf<JSONObject?>(null) }
@@ -46,7 +46,7 @@ internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, sy
         }
     }
     if (tab == 1) PlannerExamsTab(store, exams, english, syncedRevision + revision) { revision++; onChanged() }
-    else if (tab == 2) PlannerMaterialsTab(materials, english)
+    else if (tab == 2) PlannerMaterialsTab(materials, english, subjectNames)
     else if (tab == 3) PlannerClassbookTab(classbook, english)
     else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Meine Aufgaben", "My tasks"), style = MaterialTheme.typography.headlineSmall)

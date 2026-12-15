@@ -118,7 +118,7 @@ internal fun LessonNoteDialog(store: NativePlannerStore, lesson: Lesson, english
 
 /** Bereits geladene Kursunterlagen (Zwischenspeicher je Kurs); neue laden unter Eduvidual › Kurs › Unterlagen. */
 @Composable
-internal fun PlannerMaterialsTab(materials: List<Pair<SchoolEntry, List<EduvidualItem>>>, english: Boolean) {
+internal fun PlannerMaterialsTab(materials: List<Pair<SchoolEntry, List<EduvidualItem>>>, english: Boolean, subjectNames: Map<String, String> = emptyMap()) {
     fun t(de: String, en: String) = if (english) en else de
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -126,8 +126,10 @@ internal fun PlannerMaterialsTab(materials: List<Pair<SchoolEntry, List<Eduvidua
             Text(t("Noch keine Unterlagen", "No materials yet"))
             Text(t("Öffne in Eduvidual einen Kurs und wähle „Unterlagen“, um sie zu laden.", "Open a course in Eduvidual and choose “Materials” to load them."), style = MaterialTheme.typography.bodySmall)
         }
-        materials.filter { it.second.isNotEmpty() }.forEach { (course, items) ->
-            Text(course.title, style = MaterialTheme.typography.titleSmall)
+        MaterialGroups.group(materials, subjectNames).forEach { group ->
+            Text(group.label, style = MaterialTheme.typography.titleMedium)
+            group.courses.forEach { (course, items) ->
+            if (group.courses.size > 1) Text(MaterialGroups.courseRest(course.title), style = MaterialTheme.typography.titleSmall)
             items.forEach { item ->
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
@@ -140,6 +142,7 @@ internal fun PlannerMaterialsTab(materials: List<Pair<SchoolEntry, List<Eduvidua
                         }
                     }
                 }
+            }
             }
         }
     }

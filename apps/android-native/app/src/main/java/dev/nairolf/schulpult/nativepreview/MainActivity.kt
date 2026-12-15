@@ -691,6 +691,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         NativePlannerScreen(
                             stores.planner, english, syncedRevision, lessons,
                             exams = examRows, classbook = classbookRows, materials = materialRows,
+                            subjectNames = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName },
                         ) { plannerRevision++; requestSync() }
                     }
                 } else if (section == SchoolSection.GRADES) {
@@ -905,6 +906,17 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     TextButton(enabled = !busy, onClick = { settingsVisible = false; addingProfile = connected }) {
                         Text(text("Profil hinzufügen", "Add profile"))
                     }
+                    HorizontalDivider()
+                    Text(text("Speicher", "Storage"), fontWeight = FontWeight.Bold)
+                    var storageBytes by remember(settingsVisible) { mutableStateOf(StorageUsage.bytes(context)) }
+                    Text(text("Zwischenspeicher: ", "Cache: ") + StorageUsage.format(storageBytes, text.locale), style = MaterialTheme.typography.bodySmall)
+                    Text(text("Gespeicherte Stundenpläne und Eduvidual-Daten. Anmeldungen, Noten und Planer bleiben.", "Saved timetables and Eduvidual data. Sign-ins, grades and planner stay."), style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy && storageBytes > 0, onClick = {
+                        StorageUsage.clear(context)
+                        eduCacheScope?.invalidate()
+                        cacheTime = null
+                        storageBytes = StorageUsage.bytes(context)
+                    }) { Text(text("Zwischenspeicher leeren", "Clear cache")) }
                     if (connected) {
                         HorizontalDivider()
                         Row(verticalAlignment = Alignment.CenterVertically) {
