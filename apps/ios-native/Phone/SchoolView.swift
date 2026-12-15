@@ -22,6 +22,9 @@ struct SchoolView: View {
     @AppStorage("calendarSync") private var calendarSync = false
     @AppStorage("homeCardOrder") private var homeCardOrder = ""
     @AppStorage("homeHiddenCards") private var homeHiddenCards = ""
+    @AppStorage("startTab") private var startTab = StartTab.fallback
+    @AppStorage("themeMode") private var themeMode = "system"
+    @State private var startTabApplied = false
     @State private var calendarDenied = false
     @State private var server = ""
     @State private var school = ""
@@ -173,24 +176,44 @@ struct SchoolView: View {
         }
     }
 
+    /// Reiter in der Leiste; der Start-Tab steht vorn und landet auf dem iPhone nicht unter „Mehr“.
     private var mainView: some View {
         TabView(selection: $tab) {
+            ForEach(StartTab.order(first: StartTab.tag(for: startTab)), id: \.self) { index in
+                tabContent(index).tag(index)
+            }
+        }
+        .onAppear {
+            guard !startTabApplied else { return }
+            startTabApplied = true
+            tab = StartTab.tag(for: startTab)
+        }
+    }
+
+    @ViewBuilder private func tabContent(_ index: Int) -> some View {
+        switch index {
+        case 5:
             NavigationStack {
                 HomeView(input: homeInput, client: client, language: resolvedLanguage, server: server, schoolName: school, username: username,
                          keepOffline: remember) { tab = $0 }
-            }.tabItem { Label(tr("Start", "Home"), systemImage: "house") }.tag(5)
+            }.tabItem { Label(tr("Start", "Home"), systemImage: "house") }
+        case 0:
             NavigationStack { timetableView }
-                .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }.tag(0)
+                .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }
+        case 1:
             NavigationStack { coursesView }
-                .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }.tag(1)
+                .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
+        case 2:
             NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember) { Task { await syncLanguage(); await refreshPlannerReminders() } } }
-                .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }.tag(2)
+                .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }
+        case 3:
             NavigationStack {
                 PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
                             profileRevision: profileSyncRevision, lessons: lessons + reminderLessons + promptLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
-            }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }.tag(3)
+            }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }
+        default:
             NavigationStack { settingsView }
-                .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }.tag(4)
+                .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }
         }
     }
 
@@ -249,7 +272,7 @@ struct SchoolView: View {
         .toolbar { ToolbarItem(placement: .primaryAction) { Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Suche", "Search")) } }
         .sheet(isPresented: $showSearch) {
             GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage, exams: reminderExams,
-                             homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope) { tab = $0 }
+                             homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope, client: client, keepOffline: remember) { tab = $0 }
         }
         .sheet(item: $notesLesson) { lesson in
             LessonNotesView(lesson: lesson, server: server, school: school, username: username, language: resolvedLanguage) { Task { await syncLanguage() } }
@@ -359,7 +382,17 @@ struct SchoolView: View {
                         }
                     }
             }
+            Section(tr("Darstellung", "Appearance")) {
+                Picker(tr("Design", "Theme"), selection: $themeMode) {
+                    Text(tr("System", "System")).tag("system")
+                    Text(tr("Hell", "Light")).tag("light")
+                    Text(tr("Dunkel", "Dark")).tag("dark")
+                }
+            }
             Section(tr("Startseite", "Home")) {
+                Picker(tr("Start-Tab", "Start tab"), selection: $startTab) {
+                    ForEach(StartTab.ids, id: \.self) { Text(StartTab.title($0, resolvedLanguage)).tag($0) }
+                }
                 NavigationLink(tr("Startkarten anpassen", "Customize home cards")) { HomeCardsEditor(language: resolvedLanguage) }
             }
             timetableReminderSettings
@@ -393,6 +426,7 @@ struct SchoolView: View {
         } else {
             DeviceCalendar.shared.remove()
         }
+        BackgroundCalendarRefresh.schedule()
     }
 
     /// Schreibt Prüfungen, Entfälle, Änderungen und Fristen in den Schulpult-Kalender (nur mit Erlaubnis und Schalter).

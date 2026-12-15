@@ -236,6 +236,11 @@ actor SchoolClient {
         try UntisMessages.inbox(try await untisRequest(path: "/WebUntis/api/rest/view/v1/messages", query: []))
     }
 
+    /// Neuigkeiten des Tages der Schule (`public/news/newsWidgetData`), `day` als yyyymmdd.
+    func untisNews(day: Int) async throws -> [UntisNewsItem] {
+        try UntisNews.parse(try await untisRequest(path: "/WebUntis/api/public/news/newsWidgetData", query: [URLQueryItem(name: "date", value: String(day))]))
+    }
+
     /// Volltext und Anhänge; WebUntis markiert die Nachricht dabei serverseitig als gelesen.
     func untisMessageDetail(_ message: UntisMessage) async throws -> UntisMessage {
         guard message.id > 0 else { throw ClientError.requestFailed }

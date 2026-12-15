@@ -16,6 +16,8 @@ struct SearchHit: Identifiable, Equatable {
     let subtitle: String
     let score: Int
     let id: String
+    /// Treffer im WebUntis-Posteingang (sonst Eduvidual); bestimmt, welcher Reiter sich öffnet.
+    var isUntisMessage: Bool { id.hasPrefix("\(kind.rawValue):untis-") }
 }
 
 /// Materialdatei eines Kurses für die Suche (aus dem Offline-Stand der Kursinhalte).
@@ -35,6 +37,8 @@ struct SearchSources {
     var grades: [GradeEntry] = []
     var messages: [MoodleNotification] = []
     var materials: [SearchMaterial] = []
+    /// Posteingang von WebUntis (Betreff, Absender, Text); erscheint in der Gruppe „Nachrichten“ neben denen von Eduvidual.
+    var untisMessages: [UntisMessage] = []
 }
 
 enum SearchIndex {
@@ -98,6 +102,11 @@ enum SearchIndex {
         for message in sources.messages {
             add(.message, String(message.id), title: message.subject.isEmpty ? message.text : message.subject, subtitle: message.subject.isEmpty ? "" : message.text,
                 fields: [message.subject, message.text], bonus: message.read ? 0 : 5)
+        }
+        for message in sources.untisMessages {
+            let body = UntisMessages.plainText(message.body)
+            add(.message, "untis-\(message.id)", title: message.subject.isEmpty ? body : message.subject, subtitle: message.sender,
+                fields: [message.subject, message.sender, body], bonus: message.isRead ? 0 : 5)
         }
         for material in sources.materials {
             add(.material, material.file.url, title: material.file.name, subtitle: [material.course, material.activity].filter { !$0.isEmpty }.joined(separator: " · "),
