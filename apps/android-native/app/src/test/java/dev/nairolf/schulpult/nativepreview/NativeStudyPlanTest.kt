@@ -59,6 +59,19 @@ class NativeStudyPlanTest {
         assertEquals("Lob", rows[0].category); assertEquals("E", rows[0].subject)
         assertEquals("Vergessen", rows[1].category); assertEquals("M", rows[1].subject)
     }
+
+    @Test fun shareTextMatchesFlutterLayout() {
+        val exam = NativeStudyPlan.exams(items).last()
+        assertEquals("Mathe · SA\n${java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(java.util.Locale.GERMANY).format(exam.date)} · 08:00–09:50 · Raum R1, R2\nKap. 4",
+            NativeStudyPlan.shareText(exam, "Mathe", false))
+        val bare = NativeStudyPlan.exams(items).first()
+        assertTrue(NativeStudyPlan.shareText(bare, "", true).startsWith("M · Test\n"))
+        assertFalse(NativeStudyPlan.shareText(bare, "", true).contains("Room"))
+    }
+    @Test fun promptForExamFindsMatchingEntry() {
+        val prompts = listOf(NativeGradeImport.Prompt(JSONObject().put("examId", 77), false), NativeGradeImport.Prompt(JSONObject().put("id", "x"), true))
+        assertTrue(NativeStudyPlan.prompt(prompts, 77) != null); assertNull(NativeStudyPlan.prompt(prompts, 5))
+    }
 }
 
 class EduvidualMaterialsTest {

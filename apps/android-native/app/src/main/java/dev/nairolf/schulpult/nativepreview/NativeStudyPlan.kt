@@ -64,4 +64,21 @@ internal object NativeStudyPlan {
             .ifBlank { r.optString("reason") }
         ClassbookEntry(r.optLong("id"), day(r.opt("date")?.toString().orEmpty()), name(r.opt("subject")).ifBlank { r.optString("subjectname") }, category, r.optString("text"))
     }.sortedByDescending { it.date ?: LocalDate.MIN }
+
+    private fun clock(v: Int) = "%02d:%02d".format(v / 100, v % 100)
+
+    /** Wie examShareText in share_service.dart: Fach · Name, Datum · Zeit · Raum, Text; [subject] ist der lange Fachname, falls bekannt. */
+    fun shareText(exam: Exam, subject: String, english: Boolean): String {
+        val label = exam.title.substringAfter(" · ", "")
+        val date = exam.date.format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(if (english) java.util.Locale.UK else java.util.Locale.GERMANY))
+        return listOfNotNull(
+            listOf(subject.ifBlank { exam.subject }, label).filter { it.isNotBlank() }.joinToString(" · "),
+            listOfNotNull(date, if (exam.start > 0) "${clock(exam.start)}–${clock(exam.end)}" else null,
+                exam.rooms.takeIf { it.isNotBlank() }?.let { (if (english) "Room " else "Raum ") + it }).joinToString(" · "),
+            exam.text.takeIf { it.isNotBlank() },
+        ).joinToString("\n")
+    }
+
+    /** Offene Frage zu einer Prüfung (Einschätzung oder Ergebnis) und ihre Note, wie _ExamTile in Flutter. */
+    fun prompt(prompts: List<NativeGradeImport.Prompt>, examId: Long) = prompts.firstOrNull { it.entry.has("examId") && it.entry.optLong("examId") == examId }
 }

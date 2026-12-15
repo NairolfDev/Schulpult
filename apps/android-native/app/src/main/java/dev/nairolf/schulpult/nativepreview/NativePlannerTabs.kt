@@ -23,19 +23,44 @@ internal fun countdown(days: Long, english: Boolean) = when {
 
 /** Prüfungen mit Countdown und Lernplan (Aufgaben mit examId, wie PlannerStore.hasStudyPlan in Flutter). */
 @Composable
-internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyPlan.Exam>, english: Boolean, revision: Int, onChanged: () -> Unit) {
+internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyPlan.Exam>, english: Boolean, revision: Int, book: NativeGradeBookStore? = null, lessons: List<Lesson> = emptyList(), subjectNames: Map<String, String> = emptyMap(), onChanged: () -> Unit) {
     fun t(de: String, en: String) = if (english) en else de
     var local by remember(store) { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf("") }
     val today = LocalDate.now()
     val (upcoming, past) = remember(exams) { NativeStudyPlan.split(exams, today) }
     val tasks = remember(store, local, revision) { store.tasks() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var rating by remember { mutableStateOf<Long?>(null) }
+    val prompts = remember(book, local, revision, exams) { book?.let { NativeGradeImport.pending(it.entries(), lessons, LocalDateTime.now()) }.orEmpty() }
+    val results = remember(book, local, revision, exams) { book?.let { b -> b.entries().filter { it.has("examId") }.associate { it.optLong("examId") to NativeGradeMath.number(it, "actualGrade") } }.orEmpty() }
+    fun share(exam: NativeStudyPlan.Exam) {
+        val text = NativeStudyPlan.shareText(exam, subjectNames[exam.subject.uppercase()].orEmpty(), english)
+        runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null)) }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (upcoming.isEmpty() && past.isEmpty()) {
             Text(t("Keine Prüfungen", "No exams"))
             Text(t("Es sind keine Prüfungen eingetragen.", "No exams are scheduled."), style = MaterialTheme.typography.bodySmall)
         }
         if (notice.isNotEmpty()) Text(notice, style = MaterialTheme.typography.bodySmall)
+        upcoming.firstOrNull()?.let { next ->
+            val days = ChronoUnit.DAYS.between(today, next.date)
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF1D4ED8))) {
+                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(if (days <= 0) "!" else "$days", style = MaterialTheme.typography.displaySmall, color = androidx.compose.ui.graphics.Color.White)
+                        if (days > 0) Text(if (days == 1L) t("Tag", "day") else t("Tage", "days"), color = androidx.compose.ui.graphics.Color.White)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Nächste Prüfung", "Next exam"), style = MaterialTheme.typography.labelMedium, color = androidx.compose.ui.graphics.Color.White)
+                        Text(next.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleMedium, color = androidx.compose.ui.graphics.Color.White)
+                        Text(listOfNotNull(shortDate(next.date), next.start.takeIf { it > 0 }?.let(::clock), next.rooms.takeIf { it.isNotBlank() }).joinToString(" · "), color = androidx.compose.ui.graphics.Color.White)
+                    }
+                    TextButton(onClick = { share(next) }) { Text(t("Teilen", "Share"), color = androidx.compose.ui.graphics.Color.White) }
+                }
+            }
+        }
         upcoming.forEach { exam ->
             val planned = tasks.count { it.has("examId") && it.optLong("examId") == exam.id }
             ElevatedCard(Modifier.fillMaxWidth()) {
@@ -44,6 +69,7 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
                     Text(listOfNotNull(shortDate(exam.date), exam.start.takeIf { it > 0 }?.let(::clock), exam.rooms.takeIf { it.isNotBlank() }).joinToString(" · "))
                     Text(countdown(ChronoUnit.DAYS.between(today, exam.date), english), style = MaterialTheme.typography.labelLarge)
                     if (exam.text.isNotBlank()) Text(exam.text)
+                    TextButton(onClick = { share(exam) }) { Text(t("Prüfung teilen", "Share exam")) }
                     if (planned > 0) {
                         Text(t("Lernplan aktiv · Lerneinheiten: $planned", "Study plan active · study sessions: $planned"), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = { store.deleteStudyPlan(exam.id); local++; notice = ""; onChanged() }) { Text(t("Lernplan entfernen", "Remove study plan")) }
@@ -65,21 +91,48 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
         if (past.isNotEmpty()) {
             Text(t("Vergangen", "Past"), style = MaterialTheme.typography.titleSmall)
             past.forEach { exam ->
-                Text("${shortDate(exam.date)} · ${exam.title}")
+                val prompt = NativeStudyPlan.prompt(prompts, exam.id)
+                val grade = results[exam.id]
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("${shortDate(exam.date)} · ${exam.title}", Modifier.weight(1f))
+                    if (prompt != null) TextButton(onClick = { rating = exam.id }) { Text(t("Bewerten", "Rate")) }
+                    else if (grade != null) Text(String.format(if (english) java.util.Locale.UK else java.util.Locale.GERMANY, "%.1f", grade), style = MaterialTheme.typography.labelLarge)
+                }
             }
+        }
+    }
+    val active = rating?.let { NativeStudyPlan.prompt(prompts, it) }
+    if (book != null && active != null) androidx.compose.ui.window.Dialog(onDismissRequest = { rating = null }) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            fun done(change: () -> Unit) { change(); rating = null; local++; onChanged() }
+            GradePromptCard(active, english, book.cutoffs(active.entry.optString("subject")),
+                onAnswer = { g, p -> done { book.upsert(NativeGradeImport.answer(active.entry, active.isResult, g, p)) } },
+                onNotYet = { done { book.upsert(NativeGradeImport.notReturned(active.entry, LocalDate.now())) } },
+                onLater = { rating = null },
+                onSkip = { done { book.upsert(NativeGradeImport.skip(active.entry)) } })
         }
     }
 }
 
 /** WebUntis-Hausübungen: abhaken (nur lokal, wie Flutter), offen/alle, anstehend und vergangen. */
 @Composable
-internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONArray?, english: Boolean, subjectNames: Map<String, String>, revision: Int, onChanged: () -> Unit) {
+internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONArray?, english: Boolean, subjectNames: Map<String, String>, revision: Int, edu: List<NativeHomework.Edu> = emptyList(), eduConnected: Boolean = false, onOpenEdu: () -> Unit = {}, onChanged: () -> Unit) {
     fun t(de: String, en: String) = if (english) en else de
     var local by remember(store) { mutableIntStateOf(0) }
     var showAll by remember(store) { mutableStateOf(false) }
     val today = LocalDate.now()
     val items = remember(rows, store, local, revision) { NativeHomework.items(rows, store.homeworkDone()) }
-    val (upcoming, past) = NativeHomework.split(items, today, showAll)
+    val (upcoming, past) = NativeHomework.merge(items, if (eduConnected) edu else emptyList(), LocalDateTime.now(), showAll)
+    @Composable fun eduTile(a: NativeHomework.Edu) {
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(a.title, style = MaterialTheme.typography.titleSmall)
+                Text(listOfNotNull("Eduvidual", a.course.takeIf { it.isNotBlank() }, a.due?.let { t("Fällig ", "Due ") + shortDate(it.toLocalDate()) + " " + "%02d:%02d".format(it.hour, it.minute) },
+                    if (a.submitted) t("Abgegeben", "Submitted") else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onOpenEdu) { Text(t("In Eduvidual öffnen", "Open in Eduvidual")) }
+            }
+        }
+    }
     @Composable fun tile(item: NativeHomework.Item) {
         val overdue = item.overdue(today)
         val long = subjectNames[item.subject.uppercase()].orEmpty()
@@ -97,8 +150,9 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
             }
         }
     }
+    @Composable fun row(r: NativeHomework.Row) { r.web?.let { tile(it) }; r.edu?.let { eduTile(it) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (items.isEmpty()) {
+        if (items.isEmpty() && (!eduConnected || edu.isEmpty())) {
             Text(t("Keine Hausübungen", "No homework"))
             Text(t("Es sind keine Hausübungen eingetragen.", "No homework is entered."), style = MaterialTheme.typography.bodySmall)
         } else {
@@ -108,8 +162,15 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
             }
             if (upcoming.isEmpty() && past.isEmpty()) Text(t("Alles erledigt", "All done"))
         }
-        if (upcoming.isNotEmpty()) { Text(t("Anstehend", "Upcoming"), style = MaterialTheme.typography.titleSmall); upcoming.forEach { tile(it) } }
-        if (past.isNotEmpty()) { Text(t("Vergangen", "Past"), style = MaterialTheme.typography.titleSmall); past.forEach { tile(it) } }
+        if (upcoming.isNotEmpty()) { Text(t("Anstehend", "Upcoming"), style = MaterialTheme.typography.titleSmall); upcoming.forEach { row(it) } }
+        if (past.isNotEmpty()) { Text(t("Vergangen", "Past"), style = MaterialTheme.typography.titleSmall); past.forEach { row(it) } }
+        if (!eduConnected) ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(t("Eduvidual verbinden", "Connect Eduvidual"), style = MaterialTheme.typography.titleSmall)
+                Text(t("Dann erscheinen Aufgaben aus Eduvidual hier neben den Hausübungen.", "Then Eduvidual assignments appear here next to the homework."), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onOpenEdu) { Text(t("Mit Eduvidual verbinden", "Connect to Eduvidual")) }
+            }
+        }
     }
 }
 

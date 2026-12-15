@@ -41,4 +41,10 @@ class NativeGradeStatsTest {
         val c = NativeGradeStats.categories(rows) { cut }
         assertEquals(listOf("oral", "test"), c.map { it.first }); assertEquals(2, c[1].third); assertEquals(2.0, c[1].second, 1e-9)
     }
+    @Test fun scatterNormalizesToUnitSquare() {
+        val rows = listOf(e("M", "test", "2026-01-01", est = 1.0, act = 5.0), e("M", "test", "2026-01-02", est = 3.0, act = 3.0))
+        val s = NativeGradeStats.selfAssessment(rows) { cut }
+        assertEquals(listOf(0f to 1f, 0.5f to 0.5f), NativeGradeStats.scatter(s.pairs))
+        assertEquals(1f, NativeGradeStats.unit(9.0)); assertEquals(0f, NativeGradeStats.unit(0.0))
+    }
 }
