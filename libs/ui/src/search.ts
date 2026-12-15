@@ -46,11 +46,13 @@ export interface SearchSources {
   courses: SchoolItem[];
   /** Cached Eduvidual assignments (only courses that were opened). */
   assignments: { courseId: number; courseTitle: string; id: number; title: string; detail: string }[];
+  /** Cached Eduvidual files of opened courses; a hit opens the course. */
+  files: { courseId: number; courseTitle: string; moduleId: number; name: string }[];
 }
 
 export const emptySources: SearchSources = {
   pages: [], lessons: [], exams: [], homeworks: [], messages: [], todos: [],
-  notes: new Map(), grades: [], courses: [], assignments: [],
+  notes: new Map(), grades: [], courses: [], assignments: [], files: [],
 };
 
 const fold: Record<string, string> = { ß: "ss" };
@@ -118,6 +120,9 @@ export function search(query: string, sources: SearchSources, today = 0, perKind
   for (const a of sources.assignments)
     add({ kind: "eduvidual", title: a.title, subtitle: a.courseTitle, target: { view: "eduvidual", courseId: a.courseId }, id: `${a.courseId}:${a.id}` },
       [a.title, a.courseTitle, a.detail]);
+  for (const f of sources.files)
+    add({ kind: "eduvidual", title: f.name, subtitle: f.courseTitle, target: { view: "eduvidual", courseId: f.courseId }, id: `file:${f.courseId}:${f.moduleId}:${f.name}` },
+      [f.name, f.courseTitle]);
   for (const c of sources.courses)
     add({ kind: "eduvidual", title: c.title, target: { view: "eduvidual", courseId: Number(c.id) }, id: `course:${c.id}` }, [c.title]);
 

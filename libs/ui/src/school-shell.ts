@@ -2298,6 +2298,14 @@ export class SchoolShell {
       notes: workspace?.notes() ?? new Map(),
       grades: workspace?.grades() ?? [],
       courses,
+      files: courses.flatMap((course) =>
+        (this.eduCache?.load(account, "files", String(course.id))?.value ?? []).map((file) => ({
+          courseId: Number(course.id),
+          courseTitle: course.title,
+          moduleId: file.moduleId,
+          name: file.name,
+        })),
+      ),
       assignments: courses.flatMap((course) => {
         const rows = this.eduCache?.load(account, "group", `assignments:${course.id}`)?.value ?? [];
         return rows.map((row) => ({
