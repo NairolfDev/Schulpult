@@ -26,6 +26,7 @@ import {
   maxBackupBytes,
 } from "./backup.ts";
 import type { BackupContents } from "./backup.ts";
+import { CHART, gradeScatter, gradeTrend, recentComparisons } from "./grade-charts.ts";
 import type {
   Grade,
   GradeCategory,
@@ -78,6 +79,13 @@ const labels = {
     pessimistic: "Du schätzt dich im Schnitt um {0} Noten zu schlecht ein.",
     optimistic: "Du schätzt dich im Schnitt um {0} Noten zu gut ein.",
     buckets: "Einschätzung minus Ergebnis, in Noten",
+    tooOptimistic: "← zu optimistisch",
+    tooPessimistic: "zu pessimistisch →",
+    scatter: "Einschätzung vs. Ergebnis",
+    scatterHint: "Punkte auf der Linie = perfekt eingeschätzt",
+    estimateAxis: "Deine Einschätzung",
+    resultAxis: "Ergebnis",
+    recent: "Letzte Vergleiche",
     byCategory: "Schnitt je Kategorie",
     perSubject: "Genauigkeit pro Fach",
     target: "Zielnote",
@@ -157,6 +165,13 @@ const labels = {
     pessimistic: "You rate yourself {0} grades too low on average.",
     optimistic: "You rate yourself {0} grades too high on average.",
     buckets: "Estimate minus result, in grades",
+    tooOptimistic: "← too optimistic",
+    tooPessimistic: "too pessimistic →",
+    scatter: "Estimate vs. result",
+    scatterHint: "Dots on the line = perfect estimate",
+    estimateAxis: "Your estimate",
+    resultAxis: "Result",
+    recent: "Recent comparisons",
     byCategory: "Average by category",
     perSubject: "Accuracy per subject",
     target: "Target grade",
@@ -324,6 +339,16 @@ export class PersonalPanel implements OnChanges {
   get assessment() {
     const stats = selfAssessment(this.workspace);
     return stats.count ? stats : null;
+  }
+  readonly chart = CHART;
+  get trendChart() {
+    return gradeTrend(this.workspace);
+  }
+  get scatterChart() {
+    return gradeScatter(this.workspace);
+  }
+  get recentPairs() {
+    return recentComparisons(this.workspace);
   }
   get categoryRows() {
     return categoryAverages(this.workspace);
