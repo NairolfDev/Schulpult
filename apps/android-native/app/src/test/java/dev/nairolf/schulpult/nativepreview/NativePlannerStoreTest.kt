@@ -50,4 +50,12 @@ class NativePlannerStoreTest {
         assertEquals(setOf("S:AM"), store.notes().keys)
         assertThrows(IllegalArgumentException::class.java) { store.setNoteKey("x", "y") }
     }
+    @Test fun sortTasksLikeFlutter() {
+        fun task(id: String, due: String? = null, done: Boolean = false, doneAt: String? = null, created: String = "2026-01-01T00:00") =
+            JSONObject().put("id", id).put("done", done).put("createdAt", created).apply { due?.let { put("due", it) }; doneAt?.let { put("doneAt", it) } }
+        val sorted = NativePlannerStore.sortTasks(listOf(
+            task("done-old", done = true, doneAt = "2026-02-01T00:00"), task("none-late", created = "2026-01-05T00:00"), task("later", "2026-12-20"),
+            task("done-new", done = true, doneAt = "2026-03-01T00:00"), task("soon", "2026-12-10"), task("none-early", created = "2026-01-02T00:00")))
+        assertEquals(listOf("soon", "later", "none-early", "none-late", "done-new", "done-old"), sorted.map { it.optString("id") })
+    }
 }

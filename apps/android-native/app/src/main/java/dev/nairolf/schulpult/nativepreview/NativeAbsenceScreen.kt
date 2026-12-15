@@ -37,6 +37,7 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
     var showSettings by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
+    var printDay by remember { mutableStateOf<NativeAbsenceStats.Day?>(null) }
     // Widget shortcut "Print / Export": open the export dialog as soon as the saved entries are there.
     LaunchedEffect(openExport, rows != null) { if (openExport && rows != null) { showExport = true; onExportOpened() } }
 
@@ -100,7 +101,7 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                 val warn = level >= 3
                 val tint = androidx.compose.ui.graphics.Color(NativeAbsenceStats.severityColor(open, limit))
                 Text(t("Unentschuldigte Fehlstunden", "Unexcused class periods") + " · $open / $limit", color = if (warn) tint else MaterialTheme.colorScheme.onSurface)
-                LinearProgressIndicator(progress = { if (limit <= 0) 0f else (open.toFloat() / limit).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = tint)
+                AbsenceRing(open, limit, tint)
                 Text(when (level) {
                     0 -> t("Alles entschuldigt – super!", "Everything excused – great!")
                     1 -> t("Noch im grünen Bereich.", "Still in the green.")
@@ -125,11 +126,21 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
             }
             val filtered = displayed.filter { filter == null || it.first.status == filter }
             if (filtered.isEmpty()) item { Text(t("Keine Einträge", "No entries")) }
-            items(filtered) { (entry, units) ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        val range = if (entry.start == entry.end) entry.start.format(format) else "${entry.start.format(format)} – ${entry.end.format(format)}"
-                        Text(range, style = MaterialTheme.typography.titleMedium)
+            items(NativeAbsenceStats.groupByDay(filtered.map { it.first }, calendar)) { day ->
+              ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(day.date.format(format), style = MaterialTheme.typography.titleMedium)
+                            Text(t("${day.units} Fehlstunden", "${day.units} class periods") + " · " + if (day.allExcused) t("Entschuldigt", "Excused") else if (day.anyOpen) t("Offen", "Open") else t("Status unbekannt", "Unknown status"))
+                            if (day.reason.isNotBlank()) Text(day.reason, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (day.anyOpen) TextButton(onClick = { printDay = day }) { Text(t("Drucken", "Print")) }
+                    }
+                    day.items.forEach { entry -> val units = NativeAbsenceStats.units(entry, calendar)
+                    Column(Modifier.padding(top = 8.dp)) {
+                        val range = if (entry.start == entry.end) "%02d:%02d–%02d:%02d".format(entry.from / 60, entry.from % 60, entry.until / 60 % 24, entry.until % 60) else "${entry.start.format(format)} – ${entry.end.format(format)}"
+                        Text(range, style = MaterialTheme.typography.titleSmall)
                         Text("${label(entry.status)} · $units")
                         if (entry.reason.isNotBlank()) Text(entry.reason)
                         if (entry.note.isNotBlank()) Text(entry.note)
@@ -146,11 +157,16 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                             Text("$prefix · ${until.format(format)} · $countdown", color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                         }
                     }
+                    }
                 }
+              }
             }
         }
     }
     if (showExport) NativeAbsenceExportDialog(displayed.map { it.first }, calendar, english, NativeProfileDetails.from(basis?.optJSONObject("appData"), basis?.optJSONObject("pageConfig")), profile, credentials.school) { showExport = false }
+    printDay?.let { day ->
+        NativeAbsenceExportDialog(day.items, calendar, english, NativeProfileDetails.from(basis?.optJSONObject("appData"), basis?.optJSONObject("pageConfig")), profile, credentials.school) { printDay = null }
+    }
     if (showReport) NativeAbsenceReportDialog(repository, credentials, english) { sent ->
         showReport = false
         if (sent) refresh++
@@ -176,5 +192,22 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                 }
             }) { Text(t("Speichern", "Save")) }
         }, dismissButton = { TextButton(onClick = { showSettings = false }) { Text(t("Abbrechen", "Cancel")) } })
+    }
+}
+
+/** Ring „X / Grenze“ in der Warnfarbe, wie AbsenceGauge in Flutter. */
+@Composable
+private fun AbsenceRing(hours: Int, limit: Int, tint: androidx.compose.ui.graphics.Color) {
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val ratio = if (limit <= 0) 0f else (hours.toFloat() / limit).coerceIn(0f, 1f)
+    Box(Modifier.fillMaxWidth().height(130.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(120.dp)) {
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val inset = 7.dp.toPx()
+            val box = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
+            drawArc(track, 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = stroke)
+            if (ratio > 0f) drawArc(tint, -90f, 360f * ratio, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = stroke)
+        }
+        Text("$hours / $limit", style = MaterialTheme.typography.titleLarge, color = tint)
     }
 }

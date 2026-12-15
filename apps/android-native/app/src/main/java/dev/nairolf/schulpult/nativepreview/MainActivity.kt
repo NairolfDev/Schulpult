@@ -765,6 +765,16 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             exams = examRows, classbook = classbookRows, materials = materialRows,
                             subjectNames = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName },
                             homework = remember(reminderRefresh, lessons) { ModuleSnapshots.load(context, "homework")?.optJSONArray("items") },
+                            book = stores.book,
+                            edu = remember(courses, eduCacheScope, section) {
+                                courses.orEmpty().flatMap { c ->
+                                    eduCacheScope?.activities(EduvidualList.ASSIGNMENTS, c.id)?.value.orEmpty().map { a ->
+                                        NativeHomework.Edu(a.id, c.title, a.title, a.at?.let { java.time.LocalDateTime.ofInstant(it, java.time.ZoneId.systemDefault()) },
+                                            eduCacheScope?.submission(a.id)?.value?.state in setOf("submitted"))
+                                    }
+                                }
+                            },
+                            eduConnected = eduConnected, onOpenEdu = { section = SchoolSection.COURSES },
                         ) { plannerRevision++; requestSync() }
                     }
                 } else if (section == SchoolSection.GRADES) {

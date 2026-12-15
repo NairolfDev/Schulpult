@@ -48,4 +48,10 @@ internal object NativeGradeStats {
         entries.filter { it.optString("status") != "skipped" }.mapNotNull { e ->
             grade(e, "actualGrade", "actualPercent", cutoffs(e.optString("subject")))?.let { e.optString("category") to it }
         }.groupBy({ it.first }, { it.second }).map { (c, g) -> Triple(c, g.average(), g.size) }.sortedBy { it.second }
+
+    /** Note 1..5 als Anteil 0..1 (1 = 0, 5 = 1); Werte außerhalb werden begrenzt. */
+    fun unit(grade: Double): Float = ((grade - 1) / 4).toFloat().coerceIn(0f, 1f)
+
+    /** Streudiagramm: (Einschätzung, Ergebnis) je Paar als Anteile 0..1; die Diagonale x = y ist die perfekte Einschätzung. */
+    fun scatter(pairs: List<Pair>): List<kotlin.Pair<Float, Float>> = pairs.map { unit(it.estimate) to unit(it.actual) }
 }

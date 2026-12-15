@@ -95,4 +95,14 @@ internal object NativeAbsenceStats {
 
     /** Tage bis zur Frist (negativ = abgelaufen), wie _DayTile.daysLeft. */
     fun daysLeft(deadline: LocalDate, today: LocalDate): Int = java.time.temporal.ChronoUnit.DAYS.between(today, deadline).toInt()
+
+    data class Day(val date: LocalDate, val items: List<Entry>, val units: Int, val reason: String, val anyOpen: Boolean, val allExcused: Boolean)
+
+    /** Wie TimetableAnalyzer.groupAbsencesByDay: nach Starttag, Einträge nach Beginn/Ende; Gründe ohne Doppelte. Neuester Tag zuerst. */
+    fun groupByDay(entries: List<Entry>, calendar: Calendar): List<Day> = entries.groupBy { it.start }.map { (day, rows) ->
+        val items = rows.sortedWith(compareBy({ it.from }, { it.until }))
+        Day(day, items, items.sumOf { units(it, calendar) },
+            items.map { it.reason.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", "),
+            items.any { it.status == Status.OPEN }, items.all { it.status == Status.EXCUSED })
+    }.sortedByDescending { it.date }
 }

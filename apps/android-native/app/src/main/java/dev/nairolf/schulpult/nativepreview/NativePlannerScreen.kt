@@ -15,7 +15,7 @@ import java.time.LocalDateTime
 
 /** Mount while a profile is selected. */
 @Composable
-internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), exams: List<NativeStudyPlan.Exam> = emptyList(), classbook: List<NativeStudyPlan.ClassbookEntry> = emptyList(), materials: List<Pair<SchoolEntry, List<EduvidualItem>>> = emptyList(), subjectNames: Map<String, String> = emptyMap(), homework: JSONArray? = null, onChanged: () -> Unit) {
+internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, syncedRevision: Int, lessons: List<Lesson> = emptyList(), exams: List<NativeStudyPlan.Exam> = emptyList(), classbook: List<NativeStudyPlan.ClassbookEntry> = emptyList(), materials: List<Pair<SchoolEntry, List<EduvidualItem>>> = emptyList(), subjectNames: Map<String, String> = emptyMap(), homework: JSONArray? = null, book: NativeGradeBookStore? = null, edu: List<NativeHomework.Edu> = emptyList(), eduConnected: Boolean = false, onOpenEdu: () -> Unit = {}, onChanged: () -> Unit) {
     var revision by remember(store) { mutableIntStateOf(0) }
     var editing by remember(store) { mutableStateOf<JSONObject?>(null) }
     var deleted by remember(store) { mutableStateOf<JSONObject?>(null) }
@@ -37,7 +37,7 @@ internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, sy
         "${date.toString().let { "${it.takeLast(2)}.${it.substring(4, 6)}.${it.take(4)}" }} ${"%02d:%02d".format(start / 100, start % 100)} · $subject"
     } ?: (if (english) "Subject " else "Fach ") + key.removePrefix("S:")
     fun t(de: String, en: String) = if (english) en else de
-    val tasks = remember(store, revision, syncedRevision) { store.tasks().sortedWith(compareBy({ it.optBoolean("done") }, { it.optString("due").ifBlank { "9999" } }, { it.optString("title") })) }
+    val tasks = remember(store, revision, syncedRevision) { NativePlannerStore.sortTasks(store.tasks()) }
     var tab by remember(store) { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
     ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
@@ -45,8 +45,8 @@ internal fun NativePlannerScreen(store: NativePlannerStore, english: Boolean, sy
             Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
         }
     }
-    if (tab == 1) PlannerHomeworkTab(store, homework, english, subjectNames, syncedRevision + revision) { revision++; onChanged() }
-    else if (tab == 2) PlannerExamsTab(store, exams, english, syncedRevision + revision) { revision++; onChanged() }
+    if (tab == 1) PlannerHomeworkTab(store, homework, english, subjectNames, syncedRevision + revision, edu, eduConnected, onOpenEdu) { revision++; onChanged() }
+    else if (tab == 2) PlannerExamsTab(store, exams, english, syncedRevision + revision, book, lessons, subjectNames) { revision++; onChanged() }
     else if (tab == 3) PlannerMaterialsTab(materials, english, subjectNames)
     else if (tab == 4) PlannerClassbookTab(classbook, english)
     else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

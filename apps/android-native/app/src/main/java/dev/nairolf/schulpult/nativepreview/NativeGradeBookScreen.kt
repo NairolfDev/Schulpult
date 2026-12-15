@@ -267,7 +267,12 @@ private fun GradeStatsSection(entries: List<JSONObject>, cutoffs: (String) -> Li
         Text(t("Wie weit lagst du daneben?", "How far off were you?"), style = MaterialTheme.typography.titleSmall)
         Text(t("Einschätzung minus Ergebnis, in Noten (← zu optimistisch, zu pessimistisch →)", "Estimate minus result, in grades (← too optimistic, too pessimistic →)"), style = MaterialTheme.typography.bodySmall)
         val buckets = stats.buckets(); val max = buckets.max().coerceAtLeast(1)
-        buckets.forEachIndexed { i, count -> StatBar((i - 3).let { if (it > 0) "+$it" else "$it" }, count.toFloat() / max, count.toString()) }
+        BucketChart(buckets, max)
+        if (stats.pairs.size >= 2) {
+            Text(t("Einschätzung gegen Ergebnis", "Estimate versus result"), style = MaterialTheme.typography.titleSmall)
+            Text(t("Auf der Diagonale lagst du genau richtig. Rechts neben der Diagonale (unten) warst du zu optimistisch.", "On the diagonal you were exactly right. Below it you were too optimistic."), style = MaterialTheme.typography.bodySmall)
+            ScatterChart(NativeGradeStats.scatter(stats.pairs), t("Einschätzung", "Estimate"), t("Ergebnis", "Result"))
+        }
         Text(t("Genauigkeit pro Fach", "Accuracy per subject"), style = MaterialTheme.typography.titleSmall)
         stats.perSubject.entries.sortedBy { it.value }.forEach { (subject, error) -> StatBar(subject, (1 - error / 2).toFloat().coerceIn(0.04f, 1f), t("Ø ${one(error)} daneben", "avg ${one(error)} off")) }
         Text(t("Letzte Vergleiche", "Recent comparisons"), style = MaterialTheme.typography.titleSmall)
@@ -287,5 +292,41 @@ private fun StatBar(label: String, share: Float, value: String) {
         Text(label, Modifier.width(96.dp), maxLines = 1, style = MaterialTheme.typography.bodySmall)
         LinearProgressIndicator(progress = { share }, Modifier.weight(1f).height(8.dp), color = androidx.compose.ui.graphics.Color(0xFF2563EB))
         Text(value, Modifier.widthIn(min = 56.dp), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Abweichung als Balkendiagramm, −3 bis +3; die Mitte (0) in Türkis, die Seiten in Blau. */
+@Composable
+private fun BucketChart(buckets: List<Int>, max: Int) {
+    val blue = androidx.compose.ui.graphics.Color(0xFF2563EB); val teal = androidx.compose.ui.graphics.Color(0xFF0D9488)
+    Column {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+            val slot = size.width / buckets.size
+            buckets.forEachIndexed { i, count ->
+                val h = size.height * count / max
+                drawRect(if (i == 3) teal else blue, androidx.compose.ui.geometry.Offset(i * slot + slot * 0.15f, size.height - h), androidx.compose.ui.geometry.Size(slot * 0.7f, h))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            buckets.forEachIndexed { i, count -> Text("${(i - 3).let { if (it > 0) "+$it" else "$it" }} ($count)", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        }
+    }
+}
+
+/** Streudiagramm Einschätzung (x) gegen Ergebnis (y), Note 1 links und oben, mit Diagonale. */
+@Composable
+private fun ScatterChart(points: List<kotlin.Pair<Float, Float>>, xLabel: String, yLabel: String) {
+    val blue = androidx.compose.ui.graphics.Color(0xFF2563EB); val grid = MaterialTheme.colorScheme.outlineVariant
+    Column {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(220.dp)) {
+            (0..4).forEach { i ->
+                val f = i / 4f
+                drawLine(grid, androidx.compose.ui.geometry.Offset(0f, f * size.height), androidx.compose.ui.geometry.Offset(size.width, f * size.height))
+                drawLine(grid, androidx.compose.ui.geometry.Offset(f * size.width, 0f), androidx.compose.ui.geometry.Offset(f * size.width, size.height))
+            }
+            drawLine(androidx.compose.ui.graphics.Color(0xFF0D9488), androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), strokeWidth = 3f)
+            points.forEach { (x, y) -> drawCircle(blue.copy(alpha = 0.75f), 9f, androidx.compose.ui.geometry.Offset(x * size.width, y * size.height)) }
+        }
+        Text("$xLabel →   ↓ $yLabel  (1 … 5)", style = MaterialTheme.typography.labelSmall)
     }
 }

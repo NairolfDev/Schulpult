@@ -44,4 +44,15 @@ class NativeHomeworkTest {
         store.setHomeworkDone(7, false)
         assertEquals(setOf(201L), store.homeworkDone())
     }
+    @Test fun mergeInterleavesEduByDueAndKeepsUndatedLast() {
+        val now = java.time.LocalDateTime.of(2026, 12, 15, 10, 0)
+        val web = NativeHomework.items(rows, emptySet())
+        val edu = listOf(
+            NativeHomework.Edu(10, "AM", "Heute früh", now.minusHours(2), false), NativeHomework.Edu(11, "AM", "Heute spät", now.plusHours(3), false),
+            NativeHomework.Edu(12, "AM", "Ohne Frist", null, false), NativeHomework.Edu(13, "AM", "Fertig", now.plusDays(1), true))
+        val (upcoming, past) = NativeHomework.merge(web, edu, now, false)
+        assertEquals(listOf("Heute", "Heute spät", "Später", "Ohne Frist"), upcoming.map { it.web?.text ?: it.edu?.title })
+        assertEquals(listOf("Heute früh", "Alt"), past.map { it.web?.text ?: it.edu?.title })
+        assertTrue(NativeHomework.merge(web, edu, now, true).first.any { it.edu?.id == 13L })
+    }
 }

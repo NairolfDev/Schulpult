@@ -31,4 +31,19 @@ internal object NativeHomework {
         val shown = items.filter { showAll || !it.done }
         return shown.filter { !it.due.isBefore(today) } to shown.filter { it.due.isBefore(today) }.sortedByDescending { it.due }.take(30)
     }
+
+    /** Eduvidual-Aufgabe aus dem Zwischenspeicher; [submitted] nach dem zuletzt gespeicherten Abgabestatus. */
+    data class Edu(val id: Long, val course: String, val title: String, val due: java.time.LocalDateTime?, val submitted: Boolean)
+    /** Eine Zeile der gemeinsamen Liste: WebUntis ([web]) oder Eduvidual ([edu]). */
+    data class Row(val due: java.time.LocalDateTime, val web: Item? = null, val edu: Edu? = null)
+
+    /** Wie _HomeworkTab: beide Quellen nach Fälligkeit; Eduvidual ohne Frist zuletzt und nie vergangen, ohne [showAll] nur Offenes. Vergangene absteigend, höchstens 30. */
+    fun merge(web: List<Item>, edu: List<Edu>, now: java.time.LocalDateTime, showAll: Boolean): Pair<List<Row>, List<Row>> {
+        val today = now.toLocalDate()
+        val rows = web.filter { showAll || !it.done }.map { Row(it.due.atStartOfDay(), web = it) } +
+            edu.filter { showAll || !it.submitted }.map { Row(it.due ?: java.time.LocalDateTime.of(9999, 1, 1, 0, 0), edu = it) }
+        val sorted = rows.sortedBy { it.due }
+        fun past(r: Row) = r.web?.let { it.due.isBefore(today) } ?: (r.edu?.due?.isBefore(now) == true)
+        return sorted.filterNot(::past) to sorted.filter(::past).reversed().take(30)
+    }
 }

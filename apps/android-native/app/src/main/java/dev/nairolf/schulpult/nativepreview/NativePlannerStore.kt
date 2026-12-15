@@ -98,6 +98,18 @@ internal class NativePlannerStore(private val storage: Storage, credentials: Cre
         }
     }
     companion object {
+        /** Wie PlannerLogic.sortTodos: offene zuerst (nach Fälligkeit, ohne Datum zuletzt, dann Anlage), erledigte zuletzt nach Erledigung absteigend. */
+        fun sortTasks(tasks: List<JSONObject>): List<JSONObject> = tasks.sortedWith { a, b ->
+            val ad = a.optString("due").ifBlank { null }; val bd = b.optString("due").ifBlank { null }
+            when {
+                a.optBoolean("done") != b.optBoolean("done") -> if (a.optBoolean("done")) 1 else -1
+                a.optBoolean("done") -> b.optString("doneAt").ifBlank { b.optString("createdAt") }.compareTo(a.optString("doneAt").ifBlank { a.optString("createdAt") })
+                ad != null && bd != null && ad != bd -> ad.compareTo(bd)
+                ad != null && bd == null -> -1
+                ad == null && bd != null -> 1
+                else -> a.optString("createdAt").compareTo(b.optString("createdAt"))
+            }
+        }
         fun newTask(): JSONObject = JSONObject().put("id", UUID.randomUUID().toString()).put("createdAt", LocalDateTime.now().toString()).put("done", false)
     }
 }

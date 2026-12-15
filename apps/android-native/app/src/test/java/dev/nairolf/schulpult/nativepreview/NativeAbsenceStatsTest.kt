@@ -50,4 +50,16 @@ class NativeAbsenceSeverityTest {
         assertEquals(0, NativeAbsenceStats.daysLeft(today, today))
         assertEquals(3, NativeAbsenceStats.daysLeft(today.plusDays(3), today))
     }
+    @Test fun groupsByStartDayNewestFirst() {
+        val cal = NativeAbsenceStats.calendar(LocalDate.of(2026, 12, 15), null, null, null)
+        fun e(day: Int, from: Int, until: Int, status: NativeAbsenceStats.Status, reason: String) =
+            NativeAbsenceStats.Entry(LocalDate.of(2026, 12, day), LocalDate.of(2026, 12, day), from, until, status, reason, "", null)
+        val days = NativeAbsenceStats.groupByDay(listOf(
+            e(10, 600, 650, NativeAbsenceStats.Status.EXCUSED, "Arzt"), e(9, 480, 530, NativeAbsenceStats.Status.OPEN, "Arzt"),
+            e(10, 480, 530, NativeAbsenceStats.Status.EXCUSED, "Arzt")), cal)
+        assertEquals(listOf(LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 9)), days.map { it.date })
+        assertEquals(listOf(480, 600), days[0].items.map { it.from })
+        assertEquals("Arzt", days[0].reason); assertTrue(days[0].allExcused); assertFalse(days[0].anyOpen); assertTrue(days[1].anyOpen)
+        assertEquals(2, days[0].units)
+    }
 }
