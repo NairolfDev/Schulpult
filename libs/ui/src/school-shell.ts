@@ -43,7 +43,7 @@ import {
   type FlagKey,
   type NumberKey,
 } from "./settings-ui";
-import { RELEASES_API, newerRelease, type ReleaseNotice } from "./update-check";
+import { NATIVE_RELEASES_API, newerNativeRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
   buildExcuseHtml,
@@ -1228,13 +1228,13 @@ export class SchoolShell {
       /* The choice only applies to this run. */
     }
   }
-  /** Reads only GitHub's releases/latest; the user opens the page themselves. */
+  /** Reads only GitHub's releases tagged `native-`; the user opens the page themselves. */
   async checkUpdate(silent: boolean) {
     if (!this.gateway.appVersion || this.updateStatus === "checking") return;
     this.updateStatus = silent ? "" : "checking";
     try {
       this.appVersion = await this.gateway.appVersion();
-      const response = await globalThis.fetch(RELEASES_API, {
+      const response = await globalThis.fetch(NATIVE_RELEASES_API, {
         headers: { Accept: "application/vnd.github+json" },
         cache: "no-store",
         credentials: "omit",
@@ -1246,7 +1246,7 @@ export class SchoolShell {
         response.status === 404
           ? null
           : response.ok
-            ? newerRelease(await response.json(), this.appVersion)
+            ? newerNativeRelease(await response.json(), this.appVersion)
             : (() => {
                 throw new Error("status");
               })();

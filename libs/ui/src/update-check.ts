@@ -34,3 +34,24 @@ export function newerRelease(body: unknown, current: string): ReleaseNotice | nu
   if (!url.startsWith(PAGE_PREFIX) || /[\s"'<>`\\]/.test(url)) return null;
   return isNewerVersion(tag, current) ? { tag, url } : null;
 }
+
+/** The native apps have their own version line: only releases tagged `native-…` count. */
+export const NATIVE_TAG_PREFIX = "native-";
+export const NATIVE_RELEASES_API =
+  "https://api.github.com/repos/NairolfDev/Schulpult/releases?per_page=30";
+
+/** Newest `native-` release of a releases list that is newer than `current`; without any, no notice. */
+export function newerNativeRelease(body: unknown, current: string): ReleaseNotice | null {
+  if (!Array.isArray(body)) return null;
+  let best: ReleaseNotice | null = null;
+  for (const item of body) {
+    const r = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+    const tag = typeof r["tag_name"] === "string" ? r["tag_name"] : "";
+    if (!tag.startsWith(NATIVE_TAG_PREFIX)) continue;
+    const version = tag.slice(NATIVE_TAG_PREFIX.length);
+    const notice = newerRelease({ ...r, tag_name: version }, current);
+    if (notice && (!best || isNewerVersion(notice.tag, best.tag.slice(NATIVE_TAG_PREFIX.length))))
+      best = { tag, url: notice.url };
+  }
+  return best;
+}
