@@ -78,11 +78,18 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 - iOS ([#82](https://github.com/NairolfDev/Schulpult/pull/82)): Abgehakte Hausübungen ohne Erinnerung, WebUntis-Notenimport und Prüfungsfragen, Fehlzeiten melden, erweiterte Morgenübersicht, Sicherung.
 - Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
 
+## Runde 5 am 15. Dezember 2026 (Claude, gemergt in `native`)
+
+- Web und Desktop ([#88](https://github.com/NairolfDev/Schulpult/pull/88)): Lernplan und Klassenbuch im Planer, WebUntis-Notenimport und Prüfungsfragen, Erinnerungen (Browser und Desktop), Updatehinweis nur für Releases mit Präfix `native-`, Speicherverwaltung mit Gesamtgrenze 200 MB.
+- Android und Wear OS ([#86](https://github.com/NairolfDev/Schulpult/pull/86)): Abmelde-Feld im Uhr-Payload, Unterlagen herunterladen, Nachrichten lesen, Prüfungsfragen als Dialog und `gradePromptsEnabled` im Sync.
+- iOS ([#87](https://github.com/NairolfDev/Schulpult/pull/87)): Mehrprofilverwaltung, Prüfungsfragen über den ganzen Stundenplan, Kursfortschritt und Materialdateien, Speicherverwaltung, Suche über Nachrichten und Materialien.
+- Keiner dieser Punkte ist mit echten Konten oder auf Geräten geprüft.
+
 ## Web
 
 - [ ] Download von Kursdateien und behaltenen Dateien gegen echtes Eduvidual prüfen (CORS). Gesamtgrenze für den Offline-Speicher. Vollständiges Feedback, Quizdetails und Browserstart, Kalender, Kursfortschritt und Forenanhänge ergänzen.
 - [ ] Wiederanmeldung, Widerruf und manuelles Leeren des Caches gemäß Browser-Speichergrenzen vervollständigen.
-- [ ] Planer mit Lernplan, Unterlagen und Klassenbuch verbinden. WebUntis-Noten importieren und Prüfungsfragen ergänzen.
+- [ ] Erinnerungen über Wochengrenzen und bei geschlossener App.
 - [ ] Oberfläche für die weiteren gesyncten Einstellungen und Startkarten (Nachrichten, Fehlzeiten, Ferien, Eduvidual …). Schul- und Schülerdaten der Entschuldigung syncen. Austausch mit Flutter prüfen.
 - [ ] Startkarte „Heute an der Schule“, Profilwechsel ohne erneutes Passwort und Browser-Erinnerungen ergänzen.
 
@@ -95,21 +102,20 @@ Referenz ist [SPEC.md](SPEC.md). Die Checkliste beschreibt den Stand der aufeina
 ## Android
 
 - [ ] Kalender, Materialdateien und Speicherverwaltung ergänzen. Offline-Warteschlange für Dateientwürfe. Erinnerungs-Tipp öffnet bisher den Bereich, nicht die einzelne Abgabe.
-- [ ] Unterlagen-Dateien herunterladen und nach Fach gruppieren. Prüfungsfragen als Dialog beim Start, Einstellung gradePromptsEnabled im Sync. Nachrichten öffnen und lesen.
+- [ ] Unterlagen nach Fach gruppieren.
 - [ ] Das Fehlzeitenwidget braucht Unterrichtseinheiten und den Druckzugang.
 - [ ] Wiederaufbau nach Neustart und Zustellung der Erinnerungen auf einem Gerät prüfen. Hintergrundänderungen nach Ereignistyp unterscheiden. Schnelleinstellungen und App-Kurzaktionen vervollständigen.
 - [ ] Gerätesync für verbleibende Einstellungen und Startkarten ausbauen und den Austausch von Einstellungen, Noten und Planerdaten mit Flutter prüfen.
-- [ ] Mehrprofilverwaltung und Kalenderintegration ergänzen.
+- [ ] Mehrprofilverwaltung, Speicherverwaltung und Kalenderintegration ergänzen.
 
 ## Wear OS
 
 - [ ] App, Tile und Komplikation mit aktuellen, leeren und veralteten Daten auf einer gekoppelten Uhr prüfen.
-- [ ] Eigenes Abmelde-Markerfeld im Telefonformat (heute ist ein leerer Stand nicht von „abgemeldet“ unterscheidbar).
 
 ## iOS
 
-- [ ] Kursfortschritt, Kalender, Materialdateien und Speicherverwaltung ergänzen.
-- [ ] Mehrprofilverwaltung (CredentialVault und SchoolView kennen nur ein Login). Prüfungsfragen mit dem ganzen Stundenplan statt zwei Wochen.
+- [ ] Kalender ergänzen.
+- [ ] Nachrichten öffnen und lesen. Materialien nach Fach gruppieren, Ordner- und Linkinhalte.
 - [ ] Fehlzeiten: PDF-Layout und Drucken auf dem Gerät prüfen.
 - [ ] Lokale Zustellung der Morgenübersicht auf dem Gerät abnehmen.
 - [ ] Gerätesync für weitere Einstellungen; Startseite und Kalender vervollständigen; Suche um Nachrichten und Materialien erweitern. Sprach-, Noten- und Planerabgleich mit Flutter auf Geräten prüfen.
