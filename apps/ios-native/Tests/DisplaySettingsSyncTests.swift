@@ -33,7 +33,7 @@ final class DisplaySettingsSyncTests: XCTestCase {
         XCTAssertEqual(wire["mergeDoubleLessons"], "true")
         XCTAssertEqual(wire["compactDensity"], "false")
         XCTAssertEqual(wire["haptics"], "true")
-        XCTAssertEqual(wire["accentHue"], "265")
+        XCTAssertEqual(wire["accentHue"], "221")
         XCTAssertEqual(wire["notifyNewExams"], "true")
     }
 

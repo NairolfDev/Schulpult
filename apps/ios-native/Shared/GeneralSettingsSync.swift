@@ -42,7 +42,7 @@ enum GeneralSettingsSync {
         flag("remindTodos", true),
         flag("liveLesson", false),
         flag("amoledDark", false),
-        Field(key: "accentHue", kind: .int(0...359), fallback: "265"),
+        Field(key: "accentHue", kind: .int(0...359), fallback: "221"),
         flag("reduceMotion", false),
         flag("haptics", true),
     ]
