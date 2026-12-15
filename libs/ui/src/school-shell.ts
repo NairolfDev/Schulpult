@@ -90,6 +90,7 @@ import {
   DocumentSyncReport,
   SchoolSummary,
   Lesson,
+  LessonInfo,
   UntisLogin,
   PlannerData,
   DocumentSettings,
@@ -435,6 +436,10 @@ const words = {
     detailsExams: "Prüfungen an diesem Tag",
     detailsInstead: (name: string) => `statt ${name}`,
     detailsEditNote: "Notiz bearbeiten",
+    detailsLoadingTopic: "Lehrstoff wird geladen…",
+    detailsHomework: "Hausübung",
+    detailsLessonNotes: "Stundennotizen",
+    detailsAttachments: "Anhänge",
     detailsClose: "Schließen",
     search: "Suche",
     searchOpen: "Suche öffnen (/ oder Strg+K)",
@@ -864,6 +869,10 @@ const words = {
     detailsExams: "Exams on this day",
     detailsInstead: (name: string) => `instead of ${name}`,
     detailsEditNote: "Edit note",
+    detailsLoadingTopic: "Loading lesson topic…",
+    detailsHomework: "Homework",
+    detailsLessonNotes: "Lesson notes",
+    detailsAttachments: "Attachments",
     detailsClose: "Close",
     search: "Search",
     searchOpen: "Open search (/ or Ctrl+K)",
@@ -2266,8 +2275,46 @@ export class SchoolShell {
   }
 
   lessonDetail?: Lesson;
+  /** Topic, homework and attachments from WebUntis; undefined while loading or when not offered. */
+  lessonExtra?: { topic: string; homework: string[]; notes: string; attachments: { name: string; url: string }[] };
+  lessonExtraLoading = false;
+  private lessonExtraCache = new Map<string, LessonInfo | null>();
   openLesson(lesson: Lesson): void {
     this.lessonDetail = lesson;
+    this.lessonExtra = undefined;
+    const load = this.gateway.lessonInfo?.bind(this.gateway);
+    if (!load) return;
+    const key = `${lesson.date}:${lesson.startTime}:${lesson.endTime}`;
+    const show = (info: LessonInfo | null) => {
+      if (this.lessonDetail !== lesson) return;
+      this.lessonExtra = info
+        ? {
+            topic: this.eduText(info.topic),
+            homework: info.homework.map((h) => this.eduText(h)),
+            notes: this.eduText(info.notes),
+            attachments: info.attachments.filter((a) => /^https:\/\//i.test(a.url) || a.name),
+          }
+        : undefined;
+    };
+    if (this.lessonExtraCache.has(key)) return show(this.lessonExtraCache.get(key) ?? null);
+    this.lessonExtraLoading = true;
+    void load(lesson)
+      .then((info) => {
+        this.lessonExtraCache.set(key, info);
+        show(info);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.lessonExtraLoading = false;
+        this.changeDetector.markForCheck();
+      });
+  }
+  get lessonExtraEmpty(): boolean {
+    const x = this.lessonExtra;
+    return !x || (!x.topic && !x.homework.length && !x.notes && !x.attachments.length);
+  }
+  safeUrl(url: string): string | null {
+    return /^https:\/\//i.test(url) ? url : null;
   }
   get detailExams(): SchoolItem[] {
     const lesson = this.lessonDetail;
@@ -3496,6 +3543,8 @@ export class SchoolShell {
       this.messages = [];
       this.homeExtrasLoaded = false;
       this.lessonDetail = undefined;
+      this.lessonExtra = undefined;
+      this.lessonExtraCache.clear();
       this.searchOpen = false;
       this.reportStart = "";
       this.reportEnd = "";

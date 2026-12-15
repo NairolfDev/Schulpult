@@ -1008,6 +1008,42 @@ pub fn normalize_exams(v: &Value) -> Vec<Value> {
         })
         .collect()
 }
+/// Topic, homework, notes and attachments of the first calendar entry (like Flutter's
+/// `getLessonExtraInfo`); `None` when the answer holds no entry.
+pub fn normalize_lesson_info(v: &Value) -> Option<Value> {
+    let entry = records(v, &["calendarEntries", "entries", "items"]).into_iter().next()?;
+    let text = |x: &Value| dart_string(x).trim().to_string();
+    let files = |x: &Value| -> Vec<Value> {
+        x.as_array()
+            .into_iter()
+            .flatten()
+            .filter(|f| f.is_object())
+            .filter_map(|f| {
+                let name = text(first(f, &["name", "fileName", "displayName"]));
+                let url = text(first(f, &["src", "url", "downloadUrl", "link"]));
+                (!name.is_empty() || !url.is_empty()).then(|| json!({"name": name, "url": url}))
+            })
+            .collect()
+    };
+    let mut attachments = files(&entry["attachments"]);
+    let mut homework = Vec::new();
+    for hw in entry["homeworks"].as_array().into_iter().flatten().filter(|h| h.is_object()) {
+        let line: Vec<String> = [text(&hw["text"]), text(&hw["remark"])]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !line.is_empty() {
+            homework.push(line.join(" – "));
+        }
+        attachments.extend(files(&hw["attachments"]));
+    }
+    Some(json!({
+        "topic": text(first(entry, &["teachingContent", "lessonTopic", "topic"])),
+        "homework": homework,
+        "notes": text(first(entry, &["notesAll", "lessonInfo"])),
+        "attachments": attachments,
+    }))
+}
 /// Normalize homework including lesson-subject and record-teacher fallbacks.
 pub fn normalize_homeworks(v: &Value) -> Vec<Value> {
     let data = v.get("data").filter(|x| !x.is_null()).unwrap_or(v);
@@ -1099,6 +1135,22 @@ pub fn normalize_homeworks(v: &Value) -> Vec<Value> {
 #[cfg(test)]
 mod normalization_tests {
     use super::*;
+
+    #[test]
+    fn lesson_info_reads_first_entry() {
+        let v = json!({"calendarEntries": [
+            {"teachingContent": " Integrale ", "notesAll": "TR",
+             "attachments": [{"fileName": "Skript.pdf", "src": "https://x.example/a"}, {}],
+             "homeworks": [{"text": "S. 12", "remark": "Nr. 3", "attachments": [{"name": "Blatt"}]}, {"text": ""}]},
+            {"teachingContent": "zweiter"}]});
+        assert_eq!(
+            normalize_lesson_info(&v).unwrap(),
+            json!({"topic": "Integrale", "homework": ["S. 12 – Nr. 3"], "notes": "TR",
+                   "attachments": [{"name": "Skript.pdf", "url": "https://x.example/a"}, {"name": "Blatt", "url": ""}]})
+        );
+        assert!(normalize_lesson_info(&json!({"calendarEntries": []})).is_none());
+        assert_eq!(normalize_lesson_info(&json!({"data": {"entries": [{"topic": "A"}]}})).unwrap()["topic"], "A");
+    }
 
     #[test]
     fn shared_timetable_and_homework() {

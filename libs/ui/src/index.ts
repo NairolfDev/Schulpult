@@ -8,3 +8,4 @@ export * from "./excuse-document";
 export * from "./edu-files";
 export * from "./update-check";
 export * from "./shortcuts";
+export { lessonRange } from "./lesson-info";

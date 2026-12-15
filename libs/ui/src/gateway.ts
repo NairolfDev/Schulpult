@@ -140,6 +140,14 @@ export interface EduForumPost {
   text: string;
 }
 
+/** Topic, homework and attachments of one lesson (WebUntis calendar entry). */
+export interface LessonInfo {
+  topic: string;
+  homework: string[];
+  notes: string;
+  attachments: { name: string; url: string }[];
+}
+
 export interface SchoolGateway {
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
   connectSaved?(): Promise<boolean>;
@@ -159,6 +167,8 @@ export interface SchoolGateway {
   messages(): Promise<SchoolItem[]>;
   /** "News of the day" of the school for a `yyyymmdd` day: title is the subject, description the text (may hold HTML). */
   news?(date: number): Promise<SchoolItem[]>;
+  /** Topic, homework and attachments of a lesson; null when the school does not offer them. */
+  lessonInfo?(lesson: Lesson): Promise<LessonInfo | null>;
   connectEduvidual(
     username: string,
     password: string,
