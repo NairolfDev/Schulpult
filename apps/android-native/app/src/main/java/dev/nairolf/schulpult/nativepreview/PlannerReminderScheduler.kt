@@ -25,6 +25,9 @@ internal object PlannerReminderScheduler {
     const val OPEN_PLANNER = "dev.nairolf.schulpult.nativepreview.OPEN_PLANNER"
     const val OPEN_ABSENCES = "dev.nairolf.schulpult.nativepreview.OPEN_ABSENCES"
     const val OPEN_EDUVIDUAL = "dev.nairolf.schulpult.nativepreview.OPEN_EDUVIDUAL"
+    /** Eduvidual reminders carry the assignment so a tap opens it directly. */
+    const val EXTRA_ASSIGNMENT = "edu_assignment"
+    const val EXTRA_COURSE = "edu_course"
     private const val ACTION = "dev.nairolf.schulpult.nativepreview.PLANNER_REMINDER"
     private const val CHANNEL = "units_planner_reminders"
     private const val TAG = "planner_reminder:"
@@ -63,12 +66,13 @@ internal object PlannerReminderScheduler {
         plan.forEach { reminder ->
             saved.put(JSONObject().put("id", reminder.id.toString()).put("at", reminder.at.toEpochMilli())
                 .put("title", reminder.title).put("body", reminder.body).put("english", input.english)
-                .put("kind", reminder.kind.name))
+                .put("kind", reminder.kind.name).put("assignment", reminder.assignment).put("course", reminder.course))
             val intent = alarmIntent(context, reminder.id.toString())
                 .putExtra("title", reminder.title).putExtra("body", reminder.body)
                 .putExtra(GENERATION, generation).putExtra("english", input.english)
                 .putExtra("kind", reminder.kind.name)
                 .putExtra("at", reminder.at.toEpochMilli())
+                .putExtra(EXTRA_ASSIGNMENT, reminder.assignment).putExtra(EXTRA_COURSE, reminder.course)
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at.toEpochMilli(), PendingIntent.getBroadcast(context, 0, intent, FLAGS))
         }
         ReminderRestore.save(context, "planner", account, saved)
@@ -92,6 +96,7 @@ internal object PlannerReminderScheduler {
             val intent = alarmIntent(context, key).putExtra("title", row.optString("title"))
                 .putExtra("body", row.optString("body")).putExtra(GENERATION, generation)
                 .putExtra("english", row.optBoolean("english")).putExtra("kind", kind).putExtra("at", at)
+                .putExtra(EXTRA_ASSIGNMENT, row.optLong("assignment")).putExtra(EXTRA_COURSE, row.optLong("course"))
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, PendingIntent.getBroadcast(context, 0, intent, FLAGS))
         }
     }
@@ -119,6 +124,7 @@ internal object PlannerReminderScheduler {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, if (english) "Planner reminders" else "Planer-Erinnerungen", NotificationManager.IMPORTANCE_DEFAULT))
         val open = Intent(context, MainActivity::class.java).setAction(openAction(intent.getStringExtra("kind") ?: if (intent.getBooleanExtra("absence", false)) "excuse" else ""))
+            .putExtra(EXTRA_ASSIGNMENT, intent.getLongExtra(EXTRA_ASSIGNMENT, 0)).putExtra(EXTRA_COURSE, intent.getLongExtra(EXTRA_COURSE, 0))
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val activity = PendingIntent.getActivity(context, key.toIntOrNull() ?: return, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)

@@ -8,7 +8,7 @@ import java.time.ZoneId
 
 /** Data the phone adds to the Wear payload besides the timetable: next Eduvidual deadline and unexcused periods. */
 internal object WearExtras {
-    data class Due(val course: String, val title: String, val at: Instant, val id: Long = 0)
+    data class Due(val course: String, val title: String, val at: Instant, val id: Long = 0, val courseId: Long = 0)
 
     /** Open assignment deadlines from cached data only, earliest first. Handed-in work is never listed. */
     fun openDeadlines(
@@ -19,7 +19,7 @@ internal object WearExtras {
     ): List<Due> = courses.flatMap { course ->
         assignments(course.id).orEmpty().mapNotNull { item ->
             val at = item.at?.takeIf { it.isAfter(now) } ?: return@mapNotNull null
-            if (submission(item.id)?.state == "submitted") null else Due(course.title, item.title, at, item.id)
+            if (submission(item.id)?.state == "submitted") null else Due(course.title, item.title, at, item.id, course.id)
         }
     }.sortedBy { it.at }
 

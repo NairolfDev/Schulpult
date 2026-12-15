@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -29,35 +28,31 @@ class CredentialVault(context: Context) {
         return generator.generateKey()
     }
 
-    fun save(credentials: Credentials) {
-        val data = JSONObject()
-            .put("server", credentials.server)
-            .put("school", credentials.school)
-            .put("username", credentials.username)
-            .put("password", credentials.password)
-            .put("secret", credentials.secret)
-            .toString().toByteArray(Charsets.UTF_8)
+    internal fun saveBook(book: ProfileBook) {
+        if (book.profiles.isEmpty()) return clear()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val encrypted = cipher.doFinal(data)
+        val encrypted = cipher.doFinal(book.encode().toByteArray(Charsets.UTF_8))
         check(prefs.edit()
             .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString("data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
             .commit())
     }
 
-    fun load(): Credentials? {
-        val iv = prefs.getString("iv", null) ?: return null
-        val data = prefs.getString("data", null) ?: return null
+    internal fun loadBook(): ProfileBook {
+        val iv = prefs.getString("iv", null) ?: return ProfileBook()
+        val data = prefs.getString("data", null) ?: return ProfileBook()
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
                 init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
             }
-            val json = JSONObject(String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8))
-            Credentials(json.getString("server"), json.getString("school"), json.getString("username"), json.getString("password"), json.optString("secret", ""))
+            ProfileBook.decode(String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8))
         } catch (_: Exception) {
-            null
+            ProfileBook()
         }
     }
+
+    fun save(credentials: Credentials) = saveBook(loadBook().add(credentials))
+    fun load(): Credentials? = loadBook().active
 
     fun clear() { prefs.edit().clear().apply() }
 }

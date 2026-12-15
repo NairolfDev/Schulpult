@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private var timetableRequest by mutableIntStateOf(0)
     private var plannerRequest by mutableIntStateOf(0)
     private var plannerRequestedSection by mutableStateOf(SchoolSection.PLANNER)
+    private var eduTarget by mutableStateOf<Pair<Long, Long>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +64,7 @@ class MainActivity : ComponentActivity() {
         val vault = CredentialVault(this)
         setContent {
             MaterialTheme(colorScheme = schulpultLightColors) {
-                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection)
+                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget) { eduTarget = null }
             }
         }
     }
@@ -81,6 +82,9 @@ class MainActivity : ComponentActivity() {
             PlannerReminderScheduler.OPEN_EDUVIDUAL -> SchoolSection.COURSES
             else -> return
         }
+        eduTarget = if (plannerRequestedSection == SchoolSection.COURSES) intent?.let { i ->
+            (i.getLongExtra(PlannerReminderScheduler.EXTRA_COURSE, 0) to i.getLongExtra(PlannerReminderScheduler.EXTRA_ASSIGNMENT, 0)).takeIf { it.first > 0 && it.second > 0 }
+        } else null
         plannerRequest++
     }
 }
@@ -96,7 +100,7 @@ private enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, AB
 private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 @Composable
-private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection) {
+private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection, eduTarget: Pair<Long, Long>?, onEduTargetOpened: () -> Unit) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -327,10 +331,37 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
+    var savedProfiles by remember { mutableStateOf(ProfileBook()) }
+    var addingProfile by remember { mutableStateOf(false) }
+    var profileToRemove by remember { mutableStateOf<Credentials?>(null) }
+
+    // Clears everything that belongs to the previous profile; saved data stays under its own key.
+    fun resetSession() {
+        eduJob?.cancel()
+        eduJob = null
+        repository.eduDisconnect()
+        scope.launch { PlatformHooks.updateWearExtras(context, "due", null) }
+        eduCacheScope?.invalidate()
+        eduCacheScope = null
+        eduConnected = false; eduBusy = false; eduFailed = false; eduSaveFailed = false
+        eduLoadedAt = null; eduStale = false; courses = null
+        lessons = emptyList(); reminderLessons = emptyList(); cacheTime = null; loadFailed = false
+        PlannerReminderScheduler.clear(context)
+        plannerScheduled = 0
+        week = currentWeek()
+        section = SchoolSection.HOME
+        promptsShown = false
+    }
+
     suspend fun authenticate(credentials: Credentials, rememberLogin: Boolean) {
         try {
             repository.login(credentials)
-            if (rememberLogin) vault.save(credentials) else vault.clear()
+            val id = ProfileBook.idOf(credentials)
+            val book = vault.loadBook()
+            if (profile?.let { ProfileBook.idOf(it) } != id) resetSession()
+            vault.saveBook(if (rememberLogin) book.add(credentials) else book.remove(id))
+            savedProfiles = vault.loadBook()
+            addingProfile = false
             keepLogin = rememberLogin
             profile = credentials
             ModuleSnapshots.activate(context, credentials)
@@ -342,6 +373,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             throw cancelled
         } catch (_: Exception) {
             repository.clear()
+            authenticated = false
             error = text("Anmeldung fehlgeschlagen.", "Sign-in failed.")
         } finally {
             busy = false
@@ -349,7 +381,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
 
     LaunchedEffect(Unit) {
-        val saved = vault.load() ?: return@LaunchedEffect
+        savedProfiles = vault.loadBook()
+        val saved = savedProfiles.active ?: return@LaunchedEffect
         profile = saved
         ModuleSnapshots.activate(context, saved)
         keepLogin = true
@@ -475,7 +508,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 (ModuleSnapshots.load(context, "absence_ledger") ?: ModuleSnapshots.load(context, "absences"))?.optJSONArray("items"),
                 eduDue = eduCacheScope?.let { saved ->
                     WearExtras.openDeadlines(courses.orEmpty(), java.time.Instant.now(), { saved.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { saved.submission(it)?.value })
-                        .map { PlannerReminders.EduDue(it.id, it.course, it.title, it.at) }
+                        .map { PlannerReminders.EduDue(it.id, it.course, it.title, it.at, it.courseId) }
                 }.orEmpty())
             PlannerReminderScheduler.reschedule(context, input, selected)
             plannerScheduled = PlannerReminderScheduler.scheduledCount(context)
@@ -485,6 +518,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             // Preserve the last successful plan when refresh fails.
         }
     }
+
+    LaunchedEffect(section) { if (section != SchoolSection.COURSES && eduTarget != null) onEduTargetOpened() }
 
     LaunchedEffect(plannerRequest, busy) {
         if (plannerRequest != handledPlannerRequest && !busy) {
@@ -522,7 +557,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             if (error.isNotEmpty()) {
                 Text(error, Modifier.padding(horizontal = 22.dp), color = MaterialTheme.colorScheme.error)
             }
-            if (!connected) {
+            if (!connected || addingProfile) {
+                if (addingProfile) TextButton(onClick = { addingProfile = false; error = "" }, enabled = !busy) {
+                    Text(text("Abbrechen", "Cancel"))
+                }
                 LoginForm(text, busy) { credential, persist ->
                     busy = true
                     error = ""
@@ -559,7 +597,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         loadFailed = false
                         week = currentWeek()
                         repository.clear()
-                        vault.clear()
+                        profile?.let { vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(it))) }
+                        savedProfiles = vault.loadBook()
+                        addingProfile = false
                         LessonNotification.setEnabled(context, false)
                         lessonNotifications = false
                         NextLessonReminderScheduler.setEnabled(context, false)
@@ -657,6 +697,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         NativePlannerScreen(
                             stores.planner, english, syncedRevision, lessons,
                             exams = examRows, classbook = classbookRows, materials = materialRows,
+                            subjectNames = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName },
                         ) { plannerRevision++; requestSync() }
                     }
                 } else if (section == SchoolSection.GRADES) {
@@ -691,6 +732,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             onRefresh = { loadEduvidual() },
                             onDisconnect = ::disconnectEduvidual,
                             onDeadlinesChanged = { reminderRefresh++ },
+                            openAssignment = eduTarget, onAssignmentOpened = onEduTargetOpened,
                         )
                     }
                 } else {
@@ -795,6 +837,30 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         }
     }
 
+    profileToRemove?.let { target ->
+        AlertDialog(
+            onDismissRequest = { profileToRemove = null },
+            title = { Text(text("Profil entfernen?", "Remove profile?")) },
+            text = { Text(text(
+                "Anmeldung, gespeicherte Stundenpläne und Eduvidual-Daten von ${target.username} werden von diesem Gerät gelöscht. Noten und Planer bleiben für eine spätere Anmeldung erhalten.",
+                "Sign-in, saved timetables and Eduvidual data of ${target.username} will be deleted from this device. Grades and planner stay for a later sign-in.",
+            )) },
+            confirmButton = {
+                TextButton(onClick = {
+                    cache.clear(target)
+                    eduCache.clear(target)
+                    eduVault.clear(target)
+                    EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts")).clearScope(eduCache.profileKey(target))
+                    vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(target)))
+                    savedProfiles = vault.loadBook()
+                    profileToRemove = null
+                    reminderRefresh++ // the vault changed: re-save the reminder plan for the active profile
+                }) { Text(text("Entfernen", "Remove")) }
+            },
+            dismissButton = { TextButton(onClick = { profileToRemove = null }) { Text(text("Abbrechen", "Cancel")) } },
+        )
+    }
+
     if (settingsVisible) {
         AlertDialog(
             onDismissRequest = { if (!syncBusy) { settingsVisible = false; syncPassword = "" } },
@@ -825,6 +891,41 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             }
                         }
                     }
+                    HorizontalDivider()
+                    Text(text("Profile", "Profiles"), fontWeight = FontWeight.Bold)
+                    savedProfiles.profiles.forEach { saved ->
+                        val id = ProfileBook.idOf(saved)
+                        val isActive = connected && profile?.let { ProfileBook.idOf(it) } == id
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(saved.username)
+                                Text(saved.school + if (isActive) " · " + text("aktiv", "active") else "", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (!isActive) TextButton(enabled = !busy, onClick = {
+                                settingsVisible = false
+                                busy = true
+                                error = ""
+                                scope.launch { authenticate(saved, true) }
+                            }) { Text(text("Wechseln", "Switch")) }
+                            if (!isActive) TextButton(enabled = !busy, onClick = { profileToRemove = saved }) {
+                                Text(text("Entfernen", "Remove"))
+                            }
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = { settingsVisible = false; addingProfile = connected }) {
+                        Text(text("Profil hinzufügen", "Add profile"))
+                    }
+                    HorizontalDivider()
+                    Text(text("Speicher", "Storage"), fontWeight = FontWeight.Bold)
+                    var storageBytes by remember(settingsVisible) { mutableStateOf(StorageUsage.bytes(context)) }
+                    Text(text("Zwischenspeicher: ", "Cache: ") + StorageUsage.format(storageBytes, text.locale), style = MaterialTheme.typography.bodySmall)
+                    Text(text("Gespeicherte Stundenpläne und Eduvidual-Daten. Anmeldungen, Noten und Planer bleiben.", "Saved timetables and Eduvidual data. Sign-ins, grades and planner stay."), style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !busy && storageBytes > 0, onClick = {
+                        StorageUsage.clear(context)
+                        eduCacheScope?.invalidate()
+                        cacheTime = null
+                        storageBytes = StorageUsage.bytes(context)
+                    }) { Text(text("Zwischenspeicher leeren", "Clear cache")) }
                     if (connected) {
                         HorizontalDivider()
                         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -49,6 +49,9 @@ internal fun EduvidualScreen(
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
     onDeadlinesChanged: () -> Unit = {},
+    /** (course id, assignment id) from a deadline reminder. */
+    openAssignment: Pair<Long, Long>? = null,
+    onAssignmentOpened: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -64,6 +67,18 @@ internal fun EduvidualScreen(
     fun t(de: String, en: String) = if (english) en else de
     fun push(next: EduvidualPage) { history = history + next }
     fun back() { history = history.dropLast(1) }
+    LaunchedEffect(openAssignment, courses, cache) {
+        val (courseId, assignmentId) = openAssignment ?: return@LaunchedEffect
+        val course = courses?.firstOrNull { it.id == courseId } ?: return@LaunchedEffect
+        val row = cache?.activities(EduvidualList.ASSIGNMENTS, courseId)?.value?.firstOrNull { it.id == assignmentId }
+        // Without a saved copy the course list stays; the reminder never triggers a hand-in.
+        if (row != null) history = listOf(
+            EduvidualPage(course.title, course.id),
+            EduvidualPage(t("Aufgaben", "Assignments"), course.id, EduvidualList.ASSIGNMENTS),
+            EduvidualPage(row.title, row.id, assignment = row, courseId = course.id),
+        )
+        onAssignmentOpened()
+    }
 
     key(page) {
         val savedRows = remember(page, cache) { page?.list?.let { cache?.activities(it, page.id) } }
@@ -91,7 +106,16 @@ internal fun EduvidualScreen(
         var socialFailed by remember { mutableStateOf(false) }
         BackHandler(enabled = page != null) { if (!writing) back() }
         var removed by remember { mutableStateOf(emptySet<String>()) }
-        var pending by remember { mutableStateOf(emptyList<EduFileAdd>()) }
+        val fileDrafts = remember { EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts")) }
+        // Files queued on this device (also offline) come back here; they are never sent without the user's save and confirmation.
+        val queuedFiles = remember(page, cache) { if (page?.assignment != null && cache != null) fileDrafts.load(cache.id, page.id) else emptyList() }
+        var pending by remember(page, cache) { mutableStateOf(queuedFiles) }
+        LaunchedEffect(pending) {
+            val current = page
+            if (cache != null && current?.assignment != null && pending !== queuedFiles) {
+                withContext(kotlinx.coroutines.Dispatchers.IO) { fileDrafts.save(cache.id, current.id, pending) }
+            }
+        }
         var replaceName by remember { mutableStateOf<String?>(null) }
         var confirmFiles by remember { mutableStateOf(false) }
         var filesNote by remember { mutableStateOf("") }
@@ -266,6 +290,18 @@ internal fun EduvidualScreen(
                     }
                     item {
                         val edit = editState
+                        if (cache != null && (edit == null || stale || failure != null)) {
+                            Text(t("Dateien vormerken", "Queue files"), style = MaterialTheme.typography.titleSmall)
+                            Text(t("Ohne Verbindung nur auf diesem Gerät vorgemerkt. Sie werden erst nach deiner Bestätigung als Entwurf gespeichert und nie automatisch abgegeben.", "Without a connection they are only queued on this device. They are saved as a draft only after you confirm, and never handed in automatically."), style = MaterialTheme.typography.bodySmall)
+                            pending.forEach { file ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${file.name} (${file.bytes.size} B)", Modifier.weight(1f))
+                                    TextButton(onClick = { pending = pending - file }) { Text(t("Entfernen", "Remove")) }
+                                }
+                            }
+                            if (filesNote.isNotBlank()) Text(filesNote)
+                            OutlinedButton(onClick = { replaceName = null; addPicker.launch(arrayOf("*/*")) }) { Text(t("Dateien vormerken", "Queue files")) }
+                        }
                         if (edit != null && !stale && failure == null) {
                             val changed = edit.textEnabled && draftText.trim() != plain(edit.html).trim()
                             if (edit.drafts && edit.textEnabled && edit.canEdit) {
