@@ -14,7 +14,7 @@ struct GlobalSearchView: View {
     let scope: EduvidualCache.Scope?
     let client: SchoolClient
     let keepOffline: Bool
-    /// Tab-Index: 0 Stundenplan, 1 Kurse, 2 WebUntis, 3 Planer.
+    /// Ziel (`AppDest(tag:)`): 0 Plan, 1 Kurse, 3 Planer, 6 Aufgaben, 7 Noten, 11 Nachrichten.
     let open: (Int) -> Void
     @State private var query = ""
     @State private var planner = PlannerData()
@@ -31,8 +31,9 @@ struct GlobalSearchView: View {
         switch kind {
         case .subject: return 0
         case .course, .message, .material: return 1
-        case .exam, .homework: return 2
-        case .todo, .note, .grade: return 3
+        case .exam, .homework: return 6
+        case .grade: return 7
+        case .todo, .note: return 3
         }
     }
     var body: some View {
@@ -47,7 +48,7 @@ struct GlobalSearchView: View {
                 ForEach(groups, id: \.0) { kind, hits in
                     Section(kind.title(language)) {
                         ForEach(hits) { hit in
-                            Button { dismiss(); open(hit.isUntisMessage ? 2 : tab(kind)) } label: {
+                            Button { dismiss(); open(hit.isUntisMessage ? 11 : tab(kind)) } label: {
                                 VStack(alignment: .leading) {
                                     Text(hit.title).foregroundStyle(.primary)
                                     if !hit.subtitle.isEmpty { Text(hit.subtitle).font(.caption).foregroundStyle(.secondary) }

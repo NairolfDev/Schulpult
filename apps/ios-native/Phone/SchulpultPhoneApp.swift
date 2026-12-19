@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 @MainActor
@@ -11,6 +12,23 @@ struct SchulpultPhoneApp: App {
     init() {
         _ = WatchPublisher.shared
         BackgroundCalendarRefresh.register()
+        Self.styleBars()
+    }
+
+    /// Große fette Titel und Schulpult-Flächen in Navigations- und Tab-Leiste.
+    private static func styleBars() {
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        nav.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 30, weight: .bold), .foregroundColor: UIColor(Theme.textPrimary)]
+        nav.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold), .foregroundColor: UIColor(Theme.textPrimary)]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        let tabs = UITabBarAppearance()
+        tabs.configureWithOpaqueBackground()
+        tabs.backgroundColor = UIColor(Theme.surface)
+        tabs.shadowColor = UIColor(Theme.border)
+        UITabBar.appearance().standardAppearance = tabs
+        UITabBar.appearance().scrollEdgeAppearance = tabs
     }
 
     var body: some Scene {

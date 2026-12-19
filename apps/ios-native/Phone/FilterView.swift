@@ -7,6 +7,7 @@ struct FilterView: View {
     @Environment(\.dismiss) private var dismiss
     let client: SchoolClient
     let language: String
+    var embedded = false
     @State private var kind = EntityKind.teacher
     @State private var query = ""
     @State private var lists: [Int: [UntisEntity]] = [:]
@@ -47,7 +48,7 @@ struct FilterView: View {
             .searchable(text: $query, prompt: tr("Name oder Kürzel suchen", "Search name or code"))
             .navigationTitle(tr("Suche & Räume", "Search & rooms"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Schließen", "Close")) { dismiss() } } }
+            .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button(tr("Schließen", "Close")) { dismiss() } } } }
             .task(id: kind) {
                 guard lists[kind.rawValue] == nil else { return }
                 loading = true
