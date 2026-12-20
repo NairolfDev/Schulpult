@@ -2,7 +2,7 @@ name: units
 description: "Schulpult – a fast, beautiful WebUntis client for students (timetable, absences, grades)."
 publish_to: 'none'
 
-version: 4.2.0+40200
+version: 5.0.0+50010
 
 environment:
   sdk: ^3.14.0

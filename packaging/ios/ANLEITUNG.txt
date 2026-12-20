@@ -7,7 +7,7 @@ Apple-ID. Die Uhr-App steckt mit in der IPA.
 
 Voraussetzungen
 ---------------
-- iPhone mit iOS 15 oder neuer, Apple Watch mit watchOS 10 oder neuer
+- iPhone mit iOS 17 oder neuer, Apple Watch mit watchOS 10 oder neuer
 - ein Windows-PC oder Mac und ein USB-Kabel
 - eine Apple-ID (kostenlos)
 

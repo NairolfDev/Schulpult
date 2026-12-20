@@ -4,7 +4,7 @@
   #define AppVersion "0.0.0"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\..\build\windows\x64\runner\Release"
+  #define SourceDir "..\..\apps\desktop\src-tauri\target\release"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\..\dist"
@@ -28,7 +28,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#OutputDir}
 OutputBaseFilename=Schulpult-{#AppVersion}-windows-setup
-SetupIconFile=..\..\windows\runner\resources\app_icon.ico
+SetupIconFile=..\..\apps\desktop\src-tauri\icons\icon.ico
 UninstallDisplayIcon={app}\schulpult.exe
 UninstallDisplayName=Schulpult
 Compression=lzma2/max
@@ -65,26 +65,14 @@ begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
 end;
 
-function FindWindow(ClassName, WindowName: String): HWND;
-  external 'FindWindowW@user32.dll stdcall';
-
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Window: HWND;
-  Waited: Integer;
+  ResultCode: Integer;
 begin
   if CurUninstallStep <> usUninstall then exit;
-  // Schulpult keeps running in the notification area, and unlike Setup the
-  // uninstaller does not close it (its files would stay): quit it the way
-  // signing out does, and wait until it is gone (its mutex), 5 s at most.
-  Window := FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'Schulpult');
-  if Window <> 0 then
-    PostMessage(Window, $0016 { WM_ENDSESSION }, 1, 0);
-  Waited := 0;
-  while CheckForMutexes('Local\NairolfDev.Schulpult') and (Waited < 50) do begin
-    Sleep(100);
-    Waited := Waited + 1;
-  end;
+  // Schulpult keeps running in the notification area and hides on WM_CLOSE,
+  // so stop the process explicitly before removing its files.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM schulpult.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // "Mit Windows starten" (set by the app) goes with the app.
   RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Schulpult');
 end;

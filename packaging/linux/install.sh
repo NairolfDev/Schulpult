@@ -20,7 +20,8 @@ fi
 
 mkdir -p "$APP_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 rm -rf "${APP_DIR:?}"/*
-cp -r "$HERE"/schulpult "$HERE"/lib "$HERE"/data "$APP_DIR"/
+cp "$HERE/schulpult" "$APP_DIR/schulpult"
+chmod +x "$APP_DIR/schulpult"
 ln -sf "$APP_DIR/schulpult" "$BIN_DIR/schulpult"
 cp "$HERE/dev.nairolf.schulpult.png" "$ICON_DIR/dev.nairolf.schulpult.png"
 sed "s|^Exec=.*|Exec=$APP_DIR/schulpult|" "$HERE/dev.nairolf.schulpult.desktop" > "$DESKTOP_DIR/dev.nairolf.schulpult.desktop"

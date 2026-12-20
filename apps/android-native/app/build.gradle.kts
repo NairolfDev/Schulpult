@@ -6,7 +6,13 @@ plugins {
 android {
     namespace = "dev.nairolf.schulpult.nativepreview"
     compileSdk = 36
-    defaultConfig { applicationId = "dev.nairolf.schulpult"; minSdk = 26; targetSdk = 36; versionCode = 50001; versionName = "5.0.0-native.2" }
+    defaultConfig {
+        applicationId = "dev.nairolf.schulpult"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 50010
+        versionName = project.findProperty("versionName")?.toString() ?: "5.0.0"
+    }
     val keyProps = Properties()
     val keyFile = rootProject.file("../../android/key.properties")
     if (keyFile.exists()) keyFile.inputStream().use { keyProps.load(it) }

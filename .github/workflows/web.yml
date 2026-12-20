@@ -1,6 +1,6 @@
 name: Web-App
 
-# Baut die Web-App und deployt sie samt WebUntis-Proxy nach Firebase
+# Baut die Angular-Web-App und deployt sie samt WebUntis-Proxy nach Firebase
 # (Projekt tradinggame-austria-prod, nur Hosting-Ziel „schulpult“ und
 # Functions-Codebase „schulpult“; andere Apps im Projekt bleiben unberührt).
 # Braucht das Secret FIREBASE_SERVICE_ACCOUNT (JSON-Schlüssel), sonst wird
@@ -10,11 +10,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "lib/**"
-      - "packages/**"
-      - "web/**"
-      - "assets/**"
-      - "pubspec.*"
+      - "libs/ui/**"
+      - "apps/web/**"
+      - "package*.json"
+      - "angular.json"
+      - "tsconfig.json"
       - "firebase.json"
       - ".firebaserc"
       - "firebase/untis-proxy/**"
@@ -28,29 +28,26 @@ concurrency:
   group: web-deploy
   cancel-in-progress: false
 
-env:
-  FLUTTER_VERSION: "3.50.1"
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
-      - uses: subosito/flutter-action@v2
+      - uses: actions/setup-node@v5
         with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          node-version: '26'
+          cache: npm
 
-      - name: Web-App bauen
+      - name: Web-App testen & bauen
         run: |
-          flutter pub get
-          flutter build web --release
+          npm ci --no-audit --no-fund
+          npm run test:web
+          npm run build:web
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 24
+          node-version: '24'
 
       - name: Proxy testen
         working-directory: firebase/untis-proxy

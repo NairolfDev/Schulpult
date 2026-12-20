@@ -1,8 +1,8 @@
-# Builds Schulpult for every platform and publishes a GitHub release.
+# Builds Schulpult 5.0 (native apps) for every platform and publishes a GitHub release.
 #
-#   git tag v2.1.0 && git push origin v2.1.0
+#   git tag v5.0.0 && git push origin v5.0.0
 #
-# Version and build number come from the tag (2.1.0 → build 20100).
+# Version and build number come from the tag (5.0.0 → build 50010, Wear → 1000050010).
 # A manual run (workflow_dispatch) builds everything as artifacts without
 # publishing, useful to test the pipeline. See docs/RELEASING.md.
 #
@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version for a test build without a tag (e.g. 2.0.1). Nothing is published."
+        description: "Version for a test build without a tag (e.g. 5.0.1). Nothing is published."
         required: false
         default: ""
 
@@ -39,13 +39,10 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  FLUTTER_VERSION: "3.50.1"
-
 jobs:
   meta:
     name: Version
-    runs-on: [self-hosted, linux, ARM64, raspberry-pi]
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
       build: ${{ steps.v.outputs.build }}
@@ -71,9 +68,16 @@ jobs:
           fi
           major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}; patch=${BASH_REMATCH[3]}
           if (( minor > 99 || patch > 99 )); then
-            echo "::error::minor and patch must be < 100 (build number = major*10000+minor*100+patch)"; exit 1
+            echo "::error::minor and patch must be < 100"; exit 1
           fi
-          build=$(( major * 10000 + minor * 100 + patch ))
+          # Native Android 5.0 previews already shipped with versionCode 50001;
+          # adding 10 for major >= 5 keeps build numbers strictly monotonic
+          # (5.0.0 → 50010, 5.0.1 → 50011, 5.1.0 → 50110, 6.0.0 → 60010).
+          if (( major >= 5 )); then
+            build=$(( major * 10000 + minor * 100 + patch + 10 ))
+          else
+            build=$(( major * 10000 + minor * 100 + patch ))
+          fi
           prerelease=false; [[ -n "${BASH_REMATCH[4]}" ]] && prerelease=true
           {
             echo "version=$version"
@@ -84,18 +88,20 @@ jobs:
           echo "### Schulpult $version (build $build, publish=$publish, prerelease=$prerelease)" >> "$GITHUB_STEP_SUMMARY"
 
   test:
-    name: Analyze & test
+    name: Angular tests & builds
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
         with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get && flutter analyze --no-fatal-infos && flutter test
-      - working-directory: apps/wear
-        run: flutter pub get && flutter analyze --no-fatal-infos && flutter test
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:web
+      - run: npm run build:web
+      - run: npm run build:desktop
 
   android:
     name: Android + Wear OS
@@ -108,7 +114,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Free disk space
         # The hosted runner image is nearly full; two Gradle builds (phone and
-        # watch) ran out of space. Drop toolchains this project never uses.
+        # watch) need headroom. Drop toolchains this project never uses.
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
             /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell
@@ -117,23 +123,20 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.5.0'
+          cache-provider: basic
       - name: Gradle memory
-        # The hosted runner has 16 GB RAM. The project asks for an 8 GB Gradle
-        # heap and the Kotlin daemon inherits it, so the runner got killed
-        # ("received a shutdown signal"). User-level properties win over the
-        # project's, local builds keep the defaults.
         run: |
           mkdir -p ~/.gradle
           printf '%s\n' \
             'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' \
             'kotlin.daemon.jvmargs=-Xmx2g' \
             >> ~/.gradle/gradle.properties
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+      - name: Android SDK 36
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
 
       - name: Signing key
         shell: bash
@@ -162,25 +165,25 @@ jobs:
 
       - name: Phone app
         run: |
-          flutter pub get
-          flutter build apk --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=github
-          flutter build appbundle --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=play
+          gradle -p apps/android-native --no-daemon \
+            -PversionName="$VERSION" -PversionCode="$BUILD" \
+            :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 
       - name: Wear OS app
-        working-directory: apps/wear
         run: |
-          flutter pub get
-          flutter build apk --release --target-platform android-arm,android-arm64 --build-name="$VERSION" --build-number="$BUILD"
-          flutter build appbundle --release --build-name="$VERSION" --build-number="$BUILD"
+          WEAR_BUILD=$(( 1000000000 + BUILD ))
+          gradle -p apps/wear-native --no-daemon \
+            -PversionName="$VERSION" -PversionCode="$WEAR_BUILD" \
+            :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 
       - name: Collect
         shell: bash
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/Schulpult-$VERSION-android.apk"
-          cp build/app/outputs/bundle/release/app-release.aab "dist/Schulpult-$VERSION-android-play.aab"
-          cp apps/wear/build/app/outputs/flutter-apk/app-release.apk "dist/Schulpult-$VERSION-wearos.apk"
-          cp apps/wear/build/app/outputs/bundle/release/app-release.aab "dist/Schulpult-$VERSION-wearos-play.aab"
+          cp apps/android-native/app/build/outputs/apk/release/app-release.apk "dist/Schulpult-$VERSION-android.apk"
+          cp apps/android-native/app/build/outputs/bundle/release/app-release.aab "dist/Schulpult-$VERSION-android-play.aab"
+          cp apps/wear-native/app/build/outputs/apk/release/app-release.apk "dist/Schulpult-$VERSION-wearos.apk"
+          cp apps/wear-native/app/build/outputs/bundle/release/app-release.aab "dist/Schulpult-$VERSION-wearos-play.aab"
           apksigner="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)"
           for apk in dist/*.apk; do
             echo "== $apk"; "$apksigner" verify --print-certs "$apk" | grep -E "SHA-256|DN" || true
@@ -195,32 +198,35 @@ jobs:
 
   linux:
     name: Linux
-    runs-on: ubuntu-22.04 # older glibc: runs on more distributions
+    runs-on: ubuntu-24.04 # matches native-angular.yml (libwebkit2gtk-4.1-dev)
     needs: [meta, test]
     env:
       VERSION: ${{ needs.meta.outputs.version }}
       BUILD: ${{ needs.meta.outputs.build }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
       - name: System libraries
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config \
-            libgtk-3-dev libsecret-1-dev
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - name: Build
-        run: |
-          flutter pub get
-          flutter build linux --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=github
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+      - run: rustup toolchain install stable --profile minimal
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:desktop
+      - run: cargo +stable test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+      - run: cargo +stable build --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --release --features custom-protocol
       - name: Package
         run: |
           stage="$RUNNER_TEMP/stage/Schulpult"
           mkdir -p "$stage" dist
-          cp -r build/linux/x64/release/bundle/. "$stage/"
+          cp apps/desktop/src-tauri/target/release/schulpult-desktop "$stage/schulpult"
+          chmod +x "$stage/schulpult"
           cp packaging/linux/install.sh packaging/linux/dev.nairolf.schulpult.desktop \
             packaging/linux/dev.nairolf.schulpult.png "$stage/"
           tar -C "$RUNNER_TEMP/stage" -czf "dist/Schulpult-$VERSION-linux-x64.tar.gz" Schulpult
@@ -239,36 +245,33 @@ jobs:
       BUILD: ${{ needs.meta.outputs.build }}
     steps:
       - uses: actions/checkout@v5
-      # Git 2.56 on the Windows image has no unzip any more; flutter-action
-      # needs it to unpack the SDK when its cache is cold.
-      - name: unzip for flutter-action
-        shell: bash
-        run: command -v unzip || choco install unzip --no-progress -y
-      - uses: subosito/flutter-action@v2
         with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - name: Build
-        shell: pwsh
-        run: |
-          flutter pub get
-          flutter build windows --release --build-name="$env:VERSION" --build-number="$env:BUILD" --dart-define=UNITS_CHANNEL=github
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+      - run: rustup toolchain install stable --profile minimal
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:desktop
+      - run: cargo +stable test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+      - run: cargo +stable build --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --release --features custom-protocol
       - name: Package
         shell: pwsh
         run: |
-          $release = "build\windows\x64\runner\Release"
+          $stage = "$env:RUNNER_TEMP\stage\Schulpult"
+          New-Item -ItemType Directory -Force $stage, dist | Out-Null
+          Copy-Item "apps\desktop\src-tauri\target\release\schulpult-desktop.exe" "$stage\schulpult.exe"
           # Visual C++ runtime next to the exe, so no separate redistributable is needed.
           foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
-            Copy-Item "$env:WINDIR\System32\$dll" $release
+            Copy-Item "$env:WINDIR\System32\$dll" $stage
           }
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path "$release\*" -DestinationPath "dist\Schulpult-$env:VERSION-windows.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\Schulpult-$env:VERSION-windows.zip" -Force
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\$release" "/DOutputDir=$PWD\dist" packaging\windows\schulpult.iss
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$stage" "/DOutputDir=$PWD\dist" packaging\windows\schulpult.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
@@ -285,17 +288,47 @@ jobs:
       BUILD: ${{ needs.meta.outputs.build }}
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
         with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - name: Build
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+      - run: rustup toolchain install stable --profile minimal
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:desktop
+      - run: cargo +stable test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+      - run: cargo +stable build --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --release --features custom-protocol
+      - name: Assemble .app and DMG
         run: |
-          flutter pub get
-          flutter build macos --release --build-name="$VERSION" --build-number="$BUILD" --dart-define=UNITS_CHANNEL=github
-      - name: DMG
-        run: packaging/macos/dmg.sh "$VERSION" dist
+          app="$RUNNER_TEMP/Schulpult.app"
+          rm -rf "$app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp apps/desktop/src-tauri/target/release/schulpult-desktop "$app/Contents/MacOS/schulpult-desktop"
+          chmod +x "$app/Contents/MacOS/schulpult-desktop"
+          cp apps/desktop/src-tauri/icons/icon.icns "$app/Contents/Resources/icon.icns"
+          printf 'APPL????' > "$app/Contents/PkgInfo"
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key><string>de</string>
+            <key>CFBundleDisplayName</key><string>Schulpult</string>
+            <key>CFBundleExecutable</key><string>schulpult-desktop</string>
+            <key>CFBundleIconFile</key><string>icon.icns</string>
+            <key>CFBundleIdentifier</key><string>dev.nairolf.schulpult.preview</string>
+            <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+            <key>CFBundleName</key><string>Schulpult</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$VERSION</string>
+            <key>CFBundleVersion</key><string>$BUILD</string>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          packaging/macos/dmg.sh "$VERSION" dist "$app"
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -311,15 +344,13 @@ jobs:
       BUILD: ${{ needs.meta.outputs.build }}
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
         with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          persist-credentials: false
+      - name: Swift tests
+        working-directory: apps/ios-native
+        run: swift test
       - name: Build IPA
-        run: |
-          flutter pub get
-          packaging/ios/build-unsigned-ipa.sh "$VERSION" "$BUILD" dist
+        run: packaging/ios/build-unsigned-ipa.sh "$VERSION" "$BUILD" dist
       - name: Build log
         if: failure()
         uses: actions/upload-artifact@v4
@@ -334,7 +365,7 @@ jobs:
 
   release:
     name: Publish GitHub release
-    runs-on: [self-hosted, linux, ARM64, raspberry-pi]
+    runs-on: ubuntu-latest
     needs: [meta, android, linux, windows, macos, ios]
     if: needs.meta.outputs.publish == 'true'
     permissions:
