@@ -95,7 +95,7 @@ internal object NativeHome {
         val best = all.filter { !it.third.isBefore(today) }.minByOrNull { it.second } ?: return listOf(if (english) "No holidays in sight." else "Keine Ferien in Sicht.")
         val (name, start, end) = best
         val fmt = DateTimeFormatter.ofPattern("dd.MM.")
-        if (!start.isAfter(today)) return listOf(name + if (english) " · until " else " · bis " + end.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
+        if (!start.isAfter(today)) return listOf(name + (if (english) " · until " else " · bis ") + end.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
         if (java.time.temporal.ChronoUnit.DAYS.between(today, start) > 60) return listOf(if (english) "No holidays in sight." else "Keine Ferien in Sicht.")
         val days = schoolDaysBetween(today, start, all.map { it.second..it.third })
         val left = when {

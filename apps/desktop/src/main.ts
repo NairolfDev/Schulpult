@@ -15,6 +15,8 @@ import type {
   CourseSection,
   EduDetail,
   EduMaterial,
+  Lesson,
+  MasterData,
   PlannerData,
   LessonInfo,
 } from "@schulpult/ui";
@@ -30,6 +32,9 @@ const gateway: SchoolGateway = {
   forgetProfile: (id: string) => invoke<void>("forget_profile", { id }),
   week: (start: number, end: number) =>
     invoke<SchoolSummary>("week", { start, end }),
+  masterData: () => invoke<MasterData>("master_data"),
+  timetableFor: (elementType: number, elementId: number, start: number, end: number) =>
+    invoke<Lesson[]>("timetable_for", { elementType, elementId, start, end }),
   absenceContext: () => invoke<AbsenceContext>("absence_context"),
   plannerData: (start: number, end: number) =>
     invoke<PlannerData>("planner_data", { start, end }),

@@ -1,17 +1,41 @@
 package dev.nairolf.schulpult.nativepreview
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.IsoFields
+import java.time.temporal.TemporalAdjusters
 
 /** Globale Suche wie lib/core/services/search_index.dart: Umlaute normalisiert, jedes Wort muss treffen, Rang exakt > Präfix > Wortanfang > Teilstring. */
 internal object NativeSearch {
+    const val FREE_ROOM_SCAN_LIMIT = 40
+
     /** Reihenfolge der Gruppen wie SearchKind in Flutter. */
     enum class Kind { TODO, EXAM, HOMEWORK, COURSE, SUBJECT, TEACHER, ROOM, MESSAGE, NOTE, GRADE, SETTING }
     /** [target] ist ein Bereich der App (timetable, courses, planner, grades, absences); [date] springt im Stundenplan zur Woche. */
@@ -72,7 +96,7 @@ internal object NativeSearch {
         sources.exams.forEach { e ->
             val subject = e.subject.uppercase()
             add(listOf(e.title, e.subject, names[subject].orEmpty(), e.text)) {
-                Hit(Kind.EXAM, e.title.ifBlank { e.subject }, listOf(e.date.toString(), e.text).filter { s -> s.isNotBlank() }.joinToString(" · "), it, "planner", e.date.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE).toInt(), e.id.toString())
+                Hit(Kind.EXAM, e.title.ifBlank { e.subject }, listOf(e.date.toString(), e.text).filter { s -> s.isNotBlank() }.joinToString(" · "), it, "planner", e.date.format(DateTimeFormatter.BASIC_ISO_DATE).toInt(), e.id.toString())
             }
         }
         sources.homework.forEach { h ->
@@ -108,27 +132,397 @@ internal object NativeSearch {
         }
         return hits.groupBy { it.kind }.toSortedMap().values.flatMap { group -> group.sortedByDescending { it.score }.take(perKind) }
     }
+
+    /** Returns up to [count] upcoming weekdays starting at [today] (weekends skipped). */
+    fun freeRoomDates(today: LocalDate, count: Int = 5): List<LocalDate> =
+        generateSequence(today) { it.plusDays(1) }
+            .filter { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }
+            .take(count)
+            .toList()
+
+    /** Returns rooms that have no non-cancelled lesson overlapping [slotStart, slotEnd) on [date]. */
+    fun freeRooms(allRooms: List<SchoolEntity>, lessonsByRoomId: Map<Int, List<Lesson>>, date: LocalDate, slotStart: Int, slotEnd: Int): List<SchoolEntity> {
+        val dayInt = date.format(DateTimeFormatter.BASIC_ISO_DATE).toInt()
+        return allRooms.filter { room ->
+            val roomLessons = lessonsByRoomId[room.id] ?: return@filter false
+            roomLessons.none { it.date == dayInt && it.status != "cancelled" && it.start < slotEnd && it.end > slotStart }
+        }.sortedBy { it.name.lowercase() }
+    }
 }
 
 @Composable
-internal fun NativeSearchScreen(sources: NativeSearch.Sources, english: Boolean, onOpen: (NativeSearch.Hit) -> Unit) {
-    fun t(de: String, en: String) = if (english) en else de
-    var query by remember { mutableStateOf("") }
-    val hits = remember(query, sources) { NativeSearch.search(query, sources) }
-    fun group(kind: NativeSearch.Kind) = when (kind) {
+internal fun NativeSearchScreen(
+    sources: NativeSearch.Sources,
+    english: Boolean,
+    repository: SchoolRepository? = null,
+    online: Boolean = false,
+    wide: Boolean = false,
+    onOpen: (NativeSearch.Hit) -> Unit,
+) {
+    val text = Copy(english)
+    fun t(de: String, en: String) = text(de, en)
+    val scope = rememberCoroutineScope()
+    var mode by rememberSaveable { mutableIntStateOf(0) } // 0 Suche, 1 Freie Räume, 2 Pläne
+    var query by rememberSaveable { mutableStateOf("") }
+
+    // Master data for Free Rooms & Unit Plans
+    var entities by remember { mutableStateOf<Map<Int, List<SchoolEntity>>>(emptyMap()) }
+    var slots by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
+    var masterLoading by remember { mutableStateOf(false) }
+    var masterLoaded by remember { mutableStateOf(false) }
+    var masterError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mode, online, repository) {
+        if ((mode == 1 || mode == 2) && online && repository != null && !masterLoaded && !masterLoading) {
+            masterLoading = true
+            masterError = false
+            try {
+                entities = repository.entities()
+                slots = repository.timegridUnits()
+                masterLoaded = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                masterError = true
+            } finally {
+                masterLoading = false
+            }
+        }
+    }
+
+    // Unit plan state
+    var unitCategory by rememberSaveable { mutableIntStateOf(2) } // 2 teacher, 1 class, 4 room, 3 subject
+    var unitFilter by rememberSaveable { mutableStateOf("") }
+    var selectedEntity by remember { mutableStateOf<SchoolEntity?>(null) }
+    var unitWeek by remember { mutableStateOf(LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) }
+    var unitLessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
+    var unitLoading by remember { mutableStateOf(false) }
+    var unitFailed by remember { mutableStateOf(false) }
+
+    fun loadUnit(entity: SchoolEntity, targetWeek: LocalDate) {
+        if (repository == null || !online) return
+        selectedEntity = entity
+        unitWeek = targetWeek
+        unitLoading = true
+        unitFailed = false
+        scope.launch {
+            try {
+                val fetched = repository.entityTimetable(entity.type, entity.id, targetWeek, targetWeek.plusDays(6))
+                if (selectedEntity == entity && unitWeek == targetWeek) unitLessons = fetched
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (selectedEntity == entity && unitWeek == targetWeek) unitFailed = true
+            } finally {
+                if (selectedEntity == entity && unitWeek == targetWeek) unitLoading = false
+            }
+        }
+    }
+
+    // Free room state
+    val today = remember { LocalDate.now() }
+    val dateOptions = remember(today) { NativeSearch.freeRoomDates(today, 5) }
+    var selectedDateIndex by rememberSaveable { mutableIntStateOf(0) }
+    val activeDate = dateOptions.getOrElse(selectedDateIndex) { today }
+
+    var freeRooms by remember { mutableStateOf<List<SchoolEntity>?>(null) }
+    var freeChecking by remember { mutableStateOf(false) }
+    var freeFailed by remember { mutableStateOf(false) }
+    var freePartialFailures by remember { mutableIntStateOf(0) }
+    var freeTruncated by remember { mutableStateOf(false) }
+    var freeRoomJob by remember { mutableStateOf<Job?>(null) }
+    var selectedSlotIndex by rememberSaveable { mutableIntStateOf(-1) }
+    val nowClock = LocalDateTime.now().let { it.hour * 100 + it.minute }
+    val effectiveSlots = slots.ifEmpty {
+        listOf(800 to 850, 855 to 945, 955 to 1045, 1055 to 1145, 1155 to 1245, 1300 to 1350, 1355 to 1445, 1455 to 1545)
+    }
+    val activeSlot = effectiveSlots.getOrNull(selectedSlotIndex)
+        ?: effectiveSlots.firstOrNull { nowClock in it.first until it.second }
+        ?: effectiveSlots.firstOrNull { it.first > nowClock }
+        ?: effectiveSlots.first()
+
+    fun cancelFreeRoomScan() {
+        freeRoomJob?.cancel()
+        freeRoomJob = null
+        freeChecking = false
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { cancelFreeRoomScan() }
+    }
+
+    LaunchedEffect(mode) {
+        if (mode != 1) cancelFreeRoomScan()
+    }
+
+    fun checkFreeRooms() {
+        val rooms = entities[4].orEmpty()
+        if (repository == null || !online || rooms.isEmpty()) return
+        cancelFreeRoomScan()
+        val slot = activeSlot
+        val targetDate = activeDate
+        val sample = rooms.take(NativeSearch.FREE_ROOM_SCAN_LIMIT)
+        freeTruncated = rooms.size > sample.size
+        freePartialFailures = 0
+        freeFailed = false
+        freeRooms = null
+        freeChecking = true
+        val job = scope.launch {
+            try {
+                val semaphore = Semaphore(6)
+                val results = coroutineScope {
+                    sample.map { room ->
+                        async {
+                            semaphore.withPermit {
+                                try {
+                                    room.id to repository.entityTimetable(4, room.id, targetDate, targetDate)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val map = results.filterNotNull().toMap()
+                val failed = sample.size - map.size
+                freePartialFailures = failed
+                if (map.isEmpty()) freeFailed = true
+                else freeRooms = NativeSearch.freeRooms(sample, map, targetDate, slot.first, slot.second)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                freeFailed = true
+            } finally {
+                freeChecking = false
+                freeRoomJob = null
+            }
+        }
+        freeRoomJob = job
+    }
+
+    fun groupLabel(kind: NativeSearch.Kind) = when (kind) {
         NativeSearch.Kind.TODO -> t("Aufgaben", "Tasks"); NativeSearch.Kind.EXAM -> t("Prüfungen", "Exams"); NativeSearch.Kind.HOMEWORK -> t("Hausübungen", "Homework")
         NativeSearch.Kind.MESSAGE -> t("Nachrichten", "Messages"); NativeSearch.Kind.COURSE -> t("Kurse", "Courses"); NativeSearch.Kind.SUBJECT -> t("Fächer", "Subjects")
         NativeSearch.Kind.TEACHER -> t("Lehrkräfte", "Teachers"); NativeSearch.Kind.ROOM -> t("Räume", "Rooms"); NativeSearch.Kind.NOTE -> t("Notizen", "Notes")
         NativeSearch.Kind.GRADE -> t("Noten", "Grades"); NativeSearch.Kind.SETTING -> t("Bereiche", "Sections")
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(t("Suchen", "Search")) }, singleLine = true)
-        if (query.isNotBlank() && hits.isEmpty()) Text(t("Keine Treffer für „${query.trim()}“.", "No results for \"${query.trim()}\"."))
-        var last: NativeSearch.Kind? = null
-        hits.forEach { hit ->
-            if (hit.kind != last) { last = hit.kind; Text(group(hit.kind), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp)) }
-            ListItem(headlineContent = { Text(hit.title, maxLines = 1) }, supportingContent = hit.subtitle.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1) } },
-                modifier = Modifier.clickable { onOpen(hit) })
+    fun groupIcon(kind: NativeSearch.Kind) = when (kind) {
+        NativeSearch.Kind.TODO -> Ico.tasks; NativeSearch.Kind.EXAM -> Ico.exam; NativeSearch.Kind.HOMEWORK -> Ico.homework
+        NativeSearch.Kind.MESSAGE -> Ico.messages; NativeSearch.Kind.COURSE -> Ico.edu; NativeSearch.Kind.SUBJECT -> Ico.edu
+        NativeSearch.Kind.TEACHER -> Ico.person; NativeSearch.Kind.ROOM -> Ico.room; NativeSearch.Kind.NOTE -> Ico.note
+        NativeSearch.Kind.GRADE -> Ico.grades; NativeSearch.Kind.SETTING -> Ico.bolt
+    }
+
+    // Selected unit timetable sub-view
+    val shownEntity = selectedEntity
+    if (mode == 2 && shownEntity != null) {
+        androidx.activity.compose.BackHandler { selectedEntity = null }
+        val dayCount = if (unitLessons.any { lessonDay(it)?.dayOfWeek?.value ?: 0 >= 6 }) 7 else 5
+        val dates = (0 until dayCount).map { unitWeek.plusDays(it.toLong()) }
+        Column(Modifier.fillMaxSize()) {
+            ScreenHeader(shownEntity.longName.ifBlank { shownEntity.name }, "${shownEntity.name} · ${t("KW", "CW")} ${unitWeek.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}") {
+                IconButton({ selectedEntity = null }) { Icon(Ico.close, t("Schließen", "Close"), tint = sp.text1) }
+                IconButton({ loadUnit(shownEntity, unitWeek.minusWeeks(1)) }, enabled = !unitLoading) { Icon(Ico.back, t("Vorherige Woche", "Previous week")) }
+                IconButton({ loadUnit(shownEntity, unitWeek.plusWeeks(1)) }, enabled = !unitLoading) { Icon(Ico.next, t("Nächste Woche", "Next week")) }
+            }
+            if (unitLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp), color = sp.accent, trackColor = sp.nested)
+            if (unitFailed) Banner(t("Stundenplan konnte nicht geladen werden.", "Could not load timetable."), error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            if (!unitLoading && unitLessons.isEmpty() && !unitFailed) {
+                Box(Modifier.weight(1f).padding(16.dp)) {
+                    EmptyStateCard(Ico.plan, t("Keine Stunden", "No lessons"), t("In dieser Woche gibt es keine Einträge.", "There are no entries for this week."))
+                }
+            } else {
+                WeekGrid(text, dates, unitLessons, LocalDateTime.now(), wide, { false }, {}, Modifier.weight(1f))
+            }
+        }
+        return
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(t("Suche & Räume", "Search & rooms"), t("Alles finden, freie Räume und andere Pläne", "Find everything, free rooms and other timetables"))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Pill(t("Suche", "Search"), mode == 0, { mode = 0 })
+            Pill(t("Freie Räume", "Free rooms"), mode == 1, { mode = 1 })
+            Pill(t("Pläne", "Timetables"), mode == 2, { mode = 2 })
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (mode) {
+                0 -> {
+                    SpField(query, { query = it }, t("Suchen (Fächer, Aufgaben, Räume, …)", "Search (subjects, tasks, rooms, …)"))
+                    val hits = remember(query, sources) { NativeSearch.search(query, sources) }
+                    if (query.isBlank()) {
+                        SectionLabel(t("Schnellzugriff", "Quick access"))
+                        SpCard(Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                sources.shortcuts.forEach { s ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(NativeSearch.Hit(NativeSearch.Kind.SETTING, s.title, "", 1, s.target)) }.padding(horizontal = 6.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        IconBadge(Ico.bolt, sp.accent, 36.dp)
+                                        Text(s.title, Modifier.weight(1f), color = sp.text1, fontWeight = FontWeight.Medium)
+                                        Icon(Ico.next, null, tint = sp.text3)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (hits.isEmpty()) {
+                        EmptyStateCard(Ico.search, t("Keine Treffer", "No results"), t("Keine Treffer für „${query.trim()}“.", "No results for \"${query.trim()}\"."))
+                    } else {
+                        hits.groupBy { it.kind }.forEach { (kind, groupHits) ->
+                            SectionLabel(groupLabel(kind))
+                            SpCard(Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    groupHits.forEach { hit ->
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(hit) }.padding(horizontal = 6.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            IconBadge(groupIcon(hit.kind), sp.accent, 36.dp)
+                                            Column(Modifier.weight(1f)) {
+                                                Text(hit.title, color = sp.text1, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                if (hit.subtitle.isNotBlank()) Text(hit.subtitle, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            Icon(Ico.next, null, tint = sp.text3)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                1 -> {
+                    if (!online || repository == null) {
+                        EmptyStateCard(Ico.room, t("Offline", "Offline"), t("Verbinde dich mit WebUntis, um freie Räume abzufragen.", "Connect to WebUntis to search for free rooms."))
+                    } else {
+                        if (masterLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested)
+                        if (masterError) Banner(t("Raumliste konnte nicht geladen werden.", "Could not load room list."), error = true)
+                        SpCard(Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(t("Tag", "Day"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    dateOptions.forEachIndexed { i, date ->
+                                        val label = if (date == today) t("Heute", "Today")
+                                        else date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, text.locale).removeSuffix(".") + " ${date.dayOfMonth}.${date.monthValue}."
+                                        Pill(label, date == activeDate, {
+                                            cancelFreeRoomScan()
+                                            selectedDateIndex = i
+                                            freeRooms = null
+                                            freeFailed = false
+                                            freePartialFailures = 0
+                                        })
+                                    }
+                                }
+                                Text(t("Zeitslot", "Time slot"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    effectiveSlots.forEachIndexed { i, slot ->
+                                        Pill(
+                                            "${clockText(slot.first)}–${clockText(slot.second)}",
+                                            slot == activeSlot,
+                                            {
+                                                cancelFreeRoomScan()
+                                                selectedSlotIndex = i
+                                                freeRooms = null
+                                                freeFailed = false
+                                                freePartialFailures = 0
+                                            },
+                                        )
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PrimaryButton(
+                                        if (freeChecking) t("Prüfe Räume …", "Checking rooms …") else t("Freie Räume suchen", "Find free rooms"),
+                                        { checkFreeRooms() },
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !freeChecking && entities[4].orEmpty().isNotEmpty(),
+                                    )
+                                    if (freeChecking) SoftButton(t("Abbruch", "Cancel"), { cancelFreeRoomScan() })
+                                }
+                            }
+                        }
+                        if (freeChecking) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested)
+                        if (freeTruncated && !freeChecking) {
+                            Banner(t("Aus Geschwindigkeitsgründen wurden die ersten ${NativeSearch.FREE_ROOM_SCAN_LIMIT} Räume geprüft.", "For speed, the first ${NativeSearch.FREE_ROOM_SCAN_LIMIT} rooms were checked."))
+                        }
+                        if (freePartialFailures > 0 && !freeFailed && !freeChecking) {
+                            Banner(t("$freePartialFailures Räume konnten nicht abgefragt werden.", "$freePartialFailures rooms could not be checked."))
+                        }
+                        if (freeFailed) Banner(t("Räume konnten nicht geprüft werden (ggf. keine Berechtigung).", "Could not check rooms (school may restrict access)."), error = true)
+                        freeRooms?.let { rooms ->
+                            if (rooms.isEmpty()) EmptyStateCard(Ico.room, t("Keine freien Räume", "No free rooms"), t("Für diesen Zeitslot ist kein geprüfter Raum frei.", "No checked room is free for this time slot."))
+                            else {
+                                SectionLabel(t("${rooms.size} freie Räume", "${rooms.size} free rooms"))
+                                rooms.forEach { room ->
+                                    SpCard(Modifier.fillMaxWidth(), onClick = {
+                                        mode = 2
+                                        loadUnit(room, activeDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
+                                    }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            IconBadge(Ico.room, sp.success, 40.dp)
+                                            Column(Modifier.weight(1f)) {
+                                                Text(room.name, style = MaterialTheme.typography.titleMedium, color = sp.text1)
+                                                if (room.longName.isNotBlank() && room.longName != room.name) Text(room.longName, style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                                            }
+                                            StatusPill(t("Frei", "Free"), sp.success)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    if (!online || repository == null) {
+                        EmptyStateCard(Ico.plan, t("Offline", "Offline"), t("Verbinde dich mit WebUntis, um andere Stundenpläne anzuzeigen.", "Connect to WebUntis to view other timetables."))
+                    } else {
+                        if (masterLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested)
+                        if (masterError) Banner(t("Stammdaten konnten nicht geladen werden.", "Could not load school directory."), error = true)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                2 to t("Lehrkräfte", "Teachers"),
+                                1 to t("Klassen", "Classes"),
+                                4 to t("Räume", "Rooms"),
+                                3 to t("Fächer", "Subjects"),
+                            ).forEach { (type, label) ->
+                                Pill(label, unitCategory == type, { unitCategory = type })
+                            }
+                        }
+                        SpField(unitFilter, { unitFilter = it }, t("Filtern …", "Filter …"))
+                        val list = entities[unitCategory].orEmpty().filter {
+                            unitFilter.isBlank() ||
+                                NativeSearch.normalize(it.name).contains(NativeSearch.normalize(unitFilter)) ||
+                                NativeSearch.normalize(it.longName).contains(NativeSearch.normalize(unitFilter))
+                        }
+                        val icon = when (unitCategory) { 2 -> Ico.person; 1 -> Ico.group; 4 -> Ico.room; else -> Ico.edu }
+                        if (!masterLoading && list.isEmpty()) {
+                            EmptyStateCard(icon, t("Keine Einträge", "No entries"), t("Keine Berechtigung oder keine Treffer.", "No permission or no matching entries."))
+                        } else {
+                            list.take(60).forEach { entity ->
+                                SpCard(Modifier.fillMaxWidth(), onClick = { loadUnit(entity, unitWeek) }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        IconBadge(icon, sp.accent, 38.dp)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(entity.name, style = MaterialTheme.typography.titleMedium, color = sp.text1)
+                                            if (entity.longName.isNotBlank() && entity.longName != entity.name) Text(entity.longName, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Icon(Ico.next, null, tint = sp.text3)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

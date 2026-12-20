@@ -55,6 +55,8 @@ class WearPayload(
     val transferOff: Boolean = false,
     /** The phone signed out or switched profile ("out":1). Older payloads lack the field and stay valid. */
     val signedOut: Boolean = false,
+    /** Optional school and class label shown in the footer (e.g. "Muster-Gymnasium · 6B"). */
+    val profile: String = "",
 ) {
     val texts get() = WearTexts(language)
 
@@ -65,6 +67,34 @@ class WearPayload(
         current = active.firstOrNull { it.start <= time && it.end > time },
         next = active.firstOrNull { it.start > time },
     )
+
+    /** Whether today has any lesson (including cancelled) in this snapshot. */
+    fun hasLessonsToday(now: Long): Boolean {
+        val today = day(now)
+        return lessons.any { day(it.start) == today }
+    }
+
+    /** Whether today has at least one lesson and every lesson today is cancelled. */
+    fun allCancelledToday(now: Long): Boolean {
+        val today = day(now)
+        val todays = lessons.filter { day(it.start) == today }
+        return todays.isNotEmpty() && todays.all { it.cancelled }
+    }
+
+    /** Short "Danach" / "Then" summary for the hero card and tile. */
+    fun nextSummary(next: WearLesson, now: Long): String {
+        val title = next.subject.ifEmpty { next.label }
+        val whenText = if (isToday(next.start, now)) time(next.start)
+        else texts.dayLabel(day(next.start), day(now))
+        return listOf(title, next.room, whenText).filter(String::isNotEmpty).joinToString(" · ")
+    }
+
+    /** Timestamp label for the footer ("07:42" today, else "Mo., 7. Dez. 07:42"). */
+    fun updatedLabel(now: Long): String? {
+        val atEpoch = epoch(generatedAt, zone) ?: return null
+        val t = time(atEpoch)
+        return if (isToday(atEpoch, now)) t else "${texts.shortDate(day(atEpoch))} $t"
+    }
 
     /** Times after [time] at which [at] changes, at most [limit]. */
     fun boundariesAfter(time: Long, limit: Int): List<Long> =
@@ -96,12 +126,66 @@ class WearPayload(
     fun time(epoch: Long): String =
         Instant.ofEpochMilli(epoch).atZone(zone).toLocalTime().format(TIME)
 
+    /**
+     * Message shown when there is no current or next lesson.
+     * Distinguishes cleared/offline/empty days, all-cancelled days, and finished school days.
+     */
+    fun emptyDayMessage(now: Long): String = when {
+        transferOff -> texts.transferOff
+        isCleared -> texts.openPhone
+        allCancelledToday(now) -> texts.allCancelled
+        hasLessonsToday(now) -> texts.schoolOver
+        else -> texts.noLessons
+    }
+
     companion object {
         /** Private file shared by the app, tile and complication. */
         const val PREFS = "schulpult_wear_native"
         const val KEY = "timetable_payload"
         const val LINK = "phone_connected"
         private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+
+        /**
+         * Cool dark-mode subject hues from lib/core/theme/app_theme.dart (zero purple/violet):
+         * Blue, Sky, Cyan, Teal, Emerald, Green, Lime, Slate, Stone.
+         */
+        private val SUBJECT_PALETTE = intArrayOf(
+            0xFF60A5FA.toInt(),
+            0xFF38BDF8.toInt(),
+            0xFF22D3EE.toInt(),
+            0xFF2DD4BF.toInt(),
+            0xFF34D399.toInt(),
+            0xFF4ADE80.toInt(),
+            0xFFA3E635.toInt(),
+            0xFF94A3B8.toInt(),
+            0xFFA8A29E.toInt(),
+        )
+
+        /** Deterministic cool subject color (matches Flutter FNV-1a hashing). */
+        fun subjectColor(subject: String): Int {
+            val key = subject.trim().uppercase(Locale.ROOT)
+            if (key.isEmpty()) return 0xFF93C5FD.toInt()
+            var hash = 0x811C9DC5L
+            for (ch in key) {
+                hash = hash xor ch.code.toLong()
+                hash = (hash * 0x01000193L) and 0xFFFFFFFFL
+            }
+            return SUBJECT_PALETTE[(hash % SUBJECT_PALETTE.size).toInt()]
+        }
+
+        /** Sanitizes an optional ARGB color from JSON, rejecting transparent/invalid values. */
+        internal fun parseColor(lesson: JSONObject): Int? {
+            if (!lesson.has("c") || lesson.isNull("c")) return null
+            val raw = lesson.opt("c")
+            if (raw !is Number) return null
+            val value = raw.toLong().toInt()
+            val alpha = (value ushr 24) and 0xFF
+            return if (alpha == 0) (value or 0xFF000000.toInt()) else value
+        }
+
+        /** Safe JSON string read that treats JSON null as missing rather than literal "null". */
+        private fun JSONObject.str(key: String, fallback: String = ""): String =
+            if (isNull(key)) fallback else optString(key, fallback)
 
         /** Uhrzeit für die Kopfzeile. */
         fun clock(now: Long, @Suppress("UNUSED_PARAMETER") language: String, zone: ZoneId = ZoneId.systemDefault()): String =
@@ -129,25 +213,25 @@ class WearPayload(
                     val list = day.getJSONArray("lessons")
                     for (i in 0 until list.length()) {
                         val l = list.getJSONObject(i)
-                        val start = epoch(l.optString("s"), zone) ?: return null
-                        val end = epoch(l.optString("e"), zone) ?: return null
+                        val start = epoch(l.str("s"), zone) ?: return null
+                        val end = epoch(l.str("e"), zone) ?: return null
                         if (end <= start) return null
                         lessons += WearLesson(
                             start = start,
                             end = end,
-                            subject = l.optString("sub"),
-                            name = l.optString("name"),
-                            room = l.optString("room"),
-                            state = l.optString("st", "normal"),
-                            color = if (l.has("c")) l.optLong("c").toInt() else null,
-                            teacher = l.optString("teacher"),
+                            subject = l.str("sub"),
+                            name = l.str("name"),
+                            room = l.str("room"),
+                            state = l.str("st", "normal"),
+                            color = parseColor(l),
+                            teacher = l.str("teacher"),
                         )
                     }
                 }
                 lessons.sortBy { it.start }
                 WearPayload(
-                    generatedAt = json.optString("at"),
-                    language = if (json.optString("lang") == "en") "en" else "de",
+                    generatedAt = json.str("at"),
+                    language = if (json.str("lang") == "en") "en" else "de",
                     lessons = lessons,
                     zone = zone,
                     exam = dateItem(json.optJSONObject("exam")),
@@ -159,6 +243,7 @@ class WearPayload(
                     },
                     transferOff = json.optInt("off", 0) == 1,
                     signedOut = json.optInt("out", 0) == 1,
+                    profile = json.str("profile").trim(),
                 )
             } catch (e: Exception) {
                 null
@@ -175,9 +260,9 @@ class WearPayload(
 
         private fun dateItem(row: JSONObject?): WearExam? {
             if (row == null) return null
-            val date = runCatching { LocalDate.parse(row.optString("date")) }.getOrNull() ?: return null
-            val subject = row.optString("sub")
-            val title = row.optString("title")
+            val date = runCatching { LocalDate.parse(row.str("date")) }.getOrNull() ?: return null
+            val subject = row.str("sub")
+            val title = row.str("title")
             return if (subject.isNotBlank() || title.isNotBlank()) WearExam(date, subject, title) else null
         }
 
@@ -189,7 +274,7 @@ class WearPayload(
     }
 }
 
-/** The few texts of the tile and the complication, in German and English. */
+/** The few texts of the app, tile and complication, in German and English. */
 class WearTexts(language: String) {
     private val de = language != "en" && !(language.isEmpty() && Locale.getDefault().language == "en")
     private val locale = if (de) Locale.GERMAN else Locale.ENGLISH
@@ -199,11 +284,13 @@ class WearTexts(language: String) {
     val then get() = if (de) "DANACH" else "THEN"
     val free get() = if (de) "Frei" else "Free"
     val noLessons get() = if (de) "Keine Stunden" else "No lessons"
+    val allCancelled get() = if (de) "Alles entfällt" else "All cancelled"
+    val schoolOver get() = if (de) "Schluss für heute" else "Done for today"
     val openPhone get() = if (de) "Öffne Schulpult am Handy." else "Open Schulpult on your phone."
     val today get() = if (de) "Heute" else "Today"
     val tomorrow get() = if (de) "Morgen" else "Tomorrow"
     val nextExam get() = if (de) "Nächste Prüfung" else "Next exam"
-    val nextDeadline get() = if (de) "Nächste Eduvidual-Abgabe" else "Next Eduvidual deadline"
+    val nextDeadline get() = if (de) "Nächste Abgabe" else "Next deadline"
     val absences get() = if (de) "Unentschuldigte Fehlstunden" else "Unexcused class periods"
     val staleShort get() = if (de) "Gespeicherter Stand" else "Saved snapshot"
     val transferOff get() = if (de) "Übertragung am Handy ausgeschaltet." else "Transfer is turned off on the phone."
@@ -231,6 +318,8 @@ class WearTexts(language: String) {
     val extra get() = if (de) "Zusatzstunde" else "Extra lesson"
     val absenceShort get() = if (de) "Fehlstunden" else "Absences"
     fun minutesLeft(m: Int) = if (de) "noch $m min" else "$m min left"
+    fun thenLine(summary: String) = if (de) "Danach: $summary" else "Then: $summary"
+    fun fromPhone(time: String) = if (de) "Vom Handy · $time" else "From phone · $time"
     fun inMinutes(m: Int): String {
         val t = if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60} min"
         return if (de) "in $t" else "in $t"
@@ -243,6 +332,9 @@ class WearTexts(language: String) {
     fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
         today -> this.today
         today.plusDays(1) -> tomorrow
-        else -> day.format(DateTimeFormatter.ofPattern(if (de) "EEE, d. MMM" else "EEE, MMM d", locale))
+        else -> shortDate(day)
     }
+
+    fun shortDate(day: LocalDate): String =
+        day.format(DateTimeFormatter.ofPattern(if (de) "EEE, d. MMM" else "EEE, MMM d", locale))
 }

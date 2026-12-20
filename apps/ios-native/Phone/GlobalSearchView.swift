@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Globale Suche über lokal vorhandene Daten (Aufgaben, Prüfungen, Hausaufgaben, Kurse, Fächer, Notizen, Noten).
+/// Globale Suche über lokal vorhandene Daten (Aufgaben, Prüfungen, Hausaufgaben, Kurse, Fächer, Notizen, Noten, Nachrichten, Materialien).
 struct GlobalSearchView: View {
     @Environment(\.dismiss) private var dismiss
     let server: String
@@ -36,28 +36,75 @@ struct GlobalSearchView: View {
         case .todo, .note: return 3
         }
     }
+    private func symbol(_ kind: SearchKind) -> String {
+        switch kind {
+        case .todo: return "checklist"
+        case .exam: return "star"
+        case .homework: return "pencil.and.list.clipboard"
+        case .course: return "books.vertical"
+        case .subject: return "calendar"
+        case .note: return "note.text"
+        case .grade: return "graduationcap"
+        case .message: return "envelope"
+        case .material: return "doc"
+        }
+    }
+    private func color(_ kind: SearchKind) -> Color {
+        switch kind {
+        case .exam: return Theme.exam
+        case .homework: return Theme.homework
+        case .grade: return Theme.success
+        case .course, .material: return Theme.teal
+        default: return Theme.accent
+        }
+    }
     var body: some View {
         NavigationStack {
             let groups = SearchIndex.grouped(SearchIndex.search(query, sources, today: Self.today()))
-            List {
-                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(tr("Suche in Aufgaben, Prüfungen, Hausaufgaben, Kursen, Fächern, Notizen, Noten, Nachrichten und Materialien.", "Search tasks, exams, homework, courses, subjects, notes, grades, messages and materials.")).foregroundStyle(.secondary)
-                } else if groups.isEmpty {
-                    Text(tr("Keine Treffer.", "No results.")).foregroundStyle(.secondary)
-                }
-                ForEach(groups, id: \.0) { kind, hits in
-                    Section(kind.title(language)) {
-                        ForEach(hits) { hit in
-                            Button { dismiss(); open(hit.isUntisMessage ? 11 : tab(kind)) } label: {
-                                VStack(alignment: .leading) {
-                                    Text(hit.title).foregroundStyle(.primary)
-                                    if !hit.subtitle.isEmpty { Text(hit.subtitle).font(.caption).foregroundStyle(.secondary) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        HStack(spacing: 12) {
+                            IconTile(symbol: "magnifyingglass", color: Theme.accent)
+                            Text(tr("Suche in Aufgaben, Prüfungen, Hausaufgaben, Kursen, Fächern, Notizen, Noten, Nachrichten und Materialien.",
+                                    "Search tasks, exams, homework, courses, subjects, notes, grades, messages and materials."))
+                                .font(.subheadline).foregroundStyle(Theme.textSecondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
+                    } else if groups.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(Theme.textTertiary)
+                            Text(tr("Keine Treffer.", "No results.")).font(.headline).foregroundStyle(Theme.textPrimary)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 28).schulpultCard()
+                    }
+                    ForEach(groups, id: \.0) { kind, hits in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(kind.title(language)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
+                            VStack(spacing: 0) {
+                                ForEach(Array(hits.enumerated()), id: \.element.id) { index, hit in
+                                    Button { Haptics.tap(); dismiss(); open(hit.isUntisMessage ? 11 : tab(kind)) } label: {
+                                        HStack(spacing: 12) {
+                                            IconTile(symbol: symbol(kind), color: color(kind))
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(hit.title).font(.headline).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                                                if !hit.subtitle.isEmpty {
+                                                    Text(hit.subtitle).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                                                }
+                                            }
+                                            Spacer()
+                                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                                        }.padding(.horizontal, 14).padding(.vertical, 11).contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
+                                    if index < hits.count - 1 { Divider().overlay(Theme.border).padding(.leading, 62) }
                                 }
                             }
+                            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.surface))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(Theme.border, lineWidth: 1))
                         }
                     }
                 }
+                .padding(Theme.pagePadding)
             }
+            .canvasBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("Suchen", "Search"))
             .navigationTitle(tr("Suche", "Search"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Schließen", "Close")) { dismiss() } } }

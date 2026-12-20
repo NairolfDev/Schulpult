@@ -1,0 +1,644 @@
+import { CommonModule } from "@angular/common";
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject } from "@angular/core";
+import { FormsModule } from "@angular/forms";
+import type { Lesson, MasterData, MasterEntity, SchoolGateway, TimegridSlot } from "./gateway";
+import { grouped, search, type SearchHit, type SearchKind, type SearchSources } from "./search";
+import { isoWeek, layoutWeek, subjectColors } from "./shell-model";
+
+const labels = {
+  de: {
+    title: "Suche & Räume",
+    subtitle: "Globale Suche, freie Räume und Stundenpläne anderer Einheiten",
+    tabSearch: "Suche",
+    tabRooms: "Freie Räume",
+    tabPlans: "Pläne",
+    searchPlaceholder: "Fächer, Lehrkräfte, Räume, Aufgaben, Noten …",
+    searchEmpty: "Keine Treffer gefunden.",
+    searchHint: "Tippe los, um alle Bereiche gleichzeitig zu durchsuchen.",
+    freeOnly: "Nur freie Räume",
+    free: "Frei",
+    occupied: "Belegt",
+    filterRooms: "Raum suchen …",
+    filterPlans: "Name oder Kürzel …",
+    now: "Jetzt",
+    date: "Datum",
+    period: "Stunde",
+    noRooms: "Keine Räume gefunden.",
+    noEntries: "Keine Einträge gefunden.",
+    derivedHint: "Räume und Belegung aus den geladenen Stundenplänen.",
+    weekHint: (kw: number, range: string) => `KW ${kw} · ${range}`,
+    backToRooms: "Zurück zu Räumen",
+    backToList: "Zurück zur Liste",
+    today: "Heute",
+    prev: "Vorherige Woche",
+    next: "Nächste Woche",
+    loading: "Wird geladen …",
+    emptyPlan: "Keine Stunden in dieser Woche.",
+    teachers: "Lehrkräfte",
+    classes: "Klassen",
+    rooms: "Räume",
+    subjects: "Fächer",
+    freeCount: (free: number, total: number) => `${free} von ${total} frei`,
+    searchKinds: {
+      page: "Seiten",
+      todo: "Meine Aufgaben",
+      exam: "Prüfungen",
+      homework: "Hausübungen",
+      eduvidual: "Eduvidual",
+      subject: "Fächer",
+      teacher: "Lehrkräfte",
+      room: "Räume",
+      klasse: "Klassen",
+      message: "Nachrichten",
+      note: "Notizen",
+      grade: "Noten",
+    } as Record<SearchKind, string>,
+  },
+  en: {
+    title: "Search & rooms",
+    subtitle: "Global search, free rooms and timetables of other units",
+    tabSearch: "Search",
+    tabRooms: "Free rooms",
+    tabPlans: "Plans",
+    searchPlaceholder: "Subjects, teachers, rooms, tasks, grades …",
+    searchEmpty: "No results found.",
+    searchHint: "Start typing to search across all sections at once.",
+    freeOnly: "Free only",
+    free: "Free",
+    occupied: "Occupied",
+    filterRooms: "Filter rooms …",
+    filterPlans: "Name or code …",
+    now: "Now",
+    date: "Date",
+    period: "Period",
+    noRooms: "No rooms found.",
+    noEntries: "No entries found.",
+    derivedHint: "Rooms and occupancy derived from loaded timetables.",
+    weekHint: (kw: number, range: string) => `Week ${kw} · ${range}`,
+    backToRooms: "Back to rooms",
+    backToList: "Back to list",
+    today: "Today",
+    prev: "Previous week",
+    next: "Next week",
+    loading: "Loading …",
+    emptyPlan: "No lessons this week.",
+    teachers: "Teachers",
+    classes: "Classes",
+    rooms: "Rooms",
+    subjects: "Subjects",
+    freeCount: (free: number, total: number) => `${free} of ${total} free`,
+    searchKinds: {
+      page: "Pages",
+      todo: "My tasks",
+      exam: "Exams",
+      homework: "Homework",
+      eduvidual: "Eduvidual",
+      subject: "Subjects",
+      teacher: "Teachers",
+      room: "Rooms",
+      klasse: "Classes",
+      message: "Messages",
+      note: "Notes",
+      grade: "Grades",
+    } as Record<SearchKind, string>,
+  },
+};
+
+const DEFAULT_SLOTS: TimegridSlot[] = [
+  { name: "1", startTime: 800, endTime: 850 },
+  { name: "2", startTime: 855, endTime: 945 },
+  { name: "3", startTime: 955, endTime: 1045 },
+  { name: "4", startTime: 1050, endTime: 1140 },
+  { name: "5", startTime: 1145, endTime: 1235 },
+  { name: "6", startTime: 1240, endTime: 1330 },
+  { name: "7", startTime: 1335, endTime: 1425 },
+  { name: "8", startTime: 1430, endTime: 1520 },
+];
+
+function stampOf(date: Date): number {
+  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+}
+function isoOf(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+function mondayOf(date: Date): Date {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+function addDays(date: Date, count: number): Date {
+  const d = new Date(date);
+  d.setDate(d.getDate() + count);
+  return d;
+}
+function fmtTime(hhmm: number): string {
+  return `${String(Math.floor(hhmm / 100)).padStart(2, "0")}:${String(hhmm % 100).padStart(2, "0")}`;
+}
+
+interface RoomRow {
+  entity: MasterEntity;
+  free: boolean;
+  lesson?: Lesson;
+}
+
+@Component({
+  selector: "search-rooms-view",
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  template: `
+    <div class="sr-page">
+      <div class="page-heading">
+        <div>
+          <button *ngIf="selectedEntity" type="button" class="back-pill" (click)="closePlan()">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            {{ tab === 'rooms' ? text.backToRooms : text.backToList }}
+          </button>
+          <h1>{{ selectedEntity ? (selectedEntity.longName || selectedEntity.name) : text.title }}</h1>
+          <p *ngIf="!selectedEntity">{{ text.subtitle }}</p>
+          <p *ngIf="selectedEntity">{{ weekSubtitle }}</p>
+        </div>
+        <div *ngIf="selectedEntity" class="week-nav">
+          <button type="button" class="icon-pill" (click)="shiftWeek(-1)" [attr.aria-label]="text.prev">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <button type="button" class="chip" (click)="goThisWeek()">{{ text.today }}</button>
+          <button type="button" class="icon-pill" (click)="shiftWeek(1)" [attr.aria-label]="text.next">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ENTITY WEEK PLAN -->
+      <ng-container *ngIf="selectedEntity; else tabsContent">
+        <div *ngIf="planLoading" class="card empty-card"><p>{{ text.loading }}</p></div>
+        <div *ngIf="!planLoading && !planGrid.slots.length" class="card empty-card"><p>{{ text.emptyPlan }}</p></div>
+        <div *ngIf="!planLoading && planGrid.slots.length" class="card plan-card">
+          <div class="week-head">
+            <span></span>
+            <div *ngFor="let day of planDays" class="wh" [class.today]="isToday(day)">
+              <small>{{ dayLabel(day) }}</small>
+              <b>{{ day.getDate() }}.{{ day.getMonth() + 1 }}.</b>
+            </div>
+          </div>
+          <div class="week-body" [style.--rows]="planGrid.slots.length">
+            <span *ngFor="let slot of planGrid.slots; let i = index" class="slot-time" [style.grid-row]="i + 1">{{ fmtTime(slot) }}</span>
+            <ng-container *ngFor="let col of planGrid.columns; let d = index">
+              <button
+                *ngFor="let item of col"
+                type="button"
+                class="tile"
+                [class.cancelled]="item.lesson.code === 'cancelled'"
+                [style]="tintStyle(item.lesson)"
+                [style.grid-row]="item.row + ' / span ' + item.span"
+                [style.grid-column]="d + 2"
+                (click)="lessonSelected.emit(item.lesson)"
+              >
+                <b class="t-sub">{{ item.lesson.subjects[0]?.name || '—' }}</b>
+                <span *ngIf="selectedEntity.type !== 4 && item.lesson.rooms.length">{{ item.lesson.rooms[0].name }}</span>
+                <span *ngIf="selectedEntity.type === 4 && item.lesson.classes?.length">{{ item.lesson.classes![0].name }}</span>
+                <span *ngIf="item.lesson.teachers.length">{{ item.lesson.teachers[0].name }}</span>
+              </button>
+            </ng-container>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- TABS CONTENT -->
+      <ng-template #tabsContent>
+        <div class="tabs-bar" role="tablist">
+          <button type="button" role="tab" [attr.aria-selected]="tab === 'search'" [class.on]="tab === 'search'" (click)="tab = 'search'">
+            {{ text.tabSearch }}
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="tab === 'rooms'" [class.on]="tab === 'rooms'" (click)="selectTab('rooms')">
+            {{ text.tabRooms }}
+            <b *ngIf="freeRoomCount > 0">{{ freeRoomCount }}</b>
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="tab === 'plans'" [class.on]="tab === 'plans'" (click)="selectTab('plans')">
+            {{ text.tabPlans }}
+          </button>
+        </div>
+
+        <!-- GLOBAL SEARCH TAB -->
+        <ng-container *ngIf="tab === 'search'">
+          <div class="search-box-wrap">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <input
+              type="search"
+              autocomplete="off"
+              [(ngModel)]="query"
+              [placeholder]="text.searchPlaceholder"
+              [attr.aria-label]="text.tabSearch"
+            />
+          </div>
+          <p *ngIf="!query.trim()" class="muted-hint">{{ text.searchHint }}</p>
+          <p *ngIf="query.trim() && !searchHits.length" class="card empty-card">{{ text.searchEmpty }}</p>
+          <div class="hit-groups" *ngIf="searchGroups.length">
+            <section *ngFor="let g of searchGroups" class="card group-card">
+              <h2>{{ text.searchKinds[g.kind] }}</h2>
+              <button *ngFor="let hit of g.hits" type="button" class="hit-row" (click)="hitSelected.emit(hit)">
+                <div class="hit-text">
+                  <strong>{{ hit.title }}</strong>
+                  <small *ngIf="hit.subtitle">{{ hit.subtitle }}</small>
+                </div>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+              </button>
+            </section>
+          </div>
+        </ng-container>
+
+        <!-- FREE ROOMS TAB -->
+        <ng-container *ngIf="tab === 'rooms'">
+          <section class="card filter-card">
+            <div class="filter-row">
+              <label class="date-label">
+                <span>{{ text.date }}</span>
+                <input type="date" [(ngModel)]="roomDateIso" />
+              </label>
+              <label class="room-search">
+                <span>{{ text.rooms }}</span>
+                <input type="search" [(ngModel)]="roomQuery" [placeholder]="text.filterRooms" />
+              </label>
+              <label class="toggle-chip" [class.on]="freeOnly">
+                <input type="checkbox" [(ngModel)]="freeOnly" />
+                {{ text.freeOnly }}
+              </label>
+            </div>
+            <div class="period-chips" role="group" [attr.aria-label]="text.period">
+              <button type="button" class="chip" [class.on]="selectedSlotStart === null" (click)="selectedSlotStart = null">{{ text.now }}</button>
+              <button
+                *ngFor="let s of slots"
+                type="button"
+                class="chip"
+                [class.on]="selectedSlotStart === s.startTime"
+                (click)="selectedSlotStart = s.startTime"
+              >
+                <b *ngIf="s.name">{{ s.name }}.</b> {{ fmtTime(s.startTime) }}
+              </button>
+            </div>
+            <div class="rooms-summary">
+              <span>{{ text.freeCount(freeRoomCount, allRoomRows.length) }}</span>
+              <small *ngIf="!hasMasterRooms">{{ text.derivedHint }}</small>
+            </div>
+          </section>
+
+          <p *ngIf="masterLoading" class="card empty-card">{{ text.loading }}</p>
+          <p *ngIf="!masterLoading && !filteredRoomRows.length" class="card empty-card">{{ text.noRooms }}</p>
+
+          <div *ngIf="!masterLoading && filteredRoomRows.length" class="room-grid">
+            <button
+              *ngFor="let row of filteredRoomRows"
+              type="button"
+              class="card room-card"
+              [class.free]="row.free"
+              [class.occupied]="!row.free"
+              (click)="openEntity(row.entity)"
+            >
+              <div class="room-head">
+                <div class="room-icon" [class.free]="row.free">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14M3 20h18M6 20V6a2 2 0 0 1 2-2h5v16"/><circle cx="11" cy="12" r="0.8" fill="currentColor"/></svg>
+                </div>
+                <div class="room-title">
+                  <strong>{{ row.entity.name }}</strong>
+                  <small *ngIf="row.entity.longName">{{ row.entity.longName }}</small>
+                </div>
+                <span class="status-pill" [class.free]="row.free">{{ row.free ? text.free : text.occupied }}</span>
+              </div>
+              <div *ngIf="row.lesson as l" class="room-lesson">
+                <span>{{ l.subjects[0]?.longName || l.subjects[0]?.name || '—' }}</span>
+                <small>{{ fmtTime(l.startTime) }}–{{ fmtTime(l.endTime) }}<ng-container *ngIf="l.teachers.length"> · {{ l.teachers[0].name }}</ng-container></small>
+              </div>
+            </button>
+          </div>
+        </ng-container>
+
+        <!-- OTHER PLANS TAB -->
+        <ng-container *ngIf="tab === 'plans'">
+          <div class="period-chips">
+            <button type="button" class="chip" [class.on]="planCategory === 2" (click)="planCategory = 2">{{ text.teachers }}</button>
+            <button type="button" class="chip" [class.on]="planCategory === 1" (click)="planCategory = 1">{{ text.classes }}</button>
+            <button type="button" class="chip" [class.on]="planCategory === 4" (click)="planCategory = 4">{{ text.rooms }}</button>
+            <button type="button" class="chip" [class.on]="planCategory === 3" (click)="planCategory = 3">{{ text.subjects }}</button>
+          </div>
+          <div class="search-box-wrap" style="margin-top: 12px">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <input type="search" [(ngModel)]="planQuery" [placeholder]="text.filterPlans" />
+          </div>
+          <p *ngIf="!planEntities.length" class="card empty-card" style="margin-top: 14px">{{ text.noEntries }}</p>
+          <section *ngIf="planEntities.length" class="card group-card" style="margin-top: 14px">
+            <button *ngFor="let e of planEntities" type="button" class="hit-row" (click)="openEntity(e)">
+              <div class="hit-text">
+                <strong>{{ e.longName || e.name }}</strong>
+                <small *ngIf="e.longName">{{ e.name }}</small>
+              </div>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </section>
+        </ng-container>
+      </ng-template>
+    </div>
+  `,
+  styles: `
+    :host { display: block; color: var(--ink); }
+    * { box-sizing: border-box; }
+    .sr-page { max-width: 1280px; margin: 0 auto; }
+    .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+    .page-heading h1 { margin: 0; font-size: clamp(26px, 4vw, 32px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 800; }
+    .page-heading p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+    .back-pill { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 6px 12px 6px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--accent); font-size: 13px; font-weight: 700; cursor: pointer; }
+    .week-nav { display: flex; align-items: center; gap: 6px; }
+    .icon-pill { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--ink); cursor: pointer; }
+    .icon-pill:hover { background: var(--soft); }
+
+    .tabs-bar { display: flex; gap: 8px; margin-bottom: 18px; overflow-x: auto; padding-bottom: 2px; }
+    .tabs-bar button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 14px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+    .tabs-bar button b { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--soft); color: var(--ink); font-size: 12px; text-align: center; }
+    .tabs-bar button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .tabs-bar button.on b { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: inherit; }
+
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 20px; }
+    .search-box-wrap { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 0 16px; min-height: 50px; }
+    .search-box-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+    .search-box-wrap svg { color: var(--muted); flex: none; }
+    .search-box-wrap input { flex: 1; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; outline: none; padding: 12px 0; min-width: 0; }
+    .muted-hint { color: var(--muted); font-size: 14px; margin: 14px 4px; }
+    .empty-card { text-align: center; color: var(--muted); padding: 32px 20px; margin-top: 14px; }
+
+    .hit-groups { display: grid; gap: 14px; margin-top: 14px; }
+    .group-card { padding: 14px 16px; }
+    .group-card h2 { margin: 2px 6px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+    .hit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 10px; border: 0; border-radius: 14px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+    .hit-row:hover { background: var(--soft); }
+    .hit-row svg { color: var(--tertiary); flex: none; }
+    .hit-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .hit-text strong { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hit-text small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .filter-card { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+    .filter-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+    .date-label, .room-search { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
+    .date-label input, .room-search input { font: inherit; font-size: 14px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 9px 12px; outline: none; }
+    .room-search { flex: 1; min-width: 180px; }
+    .toggle-chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 650; cursor: pointer; user-select: none; }
+    .toggle-chip input { accent-color: var(--accent); margin: 0; }
+    .toggle-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .period-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+    .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .rooms-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+    .rooms-summary small { font-weight: 500; color: var(--muted); }
+
+    .room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; align-items: start; }
+    .room-card { display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 16px; cursor: pointer; color: inherit; transition: border-color 0.15s, background 0.15s; }
+    .room-card:hover { border-color: var(--accent); }
+    .room-card.free { border-color: color-mix(in srgb, #16a34a 35%, var(--line)); }
+    .room-head { display: flex; align-items: center; gap: 12px; width: 100%; }
+    .room-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: var(--soft); color: var(--muted); flex: none; }
+    .room-icon.free { background: color-mix(in srgb, #16a34a 14%, transparent); color: #16a34a; }
+    .room-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .room-title strong { font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .room-title small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status-pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--soft); color: var(--muted); flex: none; }
+    .status-pill.free { background: color-mix(in srgb, #16a34a 14%, transparent); color: #16a34a; }
+    .room-lesson { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+    .room-lesson span { font-weight: 650; }
+    .room-lesson small { color: var(--muted); }
+
+    .plan-card { padding: 16px; overflow-x: auto; }
+    .week-head, .week-body { display: grid; grid-template-columns: 50px repeat(5, minmax(0, 1fr)); column-gap: 6px; min-width: 440px; }
+    .week-head { padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+    .wh { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .wh small { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--tertiary); }
+    .wh b { padding: 4px 9px; border-radius: 999px; font-size: 13px; font-weight: 650; }
+    .wh.today b { background: var(--accent); color: var(--on-accent); }
+    .week-body { grid-template-rows: repeat(var(--rows, 1), minmax(62px, auto)); row-gap: 6px; }
+    .slot-time { font-size: 12px; color: var(--tertiary); font-variant-numeric: tabular-nums; padding-top: 2px; }
+    .tile { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 0; border-left: 4px solid var(--stripe); border-radius: 12px; background: color-mix(in srgb, var(--stripe) var(--tint, 10%), var(--panel)); color: var(--ink-subject, var(--ink)); text-align: left; cursor: pointer; min-width: 0; }
+    .tile .t-sub { font-size: 14px; font-weight: 800; }
+    .tile span { font-size: 12px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tile.cancelled { border: 2px solid var(--k-cancelled); background: color-mix(in srgb, var(--k-cancelled) 10%, var(--panel)); }
+    .tile.cancelled .t-sub { text-decoration: line-through; }
+  `,
+})
+export class SearchRoomsView implements OnChanges, OnInit {
+  @Input({ required: true }) language!: "de" | "en";
+  @Input({ required: true }) sources!: SearchSources;
+  @Input({ required: true }) lessons: Lesson[] = [];
+  @Input() gateway?: SchoolGateway;
+  @Input() dark = false;
+  @Input() nowDate = new Date();
+  @Output() readonly hitSelected = new EventEmitter<SearchHit>();
+  @Output() readonly lessonSelected = new EventEmitter<Lesson>();
+
+  tab: "search" | "rooms" | "plans" = "rooms";
+  query = "";
+  roomDateIso = isoOf(new Date());
+  roomQuery = "";
+  freeOnly = false;
+  selectedSlotStart: number | null = null;
+  planCategory: 1 | 2 | 3 | 4 = 2;
+  planQuery = "";
+
+  private readonly cdr = inject(ChangeDetectorRef);
+  master?: MasterData;
+  masterLoading = false;
+  private masterRequested = false;
+
+  selectedEntity?: MasterEntity;
+  planMonday = mondayOf(new Date());
+  planLessons: Lesson[] = [];
+  planLoading = false;
+
+  ngOnInit(): void {
+    if (this.tab === "rooms" || this.tab === "plans") void this.loadMaster();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes["nowDate"] && !this.roomDateIso) this.roomDateIso = isoOf(this.nowDate);
+  }
+
+  get text() {
+    return labels[this.language];
+  }
+  get hasMasterRooms(): boolean {
+    return (this.master?.rooms.length ?? 0) > 0;
+  }
+  get slots(): TimegridSlot[] {
+    if (this.master?.timegrid.length) return this.master.timegrid;
+    const seen = new Map<number, number>();
+    for (const l of this.lessons) {
+      if (l.endTime > l.startTime && !seen.has(l.startTime)) seen.set(l.startTime, l.endTime);
+    }
+    if (seen.size >= 3) {
+      return [...seen.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([startTime, endTime], idx) => ({ name: String(idx + 1), startTime, endTime }));
+    }
+    return DEFAULT_SLOTS;
+  }
+
+  async selectTab(tab: "search" | "rooms" | "plans"): Promise<void> {
+    this.tab = tab;
+    if (tab === "rooms" || tab === "plans") await this.loadMaster();
+  }
+
+  private async loadMaster(): Promise<void> {
+    if (this.masterRequested || !this.gateway?.masterData) return;
+    this.masterRequested = true;
+    this.masterLoading = true;
+    try {
+      this.master = await this.gateway.masterData();
+    } catch {
+      // Fallback smoothly to timetable-derived entities.
+    } finally {
+      this.masterLoading = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  get searchHits(): SearchHit[] {
+    return search(this.query, this.sources, stampOf(this.nowDate));
+  }
+  get searchGroups() {
+    return grouped(this.searchHits);
+  }
+
+  private derivedEntities(type: 1 | 2 | 3 | 4): MasterEntity[] {
+    const seen = new Map<string, MasterEntity>();
+    let seq = 1;
+    for (const l of this.lessons) {
+      const list = type === 4 ? l.rooms : type === 2 ? l.teachers : type === 1 ? (l.classes ?? []) : l.subjects;
+      for (const item of list) {
+        const key = item.name.trim();
+        if (!key || seen.has(key)) continue;
+        seen.set(key, { id: seq++, name: key, longName: item.longName && item.longName !== key ? item.longName : undefined, type });
+      }
+    }
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, this.language));
+  }
+
+  private roomsList(): MasterEntity[] {
+    return this.master?.rooms.length ? this.master.rooms : this.derivedEntities(4);
+  }
+
+  private get targetClock(): number {
+    if (this.selectedSlotStart !== null) return this.selectedSlotStart;
+    return this.nowDate.getHours() * 100 + this.nowDate.getMinutes();
+  }
+  private get targetDateStamp(): number {
+    return /^\d{4}-\d{2}-\d{2}$/.test(this.roomDateIso) ? Number(this.roomDateIso.replaceAll("-", "")) : stampOf(this.nowDate);
+  }
+
+  get allRoomRows(): RoomRow[] {
+    const date = this.targetDateStamp;
+    const at = this.targetClock;
+    const activeLessons = this.lessons.filter(
+      (l) => l.code !== "cancelled" && l.date === date && l.startTime <= at && at < l.endTime,
+    );
+    return this.roomsList().map((entity) => {
+      const lesson = activeLessons.find((l) => l.rooms.some((r) => r.name === entity.name));
+      return { entity, free: !lesson, lesson };
+    });
+  }
+  get freeRoomCount(): number {
+    return this.allRoomRows.filter((r) => r.free).length;
+  }
+  get filteredRoomRows(): RoomRow[] {
+    const q = this.roomQuery.trim().toLowerCase();
+    return this.allRoomRows.filter((row) => {
+      if (this.freeOnly && !row.free) return false;
+      if (!q) return true;
+      return row.entity.name.toLowerCase().includes(q) || (row.entity.longName?.toLowerCase().includes(q) ?? false);
+    });
+  }
+
+  get planEntities(): MasterEntity[] {
+    const base =
+      this.planCategory === 4 ? (this.master?.rooms.length ? this.master.rooms : this.derivedEntities(4))
+      : this.planCategory === 2 ? (this.master?.teachers.length ? this.master.teachers : this.derivedEntities(2))
+      : this.planCategory === 1 ? (this.master?.classes.length ? this.master.classes : this.derivedEntities(1))
+      : (this.master?.subjects.length ? this.master.subjects : this.derivedEntities(3));
+    const q = this.planQuery.trim().toLowerCase();
+    return q
+      ? base.filter((e) => e.name.toLowerCase().includes(q) || (e.longName?.toLowerCase().includes(q) ?? false))
+      : base;
+  }
+
+  async openEntity(entity: MasterEntity): Promise<void> {
+    this.selectedEntity = entity;
+    this.planMonday = mondayOf(this.nowDate);
+    await this.loadPlan();
+  }
+  closePlan(): void {
+    this.selectedEntity = undefined;
+    this.planLessons = [];
+  }
+  async shiftWeek(offset: number): Promise<void> {
+    this.planMonday = addDays(this.planMonday, offset * 7);
+    await this.loadPlan();
+  }
+  async goThisWeek(): Promise<void> {
+    this.planMonday = mondayOf(this.nowDate);
+    await this.loadPlan();
+  }
+  private async loadPlan(): Promise<void> {
+    const e = this.selectedEntity;
+    if (!e) return;
+    const start = stampOf(this.planMonday);
+    const end = stampOf(addDays(this.planMonday, 6));
+    this.planLoading = true;
+    try {
+      if (this.gateway?.timetableFor && e.id > 0) {
+        this.planLessons = await this.gateway.timetableFor(e.type, e.id, start, end);
+      } else {
+        this.planLessons = this.filterLocalLessons(e, start, end);
+      }
+    } catch {
+      this.planLessons = this.filterLocalLessons(e, start, end);
+    } finally {
+      this.planLoading = false;
+      this.cdr.markForCheck();
+    }
+  }
+  private filterLocalLessons(e: MasterEntity, start: number, end: number): Lesson[] {
+    return this.lessons.filter((l) => {
+      if (l.date < start || l.date > end) return false;
+      if (e.type === 4) return l.rooms.some((r) => r.name === e.name);
+      if (e.type === 2) return l.teachers.some((t) => t.name === e.name);
+      if (e.type === 1) return (l.classes ?? []).some((c) => c.name === e.name);
+      return l.subjects.some((s) => s.name === e.name);
+    });
+  }
+  get planDays(): Date[] {
+    return Array.from({ length: 5 }, (_, i) => addDays(this.planMonday, i));
+  }
+  get planGrid() {
+    return layoutWeek(
+      this.planDays.map((day) => {
+        const key = stampOf(day);
+        return this.planLessons.filter((l) => l.date === key).sort((a, b) => a.startTime - b.startTime);
+      }),
+    );
+  }
+  get weekSubtitle(): string {
+    const fmt = (d: Date, year = false) =>
+      new Intl.DateTimeFormat(this.language === "de" ? "de-AT" : "en-GB", {
+        day: "numeric",
+        month: "short",
+        ...(year ? { year: "numeric" as const } : {}),
+      }).format(d);
+    return this.text.weekHint(isoWeek(this.planMonday), `${fmt(this.planMonday)} – ${fmt(addDays(this.planMonday, 4), true)}`);
+  }
+  dayLabel(d: Date): string {
+    return new Intl.DateTimeFormat(this.language === "de" ? "de-AT" : "en-GB", { weekday: "short" }).format(d);
+  }
+  isToday(d: Date): boolean {
+    return stampOf(d) === stampOf(this.nowDate);
+  }
+  fmtTime(hhmm: number): string {
+    return fmtTime(hhmm);
+  }
+  tintStyle(lesson: Lesson): Record<string, string> {
+    const { stripe, text } = subjectColors(lesson.subjects[0]?.name ?? "", this.dark);
+    return { "--stripe": stripe, "--ink-subject": text };
+  }
+}

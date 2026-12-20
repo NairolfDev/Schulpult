@@ -16,8 +16,8 @@ import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * Tile "Jetzt & Nächste": the running lesson with its end and room, then the
- * next one. A timeline entry per lesson boundary lets the system switch the
+ * Tile "Jetzt & Nächste": the running lesson with its end time and room, then
+ * the next one. A timeline entry per lesson boundary lets the system switch the
  * content by itself, without waking the app.
  */
 class NowNextTileService : TileService() {
@@ -43,17 +43,22 @@ class NowNextTileService : TileService() {
     private fun timeline(payload: WearPayload?, now: Long): TimelineBuilders.Timeline {
         val builder = TimelineBuilders.Timeline.Builder()
         if (payload == null) {
-            builder.addTimelineEntry(entry(empty("Schulpult", WearTexts("").openPhone), null, null))
+            builder.addTimelineEntry(entry(empty("Schulpult", WearTexts("").openPhone), BORDER_DEFAULT, null, null))
             return builder.build()
         }
         if (payload.transferOff) {
-            builder.addTimelineEntry(entry(empty("Schulpult", payload.texts.transferOff), null, null))
+            builder.addTimelineEntry(entry(empty("Schulpult", payload.texts.transferOff), BORDER_DEFAULT, null, null))
+            return builder.build()
+        }
+        if (payload.isCleared) {
+            builder.addTimelineEntry(entry(empty("Schulpult", payload.texts.openPhone), BORDER_DEFAULT, null, null))
             return builder.build()
         }
         val boundaries = payload.boundariesAfter(now, MAX_ENTRIES)
         var from = now
         for (until in boundaries + listOf<Long?>(null)) {
-            builder.addTimelineEntry(entry(layout(payload, from, now), from, until))
+            val (root, border) = layout(payload, from, now)
+            builder.addTimelineEntry(entry(root, border, from, until))
             if (until != null) from = until
         }
         return builder.build()
@@ -61,11 +66,12 @@ class NowNextTileService : TileService() {
 
     private fun entry(
         root: LayoutElementBuilders.LayoutElement,
+        borderColor: Int,
         from: Long?,
         until: Long?,
     ): TimelineBuilders.TimelineEntry {
         val entry = TimelineBuilders.TimelineEntry.Builder()
-            .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(clickable(root)).build())
+            .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(clickable(root, borderColor)).build())
         if (from != null || until != null) {
             val interval = TimelineBuilders.TimeInterval.Builder()
             if (from != null) interval.setStartMillis(from)
@@ -75,62 +81,73 @@ class NowNextTileService : TileService() {
         return entry.build()
     }
 
-    /** What the tile shows from [time] on. */
-    private fun layout(payload: WearPayload, time: Long, now: Long): LayoutElementBuilders.LayoutElement {
+    /** What the tile shows from [time] on, paired with the card border color. */
+    private fun layout(
+        payload: WearPayload,
+        time: Long,
+        now: Long,
+    ): Pair<LayoutElementBuilders.LayoutElement, Int> {
         val texts = payload.texts
         val state = payload.at(time)
         val current = state.current
         val next = state.next
+        val featured = current ?: next
+        val allCancelled = payload.allCancelledToday(time)
+        val accent = if (current == null && allCancelled) CANCELLED else accentColor(featured)
+        val border = if (current == null && allCancelled) BORDER_CANCELLED else borderFor(featured)
         val column = LayoutElementBuilders.Column.Builder()
             .setWidth(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
         when {
             current != null -> {
-                column.addContent(label(texts.now, ACCENT))
-                column.addContent(title(current.label))
+                column.addContent(label(texts.now, accent))
+                column.addContent(title(current.subject.ifEmpty { current.label }))
                 column.addContent(detail(listOf(current.room, current.teacher)))
-                column.addContent(detail(listOf(texts.minutesLeft(kotlin.math.ceil((current.end - time) / 60_000.0).toInt())), SECONDARY, 12f))
+                column.addContent(detail(listOf(texts.until(payload.time(current.end))), SECONDARY, 12f))
                 if (next != null) {
-                    column.addContent(gap(10f))
+                    column.addContent(gap(8f))
                     column.addContent(label(texts.then, SECONDARY))
-                    column.addContent(detail(nextLine(payload, next, time), PRIMARY, 15f))
+                    column.addContent(detail(listOf(payload.nextSummary(next, time)), PRIMARY, 14f))
                 }
             }
             next != null -> {
                 val today = payload.day(time)
                 val day = payload.day(next.start)
-                val heading = if (day == today) texts.next else
-                    texts.dayLabel(day, today).uppercase()
-                column.addContent(label(heading, ACCENT))
-                column.addContent(title(next.label))
-                column.addContent(detail(listOf(next.room, texts.from(payload.time(next.start)))))
+                val heading = if (day == today) texts.next else texts.dayLabel(day, today).uppercase()
+                column.addContent(label(heading, accent))
+                column.addContent(title(next.subject.ifEmpty { next.label }))
+                val place = listOf(next.room, next.teacher).filter(String::isNotEmpty)
+                if (place.isNotEmpty()) column.addContent(detail(place))
+                column.addContent(detail(listOf(texts.from(payload.time(next.start))), SECONDARY, 12f))
+                if (allCancelled) {
+                    column.addContent(gap(4f))
+                    column.addContent(detail(listOf("${texts.today}: ${texts.allCancelled}"), CANCELLED, 11f))
+                }
             }
-            else -> return empty("Schulpult", if (payload.lessons.isEmpty() && !payload.isCleared) texts.noLessons else texts.openPhone)
+            else -> {
+                val heading = if (allCancelled) texts.today else "Schulpult"
+                val color = if (allCancelled) CANCELLED else ACCENT
+                val cardBorder = if (allCancelled) BORDER_CANCELLED else BORDER_DEFAULT
+                return empty(heading, payload.emptyDayMessage(time), color) to cardBorder
+            }
         }
-        // The same note the app shows: saved data is marked as saved.
+        // Highlight saved/offline snapshot in amber so it matches the watch app footer.
         texts.badge(payload.status(now, WearPayload.phoneConnected(this)))?.let { badge ->
             column.addContent(gap(6f))
-            column.addContent(detail(listOf(badge)))
+            column.addContent(detail(listOf(badge), CHANGED, 11f))
         }
-        return column.build()
+        return column.build() to border
     }
 
-    private fun nextLine(payload: WearPayload, lesson: WearLesson, time: Long): List<String> {
-        val parts = mutableListOf(lesson.subject.ifEmpty { lesson.label }, lesson.room)
-        parts += if (payload.isToday(lesson.start, time)) payload.time(lesson.start)
-        else payload.texts.dayLabel(payload.day(lesson.start), payload.day(time))
-        return parts
-    }
-
-    private fun empty(heading: String, body: String) = LayoutElementBuilders.Column.Builder()
+    private fun empty(heading: String, body: String, headingColor: Int = ACCENT) = LayoutElementBuilders.Column.Builder()
         .setWidth(expand())
         .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        .addContent(label(heading.uppercase(), ACCENT))
+        .addContent(label(heading.uppercase(), headingColor))
         .addContent(gap(4f))
         .addContent(detail(listOf(body), SECONDARY, 14f, maxLines = 3))
         .build()
 
-    private fun clickable(content: LayoutElementBuilders.LayoutElement) =
+    private fun clickable(content: LayoutElementBuilders.LayoutElement, borderColor: Int) =
         LayoutElementBuilders.Box.Builder()
             .setWidth(expand())
             .setHeight(expand())
@@ -139,7 +156,11 @@ class NowNextTileService : TileService() {
                 ModifiersBuilders.Modifiers.Builder()
                     .setPadding(
                         ModifiersBuilders.Padding.Builder()
-                            .setStart(dp(22f)).setEnd(dp(22f)).build(),
+                            .setStart(dp(20f))
+                            .setEnd(dp(20f))
+                            .setTop(dp(16f))
+                            .setBottom(dp(16f))
+                            .build(),
                     )
                     .setClickable(
                         ModifiersBuilders.Clickable.Builder()
@@ -158,11 +179,11 @@ class NowNextTileService : TileService() {
                     )
                     .build(),
             )
-            .addContent(card(content))
+            .addContent(card(content, borderColor))
             .build()
 
-    /** Dunkle, abgerundete Karte wie die JETZT-Karte der Uhr-App. */
-    private fun card(content: LayoutElementBuilders.LayoutElement) =
+    /** Dark rounded card matching the watch app's JETZT card on pure black AMOLED. */
+    private fun card(content: LayoutElementBuilders.LayoutElement, borderColor: Int) =
         LayoutElementBuilders.Box.Builder()
             .setWidth(expand())
             .setModifiers(
@@ -173,24 +194,42 @@ class NowNextTileService : TileService() {
                             .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(22f)).build())
                             .build(),
                     )
-                    .setBorder(ModifiersBuilders.Border.Builder().setWidth(dp(1f)).setColor(argb(BORDER)).build())
-                    .setPadding(
-                        ModifiersBuilders.Padding.Builder()
-                            .setAll(dp(10f)).build(),
+                    .setBorder(
+                        ModifiersBuilders.Border.Builder()
+                            .setWidth(dp(1f))
+                            .setColor(argb(borderColor))
+                            .build(),
                     )
+                    .setPadding(ModifiersBuilders.Padding.Builder().setAll(dp(10f)).build())
                     .build(),
             )
             .addContent(content)
             .build()
 
-    private fun label(text: String, color: Int) = text(text, color, 12f, bold = true)
+    private fun accentColor(lesson: WearLesson?): Int = when (lesson?.state) {
+        "cancelled" -> CANCELLED
+        "exam" -> EXAM
+        "changed" -> CHANGED
+        "extra" -> EXTRA
+        else -> ACCENT
+    }
 
-    private fun title(text: String) = text(text, PRIMARY, 22f, bold = true, maxLines = 2)
+    private fun borderFor(lesson: WearLesson?): Int = when (lesson?.state) {
+        "cancelled" -> BORDER_CANCELLED
+        "exam" -> 0x59F472B6
+        "changed" -> 0x59FBBF24
+        "extra" -> 0x59FACC15
+        else -> BORDER_DEFAULT
+    }
+
+    private fun label(text: String, color: Int) = text(text, color, 11f, bold = true)
+
+    private fun title(text: String) = text(text, PRIMARY, 25f, bold = true, maxLines = 1)
 
     private fun detail(
         parts: List<String>,
         color: Int = SECONDARY,
-        size: Float = 14f,
+        size: Float = 13f,
         maxLines: Int = 1,
     ) = text(parts.filter { it.isNotEmpty() }.joinToString(" · "), color, size, maxLines = maxLines)
 
@@ -230,15 +269,20 @@ class NowNextTileService : TileService() {
         }
 
     companion object {
-        private const val RESOURCES_VERSION = "1"
+        private const val RESOURCES_VERSION = "2"
         private const val FRESHNESS = 2L * 60 * 60 * 1000
         private const val MAX_ENTRIES = 24
 
-        // The watch app's colors (lib/src/theme.dart).
+        // The watch app's colors (apps/wear/lib/src/theme.dart — zero purple/violet).
         private const val ACCENT = 0xFF93C5FD.toInt()
         private const val SURFACE = 0xFF161A26.toInt()
-        private const val BORDER = 0x592563EB
+        private const val BORDER_DEFAULT = 0x592563EB
+        private const val BORDER_CANCELLED = 0x59F87171
         private const val PRIMARY = 0xFFF2F3F8.toInt()
         private const val SECONDARY = 0xFFA2A8BA.toInt()
+        private const val CANCELLED = 0xFFF87171.toInt()
+        private const val CHANGED = 0xFFFBBF24.toInt()
+        private const val EXAM = 0xFFF472B6.toInt()
+        private const val EXTRA = 0xFFFACC15.toInt()
     }
 }

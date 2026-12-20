@@ -35,4 +35,19 @@ final class MasterDataTests: XCTestCase {
     func testKindMethods() {
         XCTAssertEqual(EntityKind.allCases.map(\.method), ["getTeachers", "getKlassen", "getRooms", "getSubjects"])
     }
+
+    func testIsRoomFreeHandlesOverlapCancelledAndBoundaries() {
+        let lessons = [
+            SchoolLesson(id: 1, date: 20261221, startTime: 800, endTime: 850, subject: "M", room: "R1", teacher: "T", code: nil),
+            SchoolLesson(id: 2, date: 20261221, startTime: 900, endTime: 950, subject: "D", room: "R1", teacher: "T", code: "cancelled"),
+            SchoolLesson(id: 3, date: 20261222, startTime: 1000, endTime: 1050, subject: "E", room: "R1", teacher: "T", code: nil),
+        ]
+        XCTAssertFalse(MasterData.isRoomFree(lessons: lessons, date: 20261221, startTime: 800, endTime: 850))
+        XCTAssertFalse(MasterData.isRoomFree(lessons: lessons, date: 20261221, startTime: 825, endTime: 900))
+        XCTAssertTrue(MasterData.isRoomFree(lessons: lessons, date: 20261221, startTime: 850, endTime: 940), "Angrenzend und entfallen blockieren nicht")
+        XCTAssertTrue(MasterData.isRoomFree(lessons: lessons, date: 20261221, startTime: 1000, endTime: 1050), "Anderer Tag blockiert nicht")
+        XCTAssertFalse(MasterData.isRoomFree(lessons: lessons, date: 20261221, startTime: 900, endTime: 900), "Ungültiges Zeitfenster")
+        XCTAssertFalse(MasterData.isRoomFree(lessons: lessons, date: 20261221, startTime: 1000, endTime: 900), "Ende vor Start")
+    }
 }
+

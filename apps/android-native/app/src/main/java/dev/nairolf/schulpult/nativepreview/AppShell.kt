@@ -56,7 +56,7 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, sp.border, RoundedCornerShape(16.dp)).clickable(enabled = enabled) { onSection(SchoolSection.SEARCH) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Ico.search, null, Modifier.size(20.dp), tint = sp.text1)
                     Text(text("Suche", "Search"), Modifier.padding(start = 10.dp).weight(1f), color = sp.text1)
-                    Text("Strg K", color = sp.text3, fontSize = 12.sp)
+                    Text(text("Strg K", "Ctrl K"), color = sp.text3, fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {

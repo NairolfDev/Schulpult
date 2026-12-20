@@ -6,39 +6,48 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.Colors
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumnDefaults
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material.Colors
+import androidx.wear.compose.material.Icon
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.PositionIndicator
+import androidx.wear.compose.material.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.ceil
 
-// Farben wie apps/wear/lib/src/theme.dart (Flutter-Uhr): schwarzer Grund, dunkle Karten.
+// Schulpult Wear OS palette (matches apps/wear/lib/src/theme.dart — zero purple/violet).
 private val Brand = Color(0xFF2563EB)
 private val Accent = Color(0xFF93C5FD)
 private val Surface = Color(0xFF161A26)
@@ -53,27 +62,62 @@ private val Extra = Color(0xFFFACC15)
 private val Ok = Color(0xFF4ADE80)
 private val Warning = Color(0xFFFB923C)
 
+private val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
+
+/** Bar/status color for a lesson row in the timeline list. */
 private fun lessonColor(l: WearLesson): Color = when (l.state) {
     "cancelled" -> Cancelled
     "exam" -> ExamColor
     "changed" -> Changed
     "extra" -> Extra
-    else -> l.color?.let { Color(it) } ?: Accent
+    else -> l.color?.let(::Color) ?: Color(WearPayload.subjectColor(l.subject))
+}
+
+/** Accent color for the Hero card: signature blue for normal lessons, status color for highlights. */
+private fun heroColor(l: WearLesson?): Color = when (l?.state) {
+    "cancelled" -> Cancelled
+    "exam" -> ExamColor
+    "changed" -> Changed
+    "extra" -> Extra
+    else -> Accent
 }
 
 class MainActivity : ComponentActivity() {
+    private val resumeTick = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colors = Colors(primary = Accent, primaryVariant = Brand, secondary = Brand, secondaryVariant = Brand, background = Color.Black, surface = Surface, onSurface = TextPrimary, onBackground = TextPrimary)) {
-                Timetable(this)
+            MaterialTheme(
+                colors = Colors(
+                    primary = Accent,
+                    primaryVariant = Brand,
+                    secondary = Brand,
+                    secondaryVariant = Brand,
+                    background = Color.Black,
+                    surface = Surface,
+                    error = Cancelled,
+                    onPrimary = Color.Black,
+                    onSecondary = Color.White,
+                    onBackground = TextPrimary,
+                    onSurface = TextPrimary,
+                    onSurfaceVariant = TextSecondary,
+                    onError = Color.Black,
+                ),
+            ) {
+                Timetable(this, resumeTick.intValue)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick.intValue += 1
     }
 }
 
 @Composable
-private fun Timetable(context: Context) {
+private fun Timetable(context: Context, resumeTick: Int) {
     var payload by remember { mutableStateOf(WearPayload.load(context)) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var phone by remember { mutableStateOf(WearPayload.phoneConnected(context)) }
@@ -86,107 +130,287 @@ private fun Timetable(context: Context) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); PayloadListenerService.refreshLink(context); delay(20_000) } }
+    LaunchedEffect(resumeTick) {
+        now = System.currentTimeMillis()
+        payload = WearPayload.load(context)
+        phone = WearPayload.phoneConnected(context)
+        PayloadListenerService.refreshLink(context)
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(20_000)
+            now = System.currentTimeMillis()
+            PayloadListenerService.refreshLink(context)
+        }
+    }
     val snapshot = payload
     val language = snapshot?.language ?: if (Locale.getDefault().language == "en") "en" else "de"
     val texts = WearTexts(language)
-    val listState = rememberScalingLazyListState()
+    val config = LocalConfiguration.current
+    val isRound = config.isScreenRound
+    val sidePad = if (isRound) (config.screenWidthDp * 0.085f).dp.coerceAtLeast(12.dp) else 10.dp
+    val topPad = if (isRound) (config.screenHeightDp * 0.16f).dp.coerceAtLeast(32.dp) else 30.dp
+    val bottomPad = if (isRound) (config.screenHeightDp * 0.22f).dp.coerceAtLeast(38.dp) else 18.dp
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(focus) { focus.requestFocus() }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxSize()
-                .onRotaryScrollEvent { event ->
-                    scope.launch { listState.scrollBy(event.verticalScrollPixels) }
-                    true
-                }.focusRequester(focus).focusable(),
-            state = listState,
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 34.dp, bottom = 40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (snapshot == null || snapshot.isCleared || snapshot.transferOff) {
-                item { EmptyState(if (snapshot?.transferOff == true) texts.transferOff else texts.openPhone) }
-            } else {
-                val state = snapshot.at(now)
-                val today = snapshot.day(now)
-                val lessons = snapshot.lessons.filter { it.end > now }.groupBy { snapshot.day(it.start) }
+        if (snapshot == null || snapshot.isCleared || snapshot.transferOff) {
+            EmptyState(
+                body = if (snapshot?.transferOff == true) texts.transferOff else texts.openPhone,
+                horizontalPad = sidePad + 6.dp,
+            )
+        } else {
+            val state = snapshot.at(now)
+            val today = snapshot.day(now)
+            val status = snapshot.status(now, phone)
+            val days = snapshot.lessons.filter { it.end > now }.groupBy { snapshot.day(it.start) }.entries.take(4)
+            ScalingLazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onRotaryScrollEvent { event ->
+                        scope.launch { listState.scrollBy(event.verticalScrollPixels) }
+                        true
+                    }
+                    .focusRequester(focus)
+                    .focusable(),
+                state = listState,
+                autoCentering = null,
+                scalingParams = if (isRound) {
+                    ScalingLazyColumnDefaults.scalingParams(edgeScale = 0.72f, edgeAlpha = 0.5f)
+                } else {
+                    ScalingLazyColumnDefaults.scalingParams(edgeScale = 1f, edgeAlpha = 1f)
+                },
+                contentPadding = PaddingValues(start = sidePad, end = sidePad, top = topPad, bottom = bottomPad),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 item { Hero(snapshot, state, texts, now, today) }
-                for ((day, rows) in lessons) {
-                    item { Text(texts.dayLabel(day, today), color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)) }
+                for ((day, rows) in days) {
+                    item {
+                        Text(
+                            texts.dayLabel(day, today),
+                            color = Accent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                        )
+                    }
                     items(rows) { LessonRow(it, snapshot, texts, now) }
                 }
-                item { Spacer(Modifier.height(6.dp)) }
-                for ((label, icon, appointment) in listOf(Triple(texts.nextExam, "\u2605", snapshot.exam), Triple(texts.nextDeadline, "\u2713", snapshot.deadline))) {
-                    if (appointment != null && !appointment.day.isBefore(today)) item {
-                        val color = if (icon == "\u2605") ExamColor else Changed
-                        InfoTile(icon, color, label, "${appointment.subject.ifEmpty { appointment.title }} · ${texts.dayLabel(appointment.day, today)}")
+                val exam = snapshot.exam?.takeUnless { it.day.isBefore(today) }
+                val due = snapshot.deadline?.takeUnless { it.day.isBefore(today) }
+                if (exam != null || due != null || snapshot.absence != null) {
+                    item { Spacer(Modifier.height(6.dp)) }
+                }
+                if (exam != null) {
+                    item {
+                        InfoTile(
+                            iconRes = R.drawable.ic_star,
+                            color = ExamColor,
+                            title = texts.nextExam,
+                            value = "${exam.subject.ifEmpty { exam.title }} · ${texts.dayLabel(exam.day, today)}",
+                        )
+                    }
+                }
+                if (due != null) {
+                    item {
+                        InfoTile(
+                            iconRes = R.drawable.ic_assignment,
+                            color = Changed,
+                            title = texts.nextDeadline,
+                            value = "${due.subject.ifEmpty { due.title }} · ${texts.dayLabel(due.day, today)}",
+                        )
                     }
                 }
                 snapshot.absence?.let { a ->
-                    val ratio = a.hours.toFloat() / a.threshold
-                    val color = when { ratio < .5f -> Ok; ratio < .75f -> Changed; ratio < 1f -> Warning; else -> Cancelled }
-                    item { InfoTile(if (ratio >= 1f) "!" else "\u00D7", color, texts.absenceShort, "${a.hours} / ${a.threshold} h") }
+                    val ratio = if (a.threshold > 0) a.hours.toFloat() / a.threshold else 0f
+                    val color = when {
+                        ratio < .5f -> Ok
+                        ratio < .75f -> Changed
+                        ratio < 1f -> Warning
+                        else -> Cancelled
+                    }
+                    item {
+                        InfoTile(
+                            iconRes = if (ratio >= 1f) R.drawable.ic_warning else R.drawable.ic_event_busy,
+                            color = color,
+                            title = texts.absenceShort,
+                            value = "${a.hours} / ${a.threshold} h",
+                        )
+                    }
                 }
-                texts.note(snapshot.status(now, phone))?.let { note ->
-                    item { Text(note, color = TextTertiary, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp)) }
+                item {
+                    Footer(snapshot = snapshot, status = status, texts = texts, now = now)
                 }
             }
+            PositionIndicator(scalingLazyListState = listState)
         }
-        // Uhrzeit oben, Inhalt blendet darunter aus (wie in der Flutter-Uhr).
-        Box(Modifier.fillMaxWidth().height(34.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black, Color.Transparent))),
-            contentAlignment = Alignment.TopCenter) {
-            Text(WearPayload.clock(now, language), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+        // Clock at top; scrolled content fades smoothly beneath it (matches Flutter Wear app).
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height((topPad * 0.92f).coerceAtLeast(28.dp))
+                .background(Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 0.85f), Color.Transparent))),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Text(
+                WearPayload.clock(now, language),
+                color = TextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                style = TabularStyle,
+                modifier = Modifier.padding(top = if (isRound) 8.dp else 6.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun EmptyState(body: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 20.dp)) {
+private fun EmptyState(body: String, horizontalPad: androidx.compose.ui.unit.Dp) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPad, vertical = 28.dp),
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brand.copy(alpha = 0.22f))
+                .border(1.dp, Accent.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_complication_units),
+                contentDescription = null,
+                tint = Accent,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         Text("Schulpult", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Text(body, color = TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        Text(
+            body,
+            color = TextSecondary,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
 @Composable
-private fun Hero(snapshot: WearPayload, state: WearNow, texts: WearTexts, now: Long, today: java.time.LocalDate) {
+private fun Hero(snapshot: WearPayload, state: WearNow, texts: WearTexts, now: Long, today: LocalDate) {
     val current = state.current
     val next = state.next
     val featured = current ?: next
+    val allCancelled = snapshot.allCancelledToday(now)
+    val compact = LocalConfiguration.current.screenWidthDp < 200
     val label = when {
         current != null -> texts.now
         next == null -> texts.today.uppercase()
         snapshot.isToday(next.start, now) -> texts.next
         else -> texts.dayLabel(snapshot.day(next.start), today).uppercase()
     }
-    val color = featured?.let(::lessonColor) ?: Accent
+    val color = if (current == null && allCancelled) Cancelled else heroColor(featured)
     val timing = when {
-        current != null -> texts.minutesLeft(((current.end - now) / 60_000.0).let { kotlin.math.ceil(it).toInt() })
-        next != null && snapshot.isToday(next.start, now) -> texts.inMinutes(kotlin.math.ceil((next.start - now) / 60_000.0).toInt())
+        current != null -> texts.minutesLeft(ceil((current.end - now) / 60_000.0).toInt().coerceAtLeast(1))
+        next != null && snapshot.isToday(next.start, now) ->
+            texts.inMinutes(ceil((next.start - now) / 60_000.0).toInt().coerceAtLeast(1))
         next != null -> texts.from(snapshot.time(next.start))
         else -> ""
     }
+    val title = featured?.subject?.ifEmpty { featured.label } ?: snapshot.emptyDayMessage(now)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Surface).border(1.dp, color.copy(alpha = .35f), RoundedCornerShape(22.dp))
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Surface)
+            .border(1.dp, color.copy(alpha = 0.38f), RoundedCornerShape(22.dp))
             .padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 11.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.1.sp)
-        Text(featured?.subject?.ifEmpty { featured.label } ?: texts.noLessons, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            label,
+            color = color,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            letterSpacing = 1.1.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            title,
+            color = TextPrimary,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = if (featured != null) (if (compact) 25.sp else 28.sp) else 16.sp,
+            lineHeight = if (featured != null) (if (compact) 28.sp else 32.sp) else 20.sp,
+            textAlign = TextAlign.Center,
+            maxLines = if (featured != null) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = if (featured != null) 1.dp else 4.dp),
+        )
         if (featured != null) {
             val place = listOf(featured.room, featured.teacher).filter(String::isNotEmpty).joinToString(" · ")
-            if (place.isNotEmpty()) Text(place, color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (place.isNotEmpty()) {
+                Text(
+                    place,
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (current != null) {
             val progress = current.progressAt(now)
-            Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(SurfaceHigh)
-                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) }) {
+            Box(
+                Modifier
+                    .padding(top = 7.dp)
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(SurfaceHigh)
+                    .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) },
+            ) {
                 Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(color))
             }
         }
-        if (timing.isNotEmpty()) Text(timing, color = TextSecondary, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        if (timing.isNotEmpty()) {
+            Text(
+                timing,
+                color = TextSecondary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                style = TabularStyle,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        if (current == null && next != null && allCancelled) {
+            Text(
+                "${texts.today}: ${texts.allCancelled}",
+                color = Cancelled,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (current != null && next != null) {
+            Text(
+                texts.thenLine(snapshot.nextSummary(next, now)),
+                color = TextTertiary,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }
 
@@ -195,31 +419,136 @@ private fun LessonRow(lesson: WearLesson, snapshot: WearPayload, texts: WearText
     val color = lessonColor(lesson)
     val cancelled = lesson.cancelled
     val running = !cancelled && lesson.start <= now && lesson.end > now
-    val status = when (lesson.state) { "cancelled" -> texts.cancelled; "exam" -> texts.exam; "changed" -> texts.changed; "extra" -> texts.extra; else -> "" }
-    val second = listOf(status, if (cancelled) "" else lesson.room).filter(String::isNotEmpty).joinToString(" · ")
+    val status = when (lesson.state) {
+        "cancelled" -> texts.cancelled
+        "exam" -> texts.exam
+        "changed" -> texts.changed
+        "extra" -> texts.extra
+        else -> ""
+    }
+    val second = listOf(status, if (cancelled) "" else lesson.room)
+        .filter(String::isNotEmpty)
+        .joinToString(" · ")
         .ifEmpty { listOf(lesson.room, lesson.teacher).filter(String::isNotEmpty).joinToString(" · ") }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (running) SurfaceHigh else Surface).padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (running) SurfaceHigh else Surface)
+            .then(if (running) Modifier.border(1.dp, color.copy(alpha = 0.45f), shape) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.width(38.dp)) {
-            Text(snapshot.time(lesson.start), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-            Text(snapshot.time(lesson.end), color = TextTertiary, fontSize = 10.sp)
+            Text(
+                snapshot.time(lesson.start),
+                color = if (cancelled) TextSecondary else TextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                style = TabularStyle,
+            )
+            Text(
+                snapshot.time(lesson.end),
+                color = TextTertiary,
+                fontSize = 10.sp,
+                style = TabularStyle,
+            )
         }
-        Box(Modifier.padding(end = 7.dp).width(3.dp).height(26.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        Box(
+            Modifier
+                .padding(end = 7.dp)
+                .width(3.dp)
+                .height(26.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(color),
+        )
         Column(Modifier.weight(1f)) {
-            Text(lesson.subject.ifEmpty { lesson.label }, color = if (cancelled) TextTertiary else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textDecoration = if (cancelled) TextDecoration.LineThrough else null)
-            if (second.isNotEmpty()) Text(second, color = if (status.isNotEmpty()) color else TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                lesson.subject.ifEmpty { lesson.label },
+                color = if (cancelled) TextTertiary else TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (cancelled) TextDecoration.LineThrough else null,
+            )
+            if (second.isNotEmpty()) {
+                Text(
+                    second,
+                    color = if (status.isNotEmpty()) color else TextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (cancelled) {
+            Icon(
+                painter = painterResource(R.drawable.ic_cancelled),
+                contentDescription = texts.cancelled,
+                tint = Cancelled,
+                modifier = Modifier.padding(start = 4.dp).size(14.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun InfoTile(icon: String, color: Color, title: String, value: String) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, color = color, fontSize = 16.sp, modifier = Modifier.width(24.dp))
+private fun InfoTile(iconRes: Int, color: Color, title: String, value: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Surface)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.padding(end = 8.dp).size(16.dp),
+        )
         Column(Modifier.weight(1f)) {
-            Text(title, color = TextTertiary, fontSize = 10.sp)
+            Text(title, color = TextTertiary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun Footer(snapshot: WearPayload, status: WearStatus, texts: WearTexts, now: Long) {
+    val note = texts.note(status)
+    val updated = snapshot.updatedLabel(now)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) {
+        if (snapshot.profile.isNotEmpty()) {
+            Text(
+                snapshot.profile,
+                color = TextTertiary,
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when {
+            note != null -> Text(
+                note,
+                color = Changed,
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+            )
+            updated != null -> Text(
+                texts.fromPhone(updated),
+                color = TextTertiary,
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                style = TabularStyle,
+            )
         }
     }
 }

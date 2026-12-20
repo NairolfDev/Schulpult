@@ -326,19 +326,22 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
 
     suspend fun loadWeek() {
+        val requestedWeek = week
         try {
             val credentials = profile ?: return
             if (!authenticated) {
                 repository.login(credentials)
                 authenticated = true
             }
-            lessons = repository.timetable(week, week.plusDays(6))
-            if (keepLogin) cache.save(credentials, week, lessons)
+            val loaded = repository.timetable(requestedWeek, requestedWeek.plusDays(6))
+            if (profile !== credentials || week != requestedWeek) return
+            lessons = loaded
+            if (keepLogin) cache.save(credentials, requestedWeek, loaded)
             cacheTime = null
             loadFailed = false
-            if (week == currentWeek()) {
+            if (requestedWeek == currentWeek()) {
                 val today = LocalDate.now()
-                val nextWeek = week.plusDays(7)
+                val nextWeek = requestedWeek.plusDays(7)
                 val following = try {
                     repository.timetable(nextWeek, nextWeek.plusDays(6))
                 } catch (cancelled: CancellationException) {
@@ -346,15 +349,21 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 } catch (_: Exception) {
                     if (keepLogin) cache.load(credentials, nextWeek)?.lessons.orEmpty() else emptyList()
                 }
-                val modules = repository.modules(today)
-                if (profile !== credentials) return
-                ModuleSnapshots.save(context, credentials, modules)
-                reminderLessons = lessons + following
+                val modules = try {
+                    repository.modules(today)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (profile !== credentials || week != requestedWeek) return
+                if (modules != null) ModuleSnapshots.save(context, credentials, modules)
+                reminderLessons = loaded + following
                 reminderRefresh++
                 try {
-                    val snapshot = PlatformHooks.buildWearPayload(lessons + following, modules["exams"], if (english) "en" else "de", today)
+                    val snapshot = PlatformHooks.buildWearPayload(loaded + following, modules?.get("exams"), if (english) "en" else "de", today)
                     PlatformHooks.wearAbsence(context, repository, credentials, today)?.let { snapshot.put("abs", it) }
-                    PlatformHooks.publishTimetable(context, snapshot, PlatformHooks.buildWeeklyPayload(lessons))
+                    PlatformHooks.publishTimetable(context, snapshot, PlatformHooks.buildWeeklyPayload(loaded))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -364,14 +373,16 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            authenticated = false
-            loadFailed = true
+            if (week == requestedWeek) {
+                authenticated = false
+                loadFailed = true
+            }
         }
     }
 
     var savedProfiles by remember { mutableStateOf(ProfileBook()) }
     var addingProfile by remember { mutableStateOf(false) }
-    var setupStep by remember { mutableStateOf(0) } // 1 = Eduvidual, 2 = Schulpult-Konto (beide optional)
+    var setupStep by remember { mutableStateOf(0) } // 1 = Eduvidual, 2 = Schulpult-Konto (beide optional), 3 = Fertig
     var profileToRemove by remember { mutableStateOf<Credentials?>(null) }
 
     // Clears everything that belongs to the previous profile; saved data stays under its own key.
@@ -397,8 +408,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         promptsShown = false
     }
 
-    suspend fun authenticate(credentials: Credentials, rememberLogin: Boolean) {
-        try {
+    suspend fun authenticate(credentials: Credentials, rememberLogin: Boolean): Boolean {
+        return try {
             repository.login(credentials)
             val id = ProfileBook.idOf(credentials)
             val book = vault.loadBook()
@@ -414,12 +425,14 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             connected = true
             showCachedWeek(week)
             loadWeek()
+            true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             repository.clear()
             authenticated = false
             error = text("Anmeldung fehlgeschlagen.", "Sign-in failed.")
+            false
         } finally {
             busy = false
         }
@@ -608,11 +621,13 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
 
     val wideLayout = configuration.screenWidthDp >= WIDE_DP
-    val unread = remember(reminderRefresh, section, authenticated) {
+    var messagesRevision by remember { mutableIntStateOf(0) }
+    val unread = remember(reminderRefresh, messagesRevision, section, authenticated) {
         ModuleSnapshots.load(context, "messages")?.optJSONArray("items")?.let { a -> (0 until a.length()).count { a.optJSONObject(it)?.let(NativeHome::unread) == true } } ?: 0
     }
     fun signOut() {
-        profile?.let { cache.clear(it) }
+        val oldProfile = profile
+        oldProfile?.let { cache.clear(it) }
                 disconnectEduvidual()
                 profile = null
                 authenticated = false
@@ -620,7 +635,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 loadFailed = false
                 week = currentWeek()
                 repository.clear()
-                profile?.let { vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(it))) }
+                oldProfile?.let { vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(it))) }
                 savedProfiles = vault.loadBook()
                 addingProfile = false
                 LessonNotification.setEnabled(context, false)
@@ -666,10 +681,14 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
 
     Surface(Modifier.fillMaxSize(), color = sp.canvas) {
         if (!connected || addingProfile) {
+            val wasAdding = addingProfile
             LoginFlow(text, busy, error, if (addingProfile) ({ addingProfile = false; error = "" }) else null, { changeLanguage(if (english) LanguageSync.Language.de else LanguageSync.Language.en) }) { credential, persist ->
                 busy = true
                 error = ""
-                scope.launch { authenticate(credential, persist); if (connected) setupStep = 1 }
+                scope.launch {
+                    val ok = authenticate(credential, persist)
+                    if (ok && !wasAdding) setupStep = 1
+                }
             }
         } else if (setupStep == 1 && !eduConnected) {
             EduvidualStep(text, eduBusy, eduFailed, { username, password -> loadEduvidual(username to password) }, { setupStep = 2 })
@@ -682,7 +701,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         applyLanguage(firebase.connect(syncEmail, syncPassword, language))
                         syncUid = firebase.userId()
                         syncStatus = LanguageSyncStatus.UPDATED
-                        setupStep = 0
+                        setupStep = 3
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -692,7 +711,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         syncPassword = ""
                     }
                 }
-            }, onSkip = { setupStep = 0; syncPassword = "" })
+            }, onSkip = { setupStep = 3; syncPassword = "" })
+        } else if (setupStep in 1..3) {
+            OnboardingDoneStep(text, profile?.username.orEmpty(), profile?.school.orEmpty(), eduConnected, syncConnected) {
+                setupStep = 0
+            }
         } else {
             androidx.activity.compose.BackHandler(enabled = section != SchoolSection.HOME) {
                 section = if (!wideLayout && section in moreSections && section != SchoolSection.MORE) SchoolSection.MORE else SchoolSection.HOME
@@ -713,8 +736,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     }
                     when (section) {
                         SchoolSection.HOME -> {
-                        val content = remember(lessons, reminderLessons, reminderRefresh, plannerRevision, profileStores, english) {
-                        NativeHome.build(
+                        val content = remember(lessons, reminderLessons, reminderRefresh, plannerRevision, messagesRevision, profileStores, courses, eduCacheScope, eduLoadedAt, english) {
+                        val base = NativeHome.build(
                             lessons + reminderLessons, ModuleSnapshots.load(context, "exams")?.optJSONArray("items"), ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
                             profileStores?.planner?.snapshot()?.optJSONArray("homeworkDone")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty(),
                             java.time.LocalDateTime.now(), english,
@@ -722,6 +745,26 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             holidays = ModuleSnapshots.load(context, "holidays")?.optJSONArray("items"),
                             messages = ModuleSnapshots.load(context, "messages")?.optJSONArray("items"),
                         )
+                        val absLines = profile?.let { p ->
+                            val id = NativeProfileSync.profileId(p.server, p.school, p.username)
+                            val max = preferences.getInt("absenceThresholdHours:$id", 32)
+                            val ledger = ModuleSnapshots.load(context, "absence_ledger")?.optJSONArray("items")
+                            val basis = ModuleSnapshots.load(context, "absence_calendar")?.optJSONArray("items")?.optJSONObject(0)
+                            WearExtras.absenceJson(ledger, basis, max, LocalDate.now())?.let { abs ->
+                                val h = abs.optInt("h")
+                                listOf(text("Unentschuldigt: $h / $max Std.", "Unexcused: $h / $max periods"))
+                            }
+                        }
+                        val eduLines = if (eduConnected && eduCacheScope != null) {
+                            val open = WearExtras.openDeadlines(
+                                courses.orEmpty(), Instant.now(),
+                                { eduCacheScope?.activities(EduvidualList.ASSIGNMENTS, it)?.value },
+                                { eduCacheScope?.submission(it)?.value },
+                            )
+                            if (open.isEmpty()) listOf(text("Keine offenen Abgaben.", "No open deadlines."))
+                            else open.take(3).map { "${it.course}: ${it.title}" }
+                        } else null
+                        base + listOfNotNull(absLines?.let { "absences" to it }, eduLines?.let { "eduvidual" to it }).toMap()
                     }
                             NativeHomeScreen(
                                 homeCards, content, lessons + reminderLessons, text, wideLayout, homeRevision, profile?.username.orEmpty(),
@@ -735,7 +778,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }
                         SchoolSection.SEARCH -> {
                             profileStores?.let { stores ->
-                        val sources = remember(stores, lessons, courses, plannerRevision, syncedRevision, english) {
+                        val sources = remember(stores, lessons, courses, plannerRevision, syncedRevision, messagesRevision, english) {
                             NativeSearch.Sources(
                                 todos = stores.planner.tasks().map { NativeSearch.Todo(it.optString("id"), it.optString("title"), it.optString("subject"), it.optString("note"), it.optBoolean("done")) },
                                 lessons = lessons, courses = courses.orEmpty(), notes = stores.planner.notes().filterKeys(NativeNotes::isNote), grades = stores.book.entries(),
@@ -750,7 +793,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 ),
                             )
                         }
-                        NativeSearchScreen(sources, english) { hit ->
+                        NativeSearchScreen(sources, english, repository = repository, online = authenticated, wide = wideLayout) { hit ->
                             section = when (hit.target) {
                                 "courses" -> SchoolSection.COURSES; "planner" -> SchoolSection.PLANNER
                                 "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; "messages" -> SchoolSection.MESSAGES; "home" -> SchoolSection.HOME; else -> SchoolSection.TIMETABLE
@@ -773,14 +816,14 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             profileStores?.let { stores ->
                         val examRows = remember(reminderRefresh, lessons) { NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")) }
                         val classbookRows = remember(reminderRefresh, lessons) { NativeStudyPlan.classbook(ModuleSnapshots.load(context, "classreg")?.optJSONArray("items")) }
-                        val materialRows = remember(courses, eduCacheScope, section) { courses.orEmpty().map { it to eduCacheScope?.activities(EduvidualList.MATERIALS, it.id)?.value.orEmpty() } }
+                        val materialRows = remember(courses, eduCacheScope, eduLoadedAt, section) { courses.orEmpty().map { it to eduCacheScope?.activities(EduvidualList.MATERIALS, it.id)?.value.orEmpty() } }
                         NativePlannerScreen(
                             stores.planner, english, syncedRevision, lessons,
                             exams = examRows, classbook = classbookRows, materials = materialRows,
                             subjectNames = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName },
                             homework = remember(reminderRefresh, lessons) { ModuleSnapshots.load(context, "homework")?.optJSONArray("items") },
                             book = stores.book,
-                            edu = remember(courses, eduCacheScope, section) {
+                            edu = remember(courses, eduCacheScope, eduLoadedAt, section) {
                                 courses.orEmpty().flatMap { c ->
                                     eduCacheScope?.activities(EduvidualList.ASSIGNMENTS, c.id)?.value.orEmpty().map { a ->
                                         NativeHomework.Edu(a.id, c.title, a.title, a.at?.let { java.time.LocalDateTime.ofInstant(it, java.time.ZoneId.systemDefault()) },
@@ -806,7 +849,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons, homeCards.gradePromptsEnabled())
                     }
                         }
-                        SchoolSection.MESSAGES -> profile?.let { NativeMessagesScreen(repository, it, authenticated, english) }
+                        SchoolSection.MESSAGES -> profile?.let { NativeMessagesScreen(repository, it, authenticated, english, wideLayout, refreshKey = reminderRefresh) { messagesRevision++ } }
                         SchoolSection.ABSENCES -> profile?.let { NativeAbsenceScreen(repository, it, authenticated, english, openAbsenceExport, onAbsenceExportOpened) { plannerRevision++; requestSync() } }
                         SchoolSection.COURSES -> {
                             if (!eduConnected) EduvidualStep(text, eduBusy, eduFailed, { username, password -> loadEduvidual(username to password) }, null)
@@ -1058,7 +1101,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
 
     profileToRemove?.let { target ->
-        AlertDialog(
+        SpDialog(
             onDismissRequest = { profileToRemove = null },
             title = { Text(text("Profil entfernen?", "Remove profile?")) },
             text = { Text(text(

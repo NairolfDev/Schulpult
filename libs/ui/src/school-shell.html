@@ -90,12 +90,6 @@
   <div *ngIf="moreOpen && inApp" class="sheet-scrim" (click)="moreOpen=false">
     <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="u.moreTitle" (click)="$event.stopPropagation()">
       <h2>{{ u.moreTitle }}</h2>
-      <button type="button" class="sheet-row" (click)="moreOpen=false; openSearch()">
-        <span class="sheet-icon"
-          ><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'search' }"></ng-container
-        ></span>
-        <span>{{ u.searchRooms }}</span>
-      </button>
       <button
         *ngFor="let view of moreViews"
         type="button"
@@ -157,6 +151,7 @@
           <button type="button" class="lang" (click)="setLanguage('en')" [class.chosen]="language==='en'">English</button>
         </div>
         <div *ngIf="obStep === 'welcome'" class="ob-step">
+          <small class="ob-count">{{ u.obStep(1, 6) }}</small>
           <img class="ob-logo" src="app_icon.png" alt="" width="88" height="88" />
           <h1>{{ u.obWelcomeTitle }}</h1>
           <p class="ob-text">{{ u.obWelcomeText }}</p>
@@ -182,7 +177,7 @@
           </div>
         </div>
         <div *ngIf="obStep === 'school'" class="ob-step">
-          <small class="ob-count">{{ u.obStep(1, 4) }}</small>
+          <small class="ob-count">{{ u.obStep(2, 6) }}</small>
           <h1>{{ u.obSchoolTitle }}</h1>
           <p class="ob-text">{{ u.obSchoolText }}</p>
           <ng-container *ngIf="canSearchSchools && !manualSchool">
@@ -241,7 +236,7 @@
           <button type="button" class="text-button" (click)="startOnboarding('welcome')">{{ u.obBack }}</button>
         </div>
         <form *ngIf="obStep === 'login'" class="ob-step" (ngSubmit)="signIn()" #loginForm="ngForm">
-          <small class="ob-count">{{ u.obStep(2, 4) }}</small>
+          <small class="ob-count">{{ u.obStep(3, 6) }}</small>
           <h1>{{ u.obLoginTitle }}</h1>
           <p class="ob-text">{{ u.obLoginText }} <strong>{{ schoolSchoolName || login.school }}</strong></p>
           <div *ngIf="error" class="alert" role="alert">{{ error }}</div>
@@ -272,7 +267,7 @@
       </section>
       <section *ngIf="obStep === 'edu'" class="onboard">
         <form class="ob-step" (ngSubmit)="onboardEdu()" #obEduForm="ngForm">
-          <small class="ob-count">{{ u.obStep(3, 4) }}</small>
+          <small class="ob-count">{{ u.obStep(4, 6) }}</small>
           <h1>{{ u.obEduTitle }}</h1>
           <p class="ob-text">{{ u.obEduText }}</p>
           <div *ngIf="error" class="alert" role="alert">{{ error }}</div>
@@ -298,7 +293,7 @@
       </section>
       <section *ngIf="obStep === 'account'" class="onboard">
         <form class="ob-step" (ngSubmit)="onboardSync()" #obSyncForm="ngForm">
-          <small class="ob-count">{{ u.obStep(4, 4) }}</small>
+          <small class="ob-count">{{ u.obStep(5, 6) }}</small>
           <h1>{{ u.obAccountTitle }}</h1>
           <p class="ob-text">{{ u.obAccountText }}</p>
           <p *ngIf="syncResult === 'error'" class="alert" role="alert">{{ t.syncFailed }}</p>
@@ -322,8 +317,21 @@
           <button class="primary wide" type="submit" [disabled]="syncBusy || obSyncForm.invalid">
             {{ syncBusy ? t.syncRunning : t.syncConnect }} <span>→</span>
           </button>
-          <button type="button" class="text-button" (click)="finishOnboarding()">{{ u.obSkip }}</button>
+          <button type="button" class="text-button" (click)="nextOnboarding()">{{ u.obSkip }}</button>
         </form>
+      </section>
+      <section *ngIf="obStep === 'done'" class="onboard">
+        <div class="ob-step">
+          <small class="ob-count">{{ u.obStep(6, 6) }}</small>
+          <div class="ob-done-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+          </div>
+          <h1>{{ u.obDoneTitle }}</h1>
+          <p class="ob-text">{{ u.obDoneText }}</p>
+          <button type="button" class="primary wide" (click)="finishOnboarding()">
+            {{ u.obOpenApp }} <span>→</span>
+          </button>
+        </div>
       </section>
 
       <ng-container *ngIf="inApp && !obStep">
@@ -348,12 +356,25 @@
           <div class="page-heading">
             <div>
               <h1>{{ greeting }}</h1>
-              <p>{{ todayLabel }} · {{ u.asOf }} {{ time(nowDate.getHours() * 100 + nowDate.getMinutes()) }}</p>
+              <p class="meta-line"><span>{{ todayLabel }}</span><span class="meta-sep"> · </span><span>{{ u.asOf }} {{ time(nowDate.getHours() * 100 + nowDate.getMinutes()) }}</span></p>
             </div>
             <ng-container *ngTemplateOutlet="pageActions; context: { avatar: true }"></ng-container>
           </div>
           <div class="home-grid">
             <div class="home-main">
+              <button
+                *ngIf="pendingExamPromptsCount > 0"
+                type="button"
+                class="card prompt-banner"
+                (click)="navigate('planner')"
+              >
+                <span class="prompt-icon" aria-hidden="true"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'exam' }"></ng-container></span>
+                <span class="prompt-text">
+                  <strong>{{ language === 'de' ? 'Prüfungsfragen' : 'Exam questions' }}</strong>
+                  <small>{{ language === 'de' ? pendingExamPromptsCount + ' offene Einschätzung / Note' : pendingExamPromptsCount + ' pending estimate / grade' }}</small>
+                </span>
+                <span class="prompt-cta">{{ language === 'de' ? 'Beantworten →' : 'Answer →' }}</span>
+              </button>
               <section *ngIf="homeShown('now')" [style.order]="homeIndex('now')" class="now-card" aria-live="polite">
                 <ng-container *ngIf="currentLesson as lesson; else noNow">
                   <div class="now-label"><i class="live-dot"></i>{{ u.now | uppercase }}</div>
@@ -406,7 +427,7 @@
                   <button type="button" class="text-button" (click)="navigate('homeworks')">{{ t.viewAll }} →</button>
                 </div>
                 <p *ngIf="!summary.homeworks.length" class="muted">{{ t.noItems }}</p>
-                <div *ngFor="let item of summary.homeworks.slice(0, 4)" class="mini-row">
+                <div *ngFor="let item of summary.homeworks.slice(0, 4)" class="mini-row" [class.done]="isHomeworkDone(item)">
                   <strong>{{ item.title || t.noTitle }}</strong>
                   <small>{{ item.description }}</small>
                   <time>{{ itemDate(item.date) }}</time>
@@ -573,6 +594,11 @@
                         <i *ngIf="progressOf(item.lesson) as p" class="now-line" [style.top.%]="p * 100"></i>
                       </div>
                     </ng-container>
+                    <ng-container *ngFor="let day of timetableDays; let d = index">
+                      <div *ngIf="nowLineSlot(day, g.slots) as nl" class="now-slot" [style.grid-row]="nl.row" [style.grid-column]="d + 2" aria-hidden="true">
+                        <i class="now-line" [style.top.%]="nl.pct"></i>
+                      </div>
+                    </ng-container>
                     <p *ngIf="!g.slots.length" class="empty-state">{{ t.noDayLessons }}</p>
                   </div>
                 </div>
@@ -614,6 +640,7 @@
                   <li *ngFor="let kind of legendKinds"><span class="k-badge inline" [attr.data-kind]="kind"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'k-' + kind }"></ng-container></span>{{ t.lessonKinds[kind] }}</li>
                   <li><span class="swatch current"></span>{{ u.legendNow }}</li>
                   <li><span class="swatch past"></span>{{ u.legendPast }}</li>
+                  <li><span class="swatch homework"></span>{{ u.legendHomework }}</li>
                   <li><span class="swatch line"></span>{{ u.legendNowLine }}</li>
                 </ul>
                 <h3>{{ u.legendSubjects }}</h3>
@@ -774,182 +801,150 @@
             <button type="button" role="tab" [attr.aria-selected]="active==='exams'" [class.on]="active==='exams'" (click)="navigate('exams')">
               {{ u.examsTab }}<b>{{ summary.exams.length }}</b>
             </button>
-            <button type="button" role="tab" (click)="navigate('planner')">{{ u.plannerTab }}</button>
-          </div>
-          <form
-            *ngIf="active==='absences'"
-            class="card edu-form"
-            (ngSubmit)="submitAbsence()"
-          >
-            <h2>{{ t.reportTitle }}</h2>
-            <label
-              >{{ t.from }}
-              <input
-                type="date"
-                name="reportStart"
-                [(ngModel)]="reportStart"
-                required
-            /></label>
-            <label
-              >{{ t.until }}
-              <input
-                type="date"
-                name="reportEnd"
-                [(ngModel)]="reportEnd"
-                required
-            /></label>
-            <label class="absence-check"
-              ><input
-                type="checkbox"
-                name="wholeDay"
-                [(ngModel)]="reportWholeDay"
-              />
-              {{ t.wholeDay }}</label
-            >
-            <ng-container *ngIf="!reportWholeDay">
-              <label
-                >{{ t.from }}
-                <input
-                  type="time"
-                  name="startTime"
-                  [(ngModel)]="reportStartTime"
-                  required
-              /></label>
-              <label
-                >{{ t.until }}
-                <input
-                  type="time"
-                  name="endTime"
-                  [(ngModel)]="reportEndTime"
-                  required
-              /></label>
-            </ng-container>
-            <label
-              >{{ t.reason }}
-              <select name="reason" [(ngModel)]="reportReason">
-                <option value="Krankheit">{{ t.illness }}</option>
-                <option value="Arzttermin">{{ t.doctor }}</option>
-                <option value="Privater Grund">{{ t.privateReason }}</option>
-              </select></label
-            >
-            <label
-              >{{ t.note }}
-              <input
-                name="note"
-                [(ngModel)]="reportNote"
-                maxlength="1000"
-                autocomplete="off"
-            /></label>
-            <button type="submit" class="primary" [disabled]="reportBusy">
-              {{ reportBusy ? t.loading : t.submitReport }}
+            <button type="button" role="tab" (click)="navigate('planner')">
+              {{ u.plannerTab }}<b *ngIf="openTodosCount > 0">{{ openTodosCount }}</b>
             </button>
-            <p *ngIf="reportStatus" role="status">{{ t[reportStatus] }}</p>
-          </form>
-          <form
-            *ngIf="active==='absences'"
-            class="card edu-form"
-            (ngSubmit)="printExcuse()"
-          >
-            <h2>{{ t.excuseTitle }}</h2>
-            <label
-              >{{ t.excuseScope }}
-              <select name="excuseScope" [(ngModel)]="excuseScope">
-                <option value="all">{{ t.excuseScopeAll }}</option>
-                <option value="open">{{ t.excuseScopeOpen }}</option>
-                <option value="blank">{{ t.excuseScopeBlank }}</option>
-              </select></label
-            >
-            <label
-              >{{ t.excuseName }}
-              <input name="exName" [(ngModel)]="excuseProfile.name" autocomplete="name"
-            /></label>
-            <label
-              >{{ t.excuseClass }}
-              <input name="exClass" [(ngModel)]="excuseProfile.className"
-            /></label>
-            <label
-              >{{ t.excuseTeacher }}
-              <input name="exTeacher" [(ngModel)]="excuseProfile.classTeacher"
-            /></label>
-            <label
-              >{{ t.excuseSchool }}
-              <input name="exSchool" [(ngModel)]="excuseProfile.school"
-            /></label>
-            <label
-              >{{ t.excuseAddress }}
-              <input name="exAddress" [(ngModel)]="excuseProfile.address"
-            /></label>
-            <label class="absence-check"
-              ><input
-                type="checkbox"
-                name="exSelf"
-                [(ngModel)]="excuseProfile.selfAuthorized"
-              />
-              {{ t.excuseSelf }}</label
-            >
-            <label
-              >{{ t.excuseReason }}
-              <input name="exReason" [(ngModel)]="excuseReason" maxlength="200"
-            /></label>
-            <label
-              >{{ t.excuseLang }}
-              <select name="exLang" [(ngModel)]="excuseLang">
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
-              </select></label
-            >
-            <button type="submit" class="primary">{{ t.excusePrint }}</button>
-            <p *ngIf="excuseError" role="alert">{{ t.excuseFailed }}</p>
-          </form>
-          <div
-            *ngIf="active==='absences' && absenceCalendar && absenceTotals"
-            class="card edu-form"
-          >
-            <h2>{{ t.absenceUnitsLabel }}</h2>
-            <p>{{ absenceYearLabel() }}</p>
-            <svg class="absence-gauge" viewBox="0 0 120 120" role="img" [attr.aria-label]="absenceTotals.open + ' / ' + absenceLimit">
-              <circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" class="gauge-track" [attr.stroke-dasharray]="gauge.track + ' ' + (100 - gauge.track)"/>
-              <ng-container *ngIf="gauge.value > 0"><circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" [attr.stroke]="gaugeColor" [attr.stroke-dasharray]="gauge.value + ' ' + (100 - gauge.value)"/></ng-container>
-              <text x="60" y="66" text-anchor="middle" class="gauge-num" [attr.fill]="gaugeColor">{{ absenceTotals.open }}</text>
-              <text x="60" y="86" text-anchor="middle" class="gauge-of">/ {{ absenceLimit }}</text>
-            </svg>
-            <p>
-              {{ t.absenceOpen }}: {{ absenceTotals.open }} / {{ absenceLimit }} · {{
-              t.absenceExcused }}: {{ absenceTotals.excused }} · {{
-              t.absenceUnknown }}: {{ absenceTotals.unknown }}
-            </p>
-            <p>{{ t.absenceMinutes }}: {{ absenceTotals.minutes }}</p>
-            <p
-              [style.color]="absenceTotals.open >= absenceLimit ? '#b91c1c' : absenceTotals.open >= absenceLimit * 0.75 ? '#c2410c' : null"
-            >
-              {{ t.absenceThreshold }}: {{ absenceLimit }}
-            </p>
-            <p role="status">{{ absenceLevelMessage }}</p>
-            <p *ngIf="absenceCalendar.yearFallback">
-              {{ t.absenceYearFallback }}
-            </p>
-            <p *ngIf="absenceCalendar.gridFallback">
-              {{ t.absenceGridFallback }}
-            </p>
-            <p *ngIf="absenceCalendar.holidaysUnavailable">
-              {{ t.absenceHolidaysUnavailable }}
-            </p>
           </div>
-          <div *ngIf="active==='absences'" class="card edu-form">
-            <div class="segmented" role="group" [attr.aria-label]="t.absenceFilter">
-              <button type="button" *ngFor="let f of ['open', 'excused', 'all']" [class.on]="absenceFilter === f" [attr.aria-pressed]="absenceFilter === f" (click)="absenceFilter = $any(f)">
-                {{ f === 'open' ? t.absenceOpen : f === 'excused' ? t.absenceExcused : t.absenceAll }}
+          <!-- ABSENCES: Summary ring card FIRST, then filter + list, then toggleable action forms -->
+          <ng-container *ngIf="active==='absences'">
+            <div class="card absence-hero">
+              <svg *ngIf="absenceTotals" class="absence-gauge" viewBox="0 0 120 120" role="img" [attr.aria-label]="absenceTotals.open + ' / ' + absenceLimit">
+                <circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" class="gauge-track" [attr.stroke-dasharray]="gauge.track + ' ' + (100 - gauge.track)"/>
+                <ng-container *ngIf="gauge.value > 0"><circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" [attr.stroke]="gaugeColor" [attr.stroke-dasharray]="gauge.value + ' ' + (100 - gauge.value)"/></ng-container>
+                <text x="60" y="66" text-anchor="middle" class="gauge-num" [attr.fill]="gaugeColor">{{ absenceTotals.open }}</text>
+                <text x="60" y="86" text-anchor="middle" class="gauge-of">/ {{ absenceLimit }}</text>
+              </svg>
+              <div class="absence-summary">
+                <h2>{{ t.absenceUnitsLabel }}</h2>
+                <p *ngIf="absenceCalendar" class="muted">{{ absenceYearLabel() }}</p>
+                <div *ngIf="absenceTotals" class="absence-stats-row">
+                  <span class="stat-pill"><b>{{ absenceTotals.open }}</b> {{ t.absenceOpen }}</span>
+                  <span class="stat-pill"><b>{{ absenceTotals.excused }}</b> {{ t.absenceExcused }}</span>
+                  <span class="stat-pill" *ngIf="absenceTotals.unknown > 0"><b>{{ absenceTotals.unknown }}</b> {{ t.absenceUnknown }}</span>
+                  <span class="stat-pill"><b>{{ absenceTotals.minutes }}</b> min</span>
+                </div>
+                <p *ngIf="absenceTotals" role="status" class="absence-status-msg" [style.color]="absenceTotals.open >= absenceLimit ? '#dc2626' : absenceTotals.open >= absenceLimit * 0.75 ? '#ea580c' : null">
+                  {{ absenceLevelMessage }}
+                </p>
+                <div class="absence-actions">
+                  <button type="button" class="primary" (click)="reportFormOpen = !reportFormOpen; excuseFormOpen = false">
+                    {{ reportFormOpen ? u.hideForm : u.showReportForm }}
+                  </button>
+                  <button type="button" class="secondary" (click)="excuseFormOpen = !excuseFormOpen; reportFormOpen = false">
+                    {{ excuseFormOpen ? u.hideForm : u.showExcuseForm }}
+                  </button>
+                  <button type="button" class="secondary" (click)="exportAbsences()" [disabled]="busy">
+                    {{ t.absenceExport }}
+                  </button>
+                </div>
+                <p *ngIf="absenceCalendar?.yearFallback" class="muted">{{ t.absenceYearFallback }}</p>
+                <p *ngIf="absenceCalendar?.gridFallback" class="muted">{{ t.absenceGridFallback }}</p>
+                <p *ngIf="absenceCalendar?.holidaysUnavailable" class="muted">{{ t.absenceHolidaysUnavailable }}</p>
+              </div>
+            </div>
+            <form *ngIf="reportFormOpen" class="card edu-form" (ngSubmit)="submitAbsence()">
+              <h2>{{ t.reportTitle }}</h2>
+              <label>{{ t.from }} <input type="date" name="reportStart" [(ngModel)]="reportStart" required /></label>
+              <label>{{ t.until }} <input type="date" name="reportEnd" [(ngModel)]="reportEnd" required /></label>
+              <label class="absence-check"><input type="checkbox" name="wholeDay" [(ngModel)]="reportWholeDay" /> {{ t.wholeDay }}</label>
+              <ng-container *ngIf="!reportWholeDay">
+                <label>{{ t.from }} <input type="time" name="startTime" [(ngModel)]="reportStartTime" required /></label>
+                <label>{{ t.until }} <input type="time" name="endTime" [(ngModel)]="reportEndTime" required /></label>
+              </ng-container>
+              <label>{{ t.reason }}
+                <select name="reason" [(ngModel)]="reportReason">
+                  <option value="Krankheit">{{ t.illness }}</option>
+                  <option value="Arzttermin">{{ t.doctor }}</option>
+                  <option value="Privater Grund">{{ t.privateReason }}</option>
+                </select>
+              </label>
+              <label>{{ t.note }} <input name="note" [(ngModel)]="reportNote" maxlength="1000" autocomplete="off" /></label>
+              <button type="submit" class="primary" [disabled]="reportBusy">{{ reportBusy ? t.loading : t.submitReport }}</button>
+              <p *ngIf="reportStatus" role="status">{{ t[reportStatus] }}</p>
+            </form>
+            <form *ngIf="excuseFormOpen" class="card edu-form" (ngSubmit)="printExcuse()">
+              <h2>{{ t.excuseTitle }}</h2>
+              <label>{{ t.excuseScope }}
+                <select name="excuseScope" [(ngModel)]="excuseScope">
+                  <option value="all">{{ t.excuseScopeAll }}</option>
+                  <option value="open">{{ t.excuseScopeOpen }}</option>
+                  <option value="blank">{{ t.excuseScopeBlank }}</option>
+                </select>
+              </label>
+              <label>{{ t.excuseName }} <input name="exName" [(ngModel)]="excuseProfile.name" autocomplete="name" /></label>
+              <label>{{ t.excuseClass }} <input name="exClass" [(ngModel)]="excuseProfile.className" /></label>
+              <label>{{ t.excuseTeacher }} <input name="exTeacher" [(ngModel)]="excuseProfile.classTeacher" /></label>
+              <label>{{ t.excuseSchool }} <input name="exSchool" [(ngModel)]="excuseProfile.school" /></label>
+              <label>{{ t.excuseAddress }} <input name="exAddress" [(ngModel)]="excuseProfile.address" /></label>
+              <label class="absence-check"><input type="checkbox" name="exSelf" [(ngModel)]="excuseProfile.selfAuthorized" /> {{ t.excuseSelf }}</label>
+              <label>{{ t.excuseReason }} <input name="exReason" [(ngModel)]="excuseReason" maxlength="200" /></label>
+              <label>{{ t.excuseLang }}
+                <select name="exLang" [(ngModel)]="excuseLang">
+                  <option value="de">Deutsch</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              <button type="submit" class="primary">{{ t.excusePrint }}</button>
+              <p *ngIf="excuseError" role="alert">{{ t.excuseFailed }}</p>
+            </form>
+            <div class="filter-bar">
+              <div class="segmented" role="group" [attr.aria-label]="t.absenceFilter">
+                <button type="button" *ngFor="let f of ['open', 'excused', 'all']" [class.on]="absenceFilter === f" [attr.aria-pressed]="absenceFilter === f" (click)="absenceFilter = $any(f)">
+                  {{ f === 'open' ? t.absenceOpen : f === 'excused' ? t.absenceExcused : t.absenceAll }}
+                </button>
+              </div>
+            </div>
+          </ng-container>
+          <!-- MESSAGES: dedicated card list with unread indicator and detail dialog -->
+          <ng-container *ngIf="active==='messages'">
+            <div class="item-list card">
+              <div *ngIf="busy" class="empty-state">{{ t.loading }}</div>
+              <div *ngIf="!busy && !messages.length" class="empty-state">
+                <p>{{ t.noItems }}</p>
+              </div>
+              <button *ngFor="let item of messages" type="button" class="msg-row" [class.unread]="item.isRead === false" (click)="openMessage(item)">
+                <span class="msg-dot" [class.unread]="item.isRead === false" aria-hidden="true"></span>
+                <span class="msg-body">
+                  <strong>{{ item.title || t.noTitle }}</strong>
+                  <small *ngIf="messagePreview(item)">{{ messagePreview(item) }}</small>
+                </span>
+                <time>{{ itemDate(item.date) }}</time>
               </button>
             </div>
-            <button type="button" (click)="exportAbsences()" [disabled]="busy">
-              {{ t.absenceExport }}
-            </button>
-          </div>
-          <ng-container
-            *ngIf="active!=='messages' && active!=='absences'"
-            [ngTemplateOutlet]="weekControls"
-          ></ng-container
-          ><ng-container *ngTemplateOutlet="itemList"></ng-container>
+            <div *ngIf="messageDetail as msg" class="dialog-scrim" (click)="messageDetail = undefined">
+              <section class="dialog card msg-detail" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+                <h2>{{ msg.title || t.noTitle }}</h2>
+                <p class="muted">{{ itemDate(msg.date) }}</p>
+                <div class="msg-content">{{ messagePreview(msg) || t.noDescription }}</div>
+                <button type="button" class="primary" (click)="messageDetail = undefined">{{ u.messageClose }}</button>
+              </section>
+            </div>
+          </ng-container>
+          <ng-container *ngIf="active!=='messages' && active!=='absences'" [ngTemplateOutlet]="weekControls"></ng-container>
+          <ng-container *ngIf="active!=='messages'" [ngTemplateOutlet]="itemList"></ng-container>
+        </section>
+        <section *ngIf="active==='grades'" class="page">
+          <grades-view
+            *ngIf="workspace as profile"
+            [workspace]="profile"
+            [language]="language"
+            [subjectsHint]="weekSubjects"
+            [revision]="workspaceRevision"
+            (changed)="workspaceChanged()"
+          />
+          <p *ngIf="!workspace" class="card muted" role="alert">{{ t.plannerUnavailable }}</p>
+        </section>
+        <section *ngIf="active==='search'" class="page">
+          <search-rooms-view
+            [language]="language"
+            [sources]="searchSources()"
+            [lessons]="summary.lessons"
+            [gateway]="gateway"
+            [dark]="dark"
+            [nowDate]="nowDate"
+            (hitSelected)="openHit($event)"
+            (lessonSelected)="navigate('timetable'); openLesson($event)"
+          />
         </section>
         <section *ngIf="active==='planner'" class="page">
           <div class="page-heading">
@@ -967,6 +962,7 @@
             [lessons]="plannerLessons"
             [loading]="plannerLoading"
             [importedCount]="plannerImported"
+            [revision]="workspaceRevision"
             (changed)="workspaceChanged()"
           />
           <personal-panel
@@ -1417,47 +1413,59 @@
             </div>
             <div class="setting-row">
               <div><strong>{{ t.appearance }}</strong></div>
-              <div class="segmented">
+              <div class="segmented" role="group" [attr.aria-label]="t.appearance">
                 <button
                   type="button"
-                  (click)="setTheme('system')"
-                  [attr.aria-pressed]="preferences.themeMode === 'system'"
-                  [class.on]="preferences.themeMode === 'system'"
+                  (click)="setThemeChoice('system')"
+                  [attr.aria-pressed]="themeChoice === 'system'"
+                  [class.on]="themeChoice === 'system'"
                 >
                   {{ t.system }}
                 </button>
                 <button
                   type="button"
-                  (click)="setTheme('light')"
-                  [attr.aria-pressed]="preferences.themeMode === 'light'"
-                  [class.on]="preferences.themeMode === 'light'"
+                  (click)="setThemeChoice('light')"
+                  [attr.aria-pressed]="themeChoice === 'light'"
+                  [class.on]="themeChoice === 'light'"
                 >
                   {{ t.light }}
                 </button>
                 <button
                   type="button"
-                  (click)="setTheme('dark')"
-                  [attr.aria-pressed]="preferences.themeMode === 'dark'"
-                  [class.on]="preferences.themeMode === 'dark'"
+                  (click)="setThemeChoice('dark')"
+                  [attr.aria-pressed]="themeChoice === 'dark'"
+                  [class.on]="themeChoice === 'dark'"
                 >
                   {{ t.dark }}
+                </button>
+                <button
+                  type="button"
+                  (click)="setThemeChoice('amoled')"
+                  [attr.aria-pressed]="themeChoice === 'amoled'"
+                  [class.on]="themeChoice === 'amoled'"
+                >
+                  {{ u.themeAmoled }}
                 </button>
               </div>
             </div>
             <div class="setting-row">
               <strong>{{ t.accentColor }}</strong>
-              <select
-                [ngModel]="preferences.accentColor"
-                (ngModelChange)="setAppearance('accentColor', $event)"
-                [attr.aria-label]="t.accentColor"
-              >
-                <option value="system">{{ t.system }}</option>
-                <option value="blue">{{ t.blue }}</option>
-                <option value="teal">{{ t.teal }}</option>
-                <option value="green">{{ t.green }}</option>
-                <option value="orange">{{ t.orange }}</option>
-                <option value="pink">{{ t.pink }}</option>
-              </select>
+              <div class="accent-swatches" role="group" [attr.aria-label]="t.accentColor">
+                <button
+                  *ngFor="let sw of accentSwatches"
+                  type="button"
+                  class="accent-swatch"
+                  [class.on]="preferences.accentColor === sw.key"
+                  [style.--sw]="sw.color"
+                  [attr.aria-pressed]="preferences.accentColor === sw.key"
+                  [attr.aria-label]="t[sw.labelKey]"
+                  [title]="t[sw.labelKey]"
+                  (click)="setAppearance('accentColor', sw.key)"
+                >
+                  <i [style.background]="sw.color"></i>
+                  <span>{{ t[sw.labelKey] }}</span>
+                </button>
+              </div>
             </div>
             <label class="setting-row"
               ><strong>{{ t.compactDensity }}</strong
@@ -1473,13 +1481,6 @@
                 [checked]="preferences.reduceMotion"
                 (change)="setAppearance('reduceMotion', $any($event.target).checked)"
             /></label>
-            <label class="setting-row"
-              ><strong>{{ t.amoledDark }}</strong
-              ><input
-                type="checkbox"
-                [checked]="preferences.amoledDark"
-                (change)="setAppearance('amoledDark', $any($event.target).checked)"
-            /></label>
             <div class="setting-row">
               <strong>{{ t.startTab }}</strong
               ><select
@@ -1492,14 +1493,15 @@
                 </option>
               </select>
             </div>
-            <div class="setting-row" *ngFor="let id of homeCards; let first = first; let last = last">
-              <strong>{{ t.homeCardsTitle }}: {{ t.homeCardNames[id] }}</strong>
-              <span>
+            <div class="settings-subhead">{{ t.homeCardsTitle }}</div>
+            <div class="setting-row compact-row" *ngFor="let id of homeCards; let first = first; let last = last">
+              <strong>{{ t.homeCardNames[id] }}</strong>
+              <span class="card-order-actions">
                 <input
                   type="checkbox"
                   [checked]="homeShown(id)"
                   (change)="toggleHomeCard(id)"
-                  [attr.aria-label]="t.homeShow"
+                  [attr.aria-label]="t.homeShow + ': ' + t.homeCardNames[id]"
                 />
                 <button type="button" (click)="moveHomeCard(id, -1)" [disabled]="first" [attr.aria-label]="t.homeUp">↑</button>
                 <button type="button" (click)="moveHomeCard(id, 1)" [disabled]="last" [attr.aria-label]="t.homeDown">↓</button>
@@ -1809,15 +1811,16 @@
         <span>◇</span>
         <p>{{ t.noItems }}</p>
       </div>
-      <article *ngFor="let item of currentItems" class="item-row">
-        <div class="item-dot">•</div>
+      <article *ngFor="let item of currentItems" class="item-row" [class.done]="active==='homeworks' && isHomeworkDone(item)">
+        <div class="item-dot" [class.warn]="active==='absences' && absenceState(item)==='open'" [class.ok]="active==='absences' && absenceState(item)==='excused'">
+          <ng-container *ngTemplateOutlet="ico; context: { $implicit: active === 'exams' ? 'exam' : active === 'absences' ? 'absences' : 'tasks' }"></ng-container>
+        </div>
         <div class="item-body">
           <strong>{{ item.title || t.noTitle }}</strong>
           <p *ngIf="item.description">{{ item.description }}</p>
-          <p *ngIf="active==='absences'">
-            {{ absenceStateLabel(item) }}<span *ngIf="item.excuseStatus">
-              · {{ item.excuseStatus }}</span
-            >
+          <p *ngIf="active==='absences'" class="abs-meta">
+            <span class="status-pill" [attr.data-state]="absenceState(item)">{{ absenceStateLabel(item) }}</span>
+            <span *ngIf="item.excuseStatus && item.excuseStatus.trim().toLowerCase() !== absenceStateLabel(item).trim().toLowerCase()"> · {{ item.excuseStatus }}</span>
           </p>
           <p *ngIf="active==='absences' && absenceDeadline(item)">
             {{ absenceDeadline(item) }}
@@ -1877,6 +1880,7 @@
       <ng-container *ngSwitchCase="'home'"><rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/></ng-container>
       <ng-container *ngSwitchCase="'plan'"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M8 4v16M12 4v16M16 4v16"/></ng-container>
       <ng-container *ngSwitchCase="'tasks'"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h6"/></ng-container>
+      <ng-container *ngSwitchCase="'planner'"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h5M8 17h3M16 15l1.5 1.5L20 14"/></ng-container>
       <ng-container *ngSwitchCase="'exam'"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14l2 2 4-4"/></ng-container>
       <ng-container *ngSwitchCase="'grades'"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></ng-container>
       <ng-container *ngSwitchCase="'absences'"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18M10 13.5l4 4M14 13.5l-4 4"/></ng-container>

@@ -69,34 +69,45 @@ internal fun NativeAbsenceReportDialog(repository: SchoolRepository, credentials
         NativeAbsenceReport.Data(startDate, endDate, startTime, endTime, reason, note).takeIf { it.valid() } else null
     fun reasonLabel(value: String) = if (!english) value else when (value) { "Krankheit" -> "Illness"; "Arzttermin" -> "Medical appointment"; else -> "Personal reason" }
     if (confirmation && report != null) {
-        AlertDialog(onDismissRequest = { confirmation = false }, title = { Text(t("Meldung bestätigen", "Confirm report")) }, text = {
-            Text("${credentials.username} · ${credentials.school}\n${report.start} ${if (fullDay) "00:00" else from} – ${report.end} ${if (fullDay) "23:59" else until}\n${reasonLabel(reason)}${if (note.isBlank()) "" else "\n$note"}\n\n" + t("An WebUntis senden?", "Send to WebUntis?"))
+        SpDialog(onDismissRequest = { confirmation = false }, title = { Text(t("Meldung bestätigen", "Confirm report")) }, text = {
+            SpCard(Modifier.fillMaxWidth(), color = sp.nested) {
+                Text("${credentials.username} · ${credentials.school}", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = sp.text1)
+                Text("${report.start} ${if (fullDay) "00:00" else from} – ${report.end} ${if (fullDay) "23:59" else until}", color = sp.text2)
+                Text(reasonLabel(reason), color = sp.text1)
+                if (note.isNotBlank()) Text(note, color = sp.text2, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(6.dp))
+                Text(t("An WebUntis senden?", "Send to WebUntis?"), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = sp.text1)
+            }
         }, confirmButton = { TextButton(onClick = {
             confirmation = false; sending = true
             scope.launch { result = repository.reportAbsence(credentials, report); sending = false }
         }) { Text(t("Senden", "Send")) } }, dismissButton = { TextButton(onClick = { confirmation = false }) { Text(t("Zurück", "Back")) } })
-    } else AlertDialog(onDismissRequest = { if (!sending) onDismiss(result == NativeAbsenceReport.Result.SENT) }, title = { Text(t("Abwesenheit melden", "Report absence")) }, text = {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (sending) { LinearProgressIndicator(); Text(t("Wird gesendet …", "Sending …")) }
-            else if (result != null) Text(when (result) {
+    } else SpDialog(onDismissRequest = { if (!sending) onDismiss(result == NativeAbsenceReport.Result.SENT) }, title = { Text(t("Abwesenheit melden", "Report absence")) }, text = {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (sending) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested); Text(t("Wird gesendet …", "Sending …"), color = sp.text2) }
+            else if (result != null) Banner(when (result) {
                 NativeAbsenceReport.Result.SENT -> t("Die Abwesenheit wurde gemeldet.", "The absence was reported.")
                 NativeAbsenceReport.Result.AUTH -> t("Sitzung oder Schülerkonto nicht verfügbar. Bitte erneut anmelden.", "Session or student account unavailable. Sign in again.")
                 NativeAbsenceReport.Result.PERMISSION -> t("Die Schule erlaubt diese Meldung nicht.", "The school does not allow this report.")
                 NativeAbsenceReport.Result.REJECTED -> t("WebUntis hat die Meldung abgelehnt.", "WebUntis rejected the report.")
                 NativeAbsenceReport.Result.INVALID -> t("Die Eingaben sind ungültig.", "The input is invalid.")
                 else -> t("Das Ergebnis ist unklar. Prüfe WebUntis, bevor du erneut meldest.", "The result is uncertain. Check WebUntis before reporting again.")
-            }) else {
-                OutlinedTextField(start, { start = it }, label = { Text(t("Von (JJJJ-MM-TT)", "From (YYYY-MM-DD)")) }, singleLine = true)
-                OutlinedTextField(end, { end = it }, label = { Text(t("Bis (JJJJ-MM-TT)", "To (YYYY-MM-DD)")) }, singleLine = true)
-                Row { Checkbox(fullDay, { fullDay = it }); Text(t("Ganzer Tag", "Whole day")) }
+            }, error = result != NativeAbsenceReport.Result.SENT) else {
+                SpField(start, { start = it }, t("Von (JJJJ-MM-TT)", "From (YYYY-MM-DD)"))
+                SpField(end, { end = it }, t("Bis (JJJJ-MM-TT)", "To (YYYY-MM-DD)"))
+                SwitchRow(t("Ganzer Tag", "Whole day"), checked = fullDay) { fullDay = it }
                 if (!fullDay) {
-                    OutlinedTextField(from, { from = it }, label = { Text(t("Beginn (HH:MM)", "Start (HH:MM)")) }, singleLine = true)
-                    OutlinedTextField(until, { until = it }, label = { Text(t("Ende (HH:MM)", "End (HH:MM)")) }, singleLine = true)
+                    SpField(from, { from = it }, t("Beginn (HH:MM)", "Start (HH:MM)"))
+                    SpField(until, { until = it }, t("Ende (HH:MM)", "End (HH:MM)"))
                 }
-                Text(t("Grund", "Reason"))
-                NativeAbsenceReport.reasons.forEach { option -> FilterChip(reason == option, { reason = option }, { Text(reasonLabel(option)) }) }
-                OutlinedTextField(note, { if (it.length <= 1000) note = it }, label = { Text(t("Notiz (optional)", "Note (optional)")) })
-                if (report == null) Text(t("Bitte gültige Daten und einen gültigen Zeitraum eingeben.", "Enter valid dates and an ordered time range."), color = MaterialTheme.colorScheme.error)
+                Text(t("Grund", "Reason"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NativeAbsenceReport.reasons.forEach { option ->
+                        Pill(reasonLabel(option), reason == option, { reason = option })
+                    }
+                }
+                SpField(note, { if (it.length <= 1000) note = it }, t("Notiz (optional)", "Note (optional)"))
+                if (report == null) Banner(t("Bitte gültige Daten und einen gültigen Zeitraum eingeben.", "Enter valid dates and an ordered time range."), error = true)
             }
         }
     }, confirmButton = {

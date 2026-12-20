@@ -1,18 +1,29 @@
 package dev.nairolf.schulpult.nativepreview
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
-private fun clock(value: Int) = "%02d:%02d".format(value / 100, value % 100)
+private fun clock(value: Int) = "%02d:%02d".format(Locale.ROOT, value / 100, value % 100)
 private fun shortDate(date: LocalDate?) = date?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")).orEmpty()
 
 internal fun countdown(days: Long, english: Boolean) = when {
@@ -38,68 +49,86 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
         val text = NativeStudyPlan.shareText(exam, subjectNames[exam.subject.uppercase()].orEmpty(), english)
         runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null)) }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (upcoming.isEmpty() && past.isEmpty()) {
-            Text(t("Keine Prüfungen", "No exams"))
-            Text(t("Es sind keine Prüfungen eingetragen.", "No exams are scheduled."), style = MaterialTheme.typography.bodySmall)
+            EmptyStateCard(Ico.exam, t("Keine Prüfungen", "No exams"), t("Es sind keine Prüfungen eingetragen.", "No exams are scheduled."))
         }
-        if (notice.isNotEmpty()) Text(notice, style = MaterialTheme.typography.bodySmall)
+        if (notice.isNotEmpty()) Banner(notice)
         upcoming.firstOrNull()?.let { next ->
             val days = ChronoUnit.DAYS.between(today, next.date)
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF1D4ED8))) {
-                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        Text(if (days <= 0) "!" else "$days", style = MaterialTheme.typography.displaySmall, color = androidx.compose.ui.graphics.Color.White)
-                        if (days > 0) Text(if (days == 1L) t("Tag", "day") else t("Tage", "days"), color = androidx.compose.ui.graphics.Color.White)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(t("Nächste Prüfung", "Next exam"), style = MaterialTheme.typography.labelMedium, color = androidx.compose.ui.graphics.Color.White)
-                        Text(next.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleMedium, color = androidx.compose.ui.graphics.Color.White)
-                        Text(listOfNotNull(shortDate(next.date), next.start.takeIf { it > 0 }?.let(::clock), next.rooms.takeIf { it.isNotBlank() }).joinToString(" · "), color = androidx.compose.ui.graphics.Color.White)
-                    }
-                    TextButton(onClick = { share(next) }) { Text(t("Teilen", "Share"), color = androidx.compose.ui.graphics.Color.White) }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brand.gradient).padding(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.2f)),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(if (days <= 0) "!" else "$days", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    if (days > 0) Text(if (days == 1L) t("Tag", "day") else t("Tage", "days"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f))
                 }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(t("NÄCHSTE PRÜFUNG", "NEXT EXAM"), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.85f))
+                    Text(next.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(shortDate(next.date), next.start.takeIf { it > 0 }?.let(::clock), next.rooms.takeIf { it.isNotBlank() }).joinToString(" · "), fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
+                }
+                IconButton(onClick = { share(next) }) { Icon(Ico.share, t("Teilen", "Share"), tint = Color.White) }
             }
         }
         upcoming.forEach { exam ->
             val planned = tasks.count { it.has("examId") && it.optLong("examId") == exam.id }
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(exam.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleMedium)
-                    Text(listOfNotNull(shortDate(exam.date), exam.start.takeIf { it > 0 }?.let(::clock), exam.rooms.takeIf { it.isNotBlank() }).joinToString(" · "))
-                    Text(countdown(ChronoUnit.DAYS.between(today, exam.date), english), style = MaterialTheme.typography.labelLarge)
-                    if (exam.text.isNotBlank()) Text(exam.text)
-                    TextButton(onClick = { share(exam) }) { Text(t("Prüfung teilen", "Share exam")) }
-                    if (planned > 0) {
-                        Text(t("Lernplan aktiv · Lerneinheiten: $planned", "Study plan active · study sessions: $planned"), style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { store.deleteStudyPlan(exam.id); local++; notice = ""; onChanged() }) { Text(t("Lernplan entfernen", "Remove study plan")) }
-                    } else {
-                        TextButton(onClick = {
-                            val plan = NativeStudyPlan.plan(exam, LocalDate.now(), LocalDateTime.now(), english)
-                            if (plan.isEmpty()) notice = t("Für einen Lernplan ist die Zeit zu knapp.", "Too little time left for a study plan.")
-                            else {
-                                store.addTasks(plan); local++; onChanged()
-                                notice = t("${plan.size} Lerneinheiten angelegt", "${plan.size} study sessions added")
-                            }
-                        }) { Text(t("Lernplan erstellen", "Create study plan")) }
-                        Text(t("Schulpult verteilt die Einheiten bis zum Vortag der Prüfung und legt sie unter „Aufgaben“ an.",
-                            "Schulpult spreads the sessions until the day before the exam and adds them under “Tasks”."), style = MaterialTheme.typography.bodySmall)
+            val days = ChronoUnit.DAYS.between(today, exam.date)
+            SpCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        IconBadge(Ico.exam, sp.exam, 40.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(exam.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleMedium, color = sp.text1)
+                            Text(listOfNotNull(shortDate(exam.date), exam.start.takeIf { it > 0 }?.let(::clock), exam.rooms.takeIf { it.isNotBlank() }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                        }
+                        StatusPill(countdown(days, english), sp.exam)
+                    }
+                    if (exam.text.isNotBlank()) Text(exam.text, style = MaterialTheme.typography.bodyMedium, color = sp.text1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (planned > 0) {
+                            StatusPill(t("Lernplan: $planned", "Study plan: $planned"), sp.success)
+                            TextButton(onClick = { store.deleteStudyPlan(exam.id); local++; notice = ""; onChanged() }) { Text(t("Entfernen", "Remove"), color = sp.cancelled) }
+                        } else {
+                            SoftButton(t("Lernplan erstellen", "Create study plan"), {
+                                val plan = NativeStudyPlan.plan(exam, LocalDate.now(), LocalDateTime.now(), english)
+                                if (plan.isEmpty()) notice = t("Für einen Lernplan ist die Zeit zu knapp.", "Too little time left for a study plan.")
+                                else {
+                                    store.addTasks(plan); local++; onChanged()
+                                    notice = t("${plan.size} Lerneinheiten angelegt", "${plan.size} study sessions added")
+                                }
+                            })
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { share(exam) }) { Icon(Ico.share, t("Teilen", "Share"), tint = sp.text2) }
                     }
                 }
             }
         }
         if (past.isNotEmpty()) {
-            Text(t("Vergangen", "Past"), style = MaterialTheme.typography.titleSmall)
+            SectionLabel(t("Vergangen", "Past"))
             past.forEach { exam ->
                 val prompt = NativeStudyPlan.prompt(prompts, exam.id)
                 val grade = results[exam.id]
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text("${shortDate(exam.date)} · ${exam.title}", Modifier.weight(1f))
-                    if (prompt != null) TextButton(onClick = { rating = exam.id }) { Text(t("Bewerten", "Rate")) }
-                    else if (grade != null) Text(String.format(if (english) java.util.Locale.UK else java.util.Locale.GERMANY, "%.1f", grade), style = MaterialTheme.typography.labelLarge)
+                SpCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(exam.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                            Text(shortDate(exam.date), style = MaterialTheme.typography.bodySmall, color = sp.text3)
+                        }
+                        if (prompt != null) SoftButton(t("Bewerten", "Rate"), { rating = exam.id })
+                        else if (grade != null) StatusPill(String.format(if (english) Locale.UK else Locale.GERMANY, "%.1f", grade), gradeColor(grade, sp.dark))
+                    }
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
     }
     val active = rating?.let { NativeStudyPlan.prompt(prompts, it) }
     if (book != null && active != null) androidx.compose.ui.window.Dialog(onDismissRequest = { rating = null }) {
@@ -123,54 +152,74 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
     val today = LocalDate.now()
     val items = remember(rows, store, local, revision) { NativeHomework.items(rows, store.homeworkDone()) }
     val (upcoming, past) = NativeHomework.merge(items, if (eduConnected) edu else emptyList(), LocalDateTime.now(), showAll)
+
     @Composable fun eduTile(a: NativeHomework.Edu) {
-        ElevatedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text(a.title, style = MaterialTheme.typography.titleSmall)
-                Text(listOfNotNull("Eduvidual", a.course.takeIf { it.isNotBlank() }, a.due?.let { t("Fällig ", "Due ") + shortDate(it.toLocalDate()) + " " + "%02d:%02d".format(it.hour, it.minute) },
-                    if (a.submitted) t("Abgegeben", "Submitted") else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onOpenEdu) { Text(t("In Eduvidual öffnen", "Open in Eduvidual")) }
+        SpCard(Modifier.fillMaxWidth(), onClick = onOpenEdu) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconBadge(Ico.edu, sp.accent, 40.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(a.title, style = MaterialTheme.typography.titleMedium, color = sp.text1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val meta = listOfNotNull("Eduvidual", a.course.takeIf { it.isNotBlank() }, a.due?.let { t("Fällig ", "Due ") + shortDate(it.toLocalDate()) + " " + "%02d:%02d".format(Locale.ROOT, it.hour, it.minute) }).joinToString(" · ")
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                }
+                if (a.submitted) StatusPill(t("Abgegeben", "Submitted"), sp.success)
+                else Icon(Ico.next, null, tint = sp.text3)
             }
         }
     }
+
     @Composable fun tile(item: NativeHomework.Item) {
         val overdue = item.overdue(today)
         val long = subjectNames[item.subject.uppercase()].orEmpty()
-        ElevatedCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(4.dp, 4.dp, 12.dp, 8.dp)) {
-                Checkbox(checked = item.done, enabled = !item.locked, onCheckedChange = { store.setHomeworkDone(item.id, it); local++; onChanged() })
-                Column(Modifier.weight(1f).padding(top = 12.dp)) {
-                    Text(if (long.isNotBlank()) "$long (${item.subject})" else item.subject, style = MaterialTheme.typography.titleSmall)
-                    if (item.text.isNotBlank()) Text(item.text)
-                    if (item.remark.isNotBlank()) Text(item.remark, style = MaterialTheme.typography.bodySmall)
-                    Text(listOfNotNull(t("Fällig ", "Due ") + shortDate(item.due), item.teacher.takeIf { it.isNotBlank() }?.let { t("Lehrer: ", "Teacher: ") + it },
-                        if (item.done) t("Erledigt", "Done") else null, if (overdue) t("Überfällig", "Overdue") else null).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        val tint = subjectTint(item.subject, sp.dark)
+        SpCard(Modifier.fillMaxWidth(), border = if (overdue) sp.cancelled.copy(alpha = 0.5f) else sp.border) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Checkbox(checked = item.done, enabled = !item.locked, onCheckedChange = { store.setHomeworkDone(item.id, it); local++; onChanged() }, colors = CheckboxDefaults.colors(checkedColor = sp.accent))
+                Box(Modifier.padding(top = 10.dp).width(4.dp).height(36.dp).clip(CircleShape).background(if (overdue) sp.cancelled else tint.stripe))
+                Spacer(Modifier.width(4.dp))
+                Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        if (long.isNotBlank()) "$long (${item.subject})" else item.subject,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (item.done) sp.text3 else sp.text1,
+                        textDecoration = if (item.done) TextDecoration.LineThrough else null,
+                    )
+                    if (item.text.isNotBlank()) Text(item.text, style = MaterialTheme.typography.bodyMedium, color = if (item.done) sp.text3 else sp.text1)
+                    if (item.remark.isNotBlank()) Text(item.remark, style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(listOfNotNull(t("Fällig ", "Due ") + shortDate(item.due), item.teacher.takeIf { it.isNotBlank() }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (overdue) sp.cancelled else sp.text3)
+                        if (overdue) StatusPill(t("Überfällig", "Overdue"), sp.cancelled)
+                        else if (item.done) StatusPill(t("Erledigt", "Done"), sp.success)
+                    }
                 }
             }
         }
     }
+
     @Composable fun row(r: NativeHomework.Row) { r.web?.let { tile(it) }; r.edu?.let { eduTile(it) } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (items.isEmpty() && (!eduConnected || edu.isEmpty())) {
-            Text(t("Keine Hausübungen", "No homework"))
-            Text(t("Es sind keine Hausübungen eingetragen.", "No homework is entered."), style = MaterialTheme.typography.bodySmall)
+            EmptyStateCard(Ico.homework, t("Keine Hausübungen", "No homework"), t("Es sind keine Hausübungen eingetragen.", "No homework is entered."))
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !showAll, onClick = { showAll = false }, label = { Text(t("Offen", "Open")) })
-                FilterChip(selected = showAll, onClick = { showAll = true }, label = { Text(t("Alle", "All")) })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(t("Offen", "Open"), !showAll, { showAll = false })
+                Pill(t("Alle", "All"), showAll, { showAll = true })
             }
-            if (upcoming.isEmpty() && past.isEmpty()) Text(t("Alles erledigt", "All done"))
+            if (upcoming.isEmpty() && past.isEmpty()) EmptyStateCard(Ico.checkCircle, t("Alles erledigt", "All done"))
         }
-        if (upcoming.isNotEmpty()) { Text(t("Anstehend", "Upcoming"), style = MaterialTheme.typography.titleSmall); upcoming.forEach { row(it) } }
-        if (past.isNotEmpty()) { Text(t("Vergangen", "Past"), style = MaterialTheme.typography.titleSmall); past.forEach { row(it) } }
-        if (!eduConnected) ElevatedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Text(t("Eduvidual verbinden", "Connect Eduvidual"), style = MaterialTheme.typography.titleSmall)
-                Text(t("Dann erscheinen Aufgaben aus Eduvidual hier neben den Hausübungen.", "Then Eduvidual assignments appear here next to the homework."), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onOpenEdu) { Text(t("Mit Eduvidual verbinden", "Connect to Eduvidual")) }
+        if (upcoming.isNotEmpty()) { SectionLabel(t("Anstehend", "Upcoming")); upcoming.forEach { row(it) } }
+        if (past.isNotEmpty()) { SectionLabel(t("Vergangen", "Past")); past.forEach { row(it) } }
+        if (!eduConnected) SpCard(Modifier.fillMaxWidth(), onClick = onOpenEdu, color = sp.accent.copy(alpha = 0.08f), border = sp.accent.copy(alpha = 0.35f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconBadge(Ico.edu, sp.accent, 42.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(t("Eduvidual verbinden", "Connect Eduvidual"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                    Text(t("Dann erscheinen Aufgaben aus Eduvidual hier neben den Hausübungen.", "Then Eduvidual assignments appear here next to the homework."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                }
+                Icon(Ico.next, null, tint = sp.accent)
             }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -178,20 +227,23 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
 @Composable
 internal fun PlannerClassbookTab(entries: List<NativeStudyPlan.ClassbookEntry>, english: Boolean) {
     fun t(de: String, en: String) = if (english) en else de
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (entries.isEmpty()) {
-            Text(t("Keine Klassenbucheinträge", "No class register entries"))
-            Text(t("Im Klassenbuch gibt es für dich gerade keine Einträge.", "There are no class register entries for you right now."), style = MaterialTheme.typography.bodySmall)
+            EmptyStateCard(Ico.classbook, t("Keine Klassenbucheinträge", "No class register entries"), t("Im Klassenbuch gibt es für dich gerade keine Einträge.", "There are no class register entries for you right now."))
         }
         entries.forEach { e ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(listOf(e.category, e.subject).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { t("Eintrag", "Entry") }, style = MaterialTheme.typography.titleSmall)
-                    if (e.text.isNotBlank()) Text(e.text)
-                    Text(shortDate(e.date), style = MaterialTheme.typography.bodySmall)
+            SpCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconBadge(Ico.classbook, sp.accent, 38.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(listOf(e.category, e.subject).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { t("Eintrag", "Entry") }, style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                        if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodyMedium, color = sp.text1)
+                        Text(shortDate(e.date), style = MaterialTheme.typography.bodySmall, color = sp.text3)
+                    }
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -204,10 +256,10 @@ internal fun LessonNoteDialog(store: NativePlannerStore, lesson: Lesson, english
     val hasSubject = lesson.subject.isNotBlank()
     var lessonText by remember(lesson) { mutableStateOf(store.noteFor(lessonKey)) }
     var subjectText by remember(lesson) { mutableStateOf(if (hasSubject) store.noteFor(subjectKey) else "") }
-    AlertDialog(onDismissRequest = { onDone(false) }, title = { Text(lesson.longName.ifBlank { lesson.subject }) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(lessonText, { lessonText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zur Stunde", "Lesson note")) }, minLines = 2)
-            if (hasSubject) OutlinedTextField(subjectText, { subjectText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zum Fach", "Subject note")) }, minLines = 2)
+    SpDialog(onDismissRequest = { onDone(false) }, title = { Text(lesson.longName.ifBlank { lesson.subject }) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(lessonText, { lessonText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zur Stunde", "Lesson note")) }, minLines = 2, shape = RoundedCornerShape(14.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border))
+            if (hasSubject) OutlinedTextField(subjectText, { subjectText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zum Fach", "Subject note")) }, minLines = 2, shape = RoundedCornerShape(14.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border))
         }
     }, confirmButton = {
         TextButton(onClick = {
@@ -224,29 +276,29 @@ internal fun LessonNoteDialog(store: NativePlannerStore, lesson: Lesson, english
 internal fun PlannerMaterialsTab(materials: List<Pair<SchoolEntry, List<EduvidualItem>>>, english: Boolean, subjectNames: Map<String, String> = emptyMap()) {
     fun t(de: String, en: String) = if (english) en else de
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (materials.all { it.second.isEmpty() }) {
-            Text(t("Noch keine Unterlagen", "No materials yet"))
-            Text(t("Öffne in Eduvidual einen Kurs und wähle „Unterlagen“, um sie zu laden.", "Open a course in Eduvidual and choose “Materials” to load them."), style = MaterialTheme.typography.bodySmall)
+            EmptyStateCard(Ico.file, t("Noch keine Unterlagen", "No materials yet"), t("Öffne in Eduvidual einen Kurs und wähle „Unterlagen“, um sie zu laden.", "Open a course in Eduvidual and choose “Materials” to load them."))
         }
         MaterialGroups.group(materials, subjectNames).forEach { group ->
-            Text(group.label, style = MaterialTheme.typography.titleMedium)
+            SectionLabel(group.label)
             group.courses.forEach { (course, items) ->
-            if (group.courses.size > 1) Text(MaterialGroups.courseRest(course.title), style = MaterialTheme.typography.titleSmall)
-            items.forEach { item ->
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(item.title, style = MaterialTheme.typography.titleSmall)
-                        if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall)
-                        EduvidualActivities.moduleUrl(item.state, item.module)?.let { url ->
-                            TextButton(onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }) {
-                                Text(t("Auf Eduvidual öffnen", "Open on Eduvidual"))
+                if (group.courses.size > 1) Text(MaterialGroups.courseRest(course.title), style = MaterialTheme.typography.titleSmall, color = sp.text2, modifier = Modifier.padding(start = 4.dp))
+                items.forEach { item ->
+                    val url = EduvidualActivities.moduleUrl(item.state, item.module)
+                    SpCard(Modifier.fillMaxWidth(), onClick = url?.let { u -> { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } } }) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IconBadge(Ico.file, sp.accent, 38.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(item.title, style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
+                            if (url != null) Icon(Ico.openInNew, t("Auf Eduvidual öffnen", "Open on Eduvidual"), Modifier.size(18.dp), tint = sp.accent)
                         }
                     }
                 }
             }
-            }
         }
+        Spacer(Modifier.height(16.dp))
     }
 }

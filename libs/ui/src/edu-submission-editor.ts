@@ -258,6 +258,17 @@ function plainText(document: Document, html: string): string {
       </button>
     </section>
   `,
+  styles: `
+    :host { display: block; margin-top: 14px; color: var(--ink); }
+    section { background: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
+    h3, h4, p { margin: 0; }
+    label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
+    textarea, input[type="file"] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; width: 100%; }
+    button { justify-self: start; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 13px; font-weight: 650; cursor: pointer; }
+    button:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    button:disabled { opacity: 0.55; cursor: default; }
+    ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 6px; }
+  `,
 })
 export class EduSubmissionEditor implements OnChanges {
   @Input({ required: true }) courseId = 0;

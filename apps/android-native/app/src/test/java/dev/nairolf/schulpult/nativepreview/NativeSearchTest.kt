@@ -50,4 +50,30 @@ class NativeSearchTest {
         assertNull(NativeNotes.parseLesson("S:POS")); assertNull(NativeNotes.parseLesson("L:x:A:1"))
         assertFalse(NativeNotes.isNote("S:"))
     }
+
+    @Test fun freeRoomsHandlesOccupiedCancelledAndMissingRooms() {
+        val r1 = SchoolEntity(1, "1.01", "Room 1.01", 4)
+        val r2 = SchoolEntity(2, "1.02", "Room 1.02", 4)
+        val r3 = SchoolEntity(3, "1.03", "Room 1.03", 4)
+        val r4 = SchoolEntity(4, "1.04", "Room 1.04", 4)
+        val r5 = SchoolEntity(5, "1.05", "Room 1.05", 4)
+        val date = java.time.LocalDate.of(2026, 11, 30)
+        val map = mapOf(
+            1 to listOf(Lesson(10, 20261130, 800, 850, "M", "1.01", "T", "Math", "normal")),
+            2 to listOf(Lesson(11, 20261130, 800, 850, "D", "1.02", "T", "German", "cancelled")),
+            3 to listOf(Lesson(12, 20261130, 850, 940, "E", "1.03", "T", "English", "normal")), // adjacent boundary
+            5 to listOf(Lesson(13, 20261201, 800, 850, "G", "1.05", "T", "History", "normal")), // different date
+        )
+        val free = NativeSearch.freeRooms(listOf(r1, r2, r3, r4, r5), map, date, 800, 850)
+        assertEquals(listOf("1.02", "1.03", "1.05"), free.map { it.name })
+
+        // Weekend date skips Saturday and Sunday
+        val saturday = java.time.LocalDate.of(2026, 12, 5)
+        val dates = NativeSearch.freeRoomDates(saturday, 3)
+        assertEquals(listOf(
+            java.time.LocalDate.of(2026, 12, 7),
+            java.time.LocalDate.of(2026, 12, 8),
+            java.time.LocalDate.of(2026, 12, 9),
+        ), dates)
+    }
 }

@@ -50,20 +50,20 @@ internal object NativeGradeExtras {
 /** Notenverlauf: Note 1 oben, Note 5 unten. */
 @Composable
 internal fun GradeTrendChart(points: List<NativeGradeExtras.Point>, label: (LocalDate) -> String) {
-    val line = Color(0xFF2563EB); val grid = MaterialTheme.colorScheme.outlineVariant
+    val line = sp.accent; val grid = sp.border
     Row(Modifier.fillMaxWidth().height(170.dp)) {
-        Column(Modifier.fillMaxHeight().padding(end = 4.dp), verticalArrangement = Arrangement.SpaceBetween) { (1..5).forEach { Text("$it", style = MaterialTheme.typography.labelSmall) } }
+        Column(Modifier.fillMaxHeight().padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween) { (1..5).forEach { Text("$it", style = MaterialTheme.typography.labelSmall, color = sp.text3) } }
         Canvas(Modifier.weight(1f).fillMaxHeight()) {
             val first = points.first().date.toEpochDay(); val span = (points.last().date.toEpochDay() - first).coerceAtLeast(1)
             fun x(p: NativeGradeExtras.Point) = (p.date.toEpochDay() - first).toFloat() / span * size.width
             fun y(g: Double) = ((g - 1) / 4).toFloat().coerceIn(0f, 1f) * size.height
             (0..4).forEach { drawLine(grid, Offset(0f, it * size.height / 4), Offset(size.width, it * size.height / 4)) }
             val path = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p), y(p.grade)) else lineTo(x(p), y(p.grade)) } }
-            drawPath(path, line, style = Stroke(width = 3f))
-            points.forEach { drawCircle(line, 7f, Offset(x(it), y(it.grade))) }
+            drawPath(path, line, style = Stroke(width = 4f))
+            points.forEach { drawCircle(line, 8f, Offset(x(it), y(it.grade))) }
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label(points.first().date), style = MaterialTheme.typography.labelSmall); Text(label(points.last().date), style = MaterialTheme.typography.labelSmall)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label(points.first().date), style = MaterialTheme.typography.labelSmall, color = sp.text3); Text(label(points.last().date), style = MaterialTheme.typography.labelSmall, color = sp.text3)
     }
 }

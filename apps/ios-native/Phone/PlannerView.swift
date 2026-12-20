@@ -38,7 +38,7 @@ struct PlannerView: View {
             Section {
                 NavigationLink {
                     GradeBookView(server: server, school: school, username: username, language: language,
-                                  profileRevision: profileRevision, lessons: lessons, profileChanged: profileChanged)
+                                  profileRevision: profileRevision, lessons: lessons, hideNavBar: false, profileChanged: profileChanged)
                 } label: {
                     Label(tr("Notenbuch", "Gradebook"), systemImage: "list.number")
                 }

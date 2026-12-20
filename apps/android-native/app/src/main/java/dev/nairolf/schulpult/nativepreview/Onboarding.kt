@@ -38,7 +38,7 @@ internal fun OnboardingFrame(
         ) {
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (logo) SchulpultLogo(88.dp) else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(5) { Box(Modifier.size(width = if (it == step) 22.dp else 8.dp, height = 8.dp).clip(CircleShape).background(if (it <= step) sp.accent else sp.border)) }
+                    repeat(6) { Box(Modifier.size(width = if (it == step) 22.dp else 8.dp, height = 8.dp).clip(CircleShape).background(if (it <= step) sp.accent else sp.border)) }
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(title, style = MaterialTheme.typography.headlineLarge, color = sp.text1, textAlign = TextAlign.Center)
@@ -139,10 +139,13 @@ internal fun EduvidualStep(text: Copy, busy: Boolean, failed: Boolean, onConnect
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent)
     }
     if (onSkip != null) OnboardingFrame(3, text("Eduvidual verbinden", "Connect Eduvidual"), text("Optional: für Abgaben, Tests und Unterlagen. Geht auch später in den Einstellungen.", "Optional: for assignments, quizzes and materials. You can also do this later."), text, content = body)
-    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(text("Eduvidual verbinden", "Connect Eduvidual"), style = MaterialTheme.typography.headlineMedium, color = sp.text1)
-        Text(text("Für Abgaben, Tests und Unterlagen.", "For assignments, quizzes and materials."), color = sp.text2)
-        Column(Modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
+    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ScreenHeader("Eduvidual", text("Für Abgaben, Tests und Unterlagen.", "For assignments, quizzes and materials."))
+        Box(Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp)) {
+            SpCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+            }
+        }
     }
 }
 
@@ -157,3 +160,40 @@ internal fun AccountStep(text: Copy, busy: Boolean, failed: Boolean, email: Stri
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent)
     }
 }
+
+@Composable
+internal fun OnboardingDoneStep(text: Copy, username: String, school: String, eduConnected: Boolean, syncConnected: Boolean, onDone: () -> Unit) {
+    OnboardingFrame(
+        5,
+        text("Alles bereit!", "You're all set!"),
+        text("Schulpult ist eingerichtet und bereit für deinen Schultag.", "Schulpult is set up and ready for your school day."),
+        text,
+    ) {
+        SpCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Avatar(initialsOf(username), 44.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(username, fontWeight = FontWeight.Bold, color = sp.text1)
+                        if (school.isNotBlank()) Text(school, style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                    }
+                    Icon(Ico.checkCircle, null, tint = sp.success)
+                }
+                HorizontalDivider(color = sp.border)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Ico.edu, null, Modifier.size(20.dp), tint = if (eduConnected) sp.success else sp.text3)
+                    Text("Eduvidual", Modifier.weight(1f), color = sp.text1)
+                    StatusPill(if (eduConnected) text("Verbunden", "Connected") else text("Optional", "Optional"), if (eduConnected) sp.success else sp.text3)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Ico.person, null, Modifier.size(20.dp), tint = if (syncConnected) sp.success else sp.text3)
+                    Text(text("Schulpult-Konto", "Schulpult account"), Modifier.weight(1f), color = sp.text1)
+                    StatusPill(if (syncConnected) text("Verbunden", "Connected") else text("Optional", "Optional"), if (syncConnected) sp.success else sp.text3)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        PrimaryButton(text("Zu Schulpult", "Open Schulpult"), onDone)
+    }
+}
+

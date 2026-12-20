@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -155,7 +156,7 @@ internal fun firstNameOf(username: String): String {
 internal object Ico {
     val home = Icons.Outlined.Dashboard
     val plan = Icons.Outlined.ViewWeek
-    val tasks = Icons.Outlined.Assignment
+    val tasks = Icons.AutoMirrored.Outlined.Assignment
     val grades = Icons.Outlined.School
     val more = Icons.Outlined.Menu
     val absences = Icons.Outlined.EventBusy
@@ -163,7 +164,7 @@ internal object Ico {
     val search = Icons.Outlined.Search
     val rooms = Icons.Outlined.TravelExplore
     val settings = Icons.Outlined.Settings
-    val edu = Icons.Outlined.MenuBook
+    val edu = Icons.AutoMirrored.Outlined.MenuBook
     val refresh = Icons.Outlined.Refresh
     val back = Icons.Outlined.ChevronLeft
     val next = Icons.Outlined.ChevronRight
@@ -177,12 +178,97 @@ internal object Ico {
     val quiz = Icons.Outlined.Quiz
     val news = Icons.Outlined.Newspaper
     val holiday = Icons.Outlined.BeachAccess
-    val exam = Icons.Outlined.FactCheck
+    val exam = Icons.AutoMirrored.Outlined.FactCheck
     val homework = Icons.Outlined.EditNote
     val changes = Icons.Outlined.PublishedWithChanges
     val person = Icons.Outlined.Person
-    val logout = Icons.Outlined.Logout
+    val logout = Icons.AutoMirrored.Outlined.Logout
     val palette = Icons.Outlined.Palette
     val more3 = Icons.Outlined.MoreVert
     val expand = Icons.Outlined.ExpandLess
+    val add = Icons.Outlined.Add
+    val delete = Icons.Outlined.Delete
+    val edit = Icons.Outlined.Edit
+    val check = Icons.Outlined.Check
+    val checkCircle = Icons.Outlined.CheckCircle
+    val print = Icons.Outlined.Print
+    val download = Icons.Outlined.Download
+    val share = Icons.Outlined.Share
+    val forum = Icons.Outlined.Forum
+    val room = Icons.Outlined.MeetingRoom
+    val group = Icons.Outlined.Groups
+    val file = Icons.Outlined.Description
+    val undo = Icons.AutoMirrored.Outlined.Undo
+    val upload = Icons.Outlined.UploadFile
+    val notifications = Icons.Outlined.Notifications
+    val openInNew = Icons.AutoMirrored.Outlined.OpenInNew
+    val schedule = Icons.Outlined.Schedule
+    val trending = Icons.AutoMirrored.Outlined.TrendingUp
+    val close = Icons.Outlined.Close
+    val info = Icons.Outlined.Info
+    val bolt = Icons.Outlined.Bolt
+    val classbook = Icons.AutoMirrored.Outlined.MenuBook
+    val send = Icons.AutoMirrored.Outlined.Send
+    val chevronDown = Icons.Outlined.ExpandMore
 }
+
+/** Notenfarbe (1 = Grün, 2 = Teal, 3 = Gelb/Amber, 4 = Orange, 5 = Rot). Kein Lila. */
+internal fun gradeColor(grade: Double, dark: Boolean): Color = when {
+    grade < 1.5 -> if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A)
+    grade < 2.5 -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+    grade < 3.5 -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
+    grade < 4.5 -> if (dark) Color(0xFFFB923C) else Color(0xFFEA580C)
+    else -> if (dark) Color(0xFFF87171) else Color(0xFFDC2626)
+}
+
+@Composable
+internal fun StatusPill(label: String, color: Color, modifier: Modifier = Modifier) {
+    Text(
+        label,
+        modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
+        color = color,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+internal fun IconBadge(icon: ImageVector, color: Color, size: Dp = 40.dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(size * 0.55f), tint = color)
+    }
+}
+
+@Composable
+internal fun EmptyStateCard(icon: ImageVector, title: String, message: String? = null, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    SpCard(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconBadge(icon, sp.accent, 52.dp)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = sp.text1, fontWeight = FontWeight.SemiBold)
+            if (!message.isNullOrBlank()) Text(message, style = MaterialTheme.typography.bodySmall, color = sp.text2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (action != null) { Spacer(Modifier.height(4.dp)); action() }
+        }
+    }
+}
+
+@Composable
+internal fun SpDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+) = AlertDialog(
+    onDismissRequest = onDismissRequest,
+    containerColor = sp.surface,
+    titleContentColor = sp.text1,
+    textContentColor = sp.text1,
+    shape = RoundedCornerShape(24.dp),
+    title = title,
+    text = text,
+    confirmButton = confirmButton,
+    dismissButton = dismissButton,
+)
+

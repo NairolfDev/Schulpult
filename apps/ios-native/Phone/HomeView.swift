@@ -11,6 +11,10 @@ struct HomeView: View {
     var keepOffline = false
     /// Wechselt zum Reiter, der zur Karte gehört.
     var openTab: (Int) -> Void = { _ in }
+    var openTasks: ((Int) -> Void)? = nil
+    var promptCount = 0
+    var onOpenGrades: () -> Void = {}
+    var onUnreadChanged: (Int) -> Void = { _ in }
     var names: [String: String] = [:]
     var wide = false
     var onSearch: () -> Void = {}
@@ -62,8 +66,15 @@ struct HomeView: View {
         .canvasBackground()
         .toolbar(.hidden, for: .navigationBar)
         .task { await loadExtras() }
-        .refreshable { await loadExtras() }
+        .refreshable {
+            onRefresh()
+            await loadExtras()
+        }
     }
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
+    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark) }
 
     private func content(now: Date) -> some View {
         let dateText = now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: language == "en" ? "en" : "de")))
@@ -78,6 +89,25 @@ struct HomeView: View {
                         IconButton(symbol: "arrow.clockwise", label: tr("Aktualisieren", "Refresh")) { Task { await loadExtras(); onRefresh() } }
                         Button(action: onProfile) { AvatarCircle(name: username) }.buttonStyle(.plain).accessibilityLabel(tr("Profil", "Profile"))
                     }
+                }
+                if promptCount > 0 {
+                    Button { Haptics.tap(); onOpenGrades() } label: {
+                        HStack(spacing: 12) {
+                            IconTile(symbol: "questionmark.bubble", color: accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr("Prüfungsfragen", "Exam questions")).font(.headline).foregroundStyle(Theme.textPrimary)
+                                Text(promptCount == 1
+                                     ? tr("1 offene Frage zu einer Prüfung", "1 open question about an exam")
+                                     : tr("\(promptCount) offene Fragen zu Prüfungen", "\(promptCount) open questions about exams"))
+                                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .schulpultCard(fill: accent.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(accent.opacity(0.35), lineWidth: 1))
+                    }.buttonStyle(.plain)
                 }
                 if shown.isEmpty {
                     Text(cards.isEmpty ? tr("Alle Startkarten sind ausgeblendet.", "All home cards are hidden.")
@@ -94,7 +124,7 @@ struct HomeView: View {
                 }
                 NavigationLink { HomeCardsEditor(language: language) } label: {
                     Label(tr("Startkarten anpassen", "Customize home cards"), systemImage: "slider.horizontal.3")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blue).frame(maxWidth: .infinity)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(accent).frame(maxWidth: .infinity)
                 }.padding(.vertical, 8)
             }
             .padding(.horizontal, Theme.pagePadding).padding(.vertical, 12)
@@ -114,7 +144,7 @@ struct HomeView: View {
     private var todaysLessons: [SchoolLesson] {
         let today = TimetableClock.dayNumber(Date())
         var seen = Set<String>()
-        let own = input.lessons.filter { $0.date == today && seen.insert("\($0.id)-\($0.startTime)").inserted }
+        let own = input.lessons.filter { $0.date == today && seen.insert("\($0.id)-\($0.startTime)-\($0.subject)").inserted }
         return DisplayOptions.merge(own, enabled: mergeDouble)
     }
 
@@ -132,15 +162,16 @@ struct HomeView: View {
             let following: SchoolLesson? = isNow ? held.first(where: { $0.startTime >= lesson.endTime }) : nil
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Circle().fill(Theme.success).frame(width: 10, height: 10)
+                    Circle().fill(isNow ? Color(red: 0x86 / 255, green: 0xEF / 255, blue: 0xAC / 255) : Color.white.opacity(0.8))
+                        .frame(width: 9, height: 9)
                     Text(isNow ? tr("JETZT", "NOW") : tr("ALS NÄCHSTES", "UP NEXT")).font(.subheadline.weight(.bold)).tracking(1.5)
                 }
                 Text(context.longName(lesson)).font(.system(size: 28, weight: .bold)).lineLimit(3).minimumScaleFactor(0.7)
                 let details = context.details(lesson)
-                if !details.isEmpty { Text(details).font(.title3).opacity(0.85) }
-                Text("\(Theme.clock(lesson.startTime))–\(Theme.clock(lesson.endTime))").font(.headline.monospacedDigit()).opacity(0.85)
+                if !details.isEmpty { Text(details).font(.title3).opacity(0.9) }
+                Text("\(Theme.clock(lesson.startTime))–\(Theme.clock(lesson.endTime))").font(.headline.monospacedDigit()).opacity(0.88)
                 if isNow {
-                    ProgressView(value: progress).tint(.white).background(Capsule().fill(Color.white.opacity(0.25))).scaleEffect(x: 1, y: 1.6)
+                    CapsuleProgressBar(value: progress, trackColor: Color.white.opacity(0.28), fillColor: .white, height: 7)
                         .padding(.vertical, 6)
                 }
                 HStack {
@@ -149,14 +180,14 @@ struct HomeView: View {
                     Spacer()
                     if let following {
                         Text(tr("Danach: ", "Then: ") + [following.subject, following.room].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.subheadline).opacity(0.85).lineLimit(1)
+                            .font(.subheadline).opacity(0.88).lineLimit(1)
                     }
                 }
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(22)
-            .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Theme.nowGradient))
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.nowGradient))
             .accessibilityElement(children: .combine)
         } else {
             infoCard(.now, lines)
@@ -174,8 +205,8 @@ struct HomeView: View {
                     Spacer()
                     Text(tr("\(lessons.count) Stunden", "\(lessons.count) lessons")).font(.subheadline).foregroundStyle(Theme.textTertiary)
                 }.padding(.bottom, 4)
-                ForEach(lessons, id: \.id) { lesson in
-                    LessonRow(lesson: lesson, context: context, current: lesson.startTime <= clock && clock < lesson.endTime,
+                ForEach(Array(lessons.enumerated()), id: \.offset) { _, lesson in
+                    LessonRow(lesson: lesson, context: context, current: lesson.startTime <= clock && clock < lesson.endTime && lesson.code != "cancelled",
                               past: lesson.endTime <= clock, plain: true)
                 }
             }.schulpultCard()
@@ -185,7 +216,7 @@ struct HomeView: View {
     private func infoCard(_ card: HomeCard, _ lines: [String]) -> some View {
         let content = VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                IconTile(symbol: card.symbol)
+                IconTile(symbol: card.symbol, color: Self.tileColor(for: card))
                 Text(card.title(language)).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
                 Spacer()
                 if card == .messages || Self.tab(for: card) != nil { Image(systemName: "chevron.right").foregroundStyle(Theme.textTertiary) }
@@ -198,11 +229,28 @@ struct HomeView: View {
         return Group {
             if card == .messages {
                 NavigationLink {
-                    UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username, keepOffline: keepOffline)
+                    UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username,
+                                      keepOffline: keepOffline, onUnreadChanged: onUnreadChanged)
                 } label: { content }.buttonStyle(.plain)
+            } else if card == .homework, let openTasks {
+                Button { openTasks(0) } label: { content }.buttonStyle(.plain)
+            } else if card == .exams, let openTasks {
+                Button { openTasks(1) } label: { content }.buttonStyle(.plain)
             } else if let tab = Self.tab(for: card) {
                 Button { openTab(tab) } label: { content }.buttonStyle(.plain)
             } else { content }
+        }
+    }
+
+    private static func tileColor(for card: HomeCard) -> Color {
+        switch card {
+        case .exams: return Theme.exam
+        case .homework: return Theme.homework
+        case .absences: return Theme.roomChange
+        case .changes: return Theme.substitution
+        case .eduvidual: return Theme.teal
+        case .holidays: return Theme.success
+        default: return Theme.accent
         }
     }
 
@@ -232,6 +280,7 @@ struct HomeView: View {
         }
         if let fresh = try? await client.untisMessages() {
             messages = UntisMessages.merge(fresh: fresh, previous: messages)
+            onUnreadChanged(UntisMessages.unreadCount(messages))
         }
     }
 }

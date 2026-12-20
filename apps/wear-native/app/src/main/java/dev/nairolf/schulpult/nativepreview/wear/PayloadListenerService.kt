@@ -7,7 +7,6 @@ import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
-import java.time.LocalDateTime
 
 /** Receives the native phone's DataMap, even when the activity is closed. */
 class PayloadListenerService : WearableListenerService() {
@@ -28,7 +27,13 @@ class PayloadListenerService : WearableListenerService() {
         /** Asks NodeClient whether a phone is connected and redraws the surfaces if that changed. */
         fun refreshLink(context: Context) {
             val app = context.applicationContext
-            Wearable.getNodeClient(app).connectedNodes.addOnSuccessListener { setLink(app, it.isNotEmpty()) }
+            try {
+                Wearable.getNodeClient(app).connectedNodes
+                    .addOnSuccessListener { setLink(app, it.isNotEmpty()) }
+                    .addOnFailureListener { /* Play services / Wearable API unavailable */ }
+            } catch (_: Exception) {
+                // Emulator or device without Wearable API.
+            }
         }
 
         fun setLink(context: Context, connected: Boolean) {

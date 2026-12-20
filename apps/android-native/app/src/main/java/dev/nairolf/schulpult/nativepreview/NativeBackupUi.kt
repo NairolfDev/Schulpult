@@ -40,19 +40,19 @@ internal fun BackupSection(stores: NativeProfileStores, english: Boolean, onImpo
             if (raw == null) { failed = true; message = t("Die Sicherung konnte nicht importiert werden.", "Could not import the backup.") } else import(raw)
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(t("Sicherung (Noten, Planer, Notizen)", "Backup (grades, planner, notes)"), style = MaterialTheme.typography.titleSmall)
-        Text(t("Exportiert alles, was nur auf diesem Gerät liegt, als Datei.", "Exports everything that lives only on this device as a file."), style = MaterialTheme.typography.bodySmall)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(t("Sicherung (Noten, Planer, Notizen)", "Backup (grades, planner, notes)"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+        Text(t("Exportiert alles, was nur auf diesem Gerät liegt, als Datei.", "Exports everything that lives only on this device as a file."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { export.launch("units-backup.json") }) { Text(t("Exportieren", "Export")) }
-            OutlinedButton(onClick = { pick.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text(t("Importieren", "Import")) }
+            SoftButton(t("Exportieren", "Export"), { export.launch("units-backup.json") })
+            SoftButton(t("Importieren", "Import"), { pick.launch(arrayOf("application/json", "text/plain", "*/*")) })
         }
         TextButton(onClick = { paste = "" }) { Text(t("Text einfügen", "Paste text")) }
-        if (message.isNotEmpty()) Text(message, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        if (message.isNotEmpty()) Banner(message, error = failed)
     }
     paste?.let { text ->
-        AlertDialog(onDismissRequest = { paste = null }, title = { Text(t("Sicherung importieren", "Import backup")) },
-            text = { OutlinedTextField(text, { paste = it }, Modifier.fillMaxWidth(), minLines = 6, maxLines = 10) },
+        SpDialog(onDismissRequest = { paste = null }, title = { Text(t("Sicherung importieren", "Import backup")) },
+            text = { OutlinedTextField(text, { paste = it }, Modifier.fillMaxWidth(), minLines = 6, maxLines = 10, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border)) },
             confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { paste = null; import(text) }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { paste = null }) { Text(t("Abbrechen", "Cancel")) } })
     }

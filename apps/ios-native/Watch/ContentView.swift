@@ -34,11 +34,15 @@ struct ContentView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 20)) { context in
-            if let payload = store.payload {
-                TimetableView(payload: payload, now: context.date)
-            } else {
-                EmptyStateView(strings: Strings(nil))
+            Group {
+                if let payload = store.payload {
+                    TimetableView(payload: payload, now: context.date)
+                } else {
+                    EmptyStateView(strings: Strings(nil))
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.ignoresSafeArea())
         }
     }
 }
@@ -63,6 +67,23 @@ struct EmptyStateView: View {
     }
 }
 
+struct WatchProgressBar: View {
+    let value: Double
+    let color: Color
+
+    var body: some View {
+        let clamped = min(max(value, 0), 1)
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.18))
+                Capsule().fill(color).frame(width: max(clamped > 0 ? 5 : 0, geo.size.width * clamped))
+            }
+        }
+        .frame(height: 5)
+        .accessibilityHidden(true)
+    }
+}
+
 struct TimetableView: View {
     let payload: WatchPayload
     let now: Date
@@ -72,10 +93,13 @@ struct TimetableView: View {
         let state = payload.state(at: now)
         let today = Calendar.current.startOfDay(for: now)
         let listed = listedDays(state: state)
+        let todayEntry = payload.days.first { Calendar.current.isDate($0.day, inSameDayAs: now) }
+        let hadLessonsToday = todayEntry.map { !$0.lessons.isEmpty } ?? false
+        let allCancelledToday = todayEntry.map { !$0.lessons.isEmpty && $0.allCancelled } ?? false
 
         ScrollView {
             VStack(spacing: 4) {
-                HeroCard(state: state, strings: strings, now: now)
+                HeroCard(state: state, strings: strings, now: now, allCancelledToday: allCancelledToday, hadLessonsToday: hadLessonsToday)
                 ForEach(listed) { day in
                     let lessons = Calendar.current.startOfDay(for: day.day) == today
                         ? day.lessons.filter { $0.end > now }
@@ -153,18 +177,20 @@ struct HeroCard: View {
     let state: WatchPayload.Now
     let strings: Strings
     let now: Date
+    var allCancelledToday = false
+    var hadLessonsToday = false
 
     var body: some View {
         let content = describe()
-        VStack(spacing: 2) {
+        VStack(spacing: 3) {
             Text(content.label)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1)
                 .foregroundStyle(content.color)
             Text(content.title)
-                .font(.system(size: 38, weight: .heavy))
+                .font(.system(size: 36, weight: .heavy))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
             if !content.detail.isEmpty {
                 Text(content.detail)
                     .font(.footnote)
@@ -172,8 +198,7 @@ struct HeroCard: View {
                     .lineLimit(1)
             }
             if let progress = content.progress {
-                ProgressView(value: progress)
-                    .tint(content.color)
+                WatchProgressBar(value: progress, color: content.color)
                     .padding(.top, 4)
             }
             if !content.timing.isEmpty {
@@ -183,10 +208,10 @@ struct HeroCard: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .padding(.horizontal, 10)
-        .background(RoundedRectangle(cornerRadius: 24).fill(Palette.card))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(content.color.opacity(0.45), lineWidth: 1.5))
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Palette.card))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(content.color.opacity(0.45), lineWidth: 1.5))
     }
 
     private struct Content {
@@ -200,7 +225,7 @@ struct HeroCard: View {
 
     private func describe() -> Content {
         if let current = state.current {
-            let left = Int((current.end.timeIntervalSince(now) / 60).rounded(.up))
+            let left = max(0, Int((current.end.timeIntervalSince(now) / 60).rounded(.up)))
             return Content(
                 label: strings.now, title: current.sub, detail: current.place,
                 timing: strings.minutesLeft(left), progress: current.progress(at: now),
@@ -209,13 +234,19 @@ struct HeroCard: View {
         }
         if let next = state.next {
             let sameDay = Calendar.current.isDate(next.start, inSameDayAs: now)
-            let minutes = Int((next.start.timeIntervalSince(now) / 60).rounded(.up))
+            let minutes = max(0, Int((next.start.timeIntervalSince(now) / 60).rounded(.up)))
             return Content(
                 label: sameDay ? strings.next : strings.dayLabel(next.start, now: now).uppercased(),
                 title: next.sub, detail: next.place,
                 timing: sameDay ? strings.inMinutes(minutes) : strings.startsAt(strings.time(next.start)),
                 color: Palette.color(for: next)
             )
+        }
+        if allCancelledToday {
+            return Content(label: strings.today.uppercased(), title: strings.allCancelled, color: Palette.cancelled)
+        }
+        if hadLessonsToday {
+            return Content(label: strings.today.uppercased(), title: strings.doneToday, color: Palette.ok)
         }
         return Content(label: strings.today.uppercased(), title: strings.noLessons)
     }
@@ -264,7 +295,9 @@ struct LessonRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 12).fill(current ? Palette.surfaceHigh : Palette.surface))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(current ? Palette.surfaceHigh : Palette.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .stroke(current ? color.opacity(0.6) : (lesson.isCancelled ? Palette.cancelled.opacity(0.45) : Color.clear), lineWidth: 1))
     }
 }
 

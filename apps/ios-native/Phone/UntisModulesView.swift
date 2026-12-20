@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct UntisModulesView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
     let client: SchoolClient
     let language: String
     var server = ""
@@ -13,6 +15,7 @@ struct UntisModulesView: View {
     @State private var plannerError: String?
     /// Fester Bereich (Aufgaben, Fehlzeiten); ohne Angabe wählt man per Umschalter.
     var fixed: UntisModule? = nil
+    var hideNavBar = false
     @State private var picked: UntisModule = .exams
     private var module: UntisModule { fixed ?? picked }
     @State private var items: [UntisModuleItem] = []
@@ -20,53 +23,102 @@ struct UntisModulesView: View {
     @State private var schoolCalendar = SchoolCalendar()
     @State private var error: String?
     @State private var loading = false
+    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     var body: some View {
-        List {
-            if fixed == nil { NavigationLink {
-                UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username, keepOffline: keepOffline)
-            } label: { Label(tr("Nachrichten", "Messages"), systemImage: "envelope") } }
-            if fixed == nil { Picker(tr("Bereich", "Section"), selection: $picked) {
-                ForEach(UntisModule.allCases) { Text($0.title(language)).tag($0) }
-            }.pickerStyle(.segmented) }
-            Text(module == .absences ? tr("Zeitraum: aktuelles Schuljahr", "Period: current school year") : tr("Zeitraum: sechs Monate vor bis sechs Monate nach heute", "Period: six months before to six months after today"))
-                .font(.caption).foregroundStyle(.secondary)
-            if let plannerError { Text(plannerError).font(.footnote).foregroundStyle(.red) }
-            if loading { ProgressView() }
-            else if let error { Text(error).foregroundStyle(.secondary) }
-            else if module == .absences { AbsenceYearView(entries: absenceEntries, school: schoolCalendar, schoolName: schoolName, username: username, language: language,
-                                                      report: { report in try await client.reportAbsence(report); await load() }) }
-            else if items.isEmpty { Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).foregroundStyle(.secondary) }
-            else {
-                ForEach(items) { item in
-                    HStack(alignment: .top, spacing: 12) {
-                        if module == .homeworks, item.rawID > 0 { homeworkCheck(item) }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title.isEmpty ? module.title(language) : item.title).font(.headline).foregroundStyle(Theme.textPrimary)
-                            if item.date > 0 {
-                                Text(formatted(item.date)).font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(module == .exams ? Theme.exam : Theme.homework)
-                            }
-                            ForEach(Array(item.details.enumerated()), id: \.offset) { _, detail in Text(detail).font(.subheadline).foregroundStyle(Theme.textSecondary) }
-                            if module == .exams, item.rawID > 0, item.date > 0 { studyPlanRow(item) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if fixed == .absences && hideNavBar {
+                    ScreenHeader(
+                        title: tr("Fehlzeiten", "Absences"),
+                        subtitle: tr("Aktuelles Schuljahr", "Current school year")
+                    )
+                } else if fixed == nil {
+                    NavigationLink {
+                        UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username, keepOffline: keepOffline)
+                    } label: {
+                        HStack(spacing: 12) {
+                            IconTile(symbol: "envelope", color: accent)
+                            Text(tr("Nachrichten", "Messages")).font(.headline).foregroundStyle(Theme.textPrimary)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                        }.schulpultCard(padding: 14)
+                    }.buttonStyle(.plain)
+                    Picker(tr("Bereich", "Section"), selection: $picked) {
+                        ForEach(UntisModule.allCases) { Text($0.title(language)).tag($0) }
+                    }.pickerStyle(.segmented)
+                }
+                if fixed != .absences {
+                    Text(tr("Zeitraum: sechs Monate vor bis sechs Monate nach heute", "Period: six months before to six months after today"))
+                        .font(.caption).foregroundStyle(Theme.textSecondary)
+                }
+                if let plannerError {
+                    Text(plannerError).font(.footnote).foregroundStyle(Theme.cancelled).schulpultCard(padding: 12)
+                }
+                if loading {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 32)
+                } else if let error {
+                    VStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle").font(.title2).foregroundStyle(Theme.substitution)
+                        Text(error).font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
+                        Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 20).schulpultCard()
+                } else if module == .absences {
+                    AbsenceYearView(entries: absenceEntries, school: schoolCalendar, schoolName: schoolName, username: username, language: language,
+                                    report: { report in try await client.reportAbsence(report); await load() })
+                } else if items.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: module == .exams ? "doc.text" : "checklist").font(.largeTitle).foregroundStyle(Theme.textTertiary)
+                        Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).font(.headline).foregroundStyle(Theme.textPrimary)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 32).schulpultCard()
+                } else {
+                    VStack(spacing: 10) {
+                        ForEach(items) { item in
+                            let tint = SubjectTint(item.subject.isEmpty ? item.title : item.subject)
+                            let itemAccent = module == .exams ? Theme.exam : Theme.homework
+                            HStack(alignment: .top, spacing: 12) {
+                                if module == .homeworks, item.rawID > 0 {
+                                    homeworkCheck(item)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 2).fill(item.subject.isEmpty ? itemAccent : tint.stripe).frame(width: 4, height: 42)
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.title.isEmpty ? module.title(language) : item.title)
+                                        .font(.headline).foregroundStyle(Theme.textPrimary)
+                                    if item.date > 0 {
+                                        Text(formatted(item.date))
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(itemAccent)
+                                            .padding(.horizontal, 8).padding(.vertical, 3)
+                                            .background(Capsule().fill(itemAccent.opacity(0.14)))
+                                    }
+                                    ForEach(Array(item.details.enumerated()), id: \.offset) { _, detail in
+                                        Text(detail).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                                    }
+                                    if module == .exams, item.rawID > 0, item.date > 0 { studyPlanRow(item) }
+                                }
+                                Spacer(minLength: 0)
+                            }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 14)
                         }
-                        Spacer(minLength: 0)
                     }
-                    .listRowBackground(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface)
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.border)).padding(.vertical, 4))
-                    .listRowSeparator(.hidden)
                 }
             }
+            .padding(Theme.pagePadding)
+            .frame(maxWidth: 900)
+            .frame(maxWidth: .infinity)
         }
-        .listStyle(.plain)
+        .canvasBackground()
+        .toolbar(hideNavBar ? .hidden : .automatic, for: .navigationBar)
         .navigationTitle(fixed.map { $0.title(language) } ?? tr("WebUntis", "WebUntis"))
         .task(id: module) { planner = (try? store.load(server: server, school: schoolName, username: username)) ?? PlannerData(); await load() }
         .refreshable { await load() }
     }
     private func homeworkCheck(_ item: UntisModuleItem) -> some View {
         let done = PlannerLogic.isHomeworkDone(planner, id: item.rawID, completedInUntis: item.completed)
-        return Button { savePlanner(PlannerLogic.settingHomework(planner, id: item.rawID, done: !done)) } label: {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Theme.success : Theme.textTertiary)
+        return Button { Haptics.tap(); savePlanner(PlannerLogic.settingHomework(planner, id: item.rawID, done: !done)) } label: {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.title3)
+                .foregroundStyle(done ? Theme.success : Theme.textTertiary)
         }
         .buttonStyle(.plain).disabled(item.completed)
         .accessibilityLabel(done ? tr("Als offen markieren", "Mark incomplete") : tr("Als erledigt markieren", "Mark complete"))
@@ -75,14 +127,17 @@ struct UntisModulesView: View {
         if PlannerLogic.hasStudyPlan(planner, examID: item.rawID) {
             Button(tr("Lernplan entfernen", "Remove study plan"), role: .destructive) {
                 savePlanner(PlannerLogic.removingStudyPlan(planner, examID: item.rawID))
-            }.font(.footnote).buttonStyle(.borderless)
+            }.font(.caption.weight(.semibold)).foregroundStyle(Theme.cancelled).buttonStyle(.plain).padding(.top, 2)
         } else if item.date >= Self.dateNumber(Date()) {
-            Button(tr("Lernplan erstellen", "Create study plan")) {
+            Button {
                 let tasks = PlannerLogic.studyPlan(examID: item.rawID, subject: item.subject.isEmpty ? item.title : item.subject,
                                                    text: item.details.first ?? "", examDate: item.date, today: Date(), language: language)
                 if tasks.isEmpty { plannerError = tr("Für einen Lernplan ist die Zeit zu knapp.", "Too little time left for a study plan.") }
                 else { var next = planner; next.todos.append(contentsOf: tasks); savePlanner(next) }
-            }.font(.footnote).buttonStyle(.borderless)
+            } label: {
+                Label(tr("Lernplan erstellen", "Create study plan"), systemImage: "calendar.badge.plus")
+                    .font(.caption.weight(.semibold)).foregroundStyle(accent)
+            }.buttonStyle(.plain).padding(.top, 2)
         }
     }
     private func savePlanner(_ next: PlannerData) {

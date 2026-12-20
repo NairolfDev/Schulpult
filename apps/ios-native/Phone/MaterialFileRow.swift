@@ -19,7 +19,7 @@ struct MaterialFileRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Button { Task { await open() } } label: {
                 HStack {
-                    Image(systemName: saved ? "arrow.down.circle.fill" : "doc").foregroundStyle(Color(red: 0.145, green: 0.388, blue: 0.922))
+                    Image(systemName: saved ? "arrow.down.circle.fill" : "doc").foregroundStyle(Theme.accent)
                     VStack(alignment: .leading) {
                         Text(file.name)
                         Text(file.size > 0 ? MaterialStore.format(file.size) : "").font(.caption).foregroundStyle(.secondary)

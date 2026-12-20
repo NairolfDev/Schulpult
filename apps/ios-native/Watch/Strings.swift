@@ -17,6 +17,8 @@ struct Strings {
     var today: String { de ? "Heute" : "Today" }
     var tomorrow: String { de ? "Morgen" : "Tomorrow" }
     var cancelled: String { de ? "Entfall" : "Cancelled" }
+    var allCancelled: String { de ? "Alles entfällt" : "All cancelled" }
+    var doneToday: String { de ? "Unterricht aus" : "Done for today" }
     var exam: String { de ? "Prüfung" : "Exam" }
     var noLessons: String { de ? "Keine Stunden" : "No lessons" }
     var absences: String { de ? "Fehlstunden" : "Absences" }

@@ -153,7 +153,7 @@ export function search(query: string, sources: SearchSources, today = 0, perKind
     [text, subject]);
   }
   for (const g of sources.grades)
-    add({ kind: "grade", title: [g.subject, g.title].filter(Boolean).join(" · "), target: { view: "planner" }, id: g.id },
+    add({ kind: "grade", title: [g.subject, g.title].filter(Boolean).join(" · "), target: { view: "grades" }, id: g.id },
       [g.title, g.subject, g.subjectLongName]);
 
   hits.sort((a, b) => b.score - a.score);

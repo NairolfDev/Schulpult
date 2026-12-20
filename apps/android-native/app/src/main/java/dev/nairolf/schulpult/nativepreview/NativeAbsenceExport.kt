@@ -96,23 +96,40 @@ internal fun NativeAbsenceExportDialog(entries: List<NativeAbsenceStats.Entry>, 
             stream.use { it.write(NativeAbsenceExport.csv(entries, calendar).toByteArray(Charsets.UTF_8)) }
         }.isFailure
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(t("Fehlzeiten exportieren", "Export absences")) }, text = {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(t("CSV enthält alle angezeigten Einträge des Schuljahres.", "CSV contains all entries for the displayed school year."))
-            OutlinedButton(onClick = { csvLauncher.launch("Fehlzeiten.csv") }) { Text(t("CSV speichern", "Save CSV")) }
-            if (csvError) Text(t("CSV konnte nicht gespeichert werden.", "Could not save CSV."), color = MaterialTheme.colorScheme.error)
-            Text(t("Entschuldigung drucken oder als PDF speichern", "Print excuse or save as PDF"), style = MaterialTheme.typography.titleSmall)
-            Row { FilterChip(!blank && selection.isEmpty(), { blank = false; selection = emptySet() }, { Text(t("Alle Tage", "All days")) }); Spacer(Modifier.width(6.dp)); FilterChip(blank, { blank = true; selection = emptySet() }, { Text(t("Leer", "Blank")) }) }
-            Text(t("Einzelne Tage wählen (auch bei mehrtägigen Einträgen)", "Pick single days (also within multi-day entries)"), style = MaterialTheme.typography.bodySmall)
-            entries.flatMap { NativeAbsenceStats.days(it, calendar) }.distinct().sortedDescending().forEach { day ->
-                FilterChip(!blank && day in selection, { blank = false; selection = if (day in selection) selection - day else selection + day }, { Text(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))) })
+    SpDialog(onDismissRequest = onDismiss, title = { Text(t("Fehlzeiten exportieren", "Export absences")) }, text = {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("CSV enthält alle angezeigten Einträge des Schuljahres.", "CSV contains all entries for the displayed school year."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+            SoftButton(t("CSV speichern", "Save CSV"), { csvLauncher.launch("Fehlzeiten.csv") })
+            if (csvError) Banner(t("CSV konnte nicht gespeichert werden.", "Could not save CSV."), error = true)
+            HorizontalDivider(color = sp.border)
+            Text(t("Entschuldigung drucken oder als PDF speichern", "Print excuse or save as PDF"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(t("Alle Tage", "All days"), !blank && selection.isEmpty(), { blank = false; selection = emptySet() })
+                Pill(t("Leer", "Blank"), blank, { blank = true; selection = emptySet() })
             }
-            OutlinedTextField(name, { name = it }, label = { Text(t("Name oder Initialen", "Name or initials")) })
-            OutlinedTextField(className, { className = it }, label = { Text(t("Klasse", "Class")) })
-            OutlinedTextField(school, { school = it }, label = { Text(t("Schule", "School")) })
-            OutlinedTextField(teacher, { teacher = it }, label = { Text(t("Klassenlehrkraft", "Class teacher")) })
-            OutlinedTextField(reason, { reason = it }, label = { Text(t("Grund (optional)", "Reason (optional)")) })
-            Row { Checkbox(selfAuthorized, { selfAuthorized = it }); Text(t("Eigenberechtigt", "Self-authorized")) }
+            val allDays = entries.flatMap { NativeAbsenceStats.days(it, calendar) }.distinct().sortedDescending()
+            if (allDays.isNotEmpty()) {
+                Text(t("Einzelne Tage wählen (auch bei mehrtägigen Einträgen)", "Pick single days (also within multi-day entries)"), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        allDays.chunked(3).forEach { chunk ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                chunk.forEach { day ->
+                                    Pill(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")), !blank && day in selection, {
+                                        blank = false; selection = if (day in selection) selection - day else selection + day
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            SpField(name, { name = it }, t("Name oder Initialen", "Name or initials"))
+            SpField(className, { className = it }, t("Klasse", "Class"))
+            SpField(school, { school = it }, t("Schule", "School"))
+            SpField(teacher, { teacher = it }, t("Klassenlehrkraft", "Class teacher"))
+            SpField(reason, { reason = it }, t("Grund (optional)", "Reason (optional)"))
+            SwitchRow(t("Eigenberechtigt", "Self-authorized"), checked = selfAuthorized) { selfAuthorized = it }
         }
     }, confirmButton = {
         TextButton(onClick = {

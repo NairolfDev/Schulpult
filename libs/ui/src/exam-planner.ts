@@ -121,16 +121,23 @@ const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad
     </section>
   `,
   styles: `
-    :host { display: block; color: var(--ink); margin-bottom: 0.8rem; }
-    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem; }
-    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-block: 0.5rem; }
-    .list { padding-left: 1.1rem; display: grid; gap: 0.6rem; }
-    input, button { font: inherit; color: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 0.4rem; background: var(--panel); }
-    input { width: 8rem; }
-    button { cursor: pointer; }
-    button.primary { border-color: #1d4ed8; background: #1d4ed8; color: #fff; }
-    button:disabled { opacity: 0.58; cursor: default; }
-    :is(input, button):focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+    :host { display: block; color: var(--ink); margin-bottom: 14px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 20px; }
+    h2 { margin: 0 0 12px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h3 { margin: 14px 0 8px; font-size: 15px; font-weight: 700; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 10px; padding: 12px; border-radius: 16px; background: var(--soft); }
+    .list { padding-left: 1.2rem; display: grid; gap: 10px; margin: 10px 0 0; }
+    li button { margin-top: 6px; }
+    input, button { font: inherit; color: inherit; }
+    input { width: 8rem; padding: 9px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); outline: none; }
+    button { padding: 8px 15px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 13px; font-weight: 650; cursor: pointer; }
+    button:hover:not(:disabled) { background: var(--soft); }
+    button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+    button.primary:hover:not(:disabled) { filter: brightness(0.94); background: var(--accent); }
+    button:disabled { opacity: 0.55; cursor: default; }
+    details { margin-top: 12px; }
+    summary { cursor: pointer; font-weight: 650; color: var(--muted); }
+    :is(input, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   `,
 })
 export class ExamPlanner {

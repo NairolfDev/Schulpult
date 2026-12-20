@@ -38,7 +38,6 @@ internal fun NativeHomeScreen(
     username: String, stand: String, questions: Int, busy: Boolean,
     onOpen: (String) -> Unit, onSearch: () -> Unit, onRefresh: () -> Unit, onQuestions: () -> Unit, onProfile: () -> Unit, onChanged: () -> Unit,
 ) {
-    val english = text.english
     var local by remember(cards) { mutableIntStateOf(0) }
     var customize by remember(cards) { mutableStateOf(false) }
     val order = remember(cards, local, revision) { cards.order() }
@@ -69,7 +68,8 @@ internal fun NativeHomeScreen(
                     when {
                         lines.isNotEmpty() -> lines.forEach { Text(it, color = sp.text1, style = MaterialTheme.typography.bodyMedium) }
                         id in listOf("news", "holidays", "messages") -> Text(text("Auf diesem Gerät noch nicht verfügbar.", "Not available on this device yet."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
-                        id in listOf("absences", "eduvidual") -> Unit
+                        id == "absences" -> Text(text("Öffne Fehlzeiten, um deinen aktuellen Stand zu laden.", "Open Absences to load your current status."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                        id == "eduvidual" -> Text(text("Öffne Eduvidual, um Kurse und Abgaben zu sehen.", "Open Eduvidual to view courses and deadlines."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                         else -> Text("–", color = sp.text2)
                     }
                 }
@@ -112,7 +112,7 @@ internal fun NativeHomeScreen(
             } else visible.forEach { card(it) }
         }
     }
-    if (customize) AlertDialog(onDismissRequest = { customize = false }, containerColor = sp.surface, title = { Text(text("Startkarten anpassen", "Customize home cards")) }, text = {
+    if (customize) SpDialog(onDismissRequest = { customize = false }, title = { Text(text("Startkarten anpassen", "Customize home cards")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             order.forEachIndexed { index, id ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -155,9 +155,10 @@ private fun NowCard(text: Copy, today: List<Lesson>, now: LocalDateTime) {
             val s = current.start / 100 * 60 + current.start % 100
             val e = current.end / 100 * 60 + current.end % 100
             val minute = now.hour * 60 + now.minute
-            LinearProgressIndicator({ ((minute - s).toFloat() / (e - s)).coerceIn(0f, 1f) }, Modifier.padding(top = 16.dp).fillMaxWidth().height(8.dp).clip(CircleShape), color = Color.White, trackColor = Color.White.copy(alpha = 0.3f), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {})
+            val progress = if (e > s) ((minute - s).toFloat() / (e - s)).coerceIn(0f, 1f) else 0f
+            LinearProgressIndicator({ progress }, Modifier.padding(top = 16.dp).fillMaxWidth().height(8.dp).clip(CircleShape), color = Color.White, trackColor = Color.White.copy(alpha = 0.3f), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {})
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(text("noch ${e - minute} min", "${e - minute} min left"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(text("noch ${(e - minute).coerceAtLeast(0)} min", "${(e - minute).coerceAtLeast(0)} min left"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Spacer(Modifier.weight(1f))
                 val after = active.firstOrNull { it.start >= current.end }
                 if (after != null) Text(text("Danach: ", "Next: ") + after.subject.ifBlank { after.longName } + (if (after.room.isNotBlank()) " · ${after.room}" else ""), color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.5f), textAlign = androidx.compose.ui.text.style.TextAlign.End)

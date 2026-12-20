@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Preview in the tile picker: a round tile with a heading, a large
-     subject line and two detail lines, in the watch app's colors. -->
+<!-- Preview in the tile picker: pure black AMOLED circle with a dark rounded
+     JETZT card, blue accent border/label, subject, room, end time and "Danach". -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="192dp"
     android:height="192dp"
@@ -10,18 +10,26 @@
         android:fillColor="#FF000000"
         android:pathData="M96,0a96,96 0,1 1,0 192a96,96 0,1 1,0 -192z" />
     <path
-        android:fillColor="#FF2563EB"
-        android:pathData="M78,50h36a3,3 0,0 1,0 6h-36a3,3 0,0 1,0 -6z" />
+        android:fillColor="#FF161A26"
+        android:strokeColor="#592563EB"
+        android:strokeWidth="1.5"
+        android:pathData="M48,40h96a22,22 0,0 1,22 22v68a22,22 0,0 1,-22 22h-96a22,22 0,0 1,-22 -22v-68a22,22 0,0 1,22 -22z" />
+    <path
+        android:fillColor="#FF93C5FD"
+        android:pathData="M78,56h36a3,3 0,0 1,0 6h-36a3,3 0,0 1,0 -6z" />
     <path
         android:fillColor="#FFF2F3F8"
-        android:pathData="M52,66h88a7,7 0,0 1,0 14h-88a7,7 0,0 1,0 -14z" />
+        android:pathData="M62,70h68a7,7 0,0 1,0 14h-68a7,7 0,0 1,0 -14z" />
     <path
         android:fillColor="#FFA2A8BA"
-        android:pathData="M64,90h64a4,4 0,0 1,0 8h-64a4,4 0,0 1,0 -8z" />
+        android:pathData="M66,92h60a3.5,3.5 0,0 1,0 7h-60a3.5,3.5 0,0 1,0 -7z" />
+    <path
+        android:fillColor="#FF6E7488"
+        android:pathData="M74,106h44a3,3 0,0 1,0 6h-44a3,3 0,0 1,0 -6z" />
     <path
         android:fillColor="#FFA2A8BA"
-        android:pathData="M82,114h28a3,3 0,0 1,0 6h-28a3,3 0,0 1,0 -6z" />
+        android:pathData="M80,122h32a2.5,2.5 0,0 1,0 5h-32a2.5,2.5 0,0 1,0 -5z" />
     <path
         android:fillColor="#FFF2F3F8"
-        android:pathData="M60,128h72a4,4 0,0 1,0 8h-72a4,4 0,0 1,0 -8z" />
+        android:pathData="M56,133h80a3.5,3.5 0,0 1,0 7h-80a3.5,3.5 0,0 1,0 -7z" />
 </vector>

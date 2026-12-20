@@ -95,9 +95,15 @@ private fun LessonTile(l: Lesson, now: LocalDateTime, hasNote: Boolean, compact:
 
 
 private fun weekNumber(week: LocalDate) = week.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
-private fun weekRange(week: LocalDate, end: LocalDate, locale: Locale): String {
-    val month = DateTimeFormatter.ofPattern("MMM", locale)
-    return if (week.month == end.month) "${week.dayOfMonth}.–${end.dayOfMonth}. ${end.format(month)}" else "${week.dayOfMonth}. ${week.format(month)} – ${end.dayOfMonth}. ${end.format(month)}"
+private fun weekRange(week: LocalDate, end: LocalDate, text: Copy): String {
+    val month = DateTimeFormatter.ofPattern("MMM", text.locale)
+    return if (text.english) {
+        if (week.month == end.month) "${week.dayOfMonth}–${end.dayOfMonth} ${end.format(month)}"
+        else "${week.dayOfMonth} ${week.format(month)} – ${end.dayOfMonth} ${end.format(month)}"
+    } else {
+        if (week.month == end.month) "${week.dayOfMonth}.–${end.dayOfMonth}. ${end.format(month)}"
+        else "${week.dayOfMonth}. ${week.format(month)} – ${end.dayOfMonth}. ${end.format(month)}"
+    }
 }
 
 @Composable
@@ -119,7 +125,7 @@ internal fun TimetableScreen(
     val end = week.plusDays((dayCount - 1).toLong())
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(text("Stundenplan", "Timetable"), "${text("KW", "CW")} ${weekNumber(week)} · ${weekRange(week, end, text.locale)}") {
+        ScreenHeader(text("Stundenplan", "Timetable"), "${text("KW", "CW")} ${weekNumber(week)} · ${weekRange(week, end, text)}") {
             IconButton({ onWeek(week.minusWeeks(1)) }, enabled = !busy) { Icon(Ico.back, text("Vorherige Woche", "Previous week")) }
             IconButton({ onWeek(week.plusWeeks(1)) }, enabled = !busy) { Icon(Ico.next, text("Nächste Woche", "Next week")) }
             if (wide) Row(Modifier.padding(horizontal = 6.dp).clip(CircleShape).background(sp.nested).padding(3.dp)) {
@@ -174,7 +180,7 @@ private fun DayHeaderCell(day: LocalDate, today: Boolean, text: Copy, modifier: 
 }
 
 @Composable
-private fun WeekGrid(text: Copy, dates: List<LocalDate>, lessons: List<Lesson>, now: LocalDateTime, wide: Boolean, hasNote: (Lesson) -> Boolean, onLesson: (Lesson) -> Unit, modifier: Modifier) {
+internal fun WeekGrid(text: Copy, dates: List<LocalDate>, lessons: List<Lesson>, now: LocalDateTime, wide: Boolean, hasNote: (Lesson) -> Boolean, onLesson: (Lesson) -> Unit, modifier: Modifier) {
     val rows = remember(lessons) { WeekLayout.rows(lessons) }
     val rowH = if (wide) 76f else 64f
     val gap = 8f

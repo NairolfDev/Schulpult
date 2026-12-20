@@ -66,11 +66,21 @@ internal object NativeMessages {
 }
 
 @Composable
-internal fun NativeMessagesScreen(repository: SchoolRepository, credentials: Credentials, online: Boolean, english: Boolean) {
+internal fun NativeMessagesScreen(
+    repository: SchoolRepository,
+    credentials: Credentials,
+    online: Boolean,
+    english: Boolean,
+    wide: Boolean = false,
+    refreshKey: Int = 0,
+    onUnreadChanged: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    fun t(de: String, en: String) = if (english) en else de
-    var items by remember(credentials) { mutableStateOf(ModuleSnapshots.load(context, "messages")?.optJSONArray("items")) }
+    val text = Copy(english)
+    fun t(de: String, en: String) = text(de, en)
+    var items by remember(credentials, refreshKey) { mutableStateOf(ModuleSnapshots.load(context, "messages")?.optJSONArray("items")) }
+    LaunchedEffect(credentials, refreshKey) { onUnreadChanged() }
     var open by remember { mutableStateOf<NativeMessages.Row?>(null) }
     var detail by remember { mutableStateOf<NativeMessages.Detail?>(null) }
     var offline by remember { mutableStateOf(false) }
@@ -91,43 +101,135 @@ internal fun NativeMessagesScreen(repository: SchoolRepository, credentials: Cre
                 val updated = NativeMessages.markRead(current, row.id)
                 items = updated
                 ModuleSnapshots.save(context, credentials, mapOf("messages" to updated))
+                onUnreadChanged()
             }
             loading = false
         }
     }
-    val current = open
-    if (current != null) {
-        BackHandlerCompat { open = null }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { open = null }) { Text(t("Zurück", "Back")) }
-            Text(current.subject.ifBlank { t("Ohne Betreff", "No subject") }, style = MaterialTheme.typography.headlineSmall)
-            Text(listOf(current.sender, current.sent.take(16).replace('T', ' ')).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            val shown = detail
-            Text(shown?.body ?: current.preview)
-            if (offline) Text(t("Nur Vorschau. Der volle Text ist offline nicht verfügbar.", "Preview only. The full text is not available offline."), style = MaterialTheme.typography.bodySmall)
-            if (shown != null && shown.attachments.isNotEmpty()) {
-                Text(t("Anhänge", "Attachments"), style = MaterialTheme.typography.titleSmall)
-                shown.attachments.forEach { Text(it) }
-            }
-            if (!loading && (offline || shown?.attachments?.isNotEmpty() == true)) TextButton(onClick = { openWeb() }) { Text(t("In WebUntis öffnen", "Open in WebUntis")) }
-        }
-        return
-    }
     val rows = remember(items) { NativeMessages.rows(items) }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text(t("Nachrichten", "Messages"), style = MaterialTheme.typography.headlineSmall)
-        if (rows.isEmpty()) Text(t("Keine Nachrichten gespeichert. Aktualisiere die Daten online.", "No messages saved. Refresh while online."))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(rows, key = { it.id }) { row ->
-                Card(Modifier.fillMaxWidth().clickable { show(row) }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(row.subject.ifBlank { row.sender }, fontWeight = if (row.unread) FontWeight.Bold else FontWeight.Normal)
-                        Text(listOf(row.sender, row.sent.take(10)).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                        if (row.preview.isNotBlank()) Text(row.preview.take(120), style = MaterialTheme.typography.bodySmall)
+    val unreadCount = rows.count { it.unread }
+    val current = open
+
+    @Composable
+    fun detailPane(row: NativeMessages.Row, showBack: Boolean) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (showBack) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton(onClick = { open = null }) {
+                        Icon(Ico.back, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(t("Zurück", "Back"))
                     }
                 }
             }
+            SpCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IconBadge(Ico.messages, sp.accent, 42.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(row.subject.ifBlank { t("Ohne Betreff", "No subject") }, style = MaterialTheme.typography.titleLarge, color = sp.text1)
+                        val meta = listOf(row.sender, row.sent.take(16).replace('T', ' ')).filter(String::isNotBlank).joinToString(" · ")
+                        if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                    }
+                }
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp), color = sp.accent, trackColor = sp.nested)
+                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = sp.border)
+                val shown = detail
+                Text(shown?.body ?: row.preview.ifBlank { t("Kein Text verfügbar.", "No message body available.") }, style = MaterialTheme.typography.bodyLarge, color = sp.text1)
+                if (offline && !loading) {
+                    Spacer(Modifier.height(12.dp))
+                    Banner(t("Nur Vorschau. Der volle Text ist offline nicht verfügbar.", "Preview only. The full text is not available offline."))
+                }
+                if (shown != null && shown.attachments.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(t("Anhänge", "Attachments"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        shown.attachments.forEach { name ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Ico.file, null, Modifier.size(18.dp), tint = sp.accent)
+                                Text(name, style = MaterialTheme.typography.bodyMedium, color = sp.text1)
+                            }
+                        }
+                    }
+                }
+                if (!loading && (offline || shown?.attachments?.isNotEmpty() == true)) {
+                    Spacer(Modifier.height(12.dp))
+                    SoftButton(t("In WebUntis öffnen", "Open in WebUntis"), { openWeb() })
+                }
+            }
+        }
+    }
+
+    if (current != null && !wide) {
+        BackHandlerCompat { open = null }
+        detailPane(current, showBack = true)
+        return
+    }
+
+    val subtitle = when (unreadCount) {
+        0 -> t("Alles gelesen", "All read")
+        1 -> t("1 ungelesen", "1 unread")
+        else -> t("$unreadCount ungelesen", "$unreadCount unread")
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(t("Nachrichten", "Messages"), subtitle)
+        val listPane: @Composable (Modifier) -> Unit = { mod ->
+            if (rows.isEmpty()) {
+                Box(mod.padding(horizontal = 16.dp)) {
+                    EmptyStateCard(Ico.messages, t("Keine Nachrichten", "No messages"), t("Aktualisiere die Daten online, um deinen Posteingang zu laden.", "Refresh while online to load your inbox."))
+                }
+            } else {
+                LazyColumn(mod, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(rows, key = { it.id }) { row ->
+                        val selected = wide && current?.id == row.id
+                        SpCard(
+                            Modifier.fillMaxWidth(),
+                            onClick = { show(row) },
+                            color = if (selected) sp.accent.copy(alpha = 0.08f) else sp.surface,
+                            border = if (selected) sp.accent else sp.border,
+                        ) {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(Modifier.padding(top = 6.dp).size(10.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                    if (row.unread) Surface(Modifier.size(9.dp), shape = androidx.compose.foundation.shape.CircleShape, color = sp.accent) {}
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            row.subject.ifBlank { row.sender.ifBlank { t("Ohne Betreff", "No subject") } },
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = if (row.unread) FontWeight.Bold else FontWeight.Medium,
+                                            color = sp.text1,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        )
+                                        if (row.sent.length >= 10) Text(row.sent.take(10), style = MaterialTheme.typography.labelSmall, color = sp.text3)
+                                    }
+                                    if (row.sender.isNotBlank()) Text(row.sender, style = MaterialTheme.typography.bodySmall, color = if (row.unread) sp.accent else sp.text2, fontWeight = if (row.unread) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (row.preview.isNotBlank()) Text(row.preview.take(140), style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                }
+                                Icon(Ico.next, null, Modifier.padding(top = 10.dp).size(18.dp), tint = sp.text3)
+                            }
+                        }
+                    }
+                    item { Spacer(Modifier.height(16.dp)) }
+                }
+            }
+        }
+        if (wide) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                listPane(Modifier.width(380.dp).fillMaxHeight())
+                VerticalDivider(color = sp.border)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (current != null) detailPane(current, showBack = false)
+                    else Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        EmptyStateCard(Ico.messages, t("Nachricht auswählen", "Select a message"), t("Wähle links eine Nachricht aus, um sie zu lesen.", "Select a message on the left to read it."))
+                    }
+                }
+            }
+        } else {
+            listPane(Modifier.weight(1f).fillMaxWidth())
         }
     }
 }

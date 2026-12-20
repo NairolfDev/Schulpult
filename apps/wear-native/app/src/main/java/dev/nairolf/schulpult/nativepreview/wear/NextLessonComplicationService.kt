@@ -55,13 +55,13 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
             )
             from = until
         }
-        // After the last boundary: whatever holds then (usually "free").
+        // After the last boundary: whatever holds then (usually "done for today").
         val after = build(type, payload, payload.at(from), from)
         listener.onComplicationDataTimeline(ComplicationDataTimeline(after, entries))
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? {
-        val texts = WearTexts("de")
+        val texts = WearTexts("")
         return when (type) {
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
                 plain("AM"), plain("AM · R204"),
@@ -91,7 +91,8 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
                     CountDownTimeReference(Instant.ofEpochMilli(current.end)),
                 ).setMinimumTimeUnit(TimeUnit.MINUTES).build()
                 shortTitle = current.subject.ifEmpty { current.label }
-                longText = listOf(current.label, current.room).filter { it.isNotEmpty() }.joinToString(" · ")
+                longText = listOf(current.subject.ifEmpty { current.label }, current.room)
+                    .filter { it.isNotEmpty() }.joinToString(" · ")
                 longTitle = texts.until(end)
                 description = "${texts.now}: $longText, ${texts.until(end)}"
             }
@@ -99,8 +100,11 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
                 val start = payload!!.time(next.start)
                 val today = payload.isToday(next.start, time)
                 shortText = plain(next.subject.ifEmpty { next.label })
-                shortTitle = next.room.ifEmpty { if (today) start else "" }
-                longText = listOf(next.label, next.room).filter { it.isNotEmpty() }.joinToString(" · ")
+                shortTitle = next.room.ifEmpty {
+                    if (today) start else payload.texts.dayLabel(payload.day(next.start), payload.day(time))
+                }
+                longText = listOf(next.subject.ifEmpty { next.label }, next.room)
+                    .filter { it.isNotEmpty() }.joinToString(" · ")
                 longTitle = if (today) texts.from(start)
                 else "${texts.dayLabel(payload.day(next.start), payload.day(time))} · $start"
                 description = "${texts.next}: $longText, $longTitle"
@@ -109,13 +113,18 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
                 if (type != ComplicationType.SHORT_TEXT && type != ComplicationType.LONG_TEXT) {
                     return NoDataComplicationData()
                 }
-                shortText = plain(texts.free)
+                val unavailable = payload == null || payload.transferOff || payload.isCleared
+                shortText = plain(
+                    when {
+                        unavailable -> "—"
+                        payload.allCancelledToday(time) -> texts.cancelled
+                        else -> texts.free
+                    },
+                )
                 shortTitle = "Schulpult"
                 longText = when {
                     payload == null -> texts.openPhone
-                    payload.transferOff -> texts.transferOff
-                    payload.isCleared -> texts.openPhone
-                    else -> texts.noLessons
+                    else -> payload.emptyDayMessage(time)
                 }
                 longTitle = "Schulpult"
                 description = longText
@@ -124,9 +133,14 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
         val status = payload?.status(time, WearPayload.phoneConnected(this))
         // Transfer off and cleared are already the main text; only saved/offline data gets a badge.
         val badge = status?.takeIf { it == WearStatus.STALE || it == WearStatus.PHONE_OFFLINE }?.let(texts::badge)
+        val combinedLongTitle = when {
+            badge == null -> longTitle
+            current != null || next != null -> "$longTitle · $badge"
+            else -> badge
+        }
         return when (type) {
-            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(plain(longText), plain(description))
-                .setTitle(plain(badge ?: longTitle))
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(plain(longText), plain(if (badge != null) "$description, $badge" else description))
+                .setTitle(plain(combinedLongTitle))
                 .setMonochromaticImage(icon())
                 .setTapAction(tap)
                 .build()

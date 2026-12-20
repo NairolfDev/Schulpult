@@ -49,7 +49,7 @@ internal fun spColors(dark: Boolean, amoled: Boolean, accentKey: String): SpColo
         if (amoled) Color.Black else Color(0xFF0B0D14), if (amoled) Color(0xFF0A0B10) else Color(0xFF141722),
         if (amoled) Color(0xFF15171F) else Color(0xFF1C2030), if (amoled) Color(0xFF22252F) else Color(0xFF272C3D),
         Color(0xFFF2F3F8), Color(0xFFA2A8BA), Color(0xFF6E7488),
-        accent, Color(0xFF0B0D14), Color(0xFFF87171), Color(0xFFFB923C), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFFACC15), Color(0xFF38BDF8), Color(0xFF4ADE80), true,
+        accent, if (amoled) Color.Black else Color(0xFF0B0D14), Color(0xFFF87171), Color(0xFFFB923C), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFFFACC15), Color(0xFF38BDF8), Color(0xFF4ADE80), true,
     )
 }
 

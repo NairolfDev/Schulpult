@@ -282,6 +282,127 @@ async fn week(start: i64, end: i64, state: tauri::State<'_, SchoolState>) -> Res
         json!({"lessons": webuntis::normalize_timetable(&timetable), "exams": exams, "homeworks": homeworks, "unavailable": unavailable}),
     )
 }
+fn normalize_master_entities(value: &Value, entity_type: i64) -> Vec<Value> {
+    let list = value
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let mut items: Vec<Value> = list
+        .iter()
+        .filter(|x| x.is_object())
+        .filter_map(|x| {
+            let id = x.get("id").and_then(Value::as_i64).unwrap_or(0);
+            let name = x
+                .get("name")
+                .or_else(|| x.get("longName"))
+                .or_else(|| x.get("longname"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if id == 0 || name.is_empty() {
+                return None;
+            }
+            let long_name = x
+                .get("longName")
+                .or_else(|| x.get("longname"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let mut obj = json!({"id": id, "name": name, "type": entity_type});
+            if !long_name.is_empty() && long_name != name {
+                obj["longName"] = json!(long_name);
+            }
+            Some(obj)
+        })
+        .collect();
+    items.sort_by(|a, b| {
+        a.get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_lowercase()
+            .cmp(
+                &b.get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_lowercase(),
+            )
+    });
+    items
+}
+fn normalize_timegrid(value: &Value) -> Vec<Value> {
+    let mut slots = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for entry in value.as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        let units = entry
+            .get("timeUnits")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_else(|| std::slice::from_ref(entry));
+        for unit in units {
+            let start = unit.get("startTime").and_then(Value::as_i64).unwrap_or(0);
+            let end = unit.get("endTime").and_then(Value::as_i64).unwrap_or(0);
+            if end > start && seen.insert((start, end)) {
+                let mut obj = json!({"startTime": start, "endTime": end});
+                if let Some(name) = unit.get("name").and_then(Value::as_str) {
+                    if !name.trim().is_empty() {
+                        obj["name"] = json!(name.trim());
+                    }
+                }
+                slots.push(obj);
+            }
+        }
+    }
+    slots.sort_by_key(|s| s.get("startTime").and_then(Value::as_i64).unwrap_or(0));
+    slots
+}
+fn master_part(result: Result<Value, webuntis::Error>) -> Result<Value, String> {
+    match result {
+        Ok(data) => Ok(data),
+        Err(
+            webuntis::Error::Permission
+            | webuntis::Error::NotAvailable
+            | webuntis::Error::InvalidResponse
+            | webuntis::Error::Api(_),
+        ) => Ok(json!([])),
+        Err(error) => Err(safe_error(error)),
+    }
+}
+#[tauri::command]
+async fn master_data(state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let rooms = master_part(client.rooms().await)?;
+    let teachers = master_part(client.teachers().await)?;
+    let classes = master_part(client.classes().await)?;
+    let subjects = master_part(client.subjects().await)?;
+    let timegrid = master_part(client.timegrid().await)?;
+    Ok(json!({
+        "rooms": normalize_master_entities(&rooms, 4),
+        "teachers": normalize_master_entities(&teachers, 2),
+        "classes": normalize_master_entities(&classes, 1),
+        "subjects": normalize_master_entities(&subjects, 3),
+        "timegrid": normalize_timegrid(&timegrid),
+    }))
+}
+#[tauri::command]
+async fn timetable_for(
+    element_type: i64,
+    element_id: i64,
+    start: i64,
+    end: i64,
+    state: tauri::State<'_, SchoolState>,
+) -> Result<Value, String> {
+    if !(1..=4).contains(&element_type) || element_id <= 0 || start > end {
+        return Err("Ungültige Anfrage.".into());
+    }
+    let mut guard = state.untis.lock().await;
+    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let data = client
+        .timetable(element_id, element_type, start, end)
+        .await
+        .map_err(safe_error)?;
+    Ok(json!(webuntis::normalize_timetable(&data)))
+}
 /// A planner part the school does not allow stays `null`; login and network errors still fail.
 fn planner_part(result: Result<Value, webuntis::Error>) -> Result<Value, String> {
     match result {
@@ -1515,12 +1636,13 @@ const MENU: &[(&str, &str, &str, &str, &str, &str)] = &[
     ("Gehen zu", "Go to", "week:1", "Woche vor", "Next week", "CmdOrCtrl+]"),
     ("Gehen zu", "Go to", "go:home", "Startseite", "Home", "CmdOrCtrl+1"),
     ("Gehen zu", "Go to", "go:timetable", "Stundenplan", "Timetable", "CmdOrCtrl+2"),
-    ("Gehen zu", "Go to", "go:exams", "Prüfungen", "Exams", "CmdOrCtrl+3"),
-    ("Gehen zu", "Go to", "go:homeworks", "Hausübungen", "Homework", "CmdOrCtrl+4"),
-    ("Gehen zu", "Go to", "go:planner", "Planer und Noten", "Planner and grades", "CmdOrCtrl+5"),
-    ("Gehen zu", "Go to", "go:absences", "Fehlzeiten", "Absences", "CmdOrCtrl+6"),
-    ("Gehen zu", "Go to", "go:messages", "Mitteilungen", "Messages", "CmdOrCtrl+7"),
-    ("Gehen zu", "Go to", "go:eduvidual", "Eduvidual", "Eduvidual", "CmdOrCtrl+8"),
+    ("Gehen zu", "Go to", "go:homeworks", "Aufgaben", "Tasks", "CmdOrCtrl+3"),
+    ("Gehen zu", "Go to", "go:grades", "Noten", "Grades", "CmdOrCtrl+4"),
+    ("Gehen zu", "Go to", "go:absences", "Fehlzeiten", "Absences", "CmdOrCtrl+5"),
+    ("Gehen zu", "Go to", "go:search", "Suche & Räume", "Search & rooms", "CmdOrCtrl+6"),
+    ("Gehen zu", "Go to", "go:planner", "Planer", "Planner", "CmdOrCtrl+7"),
+    ("Gehen zu", "Go to", "go:messages", "Mitteilungen", "Messages", "CmdOrCtrl+8"),
+    ("Gehen zu", "Go to", "go:eduvidual", "Eduvidual", "Eduvidual", "CmdOrCtrl+9"),
     ("Hilfe", "Help", "shortcuts", "Tastenkürzel", "Keyboard shortcuts", ""),
     ("Hilfe", "Help", "check-update", "Nach Updates suchen", "Check for updates", ""),
 ];
@@ -1684,7 +1806,7 @@ fn main() {
             let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png"))?;
             TrayIconBuilder::new()
                 .icon(icon)
-                .tooltip("Schulpult Preview")
+                .tooltip("Schulpult")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => {
@@ -1712,6 +1834,8 @@ fn main() {
             profile_id,
             disconnect,
             week,
+            master_data,
+            timetable_for,
             absence_context,
             planner_data,
             absences,
@@ -1966,5 +2090,30 @@ mod tests {
                 }]
             })]
         );
+    }
+
+    #[test]
+    fn master_entities_and_timegrid_are_normalized() {
+        let rooms = json!([
+            {"id": 2, "name": "B201", "longName": "Labor 2"},
+            {"id": 1, "name": "A101", "longName": "A101"},
+            {"id": 0, "name": "bad"}
+        ]);
+        let normalized = normalize_master_entities(&rooms, 4);
+        assert_eq!(normalized.len(), 2);
+        assert_eq!(normalized[0], json!({"id": 1, "name": "A101", "type": 4}));
+        assert_eq!(normalized[1], json!({"id": 2, "name": "B201", "longName": "Labor 2", "type": 4}));
+
+        let grid = json!([{"timeUnits": [
+            {"name": "2", "startTime": 855, "endTime": 945},
+            {"name": "1", "startTime": 800, "endTime": 850},
+            {"name": "1", "startTime": 800, "endTime": 850},
+            {"name": "bad", "startTime": 900, "endTime": 800}
+        ]}]);
+        let slots = normalize_timegrid(&grid);
+        assert_eq!(slots, vec![
+            json!({"name": "1", "startTime": 800, "endTime": 850}),
+            json!({"name": "2", "startTime": 855, "endTime": 945}),
+        ]);
     }
 }

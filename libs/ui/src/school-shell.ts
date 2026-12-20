@@ -37,7 +37,9 @@ import {
   type GridLayout,
 } from "./shell-model";
 import { ExamPlanner } from "./exam-planner";
-import { importChanges } from "./grade-import";
+import { GradesView } from "./grades-view";
+import { SearchRoomsView } from "./search-rooms-view";
+import { importChanges, pendingPrompts } from "./grade-import";
 import type { PromptLesson } from "./grade-import";
 import { PersonalWorkspace } from "./personal-workspace";
 import { ProfileRegistry, type KnownProfile } from "./profile-registry";
@@ -124,7 +126,9 @@ type View =
   | "timetable"
   | "exams"
   | "homeworks"
+  | "grades"
   | "planner"
+  | "search"
   | "absences"
   | "messages"
   | "eduvidual"
@@ -137,9 +141,10 @@ const words = {
     timetable: "Stundenplan",
     exams: "Prüfungen",
     homeworks: "Hausübungen",
-    planner: "Planer und Noten",
+    grades: "Noten",
+    planner: "Planer",
     plannerHint:
-      "Eigene Aufgaben, Noten und private Notizen für dieses Schulprofil.",
+      "Eigene Aufgaben, Lernplan und private Notizen für dieses Schulprofil.",
     plannerUnavailable:
       "Die lokalen Profildaten konnten nicht geöffnet werden.",
     completedHomework: "Hausübung erledigt",
@@ -571,9 +576,10 @@ const words = {
     timetable: "Timetable",
     exams: "Exams",
     homeworks: "Homework",
-    planner: "Planner and grades",
+    grades: "Grades",
+    planner: "Planner",
     plannerHint:
-      "Personal tasks, grades and private notes for this school profile.",
+      "Personal tasks, study plan and private notes for this school profile.",
     plannerUnavailable: "Could not open this school's local profile data.",
     completedHomework: "Homework completed",
     lessonNote: "Lesson note",
@@ -1002,7 +1008,7 @@ const words = {
 @Component({
   selector: "school-shell",
   standalone: true,
-  imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel, ExamPlanner],
+  imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel, ExamPlanner, GradesView, SearchRoomsView],
   host: {
     "(document:keydown)": "onKey($event)",
     "(window:schulpult-command)": "onCommand($any($event).detail)",
@@ -1012,7 +1018,7 @@ const words = {
   styleUrl: "./school-shell.css",
 })
 export class SchoolShell {
-  private readonly gateway: SchoolGateway = inject(SCHOOL_GATEWAY);
+  readonly gateway: SchoolGateway = inject(SCHOOL_GATEWAY);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly document = inject(DOCUMENT);
   private readonly syncClient = inject(SETTINGS_SYNC);
@@ -1034,7 +1040,9 @@ export class SchoolShell {
     "timetable",
     "exams",
     "homeworks",
+    "grades",
     "planner",
+    "search",
     "absences",
     "messages",
     "eduvidual",
@@ -1045,7 +1053,9 @@ export class SchoolShell {
     timetable: "▦",
     exams: "◷",
     homeworks: "☑",
+    grades: "◎",
     planner: "▤",
+    search: "⌕",
     absences: "◴",
     messages: "✉",
     eduvidual: "▤",
@@ -1605,9 +1615,12 @@ export class SchoolShell {
       !!target &&
       (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
         target.isContentEditable);
-    if (event.key === "Escape" && this.searchOpen) {
-      this.closeSearch();
-      return;
+    if (event.key === "Escape") {
+      if (this.lessonNoteEditor) { this.lessonNoteEditor = undefined; event.preventDefault(); return; }
+      if (this.lessonDetail) { this.lessonDetail = undefined; event.preventDefault(); return; }
+      if (this.messageDetail) { this.messageDetail = undefined; event.preventDefault(); return; }
+      if (this.searchOpen) { this.closeSearch(); event.preventDefault(); return; }
+      if (this.moreOpen) { this.moreOpen = false; event.preventDefault(); return; }
     }
     const command = shortcutFor({ ...event, typing }, this.visibleViews);
     if (command && this.runCommand(command)) event.preventDefault();
@@ -1774,12 +1787,11 @@ export class SchoolShell {
       : this.days;
   }
   isPastLesson(lesson: Lesson): boolean {
-    const today = this.stamp(new Date());
-    const now = new Date();
+    const today = this.stamp(this.nowDate);
     return (
       lesson.date < today ||
       (lesson.date === today &&
-        lesson.endTime <= now.getHours() * 100 + now.getMinutes())
+        lesson.endTime <= this.nowDate.getHours() * 100 + this.nowDate.getMinutes())
     );
   }
   get currentItems(): SchoolItem[] {
@@ -1826,7 +1838,7 @@ export class SchoolShell {
     );
   }
   isToday(date: Date) {
-    return this.stamp(date) === this.stamp(new Date());
+    return this.stamp(date) === this.stamp(this.nowDate);
   }
   lessonsFor(date: Date): Lesson[] {
     const key = this.stamp(date);
@@ -1987,13 +1999,53 @@ export class SchoolShell {
     return shellWords[this.language];
   }
   /** Sidebar (wide screens). */
-  readonly sidebarViews: View[] = ["home", "timetable", "homeworks", "exams", "planner", "absences", "messages", "eduvidual"];
+  readonly sidebarViews: View[] = ["home", "timetable", "homeworks", "grades", "absences", "search", "planner", "messages", "eduvidual"];
   /** What the "More" sheet of the bottom bar lists. */
-  readonly moreViews: View[] = ["exams", "absences", "messages", "eduvidual", "settings"];
+  readonly moreViews: View[] = ["search", "absences", "messages", "planner", "eduvidual", "settings"];
+  readonly accentSwatches: { key: SyncSettings["accentColor"]; color: string; labelKey: "system" | "blue" | "teal" | "green" | "orange" | "pink" }[] = [
+    { key: "blue", color: "#2563EB", labelKey: "blue" },
+    { key: "teal", color: "#0D9488", labelKey: "teal" },
+    { key: "green", color: "#16A34A", labelKey: "green" },
+    { key: "orange", color: "#EA580C", labelKey: "orange" },
+    { key: "pink", color: "#DB2777", labelKey: "pink" },
+    { key: "system", color: "#64748B", labelKey: "system" },
+  ];
+  get themeChoice(): "system" | "light" | "dark" | "amoled" {
+    if (this.preferences.themeMode === "dark" && this.preferences.amoledDark) return "amoled";
+    return this.preferences.themeMode;
+  }
+  setThemeChoice(choice: "system" | "light" | "dark" | "amoled"): void {
+    if (choice === "amoled") {
+      this.applyPreferences({ ...this.preferences, themeMode: "dark", amoledDark: true });
+    } else if (choice === "dark") {
+      this.applyPreferences({ ...this.preferences, themeMode: "dark", amoledDark: false });
+    } else {
+      this.applyPreferences({ ...this.preferences, themeMode: choice });
+    }
+    void this.syncSettings();
+  }
+  reportFormOpen = false;
+  excuseFormOpen = false;
+  messageDetail?: SchoolItem;
+  openMessage(item: SchoolItem): void {
+    this.messageDetail = item;
+  }
+  messagePreview(item: SchoolItem): string {
+    return this.eduText(item.description);
+  }
+  get openTodosCount(): number {
+    return this.workspace?.todos().filter((t) => !t.done).length ?? 0;
+  }
+  get pendingExamPromptsCount(): number {
+    if (!this.workspace) return 0;
+    return pendingPrompts(this.workspace.grades(), this.plannerLessons, this.nowDate).length;
+  }
+  /** Non-zero when a grade/todo changes inside GradesView/PersonalPanel/ExamPlanner. */
+  workspaceRevision = 0;
   moreOpen = false;
   legendOpen = false;
   nowDate = new Date();
-  onboardStep: "welcome" | "school" | "login" | "edu" | "account" | null = "welcome";
+  onboardStep: "welcome" | "school" | "login" | "edu" | "account" | "done" | null = "welcome";
   manualSchool = false;
   schoolQuery = "";
   schoolHits: SchoolHit[] = [];
@@ -2003,14 +2055,14 @@ export class SchoolShell {
   private schoolRun = 0;
   private readonly onboardedKey = "schulpult-native.onboarded.v1";
 
-  /** Normalised step: before sign-in only welcome/school/login exist, afterwards only edu/account. */
-  get obStep(): "welcome" | "school" | "login" | "edu" | "account" | null {
+  /** Normalised step: before sign-in only welcome/school/login exist, afterwards edu/account/done. */
+  get obStep(): "welcome" | "school" | "login" | "edu" | "account" | "done" | null {
     const step = this.onboardStep;
-    if (this.inApp) return step === "edu" || step === "account" ? step : null;
+    if (this.inApp) return step === "edu" || step === "account" || step === "done" ? step : null;
     return step === "school" || step === "login" ? step : "welcome";
   }
   get obNumber(): number {
-    return { welcome: 0, school: 1, login: 2, edu: 3, account: 4 }[this.obStep ?? "welcome"];
+    return { welcome: 1, school: 2, login: 3, edu: 4, account: 5, done: 6 }[this.obStep ?? "welcome"];
   }
   get canSearchSchools(): boolean {
     return !!this.gateway.searchSchools;
@@ -2055,14 +2107,15 @@ export class SchoolShell {
   get schoolChosen(): boolean {
     return !!this.login.server && !!this.login.school;
   }
-  /** After sign-in: first run offers the optional Eduvidual and account steps. */
+  /** After sign-in: first run offers the optional Eduvidual, account, and done steps. */
   private afterSignIn(): void {
     const seen = this.localStorage()?.getItem(this.onboardedKey) === "1";
     this.onboardStep = seen ? null : this.eduLoaded ? "account" : "edu";
-    if (this.onboardStep === "account" && this.syncConnected) this.finishOnboarding();
+    if (this.onboardStep === "account" && this.syncConnected) this.onboardStep = "done";
   }
   nextOnboarding(): void {
-    if (this.onboardStep === "edu" && !this.syncConnected) this.onboardStep = "account";
+    if (this.onboardStep === "edu") this.onboardStep = this.syncConnected ? "done" : "account";
+    else if (this.onboardStep === "account") this.onboardStep = "done";
     else this.finishOnboarding();
   }
   finishOnboarding(): void {
@@ -2080,7 +2133,7 @@ export class SchoolShell {
   }
   async onboardSync(): Promise<void> {
     await this.connectSync();
-    if (this.syncConnected) this.finishOnboarding();
+    if (this.syncConnected) this.onboardStep = "done";
   }
 
   get firstName(): string {
@@ -2173,7 +2226,7 @@ export class SchoolShell {
     return this.active === "homeworks" || this.active === "exams";
   }
   isMoreActive(): boolean {
-    return this.moreViews.includes(this.active) && this.active !== "exams";
+    return this.moreViews.includes(this.active);
   }
   async openMore(view: View): Promise<void> {
     this.moreOpen = false;
@@ -2187,7 +2240,9 @@ export class SchoolShell {
     timetable: "plan",
     exams: "exam",
     homeworks: "tasks",
-    planner: "grades",
+    grades: "grades",
+    planner: "planner",
+    search: "search",
     absences: "absences",
     messages: "mail",
     eduvidual: "book",
@@ -2200,7 +2255,11 @@ export class SchoolShell {
       case "timetable":
         return this.u.navPlan;
       case "homeworks":
-        return this.t.homeworks;
+        return this.u.navTasks;
+      case "grades":
+        return this.u.navGrades;
+      case "search":
+        return this.u.searchRooms;
       case "planner":
         return this.t.planner;
       default:
@@ -2211,13 +2270,31 @@ export class SchoolShell {
     return this.sidebarViews.filter((view) => this.visibleViews.includes(view));
   }
   get bottomItems(): { view: View; icon: string; label: string; active: boolean }[] {
-    const views: View[] = this.eduOnly ? ["eduvidual"] : ["home", "timetable", "homeworks", "planner"];
+    const views: View[] = this.eduOnly ? ["eduvidual"] : ["home", "timetable", "homeworks", "grades"];
     return views.map((view) => ({
       view,
       icon: this.navIcons[view],
-      label: view === "homeworks" ? this.u.navTasks : view === "planner" ? this.u.navGrades : this.navLabel(view),
+      label: view === "homeworks" ? this.u.navTasks : view === "grades" ? this.u.navGrades : this.navLabel(view),
       active: view === "homeworks" ? this.isTaskView : this.active === view,
     }));
+  }
+  /** Red current-time indicator in today's column when between lessons (when no tile contains now). */
+  nowLineSlot(day: Date, slots: number[]): { row: number; pct: number } | null {
+    if (!this.isToday(day) || !slots.length) return null;
+    if (this.currentLesson) return null;
+    const nowMin = this.nowDate.getHours() * 60 + this.nowDate.getMinutes();
+    const toMin = (hhmm: number) => Math.floor(hhmm / 100) * 60 + (hhmm % 100);
+    const firstMin = toMin(slots[0]);
+    const lastMin = toMin(slots[slots.length - 1]) + 50;
+    if (nowMin < firstMin || nowMin > lastMin) return null;
+    for (let i = 0; i < slots.length; i++) {
+      const start = toMin(slots[i]);
+      const nextStart = i + 1 < slots.length ? toMin(slots[i + 1]) : start + 50;
+      if (nowMin >= start && nowMin < nextStart) {
+        return { row: i + 1, pct: ((nowMin - start) / Math.max(1, nextStart - start)) * 100 };
+      }
+    }
+    return null;
   }
   holidayDate(ms: number): string {
     return this.displayDate(new Date(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate()), true);
@@ -2320,9 +2397,9 @@ export class SchoolShell {
   private applyStartTab() {
     const view: Partial<Record<StartTab, View>> = {
       "/timetable": "timetable",
-      "/filter": "timetable",
-      "/grades": "planner",
-      "/tasks": "planner",
+      "/filter": "search",
+      "/grades": "grades",
+      "/tasks": "homeworks",
       "/absences": "absences",
       "/messages": "messages",
     };
@@ -2527,6 +2604,7 @@ export class SchoolShell {
   }
 
   workspaceChanged(): void {
+    this.workspaceRevision++;
     void this.syncSettings();
   }
 
@@ -2604,10 +2682,11 @@ export class SchoolShell {
     this.searchOpen = false;
   }
   get searchHits(): SearchHit[] {
-    if (this.searchCache?.query !== this.searchQuery) {
+    const key = `${this.searchQuery}|${this.workspaceRevision}|${this.summary.lessons.length}|${this.homeLessons.length}|${this.messages.length}|${this.eduItems.length}`;
+    if (this.searchCache?.query !== key) {
       this.searchCache = {
-        query: this.searchQuery,
-        hits: search(this.searchQuery, this.searchSources(), this.stamp(new Date())),
+        query: key,
+        hits: search(this.searchQuery, this.searchSources(), this.stamp(this.nowDate)),
       };
     }
     return this.searchCache.hits;
@@ -2615,7 +2694,7 @@ export class SchoolShell {
   get searchGroups() {
     return grouped(this.searchHits);
   }
-  private searchSources(): SearchSources {
+  searchSources(): SearchSources {
     const t = this.t;
     const workspace = this.workspace;
     const courses = this.eduItems;
@@ -2781,7 +2860,7 @@ export class SchoolShell {
     this.mobileNav = false;
     this.error = "";
     if (view === "home") void this.loadHomeExtras();
-    if (view === "planner") void this.loadPlanner();
+    if (view === "planner" || view === "grades") void this.loadPlanner();
     if (view === "settings") {
       this.storageConfirm = this.storageCleared = false;
       void this.loadStorage();
@@ -2829,7 +2908,9 @@ export class SchoolShell {
       else if (this.active === "absences") {
         this.absences = [];
         await this.loadAbsences();
-      } else if (this.active !== "eduvidual" && this.active !== "settings")
+      } else if (this.active === "grades" || this.active === "planner")
+        await this.loadPlanner();
+      else if (this.active !== "eduvidual" && this.active !== "settings" && this.active !== "search")
         await this.loadWeek();
     } catch {
       this.error = this.t.loadError;
@@ -3800,6 +3881,10 @@ export class SchoolShell {
       this.messages = [];
       this.homeExtrasLoaded = false;
       this.lessonDetail = undefined;
+      this.messageDetail = undefined;
+      this.reportFormOpen = false;
+      this.excuseFormOpen = false;
+      this.workspaceRevision++;
       this.lessonExtra = undefined;
       this.lessonExtraCache.clear();
       this.searchOpen = false;

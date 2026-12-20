@@ -156,6 +156,28 @@ export interface SchoolHit {
   address: string;
 }
 
+/** Master data entity (teacher=2, class=1, room=4, subject=3). */
+export interface MasterEntity {
+  id: number;
+  name: string;
+  longName?: string;
+  type: 1 | 2 | 3 | 4;
+}
+
+export interface TimegridSlot {
+  name?: string;
+  startTime: number;
+  endTime: number;
+}
+
+export interface MasterData {
+  rooms: MasterEntity[];
+  teachers: MasterEntity[];
+  classes: MasterEntity[];
+  subjects: MasterEntity[];
+  timegrid: TimegridSlot[];
+}
+
 export interface SchoolGateway {
   /** Public WebUntis school search; missing where the platform cannot reach it. */
   searchSchools?(query: string): Promise<SchoolHit[]>;
@@ -169,6 +191,10 @@ export interface SchoolGateway {
   /** Desktop: removes the saved logins of one profile from the system keychain. */
   forgetProfile?(id: string): Promise<void>;
   week(start: number, end: number): Promise<SchoolSummary>;
+  /** Optional master data (rooms, teachers, classes, subjects, timegrid). */
+  masterData?(): Promise<MasterData>;
+  /** Optional timetable for another element (class=1, teacher=2, subject=3, room=4). */
+  timetableFor?(elementType: number, elementId: number, start: number, end: number): Promise<Lesson[]>;
   /** Exams with grades, grade list and class book between two `yyyymmdd` days. */
   plannerData?(start: number, end: number): Promise<PlannerData>;
   absences(start: number, end: number): Promise<SchoolItem[]>;

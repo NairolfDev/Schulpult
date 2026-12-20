@@ -19,6 +19,7 @@ import kotlin.coroutines.coroutineContext
 
 data class Lesson(val id: Long, val date: Int, val start: Int, val end: Int, val subject: String, val room: String, val teacher: String, val longName: String, val status: String)
 data class SchoolEntry(val title: String, val detail: String = "", val id: Long = 0)
+data class SchoolEntity(val id: Int, val name: String, val longName: String, val type: Int)
 class Credentials(val server: String, val school: String, val username: String, val password: String, val secret: String = "")
 object SchoolParsers {
     fun lessons(json: JSONArray): List<Lesson> = (0 until json.length()).mapNotNull { i ->
@@ -249,10 +250,47 @@ class SchoolRepository {
         if (result.status == 401) { loginSync(c); result = call() }
         if (result.status !in 200..299) null else org.json.JSONTokener(result.text).nextValue() as? JSONObject
     }
-    suspend fun timetable(start: LocalDate, end: LocalDate): List<Lesson> = withContext(Dispatchers.IO) {
+    private fun timetableFor(type: Int, id: Int, start: LocalDate, end: LocalDate): List<Lesson> {
         val fmt=DateTimeFormatter.BASIC_ISO_DATE
-        val options=JSONObject().put("element",JSONObject().put("id",personId).put("type",personType)).put("startDate",start.format(fmt).toInt()).put("endDate",end.format(fmt).toInt()).put("showInfo",true).put("showSubstText",true).put("subjectFields",JSONArray(listOf("id","name","longname"))).put("roomFields",JSONArray(listOf("id","name","longname"))).put("teacherFields",JSONArray(listOf("id","name","longname")))
-        SchoolParsers.lessons(rpc("getTimetable",JSONObject().put("options",options)) as? JSONArray ?: JSONArray())
+        val options=JSONObject().put("element",JSONObject().put("id",id).put("type",type)).put("startDate",start.format(fmt).toInt()).put("endDate",end.format(fmt).toInt()).put("showInfo",true).put("showSubstText",true).put("subjectFields",JSONArray(listOf("id","name","longname"))).put("roomFields",JSONArray(listOf("id","name","longname"))).put("teacherFields",JSONArray(listOf("id","name","longname")))
+        return SchoolParsers.lessons(rpc("getTimetable",JSONObject().put("options",options)) as? JSONArray ?: JSONArray())
+    }
+    suspend fun timetable(start: LocalDate, end: LocalDate): List<Lesson> = withContext(Dispatchers.IO) {
+        timetableFor(personType, personId, start, end)
+    }
+    suspend fun entityTimetable(type: Int, id: Int, start: LocalDate, end: LocalDate): List<Lesson> = withContext(Dispatchers.IO) {
+        timetableFor(type, id, start, end)
+    }
+    internal suspend fun entities(): Map<Int, List<SchoolEntity>> = withContext(Dispatchers.IO) {
+        fun load(method: String, type: Int): List<SchoolEntity> = try {
+            val arr = rpc(method, JSONObject()) as? JSONArray ?: return emptyList()
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { o ->
+                val id = o.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
+                val name = o.optString("name").ifBlank { return@mapNotNull null }
+                SchoolEntity(id, name, o.optString("longName").ifBlank { o.optString("longname") }, type)
+            }.sortedBy { it.name.lowercase() }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+        mapOf(
+            2 to load("getTeachers", 2),
+            1 to load("getKlassen", 1),
+            4 to load("getRooms", 4),
+            3 to load("getSubjects", 3),
+        )
+    }
+    internal suspend fun timegridUnits(): List<Pair<Int, Int>> = withContext(Dispatchers.IO) {
+        try {
+            val arr = rpc("getTimegridUnits", JSONObject()) as? JSONArray ?: return@withContext emptyList()
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .flatMap { row ->
+                    val units = row.optJSONArray("timeUnits")
+                    if (units != null) (0 until units.length()).mapNotNull { units.optJSONObject(it) } else listOf(row)
+                }
+                .mapNotNull { u ->
+                    val s = u.optInt("startTime")
+                    val e = u.optInt("endTime")
+                    if (e > s && s in 0..2359 && e in 0..2359) s to e else null
+                }.distinct().sortedBy { it.first }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
     }
     /** Optional REST modules are fetched independently. A null result means unavailable, not empty. */
     suspend fun modules(today: LocalDate, absenceOnly: Boolean = false): Map<String, JSONArray?> = withContext(Dispatchers.IO) {

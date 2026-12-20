@@ -1,7 +1,7 @@
 import Foundation
 
 /// Stammdaten-Eintrag aus WebUntis (Klasse 1, Lehrkraft 2, Fach 3, Raum 4) wie `UntisEntity` in Flutter.
-struct UntisEntity: Codable, Identifiable, Equatable {
+struct UntisEntity: Codable, Identifiable, Equatable, Sendable {
     let id: Int
     let type: Int
     let name: String
@@ -42,10 +42,28 @@ enum MasterData {
         }
     }
 
-    /// Nach Kürzel oder Langname filtern (ohne Groß-/Kleinschreibung), nach Kürzel sortieren, auf `limit` kürzen.
-    static func search(_ list: [UntisEntity], query: String) -> [UntisEntity] {
+    /// Alle Treffer nach Kürzel oder Langname (ohne Anzeigegrenze), nach Kürzel sortiert.
+    static func filter(_ list: [UntisEntity], query: String) -> [UntisEntity] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let hits = q.isEmpty ? list : list.filter { $0.name.lowercased().contains(q) || $0.longName.lowercased().contains(q) }
-        return Array(hits.sorted { $0.name.lowercased() < $1.name.lowercased() }.prefix(limit))
+        return hits.sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    /// Nach Kürzel oder Langname filtern (ohne Groß-/Kleinschreibung), nach Kürzel sortieren, auf `limit` kürzen.
+    static func search(_ list: [UntisEntity], query: String) -> [UntisEntity] {
+        Array(filter(list, query: query).prefix(limit))
+    }
+
+    /// Prüft, ob ein Raum am angegebenen Tag (`yyyymmdd`) im Zeitfenster `[startTime, endTime)` (`HHMM`) frei ist.
+    /// Entfallene Stunden blockieren den Raum nicht; direkt angrenzende Stunden (Ende == Start) überlappen nicht.
+    static func isRoomFree(lessons: [SchoolLesson], date: Int, startTime: Int, endTime: Int) -> Bool {
+        guard startTime < endTime else { return false }
+        return !lessons.contains { lesson in
+            lesson.date == date
+                && lesson.code != "cancelled"
+                && lesson.startTime < endTime
+                && lesson.endTime > startTime
+        }
     }
 }
+

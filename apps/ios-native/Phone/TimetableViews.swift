@@ -49,6 +49,8 @@ struct TimetableContext {
     var grid: [TimegridSlot]
     var names: [String: String]
     var badge: (SchoolLesson) -> LessonBadge?
+    var hasExam: (SchoolLesson) -> Bool = { _ in false }
+    var hasHomework: (SchoolLesson) -> Bool = { _ in false }
 
     func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     func details(_ lesson: SchoolLesson) -> String {
@@ -72,6 +74,12 @@ enum TimetableClock {
     static func dayNumber(_ date: Date) -> Int {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+    }
+
+    /// 0 = Montag … 6 = Sonntag.
+    static func isoWeekdayIndex(_ date: Date) -> Int {
+        let weekday = Calendar.current.component(.weekday, from: date)
+        return (weekday + 5) % 7
     }
 }
 
@@ -109,17 +117,28 @@ struct WeekGridView: View {
         }
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
+
     private func header(colWidth: CGFloat) -> some View {
         let today = TimetableClock.dayNumber(Date())
+        let accent = Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark)
         let weekdays = context.language == "en" ? ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] : ["MO", "DI", "MI", "DO", "FR", "SA", "SO"]
+        let fullLocale = Locale(identifier: context.language == "en" ? "en" : "de")
         return HStack(spacing: 0) {
             Color.clear.frame(width: timeWidth, height: 1)
-            ForEach(Array(days.enumerated()), id: \.offset) { index, day in
+            ForEach(Array(days.enumerated()), id: \.offset) { _, day in
                 let isToday = TimetableClock.dayNumber(day) == today
+                let weekday = weekdays[TimetableClock.isoWeekdayIndex(day)]
+                let spoken = day.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(fullLocale))
+                    + (isToday ? (context.language == "en" ? ", today" : ", heute") : "")
                 VStack(spacing: 4) {
-                    Text(weekdays[index]).font(.caption.weight(.bold)).foregroundStyle(isToday ? Theme.blue : Theme.textTertiary)
+                    Text(weekday).font(.caption.weight(.bold)).foregroundStyle(isToday ? accent : Theme.textTertiary)
                     PillLabel(text: Self.short(day), selected: isToday).scaleEffect(colWidth < 62 ? 0.85 : 1)
-                }.frame(width: colWidth)
+                }
+                .frame(width: colWidth)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken)
             }
         }.padding(.vertical, 8)
     }
@@ -132,10 +151,18 @@ struct WeekGridView: View {
     private func grid(colWidth: CGFloat) -> some View {
         let (start, end) = range
         let height = CGFloat(end - start) * perMinute
+        let gridWidth = colWidth * CGFloat(days.count)
         let (today, time) = TimetableClock.now()
         let starts = Dictionary(grouping: lessons, by: \.startTime).keys.sorted()
+        let hourMarks = Array(stride(from: ((start + 59) / 60) * 60, through: end, by: 60))
         return ZStack(alignment: .topLeading) {
-            Color.clear.frame(width: timeWidth + colWidth * CGFloat(days.count) + 8, height: height + 8)
+            Color.clear.frame(width: timeWidth + gridWidth + 8, height: height + 8)
+            // Dezente Stundenlinien für bessere Orientierung im Raster
+            ForEach(hourMarks, id: \.self) { minute in
+                let y = CGFloat(minute - start) * perMinute
+                Rectangle().fill(Theme.border.opacity(0.65)).frame(width: gridWidth, height: 1)
+                    .offset(x: timeWidth, y: y).allowsHitTesting(false)
+            }
             // Zeitspalte
             ForEach(Array(timeLabels(starts: starts, start: start).enumerated()), id: \.offset) { _, entry in
                 Text(entry.text).font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Theme.textTertiary)
@@ -144,10 +171,12 @@ struct WeekGridView: View {
             // Kacheln
             ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                 let number = TimetableClock.dayNumber(day)
-                ForEach(lessons.filter { $0.date == number }, id: \.id) { lesson in
+                let dayLessons = lessons.filter { $0.date == number }
+                ForEach(Array(dayLessons.enumerated()), id: \.offset) { _, lesson in
                     let y = CGFloat(TimetableClock.minutes(lesson.startTime) - start) * perMinute
                     let h = CGFloat(TimetableClock.minutes(lesson.endTime) - TimetableClock.minutes(lesson.startTime)) * perMinute
-                    LessonTile(lesson: lesson, context: context, height: max(h - 2, 18), current: number == today && lesson.startTime <= time && time < lesson.endTime,
+                    let isCurrent = number == today && lesson.startTime <= time && time < lesson.endTime && lesson.code != "cancelled"
+                    LessonTile(lesson: lesson, context: context, height: max(h - 2, 18), current: isCurrent,
                                past: context.dimPast && DisplayOptions.isPast(lesson, today: today, time: time))
                         .frame(width: colWidth - 4, height: max(h - 2, 18))
                         .offset(x: timeWidth + colWidth * CGFloat(index) + 2, y: y + 1)
@@ -158,6 +187,8 @@ struct WeekGridView: View {
             if let column = days.firstIndex(where: { TimetableClock.dayNumber($0) == today }),
                TimetableClock.minutes(time) >= start, TimetableClock.minutes(time) <= end {
                 let y = CGFloat(TimetableClock.minutes(time) - start) * perMinute
+                Rectangle().fill(Theme.cancelled.opacity(0.25)).frame(width: gridWidth, height: 1)
+                    .offset(x: timeWidth, y: y).allowsHitTesting(false)
                 ZStack(alignment: .leading) {
                     Rectangle().fill(Theme.cancelled).frame(width: colWidth, height: 2)
                     Circle().fill(Theme.cancelled).frame(width: 9, height: 9).offset(x: -4)
@@ -186,6 +217,8 @@ struct WeekGridView: View {
 
 /// Eine Kachel im Raster: Fachkürzel fett, Raum, Lehrer, linker Fachbalken, heller Fachton.
 struct LessonTile: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
     let lesson: SchoolLesson
     let context: TimetableContext
     let height: CGFloat
@@ -197,6 +230,7 @@ struct LessonTile: View {
         let cancelled = lesson.code == "cancelled"
         let stripe = cancelled ? Theme.cancelled : (Theme.status(lesson.code) ?? tint.stripe)
         let badge = context.badge(lesson)
+        let accent = Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 9, style: .continuous).fill(cancelled ? Theme.cancelled.opacity(0.10) : tint.surface)
             HStack(spacing: 0) {
@@ -218,7 +252,7 @@ struct LessonTile: View {
             }
         }
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .stroke(current ? Theme.blue : (cancelled ? Theme.cancelled.opacity(0.7) : Color.clear), lineWidth: current ? 2 : 1))
+            .stroke(current ? accent : (cancelled ? Theme.cancelled.opacity(0.7) : Color.clear), lineWidth: current ? 2 : 1))
         .opacity(past && !current ? 0.5 : 1)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -239,11 +273,11 @@ struct DayListView: View {
             VStack(spacing: 8) {
                 Image(systemName: "calendar").font(.largeTitle).foregroundStyle(Theme.textTertiary)
                 Text(context.tr("Keine Stunden", "No lessons")).font(.headline).foregroundStyle(Theme.textPrimary)
-            }.frame(maxWidth: .infinity).padding(.vertical, 48)
+            }.frame(maxWidth: .infinity).padding(.vertical, 48).schulpultCard()
         } else {
             VStack(spacing: 10) {
-                ForEach(lessons, id: \.id) { lesson in
-                    let current = lesson.date == today && lesson.startTime <= time && time < lesson.endTime
+                ForEach(Array(lessons.enumerated()), id: \.offset) { _, lesson in
+                    let current = lesson.date == today && lesson.startTime <= time && time < lesson.endTime && lesson.code != "cancelled"
                     Button { Haptics.tap(); onSelect(lesson) } label: {
                         LessonRow(lesson: lesson, context: context, current: current,
                                   past: context.dimPast && DisplayOptions.isPast(lesson, today: today, time: time))
@@ -256,6 +290,8 @@ struct DayListView: View {
 
 /// Zeile mit Zeit, Fachbalken, Langname und Raum · Lehrkraft (Start und Tagesliste).
 struct LessonRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
     let lesson: SchoolLesson
     let context: TimetableContext
     var current = false
@@ -265,6 +301,10 @@ struct LessonRow: View {
     var body: some View {
         let tint = SubjectTint(lesson.subject)
         let cancelled = lesson.code == "cancelled"
+        let dark = colorScheme == .dark
+        let accent = Theme.accent(key: appearance.accentKey, dark: dark)
+        let surface = Theme.surface(dark: dark, amoled: appearance.amoled)
+        let border = Theme.border(dark: dark, amoled: appearance.amoled)
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .trailing, spacing: 2) {
                 if context.periods, let period = DisplayOptions.periodLabel(lesson, grid: context.grid) {
@@ -288,9 +328,9 @@ struct LessonRow: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(tint.surface.opacity(cancelled || plain ? 0 : 1)))
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(plain ? Color.clear : Theme.surface))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(plain ? Color.clear : surface))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .stroke(current ? Theme.blue : (cancelled ? Theme.cancelled.opacity(0.7) : (plain ? Color.clear : Theme.border)), lineWidth: current ? 2 : 1))
+            .stroke(current ? accent : (cancelled ? Theme.cancelled.opacity(0.7) : (plain ? Color.clear : border)), lineWidth: current ? 2 : 1))
         .opacity(past && !current ? 0.55 : 1)
     }
 }
@@ -307,10 +347,12 @@ struct LegendPanel: View {
             Text(tr("Status", "Status")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textSecondary)
             entry(.cancelled, tr("Entfall", "Cancelled"))
             entry(.substitution, tr("Vertretung", "Substitution"))
+            dotEntry(Theme.roomChange, tr("Raumänderung", "Room change"))
             entry(.exam, tr("Prüfung", "Exam"))
+            dotEntry(Theme.special, tr("Sonderstunde", "Special lesson"))
             entry(.homework, tr("Hausübung fällig", "Homework due"))
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 5).stroke(Theme.blue, lineWidth: 2).frame(width: 30, height: 18)
+                RoundedRectangle(cornerRadius: 5).stroke(Theme.accent, lineWidth: 2).frame(width: 30, height: 18)
                 Text(tr("Aktuelle Stunde", "Current lesson")).foregroundStyle(Theme.textPrimary)
             }
             HStack(spacing: 10) {
@@ -340,6 +382,14 @@ struct LegendPanel: View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 2).fill(badge.color).frame(width: 4, height: 18)
             BadgeDot(badge: badge, size: 18)
+            Text(text).foregroundStyle(Theme.textPrimary)
+        }
+    }
+
+    private func dotEntry(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4, height: 18)
+            Circle().fill(color).frame(width: 12, height: 12).frame(width: 18, height: 18)
             Text(text).foregroundStyle(Theme.textPrimary)
         }
     }
@@ -388,14 +438,21 @@ struct LessonDetailSheet<Notes: View>: View {
         return formatter.string(from: date)
     }
 
+    private var durationMinutes: Int {
+        max(TimetableClock.minutes(lesson.endTime) - TimetableClock.minutes(lesson.startTime), 0)
+    }
+
     var body: some View {
         let tint = SubjectTint(lesson.subject)
         let cancelled = lesson.code == "cancelled"
+        let showExam = context.hasExam(lesson) || context.badge(lesson) == .exam
+        let showHomework = context.hasHomework(lesson) || context.badge(lesson) == .homework
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: 12) {
+                    RoundedRectangle(cornerRadius: 3).fill(cancelled ? Theme.cancelled : tint.stripe).frame(width: 5, height: 56)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(lesson.subject.isEmpty ? "–" : lesson.subject).font(.system(size: 34, weight: .bold)).strikethrough(cancelled)
+                        Text(lesson.subject.isEmpty ? "–" : lesson.subject).font(.system(size: 32, weight: .bold)).strikethrough(cancelled)
                             .foregroundStyle(cancelled ? Theme.cancelled : tint.text)
                         Text(context.longName(lesson)).font(.title3.weight(.semibold)).foregroundStyle(Theme.textPrimary)
                     }
@@ -404,27 +461,36 @@ struct LessonDetailSheet<Notes: View>: View {
                         .accessibilityLabel(context.tr("Schließen", "Close"))
                 }
                 VStack(alignment: .leading, spacing: 14) {
-                    row("clock", "\(Theme.clock(lesson.startTime))–\(Theme.clock(lesson.endTime))", dateText)
+                    let durationLabel = durationMinutes >= 85
+                        ? "\(durationMinutes) min · " + context.tr("Doppelstunde", "Double lesson")
+                        : "\(durationMinutes) min"
+                    let timeSubtitle = durationMinutes > 0 ? "\(dateText) · \(durationLabel)" : dateText
+                    row("clock", "\(Theme.clock(lesson.startTime))–\(Theme.clock(lesson.endTime))", timeSubtitle)
                     if !lesson.room.isEmpty { row("mappin.and.ellipse", lesson.room, context.tr("Raum", "Room")) }
                     if !lesson.teacher.isEmpty { row("person", DisplayOptions.teacher(lesson, long: true), context.tr("Lehrkraft", "Teacher")) }
                     if cancelled { row("nosign", context.tr("Entfall", "Cancelled"), nil, Theme.cancelled) }
                     else if lesson.code == "irregular" { row("arrow.left.arrow.right", context.tr("Vertretung oder Änderung", "Substitution or change"), nil, Theme.substitution) }
-                    if let badge = context.badge(lesson), badge == .exam { row("star.fill", context.tr("Prüfung", "Exam"), nil, Theme.exam) }
-                    if let badge = context.badge(lesson), badge == .homework { row("pencil.and.list.clipboard", context.tr("Hausübung fällig", "Homework due"), nil, Theme.homework) }
+                    if showExam { row("star.fill", context.tr("Prüfung", "Exam"), nil, Theme.exam) }
+                    if showHomework { row("pencil.and.list.clipboard", context.tr("Hausübung fällig", "Homework due"), nil, Theme.homework) }
                 }.schulpultCard()
                 Button { showNotes = true } label: {
+                    let dark = colorScheme == .dark
                     Label(context.tr("Notizen zur Stunde", "Lesson notes"), systemImage: "square.and.pencil").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .foregroundStyle(.white).background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.blue))
+                        .foregroundStyle(Theme.onAccent(dark: dark, amoled: appearance.amoled))
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent(key: appearance.accentKey, dark: dark)))
                 }.buttonStyle(.plain)
             }.padding(20)
         }
-        .background(Theme.canvas.ignoresSafeArea())
+        .canvasBackground()
         .sheet(isPresented: $showNotes) { notes() }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 
-    private func row(_ symbol: String, _ title: String, _ subtitle: String?, _ color: Color = Theme.blue) -> some View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
+
+    private func row(_ symbol: String, _ title: String, _ subtitle: String?, _ color: Color? = nil) -> some View {
         HStack(spacing: 12) {
             IconTile(symbol: symbol, color: color)
             VStack(alignment: .leading, spacing: 1) {
@@ -438,6 +504,8 @@ struct LessonDetailSheet<Notes: View>: View {
 
 /// Der Stundenplan-Bildschirm: Titel mit KW, Pfeile, Woche/Tag, Raster oder Liste, Legende (Handy unten, breit rechts).
 struct TimetableScreen<Notes: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
     let lessons: [SchoolLesson]
     let week: Date
     let context: TimetableContext
@@ -456,6 +524,11 @@ struct TimetableScreen<Notes: View>: View {
     @State private var selectedDay = 0
     @State private var detail: SchoolLesson?
 
+    private var dark: Bool { colorScheme == .dark }
+    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
+    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
+    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
+
     private var calendar: Calendar { var c = Calendar(identifier: .iso8601); c.firstWeekday = 2; return c }
     private var weekDays: [Date] { (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: week) } }
     private var title: String {
@@ -463,8 +536,11 @@ struct TimetableScreen<Notes: View>: View {
         let end = calendar.date(byAdding: .day, value: 4, to: week) ?? week
         let formatter = DateFormatter(); formatter.locale = Locale(identifier: context.language == "en" ? "en" : "de")
         formatter.dateFormat = "d. MMM"
-        let startDay = calendar.component(.day, from: week)
-        return "\(context.tr("KW", "Wk")) \(kw) · \(startDay).–\(formatter.string(from: end))"
+        let sameMonth = calendar.component(.month, from: week) == calendar.component(.month, from: end)
+        let rangeText = sameMonth
+            ? "\(calendar.component(.day, from: week)).–\(formatter.string(from: end))"
+            : "\(formatter.string(from: week)) – \(formatter.string(from: end))"
+        return "\(context.tr("KW", "Wk")) \(kw) · \(rangeText)"
     }
     private var subjects: [(String, String)] {
         let codes = Array(Set(lessons.map(\.subject).filter { !$0.isEmpty })).sorted()
@@ -520,7 +596,7 @@ struct TimetableScreen<Notes: View>: View {
                     HStack(spacing: 4) {
                         ForEach(Array(weekDays.prefix(5).enumerated()), id: \.offset) { _, day in
                             let number = TimetableClock.dayNumber(day)
-                            Button { selectedDay = number } label: {
+                            Button { Haptics.tap(); selectedDay = number } label: {
                                 VStack(spacing: 2) {
                                     Text(day.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: context.language == "en" ? "en" : "de")))).font(.caption.weight(.bold))
                                         .foregroundStyle(Theme.textSecondary)
@@ -533,7 +609,14 @@ struct TimetableScreen<Notes: View>: View {
                 }.padding(Theme.pagePadding)
             }
         } else {
-            WeekGridView(lessons: lessons, week: week, context: context) { detail = $0 }
+            if wide {
+                WeekGridView(lessons: lessons, week: week, context: context) { detail = $0 }
+                    .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(surface))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(border, lineWidth: 1))
+                    .padding(.leading, Theme.pagePadding).padding(.vertical, 12)
+            } else {
+                WeekGridView(lessons: lessons, week: week, context: context) { detail = $0 }
+            }
         }
     }
 
@@ -546,7 +629,7 @@ struct TimetableScreen<Notes: View>: View {
                     HStack(spacing: 0) {
                         modeButton(context.tr("Woche", "Week"), "rectangle.split.3x1", dayMode: false)
                         modeButton(context.tr("Tag", "Day"), "list.bullet", dayMode: true)
-                    }.background(Capsule().fill(Theme.surface)).overlay(Capsule().stroke(Theme.border))
+                    }.background(Capsule().fill(surface)).overlay(Capsule().stroke(border, lineWidth: 1))
                 } else {
                     IconButton(symbol: dayMode ? "rectangle.split.3x1" : "list.bullet", label: dayMode ? context.tr("Wochenansicht", "Week view") : context.tr("Tagesansicht", "Day view")) { dayMode.toggle() }
                 }
@@ -564,10 +647,10 @@ struct TimetableScreen<Notes: View>: View {
     }
 
     private func modeButton(_ text: String, _ symbol: String, dayMode value: Bool) -> some View {
-        Button { dayMode = value } label: {
+        Button { Haptics.tap(); dayMode = value } label: {
             Label(text, systemImage: symbol).font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
-                .foregroundStyle(dayMode == value ? Theme.blue : Theme.textSecondary)
-                .background(Capsule().fill(dayMode == value ? Theme.blue.opacity(0.14) : Color.clear))
+                .foregroundStyle(dayMode == value ? accent : Theme.textSecondary)
+                .background(Capsule().fill(dayMode == value ? accent.opacity(0.14) : Color.clear))
         }.buttonStyle(.plain)
     }
 }

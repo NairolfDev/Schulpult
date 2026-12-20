@@ -15,10 +15,13 @@ import type {
   EduFileAdd,
   EduForumPost,
   EduMaterial,
+  MasterData,
+  MasterEntity,
   PlannerData,
   SchoolGateway,
   SchoolItem,
   SchoolSummary,
+  TimegridSlot,
   UntisLogin,
 } from "@schulpult/ui";
 
@@ -203,6 +206,54 @@ export class BrowserSchoolGateway implements SchoolGateway {
       homeworks: homeworks(summary[2]),
       unavailable,
     };
+  }
+
+  async masterData(): Promise<MasterData> {
+    const session = this.active();
+    const safe = async (method: string): Promise<unknown> => {
+      try {
+        return await this.rpc(session, method, {});
+      } catch (error) {
+        if (error instanceof SchoolRequestError && (error.kind === "permission" || error.kind === "response"))
+          return [];
+        throw error;
+      }
+    };
+    const [roomsRaw, teachersRaw, classesRaw, subjectsRaw, gridRaw] = await Promise.all([
+      safe("getRooms"),
+      safe("getTeachers"),
+      safe("getKlassen"),
+      safe("getSubjects"),
+      safe("getTimegridUnits"),
+    ]);
+    return {
+      rooms: masterEntities(roomsRaw, 4),
+      teachers: masterEntities(teachersRaw, 2),
+      classes: masterEntities(classesRaw, 1),
+      subjects: masterEntities(subjectsRaw, 3),
+      timegrid: timegridSlots(gridRaw),
+    };
+  }
+
+  async timetableFor(elementType: number, elementId: number, start: number, end: number): Promise<Lesson[]> {
+    const session = this.active();
+    const result = await this.rpc(session, "getTimetable", {
+      options: {
+        element: { id: elementId, type: elementType },
+        startDate: start,
+        endDate: end,
+        showInfo: true,
+        showSubstText: true,
+        showLsText: true,
+        showLsNumber: true,
+        showStudentgroup: true,
+        klasseFields: TIMETABLE_FIELDS,
+        roomFields: TIMETABLE_FIELDS,
+        subjectFields: TIMETABLE_FIELDS,
+        teacherFields: TIMETABLE_FIELDS,
+      },
+    });
+    return timetable(result);
   }
 
   async plannerData(start: number, end: number): Promise<PlannerData> {
@@ -1313,4 +1364,35 @@ function absenceBoolean(value: unknown): boolean | null {
     if (v === "false" || v === "0") return false;
   }
   return null;
+}
+
+export function masterEntities(value: unknown, type: 1 | 2 | 3 | 4): MasterEntity[] {
+  return records(value)
+    .flatMap((item): MasterEntity[] => {
+      const id = integer(item["id"]);
+      const name = string(item["name"] ?? item["longName"] ?? item["longname"]).trim();
+      if (!id || !name) return [];
+      const longName = string(item["longName"] ?? item["longname"]).trim();
+      return [{ id, name, type, ...(longName && longName !== name ? { longName } : {}) }];
+    })
+    .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+}
+
+export function timegridSlots(value: unknown): TimegridSlot[] {
+  const seen = new Set<string>();
+  const out: TimegridSlot[] = [];
+  for (const entry of records(value)) {
+    const units = Array.isArray(entry["timeUnits"]) ? records(entry["timeUnits"]) : [entry];
+    for (const unit of units) {
+      const startTime = integer(unit["startTime"]);
+      const endTime = integer(unit["endTime"]);
+      const key = `${startTime}|${endTime}`;
+      if (endTime > startTime && !seen.has(key)) {
+        seen.add(key);
+        const name = string(unit["name"]).trim();
+        out.push({ startTime, endTime, ...(name ? { name } : {}) });
+      }
+    }
+  }
+  return out.sort((a, b) => a.startTime - b.startTime);
 }

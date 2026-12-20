@@ -1,8 +1,5 @@
 import SwiftUI
 
-private let ink = Color(red: 29 / 255, green: 78 / 255, blue: 216 / 255)
-private let teal = Color(red: 13 / 255, green: 148 / 255, blue: 136 / 255)
-
 @MainActor
 struct SchoolView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -101,6 +98,13 @@ struct SchoolView: View {
     @State private var reminderHomework: [UntisModuleItem] = []
     @State private var reminderAbsences: [AbsenceEntry]?
     @State private var reminderDeadlines: [EduvidualDeadline] = []
+    @State private var openPromptCount = 0
+    @Environment(\.colorScheme) private var colorScheme
+    private var dark: Bool { colorScheme == .dark }
+    private var activeAccent: Color { Theme.accent(key: accentColor, dark: dark) }
+    private var activeOnAccent: Color { Theme.onAccent(dark: dark, amoled: amoledDark) }
+    private var activeNested: Color { Theme.nested(dark: dark, amoled: amoledDark) }
+    private var activeBorder: Color { Theme.border(dark: dark, amoled: amoledDark) }
 
     private enum SyncStatus { case updated, signInFailed, updateFailed }
 
@@ -130,7 +134,10 @@ struct SchoolView: View {
                 }
             } catch { self.error = tr("Anmeldung konnte nicht geladen werden.", "Could not load the saved sign-in.") }
         }
-        .onChange(of: profileSyncRevision) { _, _ in Task { await refreshPlannerReminders() } }
+        .onChange(of: profileSyncRevision) { _, _ in
+            refreshOpenPromptCount()
+            Task { await refreshPlannerReminders() }
+        }
         .onChange(of: GeneralSettingsStore.read()) { _, _ in if syncConnected { Task { await syncLanguage() } } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, syncConnected { Task { await syncLanguage() } }
@@ -188,6 +195,7 @@ struct SchoolView: View {
         }
         .task(id: connected) {
             guard connected else { return }
+            refreshOpenPromptCount()
             subjectNames = await client.untisSubjectNames()
             if let inbox = try? await client.untisMessages() { unread = inbox.filter { !$0.isRead }.count }
         }
@@ -196,7 +204,7 @@ struct SchoolView: View {
             startTabApplied = true
             dest = AppDest(startTab: startTab)
         }
-        .sheet(isPresented: $showFilter) { FilterView(client: client, language: resolvedLanguage) }
+        .sheet(isPresented: $showFilter) { FilterView(client: client, language: resolvedLanguage, wrapInStack: true, showClose: true) }
         .sheet(isPresented: $showSearch) {
             GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage, exams: reminderExams,
                              homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope, client: client, keepOffline: remember) { dest = AppDest(tag: $0) }
@@ -227,7 +235,7 @@ struct SchoolView: View {
         } detail: {
             Group {
                 if dest == .filter {
-                    FilterView(client: client, language: resolvedLanguage, embedded: true)
+                    FilterView(client: client, language: resolvedLanguage, embedded: true, wrapInStack: true, showClose: false)
                 } else {
                     NavigationStack { destinationView(dest == .more ? .home : dest) }
                 }
@@ -240,7 +248,12 @@ struct SchoolView: View {
         switch item {
         case .home, .more:
             HomeView(input: homeInput, client: client, language: resolvedLanguage, server: server, schoolName: school, username: username,
-                     keepOffline: remember, openTab: { dest = AppDest(tag: $0) }, names: subjectNames, wide: wide,
+                     keepOffline: remember, openTab: { dest = AppDest(tag: $0) },
+                     openTasks: { segment in taskSegment = segment; dest = .tasks },
+                     promptCount: openPromptCount,
+                     onOpenGrades: { dest = .grades },
+                     onUnreadChanged: { unread = $0 },
+                     names: subjectNames, wide: wide,
                      onSearch: { showSearch = true }, onRefresh: { Task { if !busy { await loadWeek() } } }, onProfile: { dest = .settings })
         case .plan:
             timetableView
@@ -259,21 +272,31 @@ struct SchoolView: View {
             }
         case .grades:
             GradeBookView(server: server, school: school, username: username, language: resolvedLanguage, profileRevision: profileSyncRevision,
-                          lessons: lessons + reminderLessons + promptLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
+                          lessons: lessons + reminderLessons + promptLessons, subjectNames: subjectNames) { Task { await syncLanguage(); await refreshPlannerReminders() } }
         case .absences:
             UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember,
-                             profileChanged: { Task { await syncLanguage(); await refreshPlannerReminders() } }, fixed: .absences)
+                             profileChanged: { Task { await syncLanguage(); await refreshPlannerReminders() } }, fixed: .absences, hideNavBar: wide)
         case .filter:
-            FilterView(client: client, language: resolvedLanguage)
+            FilterView(client: client, language: resolvedLanguage, wrapInStack: false, showClose: false)
         case .planner:
             plannerView
         case .messages:
-            UntisMessagesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember)
+            UntisMessagesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username,
+                              keepOffline: remember, onUnreadChanged: { unread = $0 })
         case .courses:
             coursesView
         case .settings:
             settingsView
         }
+    }
+
+    private func refreshOpenPromptCount() {
+        guard signedIn, !server.isEmpty, !school.isEmpty, !username.isEmpty,
+              let book = try? GradeBookStore().load(server: server, school: school, username: username) else {
+            openPromptCount = 0
+            return
+        }
+        openPromptCount = book.prompts(lessons: lessons + reminderLessons + promptLessons, now: .now).count
     }
 
     private var plannerView: some View {
@@ -293,18 +316,25 @@ struct SchoolView: View {
         !a.isEmpty && !b.isEmpty && (a.caseInsensitiveCompare(b) == .orderedSame || subjectNames[b]?.caseInsensitiveCompare(a) == .orderedSame)
     }
 
-    private func lessonBadge(_ lesson: SchoolLesson) -> LessonBadge? {
-        let exam = reminderExams.contains { item in
+    private func lessonHasExam(_ lesson: SchoolLesson) -> Bool {
+        reminderExams.contains { item in
             item.date == lesson.date && sameSubject(item.subject, lesson.subject)
                 && (item.startTime == 0 || (item.startTime < lesson.endTime && (item.endTime == 0 || item.endTime > lesson.startTime)))
         }
-        let homework = reminderHomework.contains { !$0.completed && $0.date == lesson.date && sameSubject($0.subject, lesson.subject) }
-        return LessonBadge.badge(for: lesson, exam: exam, homework: homework)
+    }
+
+    private func lessonHasHomework(_ lesson: SchoolLesson) -> Bool {
+        reminderHomework.contains { !$0.completed && $0.date == lesson.date && sameSubject($0.subject, lesson.subject) }
+    }
+
+    private func lessonBadge(_ lesson: SchoolLesson) -> LessonBadge? {
+        LessonBadge.badge(for: lesson, exam: lessonHasExam(lesson), homework: lessonHasHomework(lesson))
     }
 
     private var timetableView: some View {
         let context = TimetableContext(language: resolvedLanguage, longTeacher: longTeacherNames, dimPast: dimPastLessons, periods: timeAxisMode == "periods",
-                                       grid: timeGrid, names: subjectNames) { lessonBadge($0) }
+                                       grid: timeGrid, names: subjectNames, badge: { lessonBadge($0) },
+                                       hasExam: { lessonHasExam($0) }, hasHomework: { lessonHasHomework($0) })
         return TimetableScreen(lessons: shownLessons, week: week, context: context, wide: wide, showLegend: showLegend, busy: busy, error: error, cachedAt: cachedAt,
                                onMove: { moveWeek($0) }, onToday: { week = Self.startOfWeek(Date()); Task { await loadWeek() } },
                                onSearch: { showSearch = true }, onFilter: { showFilter = true }, onRefresh: { Task { if !busy { await loadWeek() } } }) { lesson in
@@ -364,7 +394,7 @@ struct SchoolView: View {
                     if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }
                     ForEach(courses, id: \.id) { course in
                         NavigationLink { CourseContentsView(course: course, client: client, language: resolvedLanguage, cacheScope: courseCacheScope).id(courseCacheRevision) } label: {
-                            Label(course.title, systemImage: "book.closed").foregroundStyle(ink)
+                            Label(course.title, systemImage: "book.closed").foregroundStyle(Theme.accent)
                         }
                     }
                 }
@@ -377,83 +407,162 @@ struct SchoolView: View {
         }
     }
 
+    private func settingsCard<Content: View>(_ title: String, symbol: String, color: Color? = nil, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                IconTile(symbol: symbol, color: color)
+                Text(title).font(.headline).foregroundStyle(Theme.textPrimary)
+                Spacer()
+            }
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .schulpultCard(padding: 16)
+    }
+
     private var settingsView: some View {
-        Form {
-            if let error { Section { Text(error).foregroundStyle(.red) } }
-            Section(tr("Konto", "Account")) {
-                LabeledContent(tr("Schule", "School"), value: school)
-                LabeledContent(tr("Benutzername", "Username"), value: username)
-                Button(tr("Profil entfernen", "Remove profile"), role: .destructive) {
-                    removeCandidate = ProfileEntry(id: activeProfileId, server: server, school: school, username: username)
-                }.disabled(busy)
-            }
-            Section(tr("Profile", "Profiles")) {
-                ForEach(registry.entries) { entry in
-                    Button { Task { await switchProfile(entry) } } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(entry.username)
-                                Text(entry.school).font(.footnote).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if wide { ScreenHeader(title: tr("Einstellungen", "Settings"), subtitle: school) }
+                if let error {
+                    Text(error).font(.subheadline).foregroundStyle(Theme.cancelled)
+                        .frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 14)
+                }
+                settingsCard(tr("Konto", "Account"), symbol: "person.circle", color: activeAccent) {
+                    LabeledContent(tr("Schule", "School"), value: school)
+                    Divider().overlay(activeBorder)
+                    LabeledContent(tr("Benutzername", "Username"), value: username)
+                    Divider().overlay(activeBorder)
+                    Button(tr("Profil entfernen", "Remove profile"), role: .destructive) {
+                        removeCandidate = ProfileEntry(id: activeProfileId, server: server, school: school, username: username)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.cancelled)
+                    .disabled(busy)
+                }
+                settingsCard(tr("Profile", "Profiles"), symbol: "person.2", color: Theme.teal) {
+                    ForEach(Array(registry.entries.enumerated()), id: \.element.id) { index, entry in
+                        HStack(spacing: 10) {
+                            Button { Task { await switchProfile(entry) } } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(entry.username).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                                        Text(entry.school).font(.caption).foregroundStyle(Theme.textSecondary)
+                                    }
+                                    Spacer()
+                                    if entry.id == activeProfileId {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.teal)
+                                    }
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            IconButton(symbol: "trash", label: tr("Entfernen", "Remove")) { removeCandidate = entry }
+                                .foregroundStyle(Theme.cancelled)
+                        }
+                        if index < registry.entries.count - 1 { Divider().overlay(activeBorder) }
+                    }
+                    Divider().overlay(activeBorder)
+                    Button { Task { await startAddingProfile() } } label: {
+                        Label(tr("Profil hinzufügen", "Add profile"), systemImage: "plus")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(activeAccent)
+                    }.buttonStyle(.plain).disabled(busy)
+                }
+                languagePicker
+                languageSyncSection
+                settingsCard(tr("Apple Watch", "Apple Watch"), symbol: "applewatch", color: Theme.textSecondary) {
+                    Toggle(tr("Stundenplan an die Uhr senden", "Send timetable to the watch"), isOn: $syncToWatch)
+                        .tint(activeAccent)
+                        .onChange(of: syncToWatch) { _, enabled in
+                            if enabled, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
+                                refreshUpcoming(currentLessons: lessons, currentWeek: week)
+                            } else if !enabled {
+                                WatchPublisher.shared.clear(language: resolvedLanguage)
                             }
+                        }
+                }
+                settingsCard(tr("Darstellung", "Appearance"), symbol: "paintbrush", color: activeAccent) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(tr("Design", "Theme")).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                        Picker(tr("Design", "Theme"), selection: $themeMode) {
+                            Text(tr("System", "System")).tag("system")
+                            Text(tr("Hell", "Light")).tag("light")
+                            Text(tr("Dunkel", "Dark")).tag("dark")
+                        }.pickerStyle(.segmented)
+                    }
+                    Divider().overlay(activeBorder)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(tr("Akzentfarbe", "Accent color")).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                        let options: [(String, String, Color)] = [
+                            ("blue", tr("Blau", "Blue"), Theme.blue),
+                            ("teal", tr("Türkis", "Teal"), Theme.teal),
+                            ("green", tr("Grün", "Green"), Theme.success),
+                            ("orange", tr("Orange", "Orange"), Theme.substitution),
+                            ("pink", "Pink", Theme.exam),
+                            ("system", tr("System", "System"), Theme.textSecondary),
+                        ]
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(options, id: \.0) { key, label, swatch in
+                                    let selected = accentColor == key
+                                    Button { Haptics.tap(); accentColor = key } label: {
+                                        HStack(spacing: 6) {
+                                            Circle().fill(swatch).frame(width: 12, height: 12)
+                                            Text(label).font(.caption.weight(.semibold))
+                                        }
+                                        .foregroundStyle(selected ? activeOnAccent : Theme.textPrimary)
+                                        .padding(.horizontal, 11).padding(.vertical, 7)
+                                        .background(Capsule().fill(selected ? activeAccent : activeNested))
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    Divider().overlay(activeBorder)
+                    Toggle(tr("AMOLED-Schwarz im Dunkelmodus", "AMOLED black in dark mode"), isOn: $amoledDark).tint(activeAccent)
+                    Toggle(tr("Kompakte Dichte", "Compact density"), isOn: $compactDensity).tint(activeAccent)
+                    Toggle(tr("Haptisches Feedback", "Haptic feedback"), isOn: $haptics).tint(activeAccent)
+                }
+                settingsCard(tr("Stundenplan", "Timetable"), symbol: "calendar.day.timeline.left", color: Theme.homework) {
+                    Toggle(tr("Doppelstunden zusammenfassen", "Merge double lessons"), isOn: $mergeDoubleLessons).tint(activeAccent)
+                    Toggle(tr("Vergangene Stunden abdunkeln", "Dim past lessons"), isOn: $dimPastLessons).tint(activeAccent)
+                    Toggle(tr("Legende anzeigen", "Show legend"), isOn: $showLegend).tint(activeAccent)
+                    Divider().overlay(activeBorder)
+                    HStack {
+                        Text(tr("Zeitachse", "Time axis")).foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Picker(tr("Zeitachse", "Time axis"), selection: $timeAxisMode) {
+                            Text(tr("Uhrzeit", "Time")).tag("time")
+                            Text(tr("Stunden", "Periods")).tag("periods")
+                        }.labelsHidden()
+                    }
+                }
+                settingsCard(tr("Startseite", "Home"), symbol: "square.grid.2x2", color: Theme.success) {
+                    HStack {
+                        Text(tr("Start-Tab", "Start tab")).foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Picker(tr("Start-Tab", "Start tab"), selection: $startTab) {
+                            ForEach(StartTab.ids, id: \.self) { Text(StartTab.title($0, resolvedLanguage)).tag($0) }
+                        }.labelsHidden()
+                    }
+                    Divider().overlay(activeBorder)
+                    NavigationLink { HomeCardsEditor(language: resolvedLanguage) } label: {
+                        HStack {
+                            Text(tr("Startkarten anpassen", "Customize home cards")).font(.subheadline.weight(.semibold)).foregroundStyle(activeAccent)
                             Spacer()
-                            if entry.id == activeProfileId { Image(systemName: "checkmark").foregroundStyle(teal) }
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
                         }
-                    }
-                    .foregroundStyle(.primary)
-                    .swipeActions { Button(tr("Entfernen", "Remove"), role: .destructive) { removeCandidate = entry } }
+                    }.buttonStyle(.plain)
                 }
-                Button { Task { await startAddingProfile() } } label: {
-                    Label(tr("Profil hinzufügen", "Add profile"), systemImage: "plus")
-                }.disabled(busy)
+                timetableReminderSettings
+                calendarSettings
             }
-            languagePicker
-            languageSyncSection
-            Section(tr("Apple Watch", "Apple Watch")) {
-                Toggle(tr("Stundenplan an die Uhr senden", "Send timetable to the watch"), isOn: $syncToWatch)
-                    .onChange(of: syncToWatch) { _, enabled in
-                        if enabled, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
-                            refreshUpcoming(currentLessons: lessons, currentWeek: week)
-                        } else if !enabled {
-                            WatchPublisher.shared.clear(language: resolvedLanguage)
-                        }
-                    }
-            }
-            Section(tr("Darstellung", "Appearance")) {
-                Picker(tr("Design", "Theme"), selection: $themeMode) {
-                    Text(tr("System", "System")).tag("system")
-                    Text(tr("Hell", "Light")).tag("light")
-                    Text(tr("Dunkel", "Dark")).tag("dark")
-                }
-                Picker(tr("Akzentfarbe", "Accent color"), selection: $accentColor) {
-                    Text(tr("Blau", "Blue")).tag("blue")
-                    Text(tr("Türkis", "Teal")).tag("teal")
-                    Text(tr("Grün", "Green")).tag("green")
-                    Text(tr("Orange", "Orange")).tag("orange")
-                    Text("Pink").tag("pink")
-                    Text(tr("System", "System")).tag("system")
-                }
-                Toggle(tr("AMOLED-Schwarz im Dunkelmodus", "AMOLED black in dark mode"), isOn: $amoledDark)
-                Toggle(tr("Kompakte Dichte", "Compact density"), isOn: $compactDensity)
-                Toggle(tr("Haptisches Feedback", "Haptic feedback"), isOn: $haptics)
-            }
-            Section(tr("Stundenplan", "Timetable")) {
-                Toggle(tr("Doppelstunden zusammenfassen", "Merge double lessons"), isOn: $mergeDoubleLessons)
-                Toggle(tr("Vergangene Stunden abdunkeln", "Dim past lessons"), isOn: $dimPastLessons)
-                Toggle(tr("Legende anzeigen", "Show legend"), isOn: $showLegend)
-                Picker(tr("Zeitachse", "Time axis"), selection: $timeAxisMode) {
-                    Text(tr("Uhrzeit", "Time")).tag("time")
-                    Text(tr("Stunden", "Periods")).tag("periods")
-                }
-            }
-            Section(tr("Startseite", "Home")) {
-                Picker(tr("Start-Tab", "Start tab"), selection: $startTab) {
-                    ForEach(StartTab.ids, id: \.self) { Text(StartTab.title($0, resolvedLanguage)).tag($0) }
-                }
-                NavigationLink(tr("Startkarten anpassen", "Customize home cards")) { HomeCardsEditor(language: resolvedLanguage) }
-            }
-            timetableReminderSettings
-            calendarSettings
-        }.navigationTitle(tr("Einstellungen", "Settings"))
+            .padding(Theme.pagePadding)
+            .frame(maxWidth: 900)
+            .frame(maxWidth: .infinity)
+        }
+        .canvasBackground()
+        .navigationTitle(tr("Einstellungen", "Settings"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(wide ? .hidden : .automatic, for: .navigationBar)
         .confirmationDialog(tr("Profil mit allen Offline-Daten entfernen?", "Remove this profile and its offline data?"),
                             isPresented: Binding(get: { removeCandidate != nil }, set: { if !$0 { removeCandidate = nil } }), titleVisibility: .visible, presenting: removeCandidate) { entry in
             Button(tr("Profil entfernen", "Remove profile"), role: .destructive) { Task { await removeProfile(entry) } }
@@ -461,15 +570,16 @@ struct SchoolView: View {
     }
 
     private var calendarSettings: some View {
-        Section(tr("Kalender", "Calendar")) {
+        settingsCard(tr("Kalender", "Calendar"), symbol: "calendar", color: Theme.roomChange) {
             Toggle(tr("Im Gerätekalender anzeigen", "Show in device calendar"), isOn: $calendarSync)
+                .tint(activeAccent)
                 .onChange(of: calendarSync) { _, enabled in Task { await setCalendar(enabled) } }
             Text(tr("Schulpult legt einen eigenen Kalender „Schulpult“ an (Prüfungen, Entfälle, Änderungen, Abgabefristen). Andere Kalender bleiben unberührt; beim Ausschalten wird er entfernt.",
                     "Schulpult creates its own “Schulpult” calendar (exams, cancelled lessons, changes, due dates). Other calendars stay untouched; turning this off removes it."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
             if calendarDenied {
                 Text(tr("Kalenderzugriff wurde nicht erlaubt. Erlaube ihn in den iOS-Einstellungen.", "Calendar access was not allowed. Allow it in iOS Settings."))
-                    .font(.footnote).foregroundStyle(.red)
+                    .font(.footnote).foregroundStyle(Theme.cancelled)
             }
         }
     }
@@ -507,8 +617,9 @@ struct SchoolView: View {
     }
 
     private var timetableReminderSettings: some View {
-        Section(tr("Erinnerungen zum Stundenplan", "Timetable reminders")) {
+        settingsCard(tr("Erinnerungen zum Stundenplan", "Timetable reminders"), symbol: "bell", color: Theme.substitution) {
             Toggle(tr("Morgenübersicht", "Morning briefing"), isOn: $remindBriefing)
+                .tint(activeAccent)
                 .onChange(of: remindBriefing) { _, enabled in Task { await refreshSchoolReminders(requestPermission: enabled) } }
             if remindBriefing {
                 let minutes = Binding<Date>(get: {
@@ -521,23 +632,35 @@ struct SchoolView: View {
                 DatePicker(tr("Uhrzeit", "Time"), selection: minutes, displayedComponents: .hourAndMinute)
             }
             Toggle(tr("Nächste Stunde", "Next lesson"), isOn: $remindNextLesson)
+                .tint(activeAccent)
                 .onChange(of: remindNextLesson) { _, enabled in Task { await refreshSchoolReminders(requestPermission: enabled) } }
             if remindNextLesson {
-                Picker(tr("Vorlauf", "Advance notice"), selection: $remindNextLessonLead) {
-                    ForEach([2, 5, 10, 15], id: \.self) { Text("\($0) min").tag($0) }
-                }.onChange(of: remindNextLessonLead) { _, _ in Task { await refreshSchoolReminders() } }
+                HStack {
+                    Text(tr("Vorlauf", "Advance notice")).foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Picker(tr("Vorlauf", "Advance notice"), selection: $remindNextLessonLead) {
+                        ForEach([2, 5, 10, 15], id: \.self) { Text("\($0) min").tag($0) }
+                    }.labelsHidden().onChange(of: remindNextLessonLead) { _, _ in Task { await refreshSchoolReminders() } }
+                }
             }
-            Group {
+            Divider().overlay(activeBorder)
             Toggle(tr("Prüfungen", "Exams"), isOn: $remindExams)
+                .tint(activeAccent)
                 .onChange(of: remindExams) { _, enabled in Task { await refreshExtraReminders(requestPermission: enabled) } }
             if remindExams {
-                Picker(tr("Tage vorher", "Days before"), selection: $remindExamDays) {
-                    ForEach([1, 2, 3, 5, 7], id: \.self) { Text("\($0)").tag($0) }
-                }.onChange(of: remindExamDays) { _, _ in Task { await refreshExtraReminders() } }
+                HStack {
+                    Text(tr("Tage vorher", "Days before")).foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Picker(tr("Tage vorher", "Days before"), selection: $remindExamDays) {
+                        ForEach([1, 2, 3, 5, 7], id: \.self) { Text("\($0)").tag($0) }
+                    }.labelsHidden().onChange(of: remindExamDays) { _, _ in Task { await refreshExtraReminders() } }
+                }
             }
             Toggle(tr("Hausübungen und Eduvidual-Abgaben", "Homework and Eduvidual deadlines"), isOn: $remindHomework)
+                .tint(activeAccent)
                 .onChange(of: remindHomework) { _, enabled in Task { await refreshExtraReminders(requestPermission: enabled) } }
             Toggle(tr("Entschuldigungsfrist", "Excuse deadline"), isOn: $remindExcuse)
+                .tint(activeAccent)
                 .onChange(of: remindExcuse) { _, enabled in Task { await refreshExtraReminders(requestPermission: enabled) } }
             if remindExams || remindHomework || remindExcuse {
                 let evening = Binding<Date>(get: {
@@ -549,12 +672,11 @@ struct SchoolView: View {
                 })
                 DatePicker(tr("Abendzeit", "Evening time"), selection: evening, displayedComponents: .hourAndMinute)
             }
-            }
             if let schoolReminderStatus {
                 switch schoolReminderStatus {
-                case .ready(let count): Text(tr("Geplant", "Scheduled") + " · \(count)")
-                case .permissionRequired: Text(tr("Aktiviere Schulpult-Mitteilungen in den iOS-Einstellungen.", "Enable Schulpult notifications in iOS Settings."))
-                case .failed: Text(tr("Erinnerungen konnten nicht geplant werden.", "Could not schedule reminders.")).foregroundStyle(.red)
+                case .ready(let count): Text(tr("Geplant", "Scheduled") + " · \(count)").font(.footnote).foregroundStyle(Theme.textSecondary)
+                case .permissionRequired: Text(tr("Aktiviere Schulpult-Mitteilungen in den iOS-Einstellungen.", "Enable Schulpult notifications in iOS Settings.")).font(.footnote).foregroundStyle(Theme.textSecondary)
+                case .failed: Text(tr("Erinnerungen konnten nicht geplant werden.", "Could not schedule reminders.")).font(.footnote).foregroundStyle(Theme.cancelled)
                 case .replaced: EmptyView()
                 }
             }
@@ -566,7 +688,7 @@ struct SchoolView: View {
             language = value
             if syncConnected { Task { await syncLanguage() } }
         })
-        return Section(tr("Sprache", "Language")) {
+        return settingsCard(tr("Sprache", "Language"), symbol: "globe", color: Theme.homework) {
             Picker(tr("Sprache", "Language"), selection: selection) {
                 Text("Deutsch").tag("de")
                 Text("English").tag("en")
@@ -576,9 +698,11 @@ struct SchoolView: View {
     }
 
     private var languageSyncSection: some View {
-        Section {
+        settingsCard(tr("Schulpult-Gerätesync", "Schulpult device sync"), symbol: "icloud", color: activeAccent) {
             if syncConnected {
-                Button(tr("Jetzt abgleichen", "Sync now")) { Task { await syncLanguage() } }.disabled(syncBusy)
+                Button(tr("Jetzt abgleichen", "Sync now")) { Task { await syncLanguage() } }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(activeAccent).disabled(syncBusy)
+                Divider().overlay(activeBorder)
                 Button(tr("Sync-Konto abmelden", "Sign out of sync"), role: .destructive) {
                     Task {
                         syncBusy = true
@@ -588,27 +712,35 @@ struct SchoolView: View {
                         syncStatus = nil
                         syncEmail = ""
                     }
-                }.disabled(syncBusy)
+                }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.cancelled).disabled(syncBusy)
             } else {
                 TextField(tr("E-Mail-Adresse", "Email address"), text: $syncEmail)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
                     .textContentType(.username).disabled(syncBusy)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(activeNested))
                 SecureField(tr("Passwort für Schulpult-Sync", "Schulpult sync password"), text: $syncPassword)
                     .textContentType(.password).disabled(syncBusy)
-                Button(tr("Sync-Konto verbinden", "Connect sync account")) { Task { await connectLanguageSync() } }
-                    .disabled(syncBusy || syncEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || syncPassword.isEmpty)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(activeNested))
+                Button { Task { await connectLanguageSync() } } label: {
+                    Text(tr("Sync-Konto verbinden", "Connect sync account"))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(activeOnAccent)
+                        .frame(maxWidth: .infinity).padding(.vertical, 11)
+                        .background(Capsule().fill(activeAccent.opacity(syncBusy || syncEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || syncPassword.isEmpty ? 0.45 : 1)))
+                }
+                .buttonStyle(.plain)
+                .disabled(syncBusy || syncEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || syncPassword.isEmpty)
             }
             if syncBusy { ProgressView(tr("Geräte werden abgeglichen …", "Syncing devices…")) }
             switch syncStatus {
-            case .updated: Text(tr("Daten abgeglichen.", "Data synced.")).foregroundStyle(.secondary)
-            case .signInFailed: Text(tr("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account.")).foregroundStyle(.red)
-            case .updateFailed: Text(tr("Der Geräteabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Device sync failed. You can try again.")).foregroundStyle(.red)
+            case .updated: Text(tr("Daten abgeglichen.", "Data synced.")).font(.footnote).foregroundStyle(Theme.success)
+            case .signInFailed: Text(tr("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account.")).font(.footnote).foregroundStyle(Theme.cancelled)
+            case .updateFailed: Text(tr("Der Geräteabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Device sync failed. You can try again.")).font(.footnote).foregroundStyle(Theme.cancelled)
             case nil: EmptyView()
             }
-        } header: {
-            Text(tr("Schulpult-Gerätesync", "Schulpult device sync"))
-        } footer: {
             Text(tr("Gleicht Sprache, Fehlzeiten-Einstellungen, Aufgaben, Noten und Notizen mit deinen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language, absence settings, tasks, grades and notes with your devices. Sign-in lasts for this session."))
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -741,7 +873,7 @@ struct SchoolView: View {
         connected = false; cachedAt = nil
         WatchPublisher.shared.clear(language: resolvedLanguage)
         signedIn = false; password = ""; loginStep = 0; setupStep = nil; dest = .home
-        lessons = []; timeGrid = []; error = nil
+        lessons = []; timeGrid = []; error = nil; openPromptCount = 0
         resetEduvidualView()
     }
 
@@ -828,6 +960,7 @@ struct SchoolView: View {
             let result = try await client.timetable(from: Self.dateNumber(requestedWeek), through: Self.dateNumber(end))
             guard requestedWeek == week else { return }
             lessons = result; cachedAt = nil
+            refreshOpenPromptCount()
             if remember { timetableCache.save(result, server: server, school: school, username: username, week: weekNumber) }
             if requestedWeek == Self.startOfWeek(Date()) { refreshUpcoming(currentLessons: result, currentWeek: requestedWeek) }
         } catch {
@@ -894,6 +1027,7 @@ struct SchoolView: View {
         }
         guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
         promptLessons = all
+        refreshOpenPromptCount()
     }
 
     /// Legt Einträge für beendete Prüfungen an und füllt freigegebene Noten ein (wie Flutter `_updateGradeBookFromSync`).
@@ -914,6 +1048,7 @@ struct SchoolView: View {
 
     /// Erinnerungen neu planen, wenn sich Planerdaten ändern (Morgenübersicht und Hausübungen).
     private func refreshPlannerReminders() async {
+        refreshOpenPromptCount()
         await refreshSchoolReminders()
         await refreshExtraReminders()
     }
@@ -1080,19 +1215,6 @@ struct SchoolView: View {
 
     private var shownLessons: [SchoolLesson] { DisplayOptions.merge(lessons, enabled: mergeDoubleLessons) }
 
-    private func legendItem(_ code: String?, _ name: String) -> some View {
-        Label { Text(name) } icon: { Circle().fill(statusColor(code)).frame(width: 10, height: 10) }
-    }
-
-    /// Normal Türkis, Änderung Orange, Entfall Rot (Statusfarben wie in Flutter).
-    private func statusColor(_ code: String?) -> Color {
-        switch code {
-        case "cancelled": return Color(red: 220 / 255, green: 38 / 255, blue: 38 / 255)
-        case "irregular": return Color(red: 234 / 255, green: 88 / 255, blue: 12 / 255)
-        default: return teal
-        }
-    }
-
     private func isPast(_ lesson: SchoolLesson) -> Bool {
         let now = Date()
         let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
@@ -1244,7 +1366,7 @@ private struct CourseContentsView: View {
                     Section(tr("Fortschritt", "Progress")) {
                         ProgressView(value: progress.fraction) {
                             Text(tr("\(progress.done) von \(progress.total) Aktivitäten abgeschlossen", "\(progress.done) of \(progress.total) activities completed"))
-                        }.tint(Color(red: 0.145, green: 0.388, blue: 0.922))
+                        }.tint(Theme.accent)
                     }
                 }
                 ForEach(sections) { section in

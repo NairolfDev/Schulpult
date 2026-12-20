@@ -16,6 +16,7 @@ class NativeHomeCardsContentTest {
         assertEquals(listOf("Weihnachtsferien · Noch 7 Schultage · 24.12. – 06.01."), NativeHome.holidayLines(holidays, LocalDate.of(2026, 12, 15), false))
         assertEquals(listOf("Weihnachtsferien · 7 school days left · 24.12. – 06.01."), NativeHome.holidayLines(holidays, LocalDate.of(2026, 12, 15), true))
         assertEquals(listOf("Weihnachtsferien · bis 06.01.2027"), NativeHome.holidayLines(holidays, LocalDate.of(2026, 12, 28), false))
+        assertEquals(listOf("Weihnachtsferien · until 06.01.2027"), NativeHome.holidayLines(holidays, LocalDate.of(2026, 12, 28), true))
         val monday = JSONArray("""[{"name":"Semesterferien","startDate":20270111,"endDate":20270116}]""")
         assertEquals(listOf("Semesterferien · Ab morgen frei · 11.01. – 16.01."), NativeHome.holidayLines(monday, LocalDate.of(2027, 1, 10), false))
         assertEquals(listOf("Semesterferien · Noch 1 Schultag · 11.01. – 16.01."), NativeHome.holidayLines(monday, LocalDate.of(2027, 1, 8), false))
