@@ -91,11 +91,12 @@ enum Theme {
         }
     }
 
-    /// Farbe für Noten-Badges (Grün, Türkis, Orange, Rot — kein Lila).
+    /// Farbe für Noten-Badges (Grün, Oliv, Bernstein, Orange, Rot — kein Lila).
     static func gradeColor(_ value: Double) -> Color {
-        if value <= 2.0 { return success }
-        if value <= 3.0 { return dynamic(0x0D9488, 0x2DD4BF) }
-        if value <= 4.0 { return substitution }
+        if value <= 1.75 { return success }
+        if value <= 2.5 { return dynamic(0x65A30D, 0xA3E635) }
+        if value <= 3.5 { return roomChange }
+        if value <= 4.25 { return substitution }
         return cancelled
     }
 

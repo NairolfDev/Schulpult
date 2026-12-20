@@ -181,6 +181,9 @@ interface RoomRow {
             </div>
           </div>
           <div class="week-body" [style.--rows]="planGrid.slots.length">
+            <ng-container *ngFor="let slot of planGrid.slots; let r = index">
+              <span *ngFor="let day of planDays; let d = index" class="empty-slot" [style.grid-row]="r + 1" [style.grid-column]="d + 2" aria-hidden="true"></span>
+            </ng-container>
             <span *ngFor="let slot of planGrid.slots; let i = index" class="slot-time" [style.grid-row]="i + 1">{{ fmtTime(slot) }}</span>
             <ng-container *ngFor="let col of planGrid.columns; let d = index">
               <button
@@ -236,6 +239,18 @@ interface RoomRow {
             <section *ngFor="let g of searchGroups" class="card group-card">
               <h2>{{ text.searchKinds[g.kind] }}</h2>
               <button *ngFor="let hit of g.hits" type="button" class="hit-row" (click)="hitSelected.emit(hit)">
+                <span class="hit-icon" aria-hidden="true" [ngSwitch]="g.kind">
+                  <svg *ngSwitchCase="'teacher'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+                  <svg *ngSwitchCase="'subject'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/></svg>
+                  <svg *ngSwitchCase="'room'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h3a2 2 0 0 1 2 2v14M3 20h18M6 20V6a2 2 0 0 1 2-2h5v16"/><circle cx="11" cy="12" r="0.8" fill="currentColor"/></svg>
+                  <svg *ngSwitchCase="'grade'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg>
+                  <svg *ngSwitchCase="'exam'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5L12 16.3 7 19l1.1-5.5L4 9.7 9.6 9z"/></svg>
+                  <svg *ngSwitchCase="'message'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 7l9 6 9-6"/></svg>
+                  <svg *ngSwitchCase="'note'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h4"/></svg>
+                  <svg *ngSwitchCase="'homework'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h6"/></svg>
+                  <svg *ngSwitchCase="'todo'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M9 12l2 2 4-4"/></svg>
+                  <svg *ngSwitchDefault viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/></svg>
+                </span>
                 <div class="hit-text">
                   <strong>{{ hit.title }}</strong>
                   <small *ngIf="hit.subtitle">{{ hit.subtitle }}</small>
@@ -366,9 +381,11 @@ interface RoomRow {
     .hit-groups { display: grid; gap: 14px; margin-top: 14px; }
     .group-card { padding: 14px 16px; }
     .group-card h2 { margin: 2px 6px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
-    .hit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 10px; border: 0; border-radius: 14px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+    .hit-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 10px; border: 0; border-radius: 14px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
     .hit-row:hover { background: var(--soft); }
-    .hit-row svg { color: var(--tertiary); flex: none; }
+    .hit-icon { width: 34px; height: 34px; border-radius: 12px; background: var(--soft); color: var(--muted); display: grid; place-items: center; flex: none; }
+    .hit-row:hover .hit-icon { background: var(--accent-soft); color: var(--accent); }
+    .hit-row > svg { color: var(--tertiary); flex: none; }
     .hit-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
     .hit-text strong { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hit-text small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -377,6 +394,7 @@ interface RoomRow {
     .filter-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
     .date-label, .room-search { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
     .date-label input, .room-search input { font: inherit; font-size: 14px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 9px 12px; outline: none; }
+    .date-label input:focus, .room-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
     .room-search { flex: 1; min-width: 180px; }
     .toggle-chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 650; cursor: pointer; user-select: none; }
     .toggle-chip input { accent-color: var(--accent); margin: 0; }
@@ -411,8 +429,9 @@ interface RoomRow {
     .wh b { padding: 4px 9px; border-radius: 999px; font-size: 13px; font-weight: 650; }
     .wh.today b { background: var(--accent); color: var(--on-accent); }
     .week-body { grid-template-rows: repeat(var(--rows, 1), minmax(62px, auto)); row-gap: 6px; }
+    .empty-slot { border-radius: 12px; background: color-mix(in srgb, var(--soft) 65%, transparent); pointer-events: none; z-index: 0; }
     .slot-time { font-size: 12px; color: var(--tertiary); font-variant-numeric: tabular-nums; padding-top: 2px; }
-    .tile { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 0; border-left: 4px solid var(--stripe); border-radius: 12px; background: color-mix(in srgb, var(--stripe) var(--tint, 10%), var(--panel)); color: var(--ink-subject, var(--ink)); text-align: left; cursor: pointer; min-width: 0; }
+    .tile { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 0; border-left: 4px solid var(--stripe); border-radius: 12px; background: color-mix(in srgb, var(--stripe) var(--tint, 10%), var(--panel)); color: var(--ink-subject, var(--ink)); text-align: left; cursor: pointer; min-width: 0; }
     .tile .t-sub { font-size: 14px; font-weight: 800; }
     .tile span { font-size: 12px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tile.cancelled { border: 2px solid var(--k-cancelled); background: color-mix(in srgb, var(--k-cancelled) 10%, var(--panel)); }

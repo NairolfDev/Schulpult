@@ -3,11 +3,9 @@ package dev.nairolf.schulpult.nativepreview
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -17,11 +15,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -40,6 +41,7 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
     val text = Copy(english)
     fun t(de: String, en: String) = text(de, en)
     val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(text.locale)
+    val dayHeaderFmt = DateTimeFormatter.ofPattern(if (english) "EEE, d MMM" else "EE., d. MMM", text.locale)
     val cached = remember(credentials) { ModuleSnapshots.load(context, "absence_ledger") }
     var rows by remember(credentials) { mutableStateOf(cached?.optJSONArray("items")) }
     var basis by remember(credentials) { mutableStateOf(ModuleSnapshots.load(context, "absence_calendar")?.optJSONArray("items")?.optJSONObject(0)) }
@@ -47,7 +49,7 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    var filter by remember { mutableStateOf<NativeAbsenceStats.Status?>(null) }
+    var filter by remember { mutableStateOf<NativeAbsenceStats.Status?>(NativeAbsenceStats.Status.OPEN) }
     var limit by remember(profile) { mutableIntStateOf(preferences.getInt("absenceThresholdHours:$profile", 32)) }
     var deadlineDays by remember(profile) { mutableIntStateOf(preferences.getInt("excuseDeadlineDays:$profile", 7)) }
     var showSettings by remember { mutableStateOf(false) }
@@ -91,21 +93,23 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
     fun label(status: NativeAbsenceStats.Status) = when (status) {
         NativeAbsenceStats.Status.OPEN -> t("Offen", "Open")
         NativeAbsenceStats.Status.EXCUSED -> t("Entschuldigt", "Excused")
-        NativeAbsenceStats.Status.UNKNOWN -> t("Status unbekannt", "Unknown status")
+        NativeAbsenceStats.Status.UNKNOWN -> t("Unbekannt", "Unknown")
     }
     @Composable fun statusColor(status: NativeAbsenceStats.Status) = when (status) {
-        NativeAbsenceStats.Status.OPEN -> sp.cancelled
+        NativeAbsenceStats.Status.OPEN -> sp.substitution
         NativeAbsenceStats.Status.EXCUSED -> sp.success
         NativeAbsenceStats.Status.UNKNOWN -> sp.roomChange
     }
 
+    val schoolYearLabel = t("Schuljahr ${calendar.start.year}/${calendar.end.year}", "School year ${calendar.start.year}/${calendar.end.year}")
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(t("Fehlzeiten", "Absences"), "${calendar.start.format(format)} – ${calendar.end.format(format)}") {
+        ScreenHeader(t("Fehlzeiten", "Absences"), schoolYearLabel) {
             IconButton(onClick = { showSettings = true }) { Icon(Ico.tune, t("Grenze und Frist", "Limit and deadline"), tint = sp.text1) }
+            if (rows != null) IconButton(onClick = { showExport = true }) { Icon(Ico.print, t("Drucken / Export", "Print / Export"), tint = sp.text1) }
             if (loading) CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp, color = sp.accent)
             else IconButton(onClick = { refresh++ }, enabled = online) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.text1) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (fromCache || rows == null || failed) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (fromCache) Banner(t("Gespeicherter Stand", "Saved snapshot"))
@@ -124,53 +128,90 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                     val tint = Color(NativeAbsenceStats.severityColor(open, limit))
 
                     SpCard(Modifier.fillMaxWidth(), border = if (warn) tint.copy(alpha = 0.55f) else sp.border) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             AbsenceRing(open, limit, tint)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(t("Unentschuldigt", "Unexcused"), style = MaterialTheme.typography.labelMedium, color = sp.text2)
-                                Text("$open / $limit", style = MaterialTheme.typography.headlineSmall, color = if (warn) tint else sp.text1, fontWeight = FontWeight.Bold)
-                                Text(when (level) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                when (level) {
+                                    0 -> t("Alles entschuldigt", "All excused")
+                                    4 -> t("Grenze erreicht", "Limit reached")
+                                    else -> t("Unentschuldigt", "Unexcused")
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (warn) tint else sp.text1,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                when (level) {
                                     0 -> t("Alles entschuldigt – super!", "Everything excused – great!")
                                     1 -> t("Noch im grünen Bereich.", "Still in the green.")
                                     2 -> t("Behalte das im Auge und entschuldige bald.", "Keep an eye on it and excuse soon.")
                                     3 -> t("Nur noch ${(limit - open).coerceAtLeast(0)} Std. bis zur Grenze!", "Only ${(limit - open).coerceAtLeast(0)} periods left before limit!")
                                     else -> t("$limit Stunden erreicht! Sofort entschuldigen.", "$limit periods reached! Excuse immediately.")
-                                }, style = MaterialTheme.typography.bodySmall, color = if (warn) tint else sp.text2)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (warn) tint else sp.text2,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            // 3-spaltige Kennzahlen wie in de-5-absences.png.
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                AbsenceStatColumn("$open", t("Unentschuldigt", "Unexcused"), Modifier.weight(1f))
+                                AbsenceStatColumn("$excused", t("Entschuldigt", "Excused"), Modifier.weight(1f))
+                                AbsenceStatColumn("$openEntries", t("Offen", "Open"), Modifier.weight(1f))
                             }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusPill(t("Offene Einträge: $openEntries", "Open entries: $openEntries"), if (openEntries > 0) sp.cancelled else sp.text2)
-                            StatusPill(t("Entschuldigt: $excused", "Excused: $excused"), sp.success)
-                            if (unknown > 0) StatusPill(t("Unbekannt: $unknown", "Unknown: $unknown"), sp.roomChange)
-                            if (overdue > 0) StatusPill(if (overdue == 1) t("1 überfällig", "1 overdue") else t("$overdue überfällig", "$overdue overdue"), sp.cancelled)
-                        }
-                        if (calendar.yearFallback || calendar.slots.isEmpty() || calendar.holidaysMissing) {
+                            if (unknown > 0 || overdue > 0) {
+                                Spacer(Modifier.height(12.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (unknown > 0) StatusPill(t("Unbekannt: $unknown", "Unknown: $unknown"), sp.roomChange)
+                                    if (overdue > 0) StatusPill(if (overdue == 1) t("1 überfällig", "1 overdue") else t("$overdue überfällig", "$overdue overdue"), sp.cancelled)
+                                }
+                            }
+                            if (calendar.yearFallback || calendar.slots.isEmpty() || calendar.holidaysMissing) {
+                                Spacer(Modifier.height(10.dp))
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (calendar.yearFallback) Text(t("Geschätztes Schuljahr", "Estimated school year"), style = MaterialTheme.typography.bodySmall, color = sp.text3, textAlign = TextAlign.Center)
+                                    if (calendar.slots.isEmpty()) Text(t("Fehlstunden geschätzt: 50 Min. zwischen 8 und 17 Uhr.", "Periods estimated in 50-min units between 08:00 and 17:00."), style = MaterialTheme.typography.bodySmall, color = sp.text3, textAlign = TextAlign.Center)
+                                    if (calendar.holidaysMissing) Text(t("Ferientermine fehlen beim Berechnen.", "School holidays are unavailable for this calculation."), style = MaterialTheme.typography.bodySmall, color = sp.text3, textAlign = TextAlign.Center)
+                                }
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            PrimaryButton(
+                                t("Jetzt entschuldigen", "Excuse now"),
+                                { showExport = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                icon = Ico.print,
+                            )
+                            if (online) {
+                                Spacer(Modifier.height(8.dp))
+                                SoftButton(
+                                    t("Abwesenheit melden", "Report absence"),
+                                    { showReport = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !loading,
+                                )
+                            }
                             Spacer(Modifier.height(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                if (calendar.yearFallback) Text(t("Geschätztes Schuljahr", "Estimated school year"), style = MaterialTheme.typography.bodySmall, color = sp.text3)
-                                if (calendar.slots.isEmpty()) Text(t("Fehlstunden geschätzt: 50 Minuten zwischen 8 und 17 Uhr.", "Class periods estimated in 50-minute units between 08:00 and 17:00."), style = MaterialTheme.typography.bodySmall, color = sp.text3)
-                                if (calendar.holidaysMissing) Text(t("Ferientermine fehlen beim Berechnen.", "School holidays are unavailable for this calculation."), style = MaterialTheme.typography.bodySmall, color = sp.text3)
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SoftButton(t("Entschuldigung / Export", "Excuse / Export"), { showExport = true }, Modifier.weight(1f))
-                            Button(
-                                onClick = { showReport = true },
-                                enabled = online && !loading,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp),
-                            ) { Text(t("Melden", "Report"), maxLines = 1) }
+                            Text(
+                                t("Grenze und Frist änderst du in den Einstellungen.", "Change limit and deadline in settings."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = sp.text3,
+                                textAlign = TextAlign.Center,
+                            )
                         }
                     }
                 }
                 item {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (status in listOf(null, NativeAbsenceStats.Status.OPEN, NativeAbsenceStats.Status.EXCUSED)) {
-                            Pill(status?.let(::label) ?: t("Alle", "All"), status == filter, { filter = status })
-                        }
-                    }
+                    val filterOptions = listOf(NativeAbsenceStats.Status.OPEN, NativeAbsenceStats.Status.EXCUSED, null)
+                    SegmentedPill(
+                        options = listOf(t("Offen", "Open"), t("Entschuldigt", "Excused"), t("Alle", "All")),
+                        selectedIndex = filterOptions.indexOf(filter).coerceAtLeast(0),
+                        onSelect = { filter = filterOptions[it] },
+                        modifier = Modifier.fillMaxWidth(),
+                        expand = true,
+                    )
                 }
                 val filtered = displayed.filter { filter == null || it.first.status == filter }
                 if (filtered.isEmpty()) item {
@@ -181,20 +222,31 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                     )
                 }
                 items(NativeAbsenceStats.groupByDay(filtered.map { it.first }, calendar)) { day ->
+                    val badgeColor = if (day.allExcused) sp.success else if (day.anyOpen) sp.substitution else sp.roomChange
                     SpCard(Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            val badgeColor = if (day.allExcused) sp.success else if (day.anyOpen) sp.cancelled else sp.roomChange
-                            Box(Modifier.width(4.dp).height(42.dp).clip(CircleShape).background(badgeColor))
-                            Column(Modifier.weight(1f)) {
-                                Text(day.date.format(format), style = MaterialTheme.typography.titleMedium, color = sp.text1)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(badgeColor.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("${day.date.dayOfMonth}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = badgeColor)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(t("${day.units} Std.", "${day.units} periods"), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                                    Text(day.date.format(dayHeaderFmt), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.text1)
                                     StatusPill(
-                                        if (day.allExcused) t("Entschuldigt", "Excused") else if (day.anyOpen) t("Offen", "Open") else t("Unbekannt", "Unknown"),
+                                        if (day.allExcused) t("entschuldigt", "excused") else if (day.anyOpen) t("offen", "open") else t("unbekannt", "unknown"),
                                         badgeColor,
                                     )
                                 }
-                                if (day.reason.isNotBlank()) Text(day.reason, style = MaterialTheme.typography.bodySmall, color = sp.text2, modifier = Modifier.padding(top = 2.dp))
+                                Text(
+                                    listOfNotNull(t("${day.units} Std.", "${day.units} periods"), day.reason.takeIf { it.isNotBlank() }).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = sp.text2,
+                                )
                             }
                             if (day.anyOpen) IconButton(onClick = { printDay = day }) {
                                 Icon(Ico.print, t("Drucken", "Print"), tint = sp.accent)
@@ -274,29 +326,59 @@ internal fun NativeAbsenceScreen(repository: SchoolRepository, credentials: Cred
                     PlatformHooks.refreshWidgets(context)
                     showSettings = false
                 }
-            }) { Text(t("Speichern", "Save")) }
-        }, dismissButton = { TextButton(onClick = { showSettings = false }) { Text(t("Abbrechen", "Cancel")) } })
+            }) { Text(t("Speichern", "Save"), color = if (hours != null && days != null) sp.accent else sp.text3) }
+        }, dismissButton = { TextButton(onClick = { showSettings = false }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
     }
 }
 
-/** Ring „X / Grenze“ in der Warnfarbe, wie AbsenceGauge in Flutter. */
+@Composable
+private fun AbsenceStatColumn(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = sp.text1)
+        Text(label, fontSize = 12.sp, color = sp.text2, maxLines = 1)
+    }
+}
+
+/** Zentrierter 270°-Verlaufsring „X / Grenze“ wie in de-5-absences.png. */
 @Composable
 private fun AbsenceRing(hours: Int, limit: Int, tint: Color) {
     val track = sp.nested
     val ratio = if (limit <= 0) 0f else (hours.toFloat() / limit).coerceIn(0f, 1f)
-    Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(182.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round)
-            val inset = 6.dp.toPx()
+            val strokePx = 15.dp.toPx()
+            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            val inset = strokePx / 2f + 2.dp.toPx()
             val box = Size(size.width - 2 * inset, size.height - 2 * inset)
-            drawArc(track, 0f, 360f, false, Offset(inset, inset), box, style = stroke)
-            if (ratio > 0f) drawArc(tint, -90f, 360f * ratio, false, Offset(inset, inset), box, style = stroke)
+            drawArc(track, 135f, 270f, false, Offset(inset, inset), box, style = stroke)
+            if (ratio > 0f) {
+                val sweepBrush = Brush.sweepGradient(
+                    0.0f to Color(0xFF16A34A),
+                    0.30f to Color(0xFFEAB308),
+                    0.56f to Color(0xFFF97316),
+                    0.75f to Color(0xFFDC2626),
+                    1.0f to Color(0xFFDC2626),
+                    center = Offset(size.width / 2f, size.height / 2f),
+                )
+                rotate(degrees = 135f, pivot = Offset(size.width / 2f, size.height / 2f)) {
+                    drawArc(sweepBrush, 0f, 270f * ratio, false, Offset(inset, inset), box, style = stroke)
+                }
+            }
         }
-        Text(
-            if (limit > 0) "${((ratio * 100).toInt()).coerceAtMost(999)}%" else "0%",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = tint,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "$hours",
+                fontSize = 46.sp,
+                fontWeight = FontWeight.Bold,
+                color = tint,
+                lineHeight = 48.sp,
+            )
+            Text(
+                "/ $limit",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = sp.text3,
+            )
+        }
     }
 }

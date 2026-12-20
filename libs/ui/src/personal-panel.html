@@ -77,9 +77,9 @@
       </button>
     </div>
   </form>
-  <p *ngIf="!tasks.length">{{ text.noTasks }}</p>
-  <article class="card" *ngFor="let task of tasks">
-    <label class="check"
+  <p *ngIf="!tasks.length" class="card empty-card">{{ text.noTasks }}</p>
+  <article class="card" *ngFor="let task of tasks; trackBy: trackTask">
+    <label class="check" [class.done]="task.done"
       ><input
         type="checkbox"
         [ngModel]="task.done"
@@ -96,7 +96,7 @@
       <p class="muted">
         {{ countDone(task) }}/{{ steps.length }} {{ text.progress }}
       </p>
-      <label class="check" *ngFor="let step of steps; index as index"
+      <label class="check" *ngFor="let step of steps; index as index; trackBy: trackIndex"
         ><input
           type="checkbox"
           [ngModel]="step.done"
@@ -257,7 +257,7 @@
       </button>
     </div>
   </form>
-  <p *ngIf="!grades.length">{{ text.noGrades }}</p>
+  <p *ngIf="!grades.length" class="card empty-card">{{ text.noGrades }}</p>
   <section class="card" *ngIf="grades.length">
     <h3>{{ text.statistics }}</h3>
     <p *ngIf="overall !== null">
@@ -448,7 +448,7 @@
     </button>
   </div>
   <p *ngIf="backupMessage" role="status">{{ backupMessage }}</p>
-  <div *ngIf="backupPending" class="card" role="alertdialog">
+  <div *ngIf="backupPending" class="card nested-alert" role="alertdialog">
     <p>{{ backupSummary }}</p>
     <div class="toolbar">
       <button type="button" class="primary" (click)="confirmBackup()">

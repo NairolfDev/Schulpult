@@ -3,6 +3,7 @@ package dev.nairolf.schulpult.nativepreview
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -78,20 +79,22 @@ internal fun NativePlannerScreen(
     ).joinToString(" · ").ifEmpty { t("Alles erledigt", "All caught up") }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(t("Aufgaben", "Tasks"), subtitle) {
+        ScreenHeader(t("Planer", "Planner"), subtitle) {
             if (tab == 2) IconButton(onClick = { editing = NativePlannerStore.newTask() }) { Icon(Ico.add, t("Aufgabe hinzufügen", "Add task"), tint = sp.accent) }
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Pill(t("Hausübungen", "Homework") + " ($openHomeworkCount)", tab == 0, { tab = 0 })
-            Pill(t("Prüfungen", "Exams") + " ($upcomingExamsCount)", tab == 1, { tab = 1 })
-            Pill(t("Planer", "Planner") + " ($openTasksCount)", tab == 2, { tab = 2 })
-            Pill(t("Unterlagen", "Materials"), tab == 3, { tab = 3 })
-            Pill(t("Klassenbuch", "Class register"), tab == 4, { tab = 4 })
-        }
-        Spacer(Modifier.height(6.dp))
+        UnderlineTabs(
+            tabs = listOf(
+                t("Hausübungen", "Homework") + if (openHomeworkCount > 0) " ($openHomeworkCount)" else "",
+                t("Prüfungen", "Exams") + if (upcomingExamsCount > 0) " ($upcomingExamsCount)" else "",
+                t("Aufgaben", "Tasks") + if (openTasksCount > 0) " ($openTasksCount)" else "",
+                t("Unterlagen", "Materials"),
+                t("Klassenbuch", "Class register"),
+            ),
+            selectedIndex = tab,
+            onSelect = { tab = it },
+            scrollable = true,
+        )
+        Spacer(Modifier.height(8.dp))
         when (tab) {
             0 -> PlannerHomeworkTab(store, homework, english, subjectNames, syncedRevision + revision, edu, eduConnected, onOpenEdu) { revision++; onChanged() }
             1 -> PlannerExamsTab(store, exams, english, syncedRevision + revision, book, lessons, subjectNames) { revision++; onChanged() }
@@ -99,8 +102,8 @@ internal fun NativePlannerScreen(
             4 -> PlannerClassbookTab(classbook, english)
             else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PrimaryButton(t("Aufgabe hinzufügen", "Add task"), { editing = NativePlannerStore.newTask() }, Modifier.weight(1f))
-                    if (deleted != null) SoftButton(t("Rückgängig", "Undo"), { deleted?.let(store::upsert); deleted = null; revision++; onChanged() })
+                    PrimaryButton(t("Aufgabe hinzufügen", "Add task"), { editing = NativePlannerStore.newTask() }, Modifier.weight(1f), icon = Ico.add)
+                    if (deleted != null) SoftButton(t("Rückgängig", "Undo"), { deleted?.let(store::upsert); deleted = null; revision++; onChanged() }, icon = Ico.undo)
                 }
                 if (tasks.isEmpty()) {
                     EmptyStateCard(Ico.tasks, t("Noch keine Aufgaben", "No tasks yet"), t("Lege persönliche Aufgaben oder Checklisten an.", "Create personal tasks or checklists."))
@@ -111,11 +114,12 @@ internal fun NativePlannerScreen(
                     SpCard(Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Checkbox(checked = done, onCheckedChange = { store.toggle(id); revision++; onChanged() }, colors = CheckboxDefaults.colors(checkedColor = sp.accent))
-                                Column(Modifier.weight(1f).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                CheckRing(checked = done, onToggle = { store.toggle(id); revision++; onChanged() }, ringColor = sp.accent)
+                                Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(
                                         task.optString("title"),
                                         style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = if (done) sp.text3 else sp.text1,
                                         textDecoration = if (done) TextDecoration.LineThrough else null,
                                     )
@@ -132,8 +136,8 @@ internal fun NativePlannerScreen(
                                 for (i in 0 until checklist.length()) {
                                     val item = checklist.optJSONObject(i) ?: continue
                                     val checked = item.optBoolean("done")
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = checked, onCheckedChange = { store.toggleChecklist(id, i); revision++; onChanged() }, colors = CheckboxDefaults.colors(checkedColor = sp.accent))
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        CheckRing(checked = checked, onToggle = { store.toggleChecklist(id, i); revision++; onChanged() }, ringColor = sp.text3, size = 20.dp)
                                         Text(
                                             item.optString("text"),
                                             color = if (checked) sp.text3 else sp.text1,
@@ -161,7 +165,7 @@ internal fun NativePlannerScreen(
                             }
                         }
                         SpField(noteSubject, { noteSubject = it; lessonKey = ""; noteText = store.noteFor(NativeNotes.subject(it)).takeIf { _ -> it.isNotBlank() }.orEmpty(); noteDirty = false }, t("Fach", "Subject"), enabled = lessonKey.isEmpty())
-                        if (lessonKey.isNotEmpty()) TextButton(onClick = { lessonKey = ""; noteSubject = ""; noteText = ""; noteDirty = false }) { Text(t("Zurück zur Fachnotiz", "Back to subject note")) }
+                        if (lessonKey.isNotEmpty()) SoftButton(t("Zurück zur Fachnotiz", "Back to subject note"), { lessonKey = ""; noteSubject = ""; noteText = ""; noteDirty = false })
                         SpField(noteText, { noteText = it; noteDirty = true }, if (lessonKey.isEmpty()) t("Fachnotiz", "Subject note") else t("Stundennotiz", "Lesson note"))
                         PrimaryButton(t("Notiz speichern", "Save note"), { store.setNoteKey(activeKey, noteText); noteDirty = false; revision++; onChanged() }, enabled = activeKey.isNotBlank())
                     }
@@ -213,7 +217,7 @@ private fun PlannerTaskEditor(task: JSONObject, english: Boolean, onDismiss: () 
             if (!validReminder) Text(t("Ungültige Zeit", "Invalid time"), color = sp.cancelled, style = MaterialTheme.typography.bodySmall)
             Text(t("Aktiviere Aufgaben-Erinnerungen in den Einstellungen.", "Enable task reminders in settings."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
             SpField(note, { note = it }, t("Notiz", "Note"))
-            OutlinedTextField(checklist, { checklist = it }, Modifier.fillMaxWidth(), label = { Text(t("Checkliste (eine Zeile pro Punkt)", "Checklist (one item per line)")) }, minLines = 3, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border))
+            OutlinedTextField(checklist, { checklist = it }, Modifier.fillMaxWidth(), label = { Text(t("Checkliste (eine Zeile pro Punkt)", "Checklist (one item per line)")) }, minLines = 3, shape = RoundedCornerShape(14.dp), colors = spFieldColors())
         }
     }, confirmButton = {
         TextButton(enabled = title.isNotBlank() && validDue && validReminder, onClick = {
@@ -228,6 +232,6 @@ private fun PlannerTaskEditor(task: JSONObject, english: Boolean, onDismiss: () 
             }
             if (items.length() == 0) copy.remove("checklist") else copy.put("checklist", items)
             onSave(copy)
-        }) { Text(t("Speichern", "Save")) }
-    }, dismissButton = { TextButton(onClick = onDismiss) { Text(t("Abbrechen", "Cancel")) } })
+        }) { Text(t("Speichern", "Save"), color = if (title.isNotBlank() && validDue && validReminder) sp.accent else sp.text3) }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
 }

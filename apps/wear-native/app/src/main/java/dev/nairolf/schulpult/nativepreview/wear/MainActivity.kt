@@ -194,8 +194,8 @@ private fun Timetable(context: Context, resumeTick: Int) {
                             texts.dayLabel(day, today),
                             color = Accent,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                         )
                     }
                     items(rows) { LessonRow(it, snapshot, texts, now) }
@@ -347,12 +347,12 @@ private fun Hero(snapshot: WearPayload, state: WearNow, texts: WearTexts, now: L
             title,
             color = TextPrimary,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = if (featured != null) (if (compact) 25.sp else 28.sp) else 16.sp,
-            lineHeight = if (featured != null) (if (compact) 28.sp else 32.sp) else 20.sp,
+            fontSize = if (featured != null) (if (compact) 27.sp else 32.sp) else 16.sp,
+            lineHeight = if (featured != null) (if (compact) 30.sp else 35.sp) else 20.sp,
             textAlign = TextAlign.Center,
             maxLines = if (featured != null) 1 else 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = if (featured != null) 1.dp else 4.dp),
+            modifier = Modifier.padding(top = if (featured != null) 2.dp else 4.dp),
         )
         if (featured != null) {
             val place = listOf(featured.room, featured.teacher).filter(String::isNotEmpty).joinToString(" · ")
@@ -370,10 +370,10 @@ private fun Hero(snapshot: WearPayload, state: WearNow, texts: WearTexts, now: L
             val progress = current.progressAt(now)
             Box(
                 Modifier
-                    .padding(top = 7.dp)
+                    .padding(top = 8.dp)
                     .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(SurfaceHigh)
                     .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) },
             ) {
@@ -383,11 +383,11 @@ private fun Hero(snapshot: WearPayload, state: WearNow, texts: WearTexts, now: L
         if (timing.isNotEmpty()) {
             Text(
                 timing,
-                color = TextSecondary,
+                color = TextPrimary.copy(alpha = 0.88f),
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = TabularStyle,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 5.dp),
             )
         }
         if (current == null && next != null && allCancelled) {
@@ -430,14 +430,14 @@ private fun LessonRow(lesson: WearLesson, snapshot: WearPayload, texts: WearText
         .filter(String::isNotEmpty)
         .joinToString(" · ")
         .ifEmpty { listOf(lesson.room, lesson.teacher).filter(String::isNotEmpty).joinToString(" · ") }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(if (running) SurfaceHigh else Surface)
             .then(if (running) Modifier.border(1.dp, color.copy(alpha = 0.45f), shape) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(38.dp)) {
@@ -458,8 +458,8 @@ private fun LessonRow(lesson: WearLesson, snapshot: WearPayload, texts: WearText
         Box(
             Modifier
                 .padding(end = 7.dp)
-                .width(3.dp)
-                .height(26.dp)
+                .width(3.5.dp)
+                .height(28.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(color),
         )
@@ -476,7 +476,7 @@ private fun LessonRow(lesson: WearLesson, snapshot: WearPayload, texts: WearText
             if (second.isNotEmpty()) {
                 Text(
                     second,
-                    color = if (status.isNotEmpty()) color else TextSecondary,
+                    color = if (cancelled) Cancelled else color,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -499,16 +499,16 @@ private fun InfoTile(iconRes: Int, color: Color, title: String, value: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(Surface)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = color,
-            modifier = Modifier.padding(end = 8.dp).size(16.dp),
+            modifier = Modifier.padding(end = 9.dp).size(18.dp),
         )
         Column(Modifier.weight(1f)) {
             Text(title, color = TextTertiary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

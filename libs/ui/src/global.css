@@ -2,8 +2,39 @@ html,
 body {
   margin: 0;
   min-height: 100%;
+  background: #f5f6fa;
+  color: #0f1222;
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: dark) {
+  html:not(.light),
+  html:not(.light) body {
+    background: #0b0d14;
+    color: #f2f3f8;
+    color-scheme: dark;
+  }
+}
+html.light,
+html.light body {
+  background: #f5f6fa;
+  color: #0f1222;
+  color-scheme: light;
+}
+html.dark,
+html.dark body {
+  background: #0b0d14;
+  color: #f2f3f8;
+  color-scheme: dark;
+}
+html.dark.amoled,
+html.dark.amoled body {
+  background: #000;
+  color: #f2f3f8;
+  color-scheme: dark;
 }
 body {
+  overflow-x: clip;
   font-family:
     Inter,
     ui-sans-serif,
@@ -13,9 +44,40 @@ body {
     "Segoe UI",
     sans-serif;
 }
+/* Subtle scrollbars for WebView2, WKWebView, WebKitGTK, Chromium, and Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(138, 144, 162, 0.35) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: rgba(138, 144, 162, 0.32);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(138, 144, 162, 0.52);
+}
+html.dark * {
+  scrollbar-color: rgba(162, 168, 186, 0.28) transparent;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background-color: rgba(162, 168, 186, 0.26);
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(162, 168, 186, 0.45);
+}
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
   outline: 3px solid #60a5fa;
   outline-offset: 2px;
 }

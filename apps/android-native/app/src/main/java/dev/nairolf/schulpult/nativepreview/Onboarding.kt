@@ -28,9 +28,9 @@ internal fun OnboardingFrame(
 ) {
     Box(Modifier.fillMaxSize().background(sp.canvas).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(onBack) { Icon(Ico.back, text("Zurück", "Back"), tint = sp.text1) }
+            if (onBack != null) IconButton(onBack) { Icon(Ico.arrowBack, text("Zurück", "Back"), tint = sp.text1) }
             Spacer(Modifier.weight(1f))
-            if (onLanguage != null) TextButton(onLanguage) { Text(if (text.english) "DE" else "EN", color = sp.text2) }
+            if (onLanguage != null) SoftButton(if (text.english) "DE" else "EN", onLanguage, modifier = Modifier.padding(end = 8.dp))
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 56.dp),

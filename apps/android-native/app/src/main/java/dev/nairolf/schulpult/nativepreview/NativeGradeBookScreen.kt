@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -50,22 +52,28 @@ private fun gradeDate(raw: String, english: Boolean): String = runCatching {
 }.getOrDefault(raw.take(10))
 
 @Composable
-private fun GradeBadge(grade: Double?, english: Boolean, size: Dp = 48.dp) {
+private fun GradeBadge(grade: Double?, english: Boolean, size: Dp = 56.dp) {
     val color = grade?.let { gradeColor(it, sp.dark) } ?: sp.text3
+    val shape = RoundedCornerShape(if (size >= 52.dp) 16.dp else 14.dp)
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.14f)).border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+        Modifier
+            .size(size)
+            .clip(shape)
+            .background(color.copy(alpha = if (sp.dark) 0.18f else 0.13f))
+            .border(1.2.dp, color.copy(alpha = 0.45f), shape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             grade?.let { formatGrade(it, english) } ?: "–",
             color = color,
             fontWeight = FontWeight.Bold,
-            fontSize = if (size >= 48.dp) 15.sp else 13.sp,
+            fontSize = if (size >= 52.dp) 17.sp else 14.sp,
             maxLines = 1,
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean, syncedRevision: Int, onChanged: () -> Unit = {}, lessons: List<Lesson> = emptyList(), promptsEnabled: Boolean = true) {
     val text = Copy(english)
@@ -123,7 +131,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
         val estimate = display("estimateGrade", "estimatePercent")
         SpCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GradeBadge(actualNum, english, 44.dp)
+                GradeBadge(actualNum, english, 46.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(e.optString("title").ifBlank { categoryLabel(e.optString("category"), english) }, style = MaterialTheme.typography.titleMedium, color = sp.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val meta = listOfNotNull(
@@ -142,79 +150,129 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader(t("Noten", "Grades"), subtitle) {
-            if (entries.isNotEmpty()) IconButton(onClick = { csvLauncher.launch("units-noten.csv") }) { Icon(Ico.download, "CSV", tint = sp.text1) }
-            IconButton(onClick = { settings = true }) { Icon(Ico.tune, t("Einstellungen", "Settings"), tint = sp.text1) }
-            IconButton(onClick = { editing = NativeGradeBookStore.newEntry() }) { Icon(Ico.add, t("Note hinzufügen", "Add grade"), tint = sp.accent) }
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(t("Übersicht", "Overview") + if (subjects.isNotEmpty()) " (${subjects.size})" else "", tab == 0, { tab = 0 })
-            Pill(t("Einträge", "Entries") + if (entries.isNotEmpty()) " (${entries.size})" else "", tab == 1, { tab = 1 })
-            Pill(t("Statistik", "Statistics"), tab == 2, { tab = 2 })
-        }
-        Spacer(Modifier.height(6.dp))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (failed) Banner(t("Die Änderung konnte nicht gespeichert werden.", "The change could not be saved."), error = true)
-            if (csvError) Banner(t("CSV konnte nicht gespeichert werden.", "Could not save CSV."), error = true)
-            prompt?.let { p ->
-                GradePromptCard(p, english, store.cutoffs(p.entry.optString("subject")),
-                    onAnswer = { grade, percent -> persist { store.upsert(NativeGradeImport.answer(p.entry, p.isResult, grade, percent)) } },
-                    onNotYet = { persist { store.upsert(NativeGradeImport.notReturned(p.entry, LocalDate.now())) } },
-                    onLater = { later = later + p.entry.optString("id") },
-                    onSkip = { persist { store.upsert(NativeGradeImport.skip(p.entry)) } })
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            ScreenHeader(t("Noten", "Grades"), subtitle) {
+                if (entries.isNotEmpty()) IconButton(onClick = { csvLauncher.launch("units-noten.csv") }) { Icon(Ico.download, "CSV", tint = sp.text1) }
+                IconButton(onClick = { settings = true }) { Icon(Ico.tune, t("Einstellungen", "Settings"), tint = sp.text1) }
             }
-            when (tab) {
-                0 -> {
-                    if (subjects.isEmpty()) {
-                        EmptyStateCard(
-                            Ico.grades,
-                            t("Noch keine Noten", "No grades yet"),
-                            t("Füge deine erste Note hinzu, um deinen Schnitt und Verlauf zu sehen.", "Add your first grade to see your average and trend."),
-                            action = { PrimaryButton(t("Note hinzufügen", "Add grade"), { editing = NativeGradeBookStore.newEntry() }, Modifier.widthIn(min = 180.dp)) },
-                        )
-                    } else {
-                        subjects.forEach { s ->
-                            val avg = NativeGradeMath.average(entries, s, store.weights(s), store.cutoffs(s))
-                            val summary = NativeGradeStats.subject(entries, s, store.weights(s), store.cutoffs(s))
-                            val longName = subjectNames[s.uppercase()].orEmpty()
-                            SpCard(Modifier.fillMaxWidth(), onClick = { detailSubject = s }) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    GradeBadge(avg, english, 52.dp)
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(longName.ifBlank { s }, style = MaterialTheme.typography.titleMedium, color = sp.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        val details = listOfNotNull(
-                                            if (longName.isNotBlank()) s else null,
-                                            t("${summary.graded} Noten", "${summary.graded} grades"),
-                                            summary.pending.takeIf { it > 0 }?.let { t("$it offen", "$it pending") },
-                                        ).joinToString(" · ")
-                                        Text(details, style = MaterialTheme.typography.bodySmall, color = sp.text2)
-                                    }
-                                    if (summary.rounded != null) {
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text("${summary.rounded}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = sp.text1)
-                                            Text(t("Zeugnis", "Rounded"), fontSize = 11.sp, color = sp.text3)
+            UnderlineTabs(
+                tabs = listOf(
+                    t("Übersicht", "Overview"),
+                    t("Einträge", "Entries"),
+                    t("Statistik", "Statistics"),
+                ),
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                scrollable = false,
+            )
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (failed) Banner(t("Die Änderung konnte nicht gespeichert werden.", "The change could not be saved."), error = true)
+                if (csvError) Banner(t("CSV konnte nicht gespeichert werden.", "Could not save CSV."), error = true)
+                prompt?.let { p ->
+                    GradePromptCard(p, english, store.cutoffs(p.entry.optString("subject")),
+                        onAnswer = { grade, percent -> persist { store.upsert(NativeGradeImport.answer(p.entry, p.isResult, grade, percent)) } },
+                        onNotYet = { persist { store.upsert(NativeGradeImport.notReturned(p.entry, LocalDate.now())) } },
+                        onLater = { later = later + p.entry.optString("id") },
+                        onSkip = { persist { store.upsert(NativeGradeImport.skip(p.entry)) } })
+                }
+                when (tab) {
+                    0 -> {
+                        if (subjects.isEmpty()) {
+                            EmptyStateCard(
+                                Ico.grades,
+                                t("Noch keine Noten", "No grades yet"),
+                                t("Füge deine erste Note hinzu, um deinen Schnitt und Verlauf zu sehen.", "Add your first grade to see your average and trend."),
+                                action = { PrimaryButton(t("Note eintragen", "Add grade"), { editing = NativeGradeBookStore.newEntry() }, Modifier.widthIn(min = 180.dp), icon = Ico.add) },
+                            )
+                        } else {
+                            subjects.forEach { s ->
+                                val subjectEntries = entries.filter { it.optString("subject") == s }
+                                val avg = NativeGradeMath.average(entries, s, store.weights(s), store.cutoffs(s))
+                                val summary = NativeGradeStats.subject(entries, s, store.weights(s), store.cutoffs(s))
+                                val catStats = NativeGradeStats.categories(subjectEntries) { store.cutoffs(it) }
+                                val longName = subjectNames[s.uppercase()].orEmpty()
+                                SpCard(Modifier.fillMaxWidth(), onClick = { detailSubject = s }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        GradeBadge(avg, english, 56.dp)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(longName.ifBlank { s }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            val details = listOfNotNull(
+                                                if (longName.isNotBlank()) s else null,
+                                                if (summary.graded == 1) t("1 Note", "1 grade") else t("${summary.graded} Noten", "${summary.graded} grades"),
+                                                summary.pending.takeIf { it > 0 }?.let { t("$it offen", "$it pending") },
+                                            ).joinToString(" · ")
+                                            Text(details, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        if (summary.rounded != null) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text("${summary.rounded}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = sp.text1)
+                                                Text(t("Note", "Grade"), fontSize = 11.sp, color = sp.text3)
+                                            }
                                         }
                                     }
-                                    Icon(Ico.next, null, tint = sp.text3)
+                                    if (catStats.isNotEmpty()) {
+                                        Spacer(Modifier.height(12.dp))
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            catStats.forEach { (cat, mean, _) ->
+                                                val dot = gradeColor(mean, sp.dark)
+                                                val roundedCat = NativeGradeStats.rounded(mean)
+                                                Row(
+                                                    Modifier
+                                                        .clip(CircleShape)
+                                                        .background(sp.nested)
+                                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+                                                    Text(
+                                                        "${categoryLabel(cat, english)} $roundedCat",
+                                                        color = sp.text2,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                1 -> {
-                    if (entries.isEmpty()) {
-                        EmptyStateCard(Ico.grades, t("Noch keine Einträge", "No entries yet"), action = { PrimaryButton(t("Note hinzufügen", "Add grade"), { editing = NativeGradeBookStore.newEntry() }, Modifier.widthIn(min = 180.dp)) })
-                    } else {
-                        entries.forEach { e -> entryCard(e, showSubject = true) }
+                    1 -> {
+                        if (entries.isEmpty()) {
+                            EmptyStateCard(Ico.grades, t("Noch keine Einträge", "No entries yet"), action = { PrimaryButton(t("Note eintragen", "Add grade"), { editing = NativeGradeBookStore.newEntry() }, Modifier.widthIn(min = 180.dp), icon = Ico.add) })
+                        } else {
+                            entries.forEach { e -> entryCard(e, showSubject = true) }
+                        }
+                    }
+                    else -> {
+                        if (entries.isEmpty()) EmptyStateCard(Ico.trending, t("Noch keine Statistik", "No statistics yet"), t("Trage Noten und Einschätzungen ein, um Auswertungen zu sehen.", "Add grades and estimates to see statistics."))
+                        else GradeStatsSection(entries, { store.cutoffs(it) }, english)
                     }
                 }
-                else -> {
-                    if (entries.isEmpty()) EmptyStateCard(Ico.trending, t("Noch keine Statistik", "No statistics yet"), t("Trage Noten und Einschätzungen ein, um Auswertungen zu sehen.", "Add grades and estimates to see statistics."))
-                    else GradeStatsSection(entries, { store.cutoffs(it) }, english)
-                }
             }
-            Spacer(Modifier.height(16.dp))
+        }
+        // Schwebender Aktionsbutton wie in der Flutter-App (klares Blau, kein Violett).
+        if (tab != 2 && (subjects.isNotEmpty() || tab == 1 && entries.isNotEmpty())) {
+            val fabShape = RoundedCornerShape(18.dp)
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 16.dp)
+                    .shadow(6.dp, fabShape, ambientColor = sp.accent.copy(alpha = 0.25f), spotColor = sp.accent.copy(alpha = 0.30f))
+                    .clip(fabShape)
+                    .background(sp.accent)
+                    .clickable { editing = NativeGradeBookStore.newEntry() }
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Ico.add, null, Modifier.size(20.dp), tint = sp.onAccent)
+                Text(t("Note eintragen", "Add grade"), color = sp.onAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
         }
     }
 
@@ -229,7 +287,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
             onDismissRequest = { detailSubject = null },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GradeBadge(avg, english, 44.dp)
+                    GradeBadge(avg, english, 46.dp)
                     Column(Modifier.weight(1f)) {
                         Text(longName.ifBlank { s }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (longName.isNotBlank()) Text(s, style = MaterialTheme.typography.bodySmall, color = sp.text2)
@@ -238,7 +296,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
             },
             text = {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SoftButton(t("Schlüssel für $s", "Key for $s") + if (store.hasSubjectConfig(s)) " ✓" else "", { subjectSettings = s })
+                    SoftButton(t("Schlüssel für $s", "Key for $s") + if (store.hasSubjectConfig(s)) " ✓" else "", { subjectSettings = s }, icon = Ico.tune)
                     Text(t("Notenverlauf", "Grade trend"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
                     if (trend.size < 2) Text(t("Mindestens zwei Ergebnisse nötig.", "At least two results needed."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                     else SpCard(Modifier.fillMaxWidth(), color = sp.nested) { GradeTrendChart(trend) { gradeDate(it.toString(), english) } }
@@ -262,7 +320,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { detailSubject = null }) { Text(t("Schließen", "Close")) } },
+            confirmButton = { TextButton(onClick = { detailSubject = null }) { Text(t("Schließen", "Close"), color = sp.accent) } },
         )
     }
 
@@ -292,6 +350,7 @@ private fun GradeEntryEditor(entry: JSONObject, english: Boolean, dismiss: () ->
     var values by remember(entry) { mutableStateOf(keys.map { NativeGradeMath.number(entry, it)?.toString().orEmpty() }) }
     fun valid(value: String, percent: Boolean): Boolean = value.isBlank() || parseGradeNumber(value)?.let { it in (if (percent) 0.0..100.0 else 1.0..5.0) } == true
     val validDate = runCatching { LocalDate.parse(date) }.isSuccess
+    val canSave = subject.isNotBlank() && validDate && values.any(String::isNotBlank) && values.withIndex().all { valid(it.value, it.index % 2 == 1) }
     SpDialog(onDismissRequest = dismiss, title = { Text(t("Leistung", "Assessment")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SpField(subject, { subject = it }, t("Fach", "Subject"))
@@ -310,8 +369,7 @@ private fun GradeEntryEditor(entry: JSONObject, english: Boolean, dismiss: () ->
             }
             SpField(note, { note = it }, t("Notiz", "Note"))
         }
-    }, confirmButton = { TextButton(enabled = subject.isNotBlank() && validDate && values.any(String::isNotBlank)
-        && values.withIndex().all { valid(it.value, it.index % 2 == 1) }, onClick = {
+    }, confirmButton = { TextButton(enabled = canSave, onClick = {
         val status = if (values.take(2).all(String::isBlank)) "awaitingResult" else "done"
         val copy = JSONObject(entry.toString()).put("subject", subject.trim().uppercase()).put("title", title.trim())
             .put("date", date).put("category", category).put("note", note.trim()).put("status", status)
@@ -320,7 +378,7 @@ private fun GradeEntryEditor(entry: JSONObject, english: Boolean, dismiss: () ->
             parseGradeNumber(value)?.let { copy.put(key, it) }
         }
         save(copy)
-    }) { Text(t("Speichern", "Save")) } }, dismissButton = { TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel")) } })
+    }) { Text(t("Speichern", "Save"), color = if (canSave) sp.accent else sp.text3) } }, dismissButton = { TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
 }
 
 @Composable
@@ -337,7 +395,7 @@ private fun GradeSettingsEditor(weights: List<Double>, cutoffs: List<Double>, en
             c.forEachIndexed { i, value -> SpField(value, { v -> c = c.toMutableList().also { it[i] = v } }, "${t("Note", "Grade")} ${i + 1} %", keyboardType = KeyboardType.Decimal) }
             if (!valid) Banner(t("Bitte gültige, absteigende Werte eingeben.", "Enter valid descending thresholds and non-negative weights."), error = true)
         }
-    }, confirmButton = { TextButton(enabled = valid, onClick = { save(parsedW.filterNotNull(), parsedC.filterNotNull()) }) { Text(t("Speichern", "Save")) } }, dismissButton = { Row { reset?.let { TextButton(onClick = it) { Text(t("Zurücksetzen", "Reset")) } }; TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel")) } } })
+    }, confirmButton = { TextButton(enabled = valid, onClick = { save(parsedW.filterNotNull(), parsedC.filterNotNull()) }) { Text(t("Speichern", "Save"), color = if (valid) sp.accent else sp.text3) } }, dismissButton = { Row { reset?.let { TextButton(onClick = it) { Text(t("Zurücksetzen", "Reset"), color = sp.cancelled) } }; TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } } })
 }
 
 /** Prüfungsfragen wie grade_prompt_sheet.dart: „Wie ist es gelaufen?“ nach der Prüfung, „Schon zurück?“ nach einer weiteren Stunde. */
@@ -350,7 +408,7 @@ internal fun GradePromptCard(prompt: NativeGradeImport.Prompt, english: Boolean,
     var percent by remember(entry.optString("id"), prompt.isResult) { mutableStateOf("") }
     val g = parseGradeNumber(grade); val p = parseGradeNumber(percent)
     val valid = (grade.isBlank() || g != null && g in 1.0..5.0) && (percent.isBlank() || p != null && p in 0.0..100.0) && (g != null || p != null)
-    SpCard(Modifier.fillMaxWidth(), color = sp.accent.copy(alpha = 0.08f), border = sp.accent.copy(alpha = 0.4f)) {
+    SpCard(Modifier.fillMaxWidth(), color = sp.accent.copy(alpha = if (sp.dark) 0.14f else 0.08f), border = sp.accent.copy(alpha = 0.4f)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Ico.quiz, null, tint = sp.accent)
@@ -368,9 +426,9 @@ internal fun GradePromptCard(prompt: NativeGradeImport.Prompt, english: Boolean,
             }
             if (g == null && p != null && p in 0.0..100.0) Text(t("Entspricht Note ${formatGrade(NativeGradeMath.grade(p, cutoffs), english)}", "Equals grade ${formatGrade(NativeGradeMath.grade(p, cutoffs), english)}"), style = MaterialTheme.typography.bodySmall, color = sp.accent)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = valid, onClick = { onAnswer(g, p) }, shape = RoundedCornerShape(14.dp)) { Text(t("Speichern", "Save")) }
-                if (prompt.isResult) TextButton(onClick = onNotYet) { Text(t("Noch nicht", "Not yet")) }
-                TextButton(onClick = onLater) { Text(t("Später", "Later")) }
+                PrimaryButton(t("Speichern", "Save"), { onAnswer(g, p) }, modifier = Modifier.heightIn(min = 44.dp), enabled = valid)
+                if (prompt.isResult) SoftButton(t("Noch nicht", "Not yet"), onNotYet)
+                TextButton(onClick = onLater) { Text(t("Später", "Later"), color = sp.text2) }
             }
             TextButton(onClick = onSkip) { Text(t("Nicht bewerten", "Don't track"), color = sp.text2) }
         }
@@ -416,7 +474,7 @@ private fun GradeStatsSection(entries: List<JSONObject>, cutoffs: (String) -> Li
         SpCard(Modifier.fillMaxWidth()) {
             Text(t("Treffsicherheit", "Accuracy"), style = MaterialTheme.typography.titleMedium, color = sp.text1)
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusPill("${stats.accuracy.roundToInt()} %", sp.accent)
                 StatusPill(t("Treffer (±0,5): ${(stats.hitRate * 100).roundToInt()} %", "Hits (±0.5): ${(stats.hitRate * 100).roundToInt()} %"), Brand.teal)
                 StatusPill("Ø ${one(abs(stats.meanError))}", sp.text2)
@@ -489,7 +547,12 @@ private fun BucketChart(buckets: List<Int>, max: Int) {
             val slot = size.width / buckets.size
             buckets.forEachIndexed { i, count ->
                 val h = size.height * count / max
-                drawRect(if (i == 3) teal else accent, Offset(i * slot + slot * 0.15f, size.height - h), Size(slot * 0.7f, h))
+                if (h > 0f) drawRoundRect(
+                    if (i == 3) teal else accent,
+                    Offset(i * slot + slot * 0.16f, size.height - h),
+                    Size(slot * 0.68f, h),
+                    CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                )
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {

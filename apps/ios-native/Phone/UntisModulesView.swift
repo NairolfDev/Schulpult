@@ -23,8 +23,38 @@ struct UntisModulesView: View {
     @State private var schoolCalendar = SchoolCalendar()
     @State private var error: String?
     @State private var loading = false
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark) }
+    @State private var showAllHomework = false
+    private var dark: Bool { colorScheme == .dark }
+    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
+    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
+    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+
+    private var visibleItems: [UntisModuleItem] {
+        guard module == .homeworks, !showAllHomework else { return items }
+        return items.filter { !PlannerLogic.isHomeworkDone(planner, id: $0.rawID, completedInUntis: $0.completed) }
+    }
+
+    private var homeworkFilterPill: some View {
+        HStack(spacing: 0) {
+            filterHalf(tr("Offen", "Open"), selected: !showAllHomework) { showAllHomework = false }
+            filterHalf(tr("Alle", "All"), selected: showAllHomework) { showAllHomework = true }
+        }
+        .background(Capsule().fill(surface))
+        .overlay(Capsule().stroke(border, lineWidth: 1))
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func filterHalf(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(selected ? accent : Theme.textSecondary)
+                .padding(.horizontal, 18).padding(.vertical, 8)
+                .background(Capsule().fill(selected ? accent.opacity(dark ? 0.22 : 0.14) : Color.clear))
+        }.buttonStyle(.plain)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -48,7 +78,10 @@ struct UntisModulesView: View {
                         ForEach(UntisModule.allCases) { Text($0.title(language)).tag($0) }
                     }.pickerStyle(.segmented)
                 }
-                if fixed != .absences {
+                if module == .homeworks && !items.isEmpty {
+                    homeworkFilterPill
+                }
+                if fixed != .absences && module != .homeworks {
                     Text(tr("Zeitraum: sechs Monate vor bis sechs Monate nach heute", "Period: six months before to six months after today"))
                         .font(.caption).foregroundStyle(Theme.textSecondary)
                 }
@@ -67,39 +100,47 @@ struct UntisModulesView: View {
                 } else if module == .absences {
                     AbsenceYearView(entries: absenceEntries, school: schoolCalendar, schoolName: schoolName, username: username, language: language,
                                     report: { report in try await client.reportAbsence(report); await load() })
-                } else if items.isEmpty {
+                } else if visibleItems.isEmpty {
                     VStack(spacing: 8) {
-                        Image(systemName: module == .exams ? "doc.text" : "checklist").font(.largeTitle).foregroundStyle(Theme.textTertiary)
-                        Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).font(.headline).foregroundStyle(Theme.textPrimary)
+                        Image(systemName: module == .exams ? "doc.text" : "checkmark.circle").font(.largeTitle).foregroundStyle(Theme.textTertiary)
+                        Text(module == .homeworks && !items.isEmpty
+                             ? tr("Alle Hausübungen erledigt.", "All homework done.")
+                             : tr("Keine Einträge im Zeitraum.", "No entries in this period."))
+                            .font(.headline).foregroundStyle(Theme.textPrimary)
                     }.frame(maxWidth: .infinity).padding(.vertical, 32).schulpultCard()
                 } else {
                     VStack(spacing: 10) {
-                        ForEach(items) { item in
+                        ForEach(visibleItems) { item in
                             let tint = SubjectTint(item.subject.isEmpty ? item.title : item.subject)
                             let itemAccent = module == .exams ? Theme.exam : Theme.homework
-                            HStack(alignment: .top, spacing: 12) {
+                            let done = module == .homeworks && PlannerLogic.isHomeworkDone(planner, id: item.rawID, completedInUntis: item.completed)
+                            HStack(alignment: .top, spacing: 14) {
                                 if module == .homeworks, item.rawID > 0 {
                                     homeworkCheck(item)
                                 } else {
                                     RoundedRectangle(cornerRadius: 2).fill(item.subject.isEmpty ? itemAccent : tint.stripe).frame(width: 4, height: 42)
                                 }
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: 5) {
                                     Text(item.title.isEmpty ? module.title(language) : item.title)
-                                        .font(.headline).foregroundStyle(Theme.textPrimary)
-                                    if item.date > 0 {
-                                        Text(formatted(item.date))
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(itemAccent)
-                                            .padding(.horizontal, 8).padding(.vertical, 3)
-                                            .background(Capsule().fill(itemAccent.opacity(0.14)))
-                                    }
+                                        .font(.headline)
+                                        .strikethrough(done)
+                                        .foregroundStyle(done ? Theme.textTertiary : Theme.textPrimary)
                                     ForEach(Array(item.details.enumerated()), id: \.offset) { _, detail in
                                         Text(detail).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                                    }
+                                    if item.date > 0 {
+                                        Text((module == .homeworks ? tr("fällig ", "due ") : "") + formatted(item.date))
+                                            .font(.caption.weight(module == .exams ? .bold : .medium))
+                                            .foregroundStyle(module == .exams ? itemAccent : Theme.textSecondary)
+                                            .padding(.horizontal, module == .exams ? 8 : 0)
+                                            .padding(.vertical, module == .exams ? 3 : 0)
+                                            .background(module == .exams ? AnyShapeStyle(itemAccent.opacity(0.14)) : AnyShapeStyle(Color.clear))
+                                            .clipShape(Capsule())
                                     }
                                     if module == .exams, item.rawID > 0, item.date > 0 { studyPlanRow(item) }
                                 }
                                 Spacer(minLength: 0)
-                            }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 14)
+                            }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 16)
                         }
                     }
                 }
@@ -117,8 +158,17 @@ struct UntisModulesView: View {
     private func homeworkCheck(_ item: UntisModuleItem) -> some View {
         let done = PlannerLogic.isHomeworkDone(planner, id: item.rawID, completedInUntis: item.completed)
         return Button { Haptics.tap(); savePlanner(PlannerLogic.settingHomework(planner, id: item.rawID, done: !done)) } label: {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.title3)
-                .foregroundStyle(done ? Theme.success : Theme.textTertiary)
+            ZStack {
+                if done {
+                    Circle().fill(Theme.success)
+                    Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                } else {
+                    Circle().stroke(Theme.homework, lineWidth: 2.2)
+                }
+            }
+            .frame(width: 24, height: 24)
+            .padding(.top, 2)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain).disabled(item.completed)
         .accessibilityLabel(done ? tr("Als offen markieren", "Mark incomplete") : tr("Als erledigt markieren", "Mark complete"))

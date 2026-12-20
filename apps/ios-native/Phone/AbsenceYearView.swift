@@ -128,76 +128,114 @@ struct AbsenceYearView: View {
         }
     }
 
+    private func statusHeadline(_ level: Int, openHours: Int) -> String {
+        if openHours == 0 { return tr("Alles im grünen Bereich", "All good") }
+        switch level {
+        case 3: return tr("Grenze erreicht", "Limit reached")
+        case 2: return tr("Fast an der Grenze", "Close to the limit")
+        default: return tr("Unentschuldigt", "Unexcused")
+        }
+    }
+
+    private func guidanceText(_ level: Int, openHours: Int) -> String {
+        if openHours == 0 {
+            return tr("Aktuell sind keine offenen Fehlstunden vorhanden.", "You currently have no unexcused hours.")
+        }
+        switch level {
+        case 3:
+            return tr("Die Grenze von \(threshold) h ist erreicht. Bitte bald entschuldigen.", "The limit of \(threshold) h is reached. Submit excuses soon.")
+        case 2:
+            return tr("Nur noch \(max(threshold - openHours, 0)) h bis zur Grenze. Bald entschuldigen.", "Only \(max(threshold - openHours, 0)) h left until the limit. Excuse soon.")
+        default:
+            return tr("Behalte das im Auge und entschuldige bald.", "Keep an eye on it and submit excuses soon.")
+        }
+    }
+
+    private func shortDayParts(_ value: Int) -> (day: String, month: String) {
+        let day = "\(value % 100)"
+        let monthsDe = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+        let monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        let idx = value / 100 % 100 - 1
+        let list = language == "en" ? monthsEn : monthsDe
+        let month = list.indices.contains(idx) ? list[idx] : ""
+        return (day, month)
+    }
+
     var body: some View {
         let totals = summary
         let level = WatchAbsence(hours: totals.openHours, limit: threshold).level
+        let primaryActionColor = level >= 3 ? Theme.cancelled : (level >= 2 ? Theme.substitution : accent)
         VStack(alignment: .leading, spacing: 14) {
-            // Ring-Übersichtskarte
-            HStack(spacing: 18) {
-                AbsenceRingGauge(openHours: totals.openHours, limit: threshold, level: level, size: 112)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("Unentschuldigt", "Unexcused")).font(.caption.weight(.semibold)).foregroundStyle(Theme.textSecondary)
-                    Text("\(totals.openHours) / \(threshold) h").font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
-                    Divider().overlay(border)
-                    statRow(tr("Entschuldigt", "Excused"), "\(totals.excusedHours) h", Theme.success)
-                    if totals.unknownHours > 0 {
-                        statRow(tr("Unbekannt", "Unknown"), "\(totals.unknownHours) h", Theme.textSecondary)
-                    }
-                    if let next = AbsenceStats.nextDeadline(entries, today: today, defaultDays: excuseDays, calendar: calendar) {
-                        statRow(tr("Nächste Frist", "Next deadline"), formatted(next), next < today ? Theme.cancelled : Theme.roomChange)
-                    }
+            // Zentrierte 270°-Ring-Übersichtskarte (wie de-5-absences.png)
+            VStack(spacing: 14) {
+                AbsenceRingGauge(openHours: totals.openHours, limit: threshold, level: level, size: 168)
+                    .padding(.top, 4)
+                VStack(spacing: 5) {
+                    Text(statusHeadline(level, openHours: totals.openHours))
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.center)
+                    Text(guidanceText(level, openHours: totals.openHours))
+                        .font(.subheadline)
+                        .foregroundStyle(level >= 2 ? primaryActionColor : Theme.textSecondary)
+                        .fontWeight(level >= 2 ? .semibold : .regular)
+                        .multilineTextAlignment(.center)
                 }
-                Spacer(minLength: 0)
-            }.frame(maxWidth: .infinity).schulpultCard(padding: 18)
-
-            // Warnbanner bei >= 75 %
-            if level >= 2 {
-                let critical = level >= 3
-                let color = critical ? Theme.cancelled : Theme.substitution
-                HStack(spacing: 12) {
-                    Image(systemName: critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
-                        .font(.title2).foregroundStyle(critical ? .white : color)
-                    Text(critical
-                         ? tr("Die Grenze von \(threshold) h ist erreicht.", "The limit of \(threshold) h has been reached.")
-                         : tr("Nur noch \(max(threshold - totals.openHours, 0)) h bis zur Grenze.", "Only \(max(threshold - totals.openHours, 0)) h left until the limit."))
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(critical ? .white : Theme.textPrimary)
-                    Spacer()
+                HStack(spacing: 0) {
+                    statColumn("\(totals.openHours)", tr("Unentschuldigt", "Unexcused"))
+                    statColumn("\(totals.excusedHours)", tr("Entschuldigt", "Excused"))
+                    statColumn("\(totals.openEntries)", tr("Offen", "Open"))
                 }
-                .schulpultCard(padding: 14, fill: critical ? color : color.opacity(0.12))
-                .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(color, lineWidth: critical ? 2 : 1))
-            }
-
-            // Aktionsknöpfe
-            HStack(spacing: 10) {
+                .padding(.top, 2)
+                if let next = AbsenceStats.nextDeadline(entries, today: today, defaultDays: excuseDays, calendar: calendar) {
+                    Label(tr("Nächste Frist: ", "Next deadline: ") + formatted(next), systemImage: "clock")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(next < today ? Theme.cancelled : Theme.roomChange)
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(Capsule().fill((next < today ? Theme.cancelled : Theme.roomChange).opacity(0.14)))
+                }
                 Button { Haptics.tap(); showExcuse = true } label: {
-                    Label(tr("Entschuldigung", "Excuse note"), systemImage: "doc.text")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(onAccent)
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(accent))
+                    Label(tr("Jetzt entschuldigen", "Excuse now"), systemImage: "printer")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(onAccent)
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(Capsule().fill(primaryActionColor))
                 }.buttonStyle(.plain)
                 if report != nil {
                     Button { Haptics.tap(); showReport = true } label: {
-                        Label(tr("Melden", "Report"), systemImage: "plus.circle")
+                        Label(tr("Abwesenheit melden", "Report absence"), systemImage: "plus.circle")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(surface))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(border, lineWidth: 1))
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(Capsule().fill(surface))
+                            .overlay(Capsule().stroke(border, lineWidth: 1))
                     }.buttonStyle(.plain)
                 }
+                Text(tr("Grenze und Frist änderst du in den Einstellungen.", "You can change the limit and deadline in Settings."))
+                    .font(.caption).foregroundStyle(Theme.textTertiary)
+                    .multilineTextAlignment(.center)
             }
+            .frame(maxWidth: .infinity)
+            .schulpultCard(padding: 20)
 
-            // Filter-Pillen
-            HStack(spacing: 8) {
-                ForEach(Filter.allCases) { item in
+            // Segmented Filter (Offen | Entschuldigt | Alle) wie de-5-absences.png
+            HStack(spacing: 0) {
+                ForEach(Array(Filter.allCases.enumerated()), id: \.element.id) { index, item in
+                    let selected = filter == item
                     Button { Haptics.tap(); filter = item } label: {
-                        PillLabel(text: label(item), selected: filter == item)
-                            .background(Capsule().fill(filter == item ? Color.clear : surface))
-                            .overlay(Capsule().stroke(filter == item ? Color.clear : border, lineWidth: 1))
+                        Text(label(item))
+                            .font(.subheadline.weight(selected ? .bold : .semibold))
+                            .foregroundStyle(selected ? accent : Theme.textSecondary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(selected ? accent.opacity(dark ? 0.20 : 0.12) : Color.clear)
                     }.buttonStyle(.plain)
+                    if index < Filter.allCases.count - 1 {
+                        Rectangle().fill(border).frame(width: 1).padding(.vertical, 8)
+                    }
                 }
-                Spacer()
             }
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(surface))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(border, lineWidth: 1))
 
             // Liste
             if shown.isEmpty {
@@ -208,20 +246,26 @@ struct AbsenceYearView: View {
                     ForEach(Array(shown.enumerated()), id: \.offset) { _, entry in
                         let due = entry.status == .open ? AbsenceStats.deadline(entry, defaultDays: excuseDays, calendar: calendar) : nil
                         let color = statusColor(entry.status)
-                        HStack(alignment: .top, spacing: 12) {
-                            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4, height: 44)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
+                        let badge = shortDayParts(entry.start)
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(spacing: 0) {
+                                Text(badge.day).font(.headline.weight(.bold).monospacedDigit()).foregroundStyle(color)
+                                Text(badge.month).font(.caption2.weight(.semibold)).foregroundStyle(color.opacity(0.85))
+                            }
+                            .frame(width: 44, height: 44)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(color.opacity(0.14)))
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 8) {
                                     Text(entry.start == entry.end ? formatted(entry.start) : formatted(entry.start) + " – " + formatted(entry.end))
-                                        .font(.headline).foregroundStyle(Theme.textPrimary)
-                                    Spacer()
-                                    Text(statusText(entry.status))
+                                        .font(.headline).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                                    Text(statusText(entry.status).lowercased())
                                         .font(.caption.weight(.bold)).foregroundStyle(color)
-                                        .padding(.horizontal, 9).padding(.vertical, 3)
+                                        .padding(.horizontal, 8).padding(.vertical, 2)
                                         .background(Capsule().fill(color.opacity(0.14)))
+                                    Spacer(minLength: 0)
                                 }
                                 if !entry.reason.isEmpty {
-                                    Text(entry.reason).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                                    Text(entry.reason).font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(2)
                                 }
                                 if let due {
                                     Text(tr(due < today ? "Frist überschritten" : "Frist", due < today ? "Deadline passed" : "Deadline") + ": " + formatted(due))
@@ -232,13 +276,6 @@ struct AbsenceYearView: View {
                     }
                 }
             }
-
-            // Einstellungen für Grenze & Frist
-            VStack(spacing: 10) {
-                Stepper(tr("Grenze", "Limit") + ": \(threshold) h", value: $threshold, in: 4...200, step: 2)
-                Divider().overlay(border)
-                Stepper(tr("Frist", "Deadline") + ": \(excuseDays) " + tr("Tage", "days"), value: $excuseDays, in: 1...60)
-            }.font(.subheadline).foregroundStyle(Theme.textPrimary).schulpultCard()
         }
         .sheet(isPresented: $showReport) {
             if let report { AbsenceReportView(language: language, submit: report) }
@@ -249,11 +286,10 @@ struct AbsenceYearView: View {
         }
     }
 
-    private func statRow(_ label: String, _ value: String, _ color: Color) -> some View {
-        HStack {
-            Text(label).font(.caption).foregroundStyle(Theme.textSecondary)
-            Spacer(minLength: 4)
-            Text(value).font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(color)
-        }
+    private func statColumn(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.title2.weight(.bold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
+            Text(label).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+        }.frame(maxWidth: .infinity)
     }
 }

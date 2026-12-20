@@ -3,6 +3,8 @@ import SwiftUI
 /// Globale Suche über lokal vorhandene Daten (Aufgaben, Prüfungen, Hausaufgaben, Kurse, Fächer, Notizen, Noten, Nachrichten, Materialien).
 struct GlobalSearchView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
     let server: String
     let school: String
     let username: String
@@ -22,6 +24,10 @@ struct GlobalSearchView: View {
     @State private var messages: [MoodleNotification] = []
     @State private var untisMessages: [UntisMessage] = []
     @State private var materials: [SearchMaterial] = []
+    private var dark: Bool { colorScheme == .dark }
+    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
+    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
+    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     private var sources: SearchSources {
         SearchSources(todos: planner.todos, exams: exams, homeworks: homeworks, courses: courses, lessons: lessons, notes: planner.notes, grades: book.entries,
@@ -42,20 +48,11 @@ struct GlobalSearchView: View {
         case .exam: return "star"
         case .homework: return "pencil.and.list.clipboard"
         case .course: return "books.vertical"
-        case .subject: return "calendar"
-        case .note: return "note.text"
+        case .subject: return "book"
+        case .note: return "doc.text"
         case .grade: return "graduationcap"
         case .message: return "envelope"
         case .material: return "doc"
-        }
-    }
-    private func color(_ kind: SearchKind) -> Color {
-        switch kind {
-        case .exam: return Theme.exam
-        case .homework: return Theme.homework
-        case .grade: return Theme.success
-        case .course, .material: return Theme.teal
-        default: return Theme.accent
         }
     }
     var body: some View {
@@ -65,7 +62,7 @@ struct GlobalSearchView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         HStack(spacing: 12) {
-                            IconTile(symbol: "magnifyingglass", color: Theme.accent)
+                            IconTile(symbol: "magnifyingglass", color: accent)
                             Text(tr("Suche in Aufgaben, Prüfungen, Hausaufgaben, Kursen, Fächern, Notizen, Noten, Nachrichten und Materialien.",
                                     "Search tasks, exams, homework, courses, subjects, notes, grades, messages and materials."))
                                 .font(.subheadline).foregroundStyle(Theme.textSecondary)
@@ -76,29 +73,42 @@ struct GlobalSearchView: View {
                             Text(tr("Keine Treffer.", "No results.")).font(.headline).foregroundStyle(Theme.textPrimary)
                         }.frame(maxWidth: .infinity).padding(.vertical, 28).schulpultCard()
                     }
-                    ForEach(groups, id: \.0) { kind, hits in
+                    ForEach(Array(groups.enumerated()), id: \.element.0) { groupIndex, group in
+                        let kind = group.0
+                        let hits = group.1
                         VStack(alignment: .leading, spacing: 8) {
                             Text(kind.title(language)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
                             VStack(spacing: 0) {
                                 ForEach(Array(hits.enumerated()), id: \.element.id) { index, hit in
+                                    let isTopHit = groupIndex == 0 && index == 0
                                     Button { Haptics.tap(); dismiss(); open(hit.isUntisMessage ? 11 : tab(kind)) } label: {
                                         HStack(spacing: 12) {
-                                            IconTile(symbol: symbol(kind), color: color(kind))
+                                            Image(systemName: symbol(kind))
+                                                .font(.system(size: 18, weight: .medium))
+                                                .foregroundStyle(isTopHit ? accent : Theme.textSecondary)
+                                                .frame(width: 28)
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(hit.title).font(.headline).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                                                Text(hit.title)
+                                                    .font(.subheadline.weight(isTopHit ? .semibold : .medium))
+                                                    .foregroundStyle(isTopHit ? accent : Theme.textPrimary)
+                                                    .lineLimit(1)
                                                 if !hit.subtitle.isEmpty {
                                                     Text(hit.subtitle).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
                                                 }
                                             }
                                             Spacer()
-                                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
-                                        }.padding(.horizontal, 14).padding(.vertical, 11).contentShape(Rectangle())
+                                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                                        }
+                                        .padding(.horizontal, 14).padding(.vertical, 12)
+                                        .background(isTopHit ? accent.opacity(dark ? 0.16 : 0.10) : Color.clear)
+                                        .contentShape(Rectangle())
                                     }.buttonStyle(.plain)
-                                    if index < hits.count - 1 { Divider().overlay(Theme.border).padding(.leading, 62) }
+                                    if index < hits.count - 1 { Divider().overlay(border).padding(.leading, 54) }
                                 }
                             }
-                            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.surface))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(Theme.border, lineWidth: 1))
+                            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(surface))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(border, lineWidth: 1))
                         }
                     }
                 }

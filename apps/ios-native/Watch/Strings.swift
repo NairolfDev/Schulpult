@@ -33,6 +33,7 @@ struct Strings {
     }
 
     func minutesLeft(_ minutes: Int) -> String { de ? "noch \(minutes) min" : "\(minutes) min left" }
+    func thenLine(_ summary: String) -> String { de ? "Danach: \(summary)" : "Then: \(summary)" }
 
     func inMinutes(_ minutes: Int) -> String {
         if minutes < 60 { return "in \(minutes) min" }

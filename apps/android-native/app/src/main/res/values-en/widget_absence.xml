@@ -1,7 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_absence_unexcused">Unexcused: %1$d of %2$d class periods</string>
     <string name="widget_absence_excused_units">Excused: %1$d class periods</string>
     <string name="widget_absence_unknown_units">Unknown status: %1$d class periods</string>
-    <string name="widget_absence_row">%1$s \u00b7 %2$d class periods</string>
+    <string name="widget_absence_row">%1$s · %2$d class periods</string>
     <string name="widget_absence_print">Print / Export</string>
 </resources>

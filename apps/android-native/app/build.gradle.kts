@@ -10,8 +10,8 @@ android {
         applicationId = "dev.nairolf.schulpult"
         minSdk = 26
         targetSdk = 36
-        versionCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 50010
-        versionName = project.findProperty("versionName")?.toString() ?: "5.0.0"
+        versionCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 50011
+        versionName = project.findProperty("versionName")?.toString() ?: "5.0.1"
     }
     val keyProps = Properties()
     val keyFile = rootProject.file("../../android/key.properties")

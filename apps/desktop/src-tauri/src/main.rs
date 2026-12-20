@@ -2116,4 +2116,28 @@ mod tests {
             json!({"name": "2", "startTime": 855, "endTime": 945}),
         ]);
     }
+
+    #[test]
+    fn csp_allows_angular_runtime_styles_without_nonce_override() {
+        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let security = &conf["app"]["security"];
+        let disabled = security["dangerousDisableAssetCspModification"]
+            .as_array()
+            .expect("dangerousDisableAssetCspModification must be an array");
+        assert!(
+            disabled.iter().any(|v| v.as_str() == Some("style-src")),
+            "dangerousDisableAssetCspModification must include style-src so Tauri never injects a nonce that disables unsafe-inline"
+        );
+        let csp = security["csp"].as_str().expect("csp string missing");
+        let style_src = csp
+            .split(';')
+            .map(str::trim)
+            .find(|d| d.starts_with("style-src "))
+            .expect("style-src directive missing");
+        assert!(style_src.contains("'unsafe-inline'"), "style-src must allow 'unsafe-inline': {style_src}");
+        assert!(!style_src.contains("'nonce-"), "style-src must not contain a nonce: {style_src}");
+        assert!(!style_src.contains("'sha256-"), "style-src must not contain a hash: {style_src}");
+        assert!(csp.contains("https://ipc.localhost"), "connect-src must include https://ipc.localhost");
+        assert!(csp.contains("https://asset.localhost"), "img-src must include https://asset.localhost");
+    }
 }

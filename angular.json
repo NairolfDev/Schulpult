@@ -20,7 +20,14 @@
           },
           "configurations": {
             "development": { "optimization": false, "sourceMap": true },
-            "production": { "outputHashing": "all" }
+            "production": {
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": { "minify": true, "inlineCritical": false },
+                "fonts": true
+              }
+            }
           },
           "defaultConfiguration": "production"
         },
@@ -47,7 +54,14 @@
           },
           "configurations": {
             "development": { "optimization": false, "sourceMap": true },
-            "production": { "outputHashing": "all" }
+            "production": {
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": { "minify": true, "inlineCritical": false },
+                "fonts": true
+              }
+            }
           },
           "defaultConfiguration": "production"
         },

@@ -5,7 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,13 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,8 +73,130 @@ internal fun Pill(label: String, selected: Boolean, onClick: () -> Unit, modifie
     val bg = if (selected) sp.accent else sp.nested
     val fg = if (selected) sp.onAccent else sp.text1
     Column(modifier.clip(CircleShape).background(bg).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        if (sub != null) Text(sub, color = fg.copy(alpha = 0.85f), fontSize = 12.sp)
+        Text(label, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (sub != null) Text(sub, color = fg.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+/** Segmentierte Auswahlpille wie in der Flutter-App (Offen | Alle, Offen | Entschuldigt | Alle). */
+@Composable
+internal fun SegmentedPill(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    expand: Boolean = false,
+) {
+    val activeFill = sp.accent.copy(alpha = if (sp.dark) 0.24f else 0.14f)
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(sp.surface)
+            .border(1.dp, sp.border, CircleShape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEachIndexed { i, label ->
+            if (i > 0) Box(Modifier.width(1.dp).height(26.dp).background(sp.border))
+            val selected = i == selectedIndex
+            Box(
+                Modifier
+                    .then(if (expand) Modifier.weight(1f) else Modifier)
+                    .background(if (selected) activeFill else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (selected) sp.accent else sp.text2,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Flache Tab-Leiste mit Unterstreichung wie in Planer und Noten der Flutter-App. */
+@Composable
+internal fun UnderlineTabs(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
+) {
+    Column(modifier.fillMaxWidth()) {
+        val rowMod = if (scrollable) {
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+        } else {
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+        }
+        Row(rowMod, horizontalArrangement = Arrangement.spacedBy(if (scrollable) 6.dp else 0.dp)) {
+            tabs.forEachIndexed { i, label ->
+                val selected = i == selectedIndex
+                Column(
+                    Modifier
+                        .then(if (!scrollable) Modifier.weight(1f) else Modifier)
+                        .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
+                        .clickable { onSelect(i) }
+                        .padding(horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        label,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
+                        color = if (selected) sp.accent else sp.text2,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                        Modifier
+                            .then(if (scrollable) Modifier.widthIn(min = 48.dp) else Modifier.fillMaxWidth())
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                            .background(if (selected) sp.accent else Color.Transparent),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = sp.border, thickness = 1.dp)
+    }
+}
+
+/** Runder Abhak-Kreis wie bei Hausübungen in der Flutter-App (44 dp Tippfläche). */
+@Composable
+internal fun CheckRing(
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    ringColor: Color = sp.homework,
+    checkedColor: Color = sp.success,
+    size: Dp = 24.dp,
+) {
+    Box(
+        modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        val alpha = if (enabled) 1f else 0.45f
+        Box(
+            Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(if (checked) checkedColor.copy(alpha = alpha) else Color.Transparent)
+                .border(2.dp, (if (checked) checkedColor else ringColor).copy(alpha = alpha), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Icon(Ico.check, null, Modifier.size(size * 0.66f), tint = Color.White)
+        }
     }
 }
 
@@ -94,22 +219,70 @@ internal fun SchulpultLogo(size: Dp = 56.dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun spFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = sp.surface,
+    unfocusedContainerColor = sp.surface,
+    focusedBorderColor = sp.accent,
+    unfocusedBorderColor = sp.border,
+    focusedLabelColor = sp.accent,
+    unfocusedLabelColor = sp.text2,
+    cursorColor = sp.accent,
+    focusedTextColor = sp.text1,
+    unfocusedTextColor = sp.text1,
+)
+
+@Composable
 internal fun SpField(value: String, change: (String) -> Unit, label: String, secret: Boolean = false, enabled: Boolean = true, keyboardType: KeyboardType = if (secret) KeyboardType.Password else KeyboardType.Text, modifier: Modifier = Modifier.fillMaxWidth()) {
     OutlinedTextField(
         value, change, modifier = modifier, label = { Text(label) }, singleLine = true, enabled = enabled, shape = RoundedCornerShape(14.dp),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border),
+        colors = spFieldColors(),
     )
 }
 
 @Composable
-internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true) =
-    Button(onClick, modifier.heightIn(min = 52.dp), enabled = enabled, shape = RoundedCornerShape(16.dp)) { Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true, icon: ImageVector? = null) =
+    Button(
+        onClick,
+        modifier.heightIn(min = 52.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = sp.accent,
+            contentColor = sp.onAccent,
+            disabledContainerColor = sp.nested,
+            disabledContentColor = sp.text3,
+        ),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 
 @Composable
-internal fun SoftButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    FilledTonalButton(onClick, modifier, enabled = enabled, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = sp.nested, contentColor = sp.text1)) { Text(label) }
+internal fun SoftButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, contentColor: Color = sp.text1) =
+    FilledTonalButton(
+        onClick,
+        modifier.heightIn(min = 42.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = sp.nested,
+            contentColor = contentColor,
+            disabledContainerColor = sp.nested.copy(alpha = 0.55f),
+            disabledContentColor = sp.text3,
+        ),
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(17.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 
 @Composable
 internal fun Banner(text: String, error: Boolean = false, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
@@ -124,18 +297,28 @@ internal fun Banner(text: String, error: Boolean = false, modifier: Modifier = M
 internal fun SettingsGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth()) {
         SectionLabel(title)
-        SpCard(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(6.dp), content = content) }
+        SpCard(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content) }
     }
 }
 
 @Composable
+internal fun spSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = sp.onAccent,
+    checkedTrackColor = sp.accent,
+    checkedBorderColor = sp.accent,
+    uncheckedThumbColor = if (sp.dark) sp.text2 else sp.text3,
+    uncheckedTrackColor = sp.nested,
+    uncheckedBorderColor = sp.border,
+)
+
+@Composable
 internal fun SwitchRow(title: String, detail: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = sp.text1)
+            Text(title, color = sp.text1, style = MaterialTheme.typography.bodyLarge)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = sp.text2)
         }
-        Switch(checked, onChange)
+        Switch(checked, onChange, colors = spSwitchColors())
     }
 }
 
@@ -210,6 +393,7 @@ internal object Ico {
     val classbook = Icons.AutoMirrored.Outlined.MenuBook
     val send = Icons.AutoMirrored.Outlined.Send
     val chevronDown = Icons.Outlined.ExpandMore
+    val arrowBack = Icons.AutoMirrored.Outlined.ArrowBack
 }
 
 /** Notenfarbe (1 = Grün, 2 = Teal, 3 = Gelb/Amber, 4 = Orange, 5 = Rot). Kein Lila. */
@@ -247,7 +431,7 @@ internal fun EmptyStateCard(icon: ImageVector, title: String, message: String? =
         Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(icon, sp.accent, 52.dp)
             Text(title, style = MaterialTheme.typography.titleMedium, color = sp.text1, fontWeight = FontWeight.SemiBold)
-            if (!message.isNullOrBlank()) Text(message, style = MaterialTheme.typography.bodySmall, color = sp.text2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (!message.isNullOrBlank()) Text(message, style = MaterialTheme.typography.bodySmall, color = sp.text2, textAlign = TextAlign.Center)
             if (action != null) { Spacer(Modifier.height(4.dp)); action() }
         }
     }
@@ -271,4 +455,3 @@ internal fun SpDialog(
     confirmButton = confirmButton,
     dismissButton = dismissButton,
 )
-

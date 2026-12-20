@@ -341,7 +341,7 @@ internal fun EduvidualScreen(
                                                 minLines = 4,
                                                 enabled = !writing && !uncertain,
                                                 shape = RoundedCornerShape(14.dp),
-                                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border),
+                                                colors = spFieldColors(),
                                             )
                                             PrimaryButton(t("Entwurf speichern", "Save draft"), enabled = changed && !writing && !loading && !uncertain, onClick = {
                                                 writing = true; message = ""
@@ -370,18 +370,18 @@ internal fun EduvidualScreen(
                                                 if (fileState.files.isEmpty() && pending.isEmpty()) Text(t("Noch keine Dateien.", "No files yet."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                                 fileState.files.forEach { file ->
                                                     val gone = file.name in removed || file.name in pending.map { it.name }
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                         Text("${file.name} (${file.size} B)" + if (gone) t(" · wird entfernt", " · will be removed") else "", Modifier.weight(1f), color = if (gone) sp.text3 else sp.text1)
                                                         TextButton(enabled = !blocked, onClick = { removed = if (file.name in removed) removed - file.name else removed + file.name }) {
-                                                            Text(if (file.name in removed) t("Behalten", "Keep") else t("Entfernen", "Remove"))
+                                                            Text(if (file.name in removed) t("Behalten", "Keep") else t("Entfernen", "Remove"), color = if (file.name in removed) sp.accent else sp.cancelled)
                                                         }
-                                                        TextButton(enabled = !blocked, onClick = { replaceName = file.name; replacePicker.launch(arrayOf("*/*")) }) { Text(t("Ersetzen", "Replace")) }
+                                                        TextButton(enabled = !blocked, onClick = { replaceName = file.name; replacePicker.launch(arrayOf("*/*")) }) { Text(t("Ersetzen", "Replace"), color = sp.accent) }
                                                     }
                                                 }
                                                 pending.forEach { file ->
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Text("${file.name} (${file.bytes.size} B)" + t(" · neu", " · new"), Modifier.weight(1f), color = sp.accent)
-                                                        TextButton(enabled = !writing, onClick = { pending = pending - file }) { Text(t("Abbrechen", "Cancel")) }
+                                                        TextButton(enabled = !writing, onClick = { pending = pending - file }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) }
                                                     }
                                                 }
                                                 val dirty = removed.isNotEmpty() || pending.isNotEmpty()
@@ -397,8 +397,8 @@ internal fun EduvidualScreen(
                                                 }
                                                 if (filesNote.isNotBlank()) Banner(filesNote, error = true)
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    SoftButton(t("Dateien hinzufügen", "Add files"), { replaceName = null; addPicker.launch(arrayOf("*/*")) }, enabled = !blocked)
-                                                    if (dirty) TextButton(enabled = !writing, onClick = { removed = emptySet(); pending = emptyList(); filesNote = "" }) { Text(t("Verwerfen", "Discard")) }
+                                                    SoftButton(t("Dateien hinzufügen", "Add files"), { replaceName = null; addPicker.launch(arrayOf("*/*")) }, enabled = !blocked, icon = Ico.upload)
+                                                    if (dirty) SoftButton(t("Verwerfen", "Discard"), { removed = emptySet(); pending = emptyList(); filesNote = "" }, enabled = !writing, contentColor = sp.cancelled)
                                                 }
                                                 if (dirty) PrimaryButton(t("Dateien speichern", "Save files"), { confirmFiles = true }, enabled = problem == null && !blocked)
                                                 if (confirmFiles) SpDialog(
@@ -422,8 +422,8 @@ internal fun EduvidualScreen(
                                                             catch (_: Exception) { message = t("Dateien konnten nicht gespeichert werden. Bitte aktualisieren.", "Could not save the files. Please refresh.") }
                                                             finally { writing = false }
                                                         }
-                                                    }) { Text(t("Speichern", "Save")) } },
-                                                    dismissButton = { TextButton(onClick = { confirmFiles = false }) { Text(t("Abbrechen", "Cancel")) } },
+                                                    }) { Text(t("Speichern", "Save"), color = sp.accent, fontWeight = FontWeight.SemiBold) } },
+                                                    dismissButton = { TextButton(onClick = { confirmFiles = false }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } },
                                                 )
                                             }
                                         }
@@ -447,7 +447,7 @@ internal fun EduvidualScreen(
                                             label = { Text(t("Lokaler Entwurf", "Local draft")) },
                                             minLines = 4,
                                             shape = RoundedCornerShape(14.dp),
-                                            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border),
+                                            colors = spFieldColors(),
                                         )
                                         Text(t("Nur auf diesem Gerät gespeichert. Er wird nie automatisch abgegeben.", "Saved on this device only. It is never submitted automatically."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                     }
@@ -464,7 +464,14 @@ internal fun EduvidualScreen(
                                     Text(t("Den gespeicherten Entwurf zur Bewertung einreichen?", "Submit the saved draft for grading?"))
                                     if (edit.statement) {
                                         Text(plain(edit.statementText), style = MaterialTheme.typography.bodySmall, color = sp.text2)
-                                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = accepted, onCheckedChange = { accepted = it }); Text(t("Ich akzeptiere diese Erklärung.", "I accept this statement.")) }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(
+                                                checked = accepted,
+                                                onCheckedChange = { accepted = it },
+                                                colors = CheckboxDefaults.colors(checkedColor = sp.accent, checkmarkColor = sp.onAccent, uncheckedColor = sp.text3),
+                                            )
+                                            Text(t("Ich akzeptiere diese Erklärung.", "I accept this statement."))
+                                        }
                                     }
                                 } },
                                 confirmButton = { TextButton(enabled = !edit.statement || accepted, onClick = {
@@ -476,8 +483,8 @@ internal fun EduvidualScreen(
                                         catch (_: Exception) { message = t("Einreichen nicht möglich. Bitte aktualisieren.", "Cannot submit. Please refresh.") }
                                         finally { writing = false }
                                     }
-                                }) { Text(t("Einreichen", "Submit")) } },
-                                dismissButton = { TextButton(onClick = { confirm = false }) { Text(t("Abbrechen", "Cancel")) } },
+                                }) { Text(t("Einreichen", "Submit"), color = if (!edit.statement || accepted) sp.accent else sp.text3, fontWeight = FontWeight.SemiBold) } },
+                                dismissButton = { TextButton(onClick = { confirm = false }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } },
                             )
                         }
                     } else if (page.list == null) {
@@ -601,25 +608,31 @@ internal fun EduvidualScreen(
                         OutlinedTextField(
                             value = draft.text,
                             onValueChange = { forumDraft = draft.copy(text = it) },
+                            modifier = Modifier.fillMaxWidth(),
                             label = { Text(t("Nachricht", "Message")) },
                             minLines = 4,
                             enabled = !writing,
                             shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border),
+                            colors = spFieldColors(),
                         )
                         if (socialFailed && socialMessage.isNotEmpty()) Banner(socialMessage, error = true)
                     }
                 },
                 confirmButton = {
+                    val canPost = !writing && !loading && !stale && draft.id in actionIds && draft.id !in unknownIds &&
+                        draft.subject.isNotBlank() && draft.subject.trim().length <= 255 && draft.text.isNotBlank() && draft.text.length <= 12000
                     TextButton(
                         onClick = { sendSocial(draft.action, draft.id, draft.subject, draft.text) },
-                        enabled = !writing && !loading && !stale && draft.id in actionIds && draft.id !in unknownIds &&
-                            draft.subject.isNotBlank() && draft.subject.trim().length <= 255 && draft.text.isNotBlank() && draft.text.length <= 12000,
+                        enabled = canPost,
                     ) {
-                        Text(if (draft.action == EduSocialAction.TOPIC) t("Diskussion starten", "Start discussion") else t("Antwort veröffentlichen", "Post reply"))
+                        Text(
+                            if (draft.action == EduSocialAction.TOPIC) t("Diskussion starten", "Start discussion") else t("Antwort veröffentlichen", "Post reply"),
+                            color = if (canPost) sp.accent else sp.text3,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 },
-                dismissButton = { TextButton(onClick = { forumDraft = null }, enabled = !writing) { Text(t("Schließen", "Close")) } },
+                dismissButton = { TextButton(onClick = { forumDraft = null }, enabled = !writing) { Text(t("Schließen", "Close"), color = sp.text2) } },
             )
         }
     }

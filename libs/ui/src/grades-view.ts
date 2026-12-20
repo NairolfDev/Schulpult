@@ -683,7 +683,7 @@ function todayIso(): string {
     .rounded-col span { font-size: 11px; color: var(--tertiary); margin-top: 2px; }
 
     .grade-badge {
-      display: grid; place-items: center; flex: none; width: 50px; height: 50px;
+      display: grid; place-items: center; flex: none; width: 56px; height: 56px;
       border-radius: 16px; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums;
       color: var(--gc, var(--tertiary));
       background: color-mix(in srgb, var(--gc, var(--tertiary)) 14%, transparent);
@@ -718,9 +718,16 @@ function todayIso(): string {
     .empty-inline { color: var(--muted); font-size: 14px; padding: 14px 0 4px; margin: 0; }
 
     .field-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 650; color: var(--muted); margin-bottom: 8px; }
+    .field-label select, .target-card select {
+      font: inherit; font-size: 14px; color: var(--ink); background: var(--panel);
+      border: 1px solid var(--line); border-radius: 14px; padding: 11px 13px; outline: none; width: 100%;
+    }
+    .field-label select:focus, .target-card select:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+    }
     .goal-pills { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
     .goal-pill { height: 46px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--soft); color: var(--gc, var(--ink)); font-size: 18px; font-weight: 800; cursor: pointer; }
-    .goal-pill.on { background: var(--gc, var(--accent)); border-color: var(--gc, var(--accent)); color: #fff; }
+    .goal-pill.on { background: var(--gc, var(--accent)); border-color: var(--gc, var(--accent)); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28); }
     .target-result { margin-top: 12px; padding: 12px 14px; border-radius: 14px; font-size: 14px; font-weight: 650; background: var(--accent-soft); color: var(--accent); }
     .target-result[data-state="safe"] { background: color-mix(in srgb, #16a34a 14%, var(--panel)); color: #16a34a; }
     .target-result[data-state="unreachable"] { background: color-mix(in srgb, #dc2626 12%, var(--panel)); color: #dc2626; }

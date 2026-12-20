@@ -13,8 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -38,14 +40,22 @@ private val sideItems = listOf(
 )
 
 @Composable
-private fun NavIcon(icon: ImageVector, label: String, badge: Int) {
-    if (badge > 0) BadgedBox(badge = { Badge(containerColor = sp.cancelled, contentColor = androidx.compose.ui.graphics.Color.White) { Text(if (badge > 9) "9+" else badge.toString()) } }) { Icon(icon, label) }
-    else Icon(icon, label)
+private fun NavIcon(icon: ImageVector, label: String, badge: Int, tint: Color = LocalContentColor.current) {
+    if (badge > 0) BadgedBox(badge = {
+        Badge(
+            containerColor = sp.cancelled,
+            contentColor = Color.White,
+        ) {
+            Text(if (badge > 9) "9+" else badge.toString(), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        }
+    }) { Icon(icon, label, tint = tint) }
+    else Icon(icon, label, tint = tint)
 }
 
 /** Rahmen der App: Handy mit unterer Leiste, breit mit linker Seitenleiste. */
 @Composable
 internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread: Int, initials: String, enabled: Boolean, onSection: (SchoolSection) -> Unit, content: @Composable () -> Unit) {
+    val indicator = sp.accent.copy(alpha = if (sp.dark) 0.22f else 0.14f)
     if (wide) {
         Row(Modifier.fillMaxSize().background(sp.canvas)) {
             Column(Modifier.width(248.dp).fillMaxHeight().background(sp.surface).statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
@@ -53,27 +63,28 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
                     SchulpultLogo(36.dp)
                     Text("Schulpult", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = sp.text1)
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, sp.border, RoundedCornerShape(16.dp)).clickable(enabled = enabled) { onSection(SchoolSection.SEARCH) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Ico.search, null, Modifier.size(20.dp), tint = sp.text1)
-                    Text(text("Suche", "Search"), Modifier.padding(start = 10.dp).weight(1f), color = sp.text1)
-                    Text(text("Strg K", "Ctrl K"), color = sp.text3, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(sp.nested.copy(alpha = 0.65f)).border(1.dp, sp.border, RoundedCornerShape(16.dp)).clickable(enabled = enabled) { onSection(SchoolSection.SEARCH) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ico.search, null, Modifier.size(20.dp), tint = sp.text2)
+                    Text(text("Suche", "Search"), Modifier.padding(start = 10.dp).weight(1f), color = sp.text2, fontSize = 14.sp)
+                    Text(text("Strg K", "Ctrl K"), color = sp.text3, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     sideItems.forEach { item ->
                         val selected = item.section == section
+                        val fg = if (selected) sp.accent else sp.text2
                         Row(
-                            Modifier.fillMaxWidth().clip(CircleShape).background(if (selected) sp.accent.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent)
-                                .clickable(enabled = enabled) { onSection(item.section) }.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            Modifier.fillMaxWidth().clip(CircleShape).background(if (selected) indicator else Color.Transparent)
+                                .clickable(enabled = enabled) { onSection(item.section) }.padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            NavIcon(item.icon, text(item.de, item.en), if (item.section == SchoolSection.MESSAGES) unread else 0)
-                            Text(text(item.de, item.en), color = if (selected) sp.accent else sp.text1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                            NavIcon(item.icon, text(item.de, item.en), if (item.section == SchoolSection.MESSAGES) unread else 0, tint = fg)
+                            Text(text(item.de, item.en), color = if (selected) sp.accent else sp.text1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton({ onSection(SchoolSection.SETTINGS) }, enabled = enabled) { Icon(Ico.settings, text("Einstellungen", "Settings"), tint = if (section == SchoolSection.SETTINGS) sp.accent else sp.text1) }
+                    IconButton({ onSection(SchoolSection.SETTINGS) }, enabled = enabled) { Icon(Ico.settings, text("Einstellungen", "Settings"), tint = if (section == SchoolSection.SETTINGS) sp.accent else sp.text2) }
                     Avatar(initials, 40.dp, Modifier.clickable { onSection(SchoolSection.SETTINGS) })
                 }
             }
@@ -85,15 +96,34 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
             containerColor = sp.canvas,
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
-                NavigationBar(containerColor = sp.surface, tonalElevation = 0.dp) {
-                    phoneItems.forEach { item ->
-                        val selected = if (item.section == SchoolSection.MORE) section in moreSections else item.section == section
-                        NavigationBarItem(
-                            selected = selected, enabled = enabled, onClick = { onSection(item.section) },
-                            icon = { NavIcon(item.icon, text(item.de, item.en), if (item.section == SchoolSection.MORE) unread else 0) },
-                            label = { Text(text(item.de, item.en), maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(indicatorColor = sp.accent.copy(alpha = 0.15f), selectedIconColor = sp.accent, selectedTextColor = sp.accent, unselectedIconColor = sp.text2, unselectedTextColor = sp.text2),
-                        )
+                Column(Modifier.fillMaxWidth().background(sp.surface)) {
+                    HorizontalDivider(color = sp.border, thickness = 1.dp)
+                    NavigationBar(containerColor = sp.surface, tonalElevation = 0.dp) {
+                        phoneItems.forEach { item ->
+                            val selected = if (item.section == SchoolSection.MORE) section in moreSections else item.section == section
+                            NavigationBarItem(
+                                selected = selected,
+                                enabled = enabled,
+                                onClick = { onSection(item.section) },
+                                icon = { NavIcon(item.icon, text(item.de, item.en), if (item.section == SchoolSection.MORE) unread else 0) },
+                                label = {
+                                    Text(
+                                        text(item.de, item.en),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    indicatorColor = indicator,
+                                    selectedIconColor = sp.accent,
+                                    selectedTextColor = sp.accent,
+                                    unselectedIconColor = sp.text2,
+                                    unselectedTextColor = sp.text2,
+                                ),
+                            )
+                        }
                     }
                 }
             },
@@ -111,8 +141,8 @@ internal fun MoreScreen(text: Copy, unread: Int, username: String, school: Strin
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Avatar(initialsOf(username), 48.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(username, fontWeight = FontWeight.Bold, color = sp.text1)
-                        if (school.isNotBlank()) Text(school, style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                        Text(username, fontWeight = FontWeight.Bold, color = sp.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (school.isNotBlank()) Text(school, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Ico.next, null, tint = sp.text3)
                 }
@@ -124,14 +154,14 @@ internal fun MoreScreen(text: Copy, unread: Int, username: String, school: Strin
             ).forEach { (target, icon, label) ->
                 SpCard(Modifier.fillMaxWidth(), onClick = { onOpen(target) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(sp.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = sp.accent) }
+                        IconBadge(icon, sp.accent, 40.dp)
                         Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = sp.text1)
-                        if (target == SchoolSection.MESSAGES && unread > 0) Badge(containerColor = sp.cancelled, contentColor = androidx.compose.ui.graphics.Color.White) { Text(unread.toString()) }
+                        if (target == SchoolSection.MESSAGES && unread > 0) Badge(containerColor = sp.cancelled, contentColor = Color.White) { Text(unread.toString()) }
                         Icon(Ico.next, null, tint = sp.text3)
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(20.dp))
         }
     }
 }

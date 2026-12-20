@@ -74,6 +74,7 @@ internal object NativeAbsenceExport {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NativeAbsenceExportDialog(entries: List<NativeAbsenceStats.Entry>, calendar: NativeAbsenceStats.Calendar, english: Boolean, details: NativeProfileDetails.Details, profile: String, schoolFallback: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -99,28 +100,23 @@ internal fun NativeAbsenceExportDialog(entries: List<NativeAbsenceStats.Entry>, 
     SpDialog(onDismissRequest = onDismiss, title = { Text(t("Fehlzeiten exportieren", "Export absences")) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("CSV enthält alle angezeigten Einträge des Schuljahres.", "CSV contains all entries for the displayed school year."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
-            SoftButton(t("CSV speichern", "Save CSV"), { csvLauncher.launch("Fehlzeiten.csv") })
+            SoftButton(t("CSV speichern", "Save CSV"), { csvLauncher.launch("Fehlzeiten.csv") }, icon = Ico.download)
             if (csvError) Banner(t("CSV konnte nicht gespeichert werden.", "Could not save CSV."), error = true)
             HorizontalDivider(color = sp.border)
             Text(t("Entschuldigung drucken oder als PDF speichern", "Print excuse or save as PDF"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(t("Alle Tage", "All days"), !blank && selection.isEmpty(), { blank = false; selection = emptySet() })
-                Pill(t("Leer", "Blank"), blank, { blank = true; selection = emptySet() })
-            }
+            SegmentedPill(
+                options = listOf(t("Alle Tage", "All days"), t("Leer", "Blank")),
+                selectedIndex = if (blank) 1 else 0,
+                onSelect = { blank = it == 1; selection = emptySet() },
+            )
             val allDays = entries.flatMap { NativeAbsenceStats.days(it, calendar) }.distinct().sortedDescending()
             if (allDays.isNotEmpty()) {
                 Text(t("Einzelne Tage wählen (auch bei mehrtägigen Einträgen)", "Pick single days (also within multi-day entries)"), style = MaterialTheme.typography.bodySmall, color = sp.text2)
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        allDays.chunked(3).forEach { chunk ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                chunk.forEach { day ->
-                                    Pill(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")), !blank && day in selection, {
-                                        blank = false; selection = if (day in selection) selection - day else selection + day
-                                    })
-                                }
-                            }
-                        }
+                FlowRow(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    allDays.forEach { day ->
+                        Pill(day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")), !blank && day in selection, {
+                            blank = false; selection = if (day in selection) selection - day else selection + day
+                        })
                     }
                 }
             }
@@ -139,6 +135,6 @@ internal fun NativeAbsenceExportDialog(entries: List<NativeAbsenceStats.Entry>, 
             preferences.edit().putBoolean("excuse:$profile:self", selfAuthorized).apply()
             NativeAbsenceExport.print(context, NativeAbsenceExport.excuse(selected, calendar, name, className, school, teacher, reason, selfAuthorized, selection.takeIf { it.isNotEmpty() }))
             onDismiss()
-        }) { Text(t("Drucken / PDF", "Print / PDF")) }
-    }, dismissButton = { TextButton(onClick = onDismiss) { Text(t("Schließen", "Close")) } })
+        }) { Text(t("Drucken / PDF", "Print / PDF"), color = sp.accent, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text(t("Schließen", "Close"), color = sp.text2) } })
 }

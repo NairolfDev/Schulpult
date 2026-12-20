@@ -108,7 +108,19 @@ internal fun SchulpultTheme(content: @Composable () -> Unit) {
     )
     val view = LocalView.current
     if (!view.isInEditMode) SideEffect {
-        (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !dark; WindowCompat.getInsetsController(it, view).isAppearanceLightNavigationBars = !dark }
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !dark
+        controller.isAppearanceLightNavigationBars = !dark
+        if (android.os.Build.VERSION.SDK_INT < 35) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
     }
     CompositionLocalProvider(LocalSp provides c) {
         MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography(), content = content)

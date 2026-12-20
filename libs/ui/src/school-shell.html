@@ -151,6 +151,7 @@
           <button type="button" class="lang" (click)="setLanguage('en')" [class.chosen]="language==='en'">English</button>
         </div>
         <div *ngIf="obStep === 'welcome'" class="ob-step">
+          <div class="ob-progress" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
           <small class="ob-count">{{ u.obStep(1, 6) }}</small>
           <img class="ob-logo" src="app_icon.png" alt="" width="88" height="88" />
           <h1>{{ u.obWelcomeTitle }}</h1>
@@ -170,13 +171,14 @@
             {{ u.obStart }} <span>→</span>
           </button>
           <div *ngIf="savedEdu" class="saved-edu">
-            <button type="button" (click)="openSavedEdu()" [disabled]="busy">
+            <button type="button" class="secondary wide" (click)="openSavedEdu()" [disabled]="busy">
               {{ t.eduOpenSaved }}
             </button>
             <small>{{ t.eduSavedHint }}</small>
           </div>
         </div>
         <div *ngIf="obStep === 'school'" class="ob-step">
+          <div class="ob-progress" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
           <small class="ob-count">{{ u.obStep(2, 6) }}</small>
           <h1>{{ u.obSchoolTitle }}</h1>
           <p class="ob-text">{{ u.obSchoolText }}</p>
@@ -236,6 +238,7 @@
           <button type="button" class="text-button" (click)="startOnboarding('welcome')">{{ u.obBack }}</button>
         </div>
         <form *ngIf="obStep === 'login'" class="ob-step" (ngSubmit)="signIn()" #loginForm="ngForm">
+          <div class="ob-progress" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
           <small class="ob-count">{{ u.obStep(3, 6) }}</small>
           <h1>{{ u.obLoginTitle }}</h1>
           <p class="ob-text">{{ u.obLoginText }} <strong>{{ schoolSchoolName || login.school }}</strong></p>
@@ -267,6 +270,7 @@
       </section>
       <section *ngIf="obStep === 'edu'" class="onboard">
         <form class="ob-step" (ngSubmit)="onboardEdu()" #obEduForm="ngForm">
+          <div class="ob-progress" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div>
           <small class="ob-count">{{ u.obStep(4, 6) }}</small>
           <h1>{{ u.obEduTitle }}</h1>
           <p class="ob-text">{{ u.obEduText }}</p>
@@ -293,6 +297,7 @@
       </section>
       <section *ngIf="obStep === 'account'" class="onboard">
         <form class="ob-step" (ngSubmit)="onboardSync()" #obSyncForm="ngForm">
+          <div class="ob-progress" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div>
           <small class="ob-count">{{ u.obStep(5, 6) }}</small>
           <h1>{{ u.obAccountTitle }}</h1>
           <p class="ob-text">{{ u.obAccountText }}</p>
@@ -322,6 +327,7 @@
       </section>
       <section *ngIf="obStep === 'done'" class="onboard">
         <div class="ob-step">
+          <div class="ob-progress" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
           <small class="ob-count">{{ u.obStep(6, 6) }}</small>
           <div class="ob-done-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
@@ -453,8 +459,14 @@
               [class.warn]="absenceTotals.open >= absenceLimit"
               (click)="navigate('absences')"
             >
-              <strong>{{ t.homeAbsences }}</strong>
-              <span>{{ t.homeAbsenceUnits(absenceTotals.open, absenceLimit) }}</span>
+              <div class="home-card-head">
+                <span class="home-card-title"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'absences' }"></ng-container><strong>{{ t.homeAbsences }}</strong></span>
+                <span class="home-card-arrow" aria-hidden="true">›</span>
+              </div>
+              <span class="home-card-value">{{ t.homeAbsenceUnits(absenceTotals.open, absenceLimit) }}</span>
+              <div class="mini-progress" aria-hidden="true">
+                <i [style.width.%]="gauge.track > 0 ? (gauge.value / gauge.track) * 100 : 0" [style.background]="gaugeColor"></i>
+              </div>
               <small>{{ t.homeAbsenceExcused(absenceTotals.excused) }}</small>
             </button>
             <section
@@ -462,8 +474,10 @@
               [style.order]="homeIndex('changes')"
               class="card home-card"
             >
-              <strong>{{ t.homeChanges }}</strong>
-              <span *ngIf="homeChanges.length">{{ t.homeChangesCount(homeChanges.length) }}</span>
+              <div class="home-card-head">
+                <span class="home-card-title"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'calendar' }"></ng-container><strong>{{ t.homeChanges }}</strong></span>
+                <small *ngIf="homeChanges.length">{{ t.homeChangesCount(homeChanges.length) }}</small>
+              </div>
               <small *ngIf="!homeChanges.length">{{ t.homeChangesEmpty }}</small>
               <button
                 *ngFor="let lesson of homeChanges.slice(0, 4)"
@@ -481,8 +495,10 @@
               [style.order]="homeIndex('news')"
               class="card home-card"
             >
-              <strong>{{ t.homeNews }}</strong>
-              <p *ngFor="let item of homeNews">
+              <div class="home-card-head">
+                <span class="home-card-title"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'mail' }"></ng-container><strong>{{ t.homeNews }}</strong></span>
+              </div>
+              <p *ngFor="let item of homeNews" class="news-item">
                 <b *ngIf="item.title && item.title !== t.homeNews">{{ item.title }}</b>
                 <span *ngIf="item.text"> {{ item.text }}</span>
               </p>
@@ -492,9 +508,11 @@
               [style.order]="homeIndex('holidays')"
               class="card home-card"
             >
-              <strong>{{ t.homeHolidays }}</strong>
-              <span *ngIf="holiday.running">{{ t.holidayNow(holidayDate(holiday.range.end)) }}</span>
-              <span *ngIf="!holiday.running">{{ t.holidayCountdown(holiday.schoolDays) }}</span>
+              <div class="home-card-head">
+                <span class="home-card-title"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'calendar' }"></ng-container><strong>{{ t.homeHolidays }}</strong></span>
+              </div>
+              <span class="home-card-value" *ngIf="holiday.running">{{ t.holidayNow(holidayDate(holiday.range.end)) }}</span>
+              <span class="home-card-value" *ngIf="!holiday.running">{{ t.holidayCountdown(holiday.schoolDays) }}</span>
               <small>{{ holidayDate(holiday.range.start) }} – {{ holidayDate(holiday.range.end) }}</small>
             </section>
             <button
@@ -503,21 +521,24 @@
               class="card home-card"
               (click)="navigate('messages')"
             >
-              <strong>{{ t.messages }}</strong>
-              <span>{{ t.homeUnread(unreadMessages) }}</span>
+              <div class="home-card-head">
+                <span class="home-card-title"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'mail' }"></ng-container><strong>{{ t.messages }}</strong></span>
+                <b class="badge static">{{ unreadMessages }}</b>
+              </div>
+              <span class="home-card-value">{{ t.homeUnread(unreadMessages) }}</span>
             </button>
             <section
               *ngIf="homeShown('eduvidual')"
               [style.order]="homeIndex('eduvidual')"
               class="card home-card"
             >
-              <strong>{{ t.eduvidual }}</strong>
+              <div class="home-card-head">
+                <span class="home-card-title"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'book' }"></ng-container><strong>{{ t.eduvidual }}</strong></span>
+                <button type="button" class="text-button" (click)="navigate('eduvidual')">{{ t.homeOpen }} →</button>
+              </div>
               <small *ngIf="!eduItems.length">{{ t.homeEduHint }}</small>
-              <span *ngIf="eduItems.length">{{ t.homeEduCourses(eduItems.length) }}</span>
+              <span class="home-card-value" *ngIf="eduItems.length">{{ t.homeEduCourses(eduItems.length) }}</span>
               <small *ngIf="eduUnread">{{ t.homeEduUnread(eduUnread) }}</small>
-              <button type="button" class="text-button" (click)="navigate('eduvidual')">
-                {{ t.homeOpen }}
-              </button>
             </section>
             </div>
           </div>
@@ -570,6 +591,9 @@
                     </div>
                   </div>
                   <div class="week-body">
+                    <ng-container *ngFor="let slot of g.slots; let r = index">
+                      <span *ngFor="let day of timetableDays; let d = index" class="empty-slot" [style.grid-row]="r + 1" [style.grid-column]="d + 2" aria-hidden="true"></span>
+                    </ng-container>
                     <span *ngFor="let slot of g.slots; let i = index" class="slot-time" [style.grid-row]="i + 1">{{ time(slot) }}</span>
                     <ng-container *ngFor="let column of g.columns; let d = index">
                       <div
@@ -630,7 +654,7 @@
             </div>
             <aside *ngIf="flag('showLegend')" class="legend-panel" [class.open]="legendOpen" [attr.aria-label]="u.legend">
               <button type="button" class="legend-toggle" (click)="legendOpen = !legendOpen" [attr.aria-expanded]="legendOpen">
-                <span class="legend-dots" aria-hidden="true"><i data-kind="cancelled"></i><i data-kind="substitution"></i><i data-kind="roomChange"></i><i data-kind="exam"></i><i data-kind="additional"></i></span>
+                <span class="legend-dots" aria-hidden="true"><i data-kind="cancelled"></i><i data-kind="substitution"></i><i data-kind="roomChange"></i><i data-kind="exam"></i><i data-kind="additional"></i><i data-kind="homework"></i></span>
                 <strong>{{ u.legend }}</strong>
                 <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'up' }"></ng-container>
               </button>
@@ -640,6 +664,7 @@
                   <li *ngFor="let kind of legendKinds"><span class="k-badge inline" [attr.data-kind]="kind"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'k-' + kind }"></ng-container></span>{{ t.lessonKinds[kind] }}</li>
                   <li><span class="swatch current"></span>{{ u.legendNow }}</li>
                   <li><span class="swatch past"></span>{{ u.legendPast }}</li>
+                  <li><span class="swatch double"></span>{{ u.legendDouble }}</li>
                   <li><span class="swatch homework"></span>{{ u.legendHomework }}</li>
                   <li><span class="swatch line"></span>{{ u.legendNowLine }}</li>
                 </ul>
@@ -732,12 +757,14 @@
                 </dd>
               </ng-container>
             </dl>
-            <button *ngIf="workspace && lesson.subjects.length" type="button" (click)="openLessonNote(lesson)">
-              {{ t.detailsEditNote }}
-            </button>
-            <button type="button" class="text-button" (click)="lessonDetail = undefined">
-              {{ t.detailsClose }}
-            </button>
+            <div class="lesson-detail-actions">
+              <button *ngIf="workspace && lesson.subjects.length" type="button" class="secondary" (click)="openLessonNote(lesson)">
+                {{ t.detailsEditNote }}
+              </button>
+              <button type="button" class="text-button" (click)="lessonDetail = undefined">
+                {{ t.detailsClose }}
+              </button>
+            </div>
             <p *ngIf="workspace && lesson.subjects.length && workspace.note('L:' + lesson.date + ':' + lesson.subjects[0].name.toUpperCase() + ':' + lesson.startTime) as saved" class="muted">{{ saved }}</p>
             <p *ngIf="workspace && lesson.subjects.length && workspace.note('S:' + lesson.subjects[0].name.toUpperCase()) as savedSubject" class="muted">{{ t.subjectNote }}: {{ savedSubject }}</p>
           </section>
@@ -809,31 +836,45 @@
           <ng-container *ngIf="active==='absences'">
             <div class="card absence-hero">
               <svg *ngIf="absenceTotals" class="absence-gauge" viewBox="0 0 120 120" role="img" [attr.aria-label]="absenceTotals.open + ' / ' + absenceLimit">
+                <defs>
+                  <linearGradient id="abs-gauge-grad" gradientUnits="userSpaceOnUse" x1="18" y1="92" x2="102" y2="28">
+                    <stop offset="0%" stop-color="#16a34a" />
+                    <stop *ngIf="gaugeLevel === 'low'" offset="100%" stop-color="#22c55e" />
+                    <stop *ngIf="gaugeLevel !== 'low' && gaugeLevel !== 'none'" offset="45%" stop-color="#eab308" />
+                    <stop *ngIf="gaugeLevel === 'elevated'" offset="100%" stop-color="#eab308" />
+                    <stop *ngIf="gaugeLevel === 'high'" offset="100%" stop-color="#f97316" />
+                    <stop *ngIf="gaugeLevel === 'critical'" offset="72%" stop-color="#f97316" />
+                    <stop *ngIf="gaugeLevel === 'critical'" offset="100%" stop-color="#dc2626" />
+                  </linearGradient>
+                </defs>
                 <circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" class="gauge-track" [attr.stroke-dasharray]="gauge.track + ' ' + (100 - gauge.track)"/>
-                <ng-container *ngIf="gauge.value > 0"><circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" [attr.stroke]="gaugeColor" [attr.stroke-dasharray]="gauge.value + ' ' + (100 - gauge.value)"/></ng-container>
-                <text x="60" y="66" text-anchor="middle" class="gauge-num" [attr.fill]="gaugeColor">{{ absenceTotals.open }}</text>
-                <text x="60" y="86" text-anchor="middle" class="gauge-of">/ {{ absenceLimit }}</text>
+                <ng-container *ngIf="gauge.value > 0"><circle cx="60" cy="60" r="45" pathLength="100" fill="none" stroke-width="10" stroke-linecap="round" transform="rotate(135 60 60)" stroke="url(#abs-gauge-grad)" [attr.stroke-dasharray]="gauge.value + ' ' + (100 - gauge.value)"/></ng-container>
+                <text x="60" y="64" text-anchor="middle" class="gauge-num" [attr.fill]="gaugeColor">{{ absenceTotals.open }}</text>
+                <text x="60" y="84" text-anchor="middle" class="gauge-of">/ {{ absenceLimit }}</text>
               </svg>
               <div class="absence-summary">
                 <h2>{{ t.absenceUnitsLabel }}</h2>
                 <p *ngIf="absenceCalendar" class="muted">{{ absenceYearLabel() }}</p>
                 <div *ngIf="absenceTotals" class="absence-stats-row">
-                  <span class="stat-pill"><b>{{ absenceTotals.open }}</b> {{ t.absenceOpen }}</span>
-                  <span class="stat-pill"><b>{{ absenceTotals.excused }}</b> {{ t.absenceExcused }}</span>
-                  <span class="stat-pill" *ngIf="absenceTotals.unknown > 0"><b>{{ absenceTotals.unknown }}</b> {{ t.absenceUnknown }}</span>
-                  <span class="stat-pill"><b>{{ absenceTotals.minutes }}</b> min</span>
+                  <div class="stat-col"><b>{{ absenceTotals.open }}</b><span>{{ t.absenceOpen }}</span></div>
+                  <div class="stat-col"><b>{{ absenceTotals.excused }}</b><span>{{ t.absenceExcused }}</span></div>
+                  <div class="stat-col" *ngIf="absenceTotals.unknown > 0"><b>{{ absenceTotals.unknown }}</b><span>{{ t.absenceUnknown }}</span></div>
+                  <div class="stat-col"><b>{{ absenceTotals.minutes }}</b><span>min</span></div>
                 </div>
                 <p *ngIf="absenceTotals" role="status" class="absence-status-msg" [style.color]="absenceTotals.open >= absenceLimit ? '#dc2626' : absenceTotals.open >= absenceLimit * 0.75 ? '#ea580c' : null">
                   {{ absenceLevelMessage }}
                 </p>
                 <div class="absence-actions">
                   <button type="button" class="primary" (click)="reportFormOpen = !reportFormOpen; excuseFormOpen = false">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18M12 13v5M9.5 15.5h5"/></svg>
                     {{ reportFormOpen ? u.hideForm : u.showReportForm }}
                   </button>
                   <button type="button" class="secondary" (click)="excuseFormOpen = !excuseFormOpen; reportFormOpen = false">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                     {{ excuseFormOpen ? u.hideForm : u.showExcuseForm }}
                   </button>
                   <button type="button" class="secondary" (click)="exportAbsences()" [disabled]="busy">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
                     {{ t.absenceExport }}
                   </button>
                 </div>
@@ -900,6 +941,7 @@
             <div class="item-list card">
               <div *ngIf="busy" class="empty-state">{{ t.loading }}</div>
               <div *ngIf="!busy && !messages.length" class="empty-state">
+                <div class="empty-ico" aria-hidden="true"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'mail' }"></ng-container></div>
                 <p>{{ t.noItems }}</p>
               </div>
               <button *ngFor="let item of messages" type="button" class="msg-row" [class.unread]="item.isRead === false" (click)="openMessage(item)">
@@ -973,13 +1015,13 @@
           />
           <p *ngIf="!workspace" role="alert">{{ t.plannerUnavailable }}</p>
         </section>
-        <section *ngIf="active==='eduvidual'" class="page">
+        <section *ngIf="active==='eduvidual'" class="page edu-page">
           <div class="page-heading">
             <div>
               <h1>{{ t.eduvidual }}</h1>
               <p>{{ t.eduHint }}</p>
             </div>
-            <button *ngIf="eduOnly" type="button" (click)="leaveEduOnly()" [disabled]="busy">
+            <button *ngIf="eduOnly" type="button" class="secondary" (click)="leaveEduOnly()" [disabled]="busy">
               {{ t.eduBackToLogin }}
             </button>
             <ng-container *ngTemplateOutlet="pageActions"></ng-container>
@@ -991,8 +1033,8 @@
             #eduForm="ngForm"
           >
             <h2>{{ t.eduTitle }}</h2>
-            <p *ngIf="eduSessionExpired" role="alert">{{ t.eduSessionExpired }}</p>
-            <p *ngIf="eduOffline">{{ t.eduReconnect }}</p>
+            <p *ngIf="eduSessionExpired" class="alert" role="alert">{{ t.eduSessionExpired }}</p>
+            <p *ngIf="eduOffline" class="muted" style="margin-bottom: 12px">{{ t.eduReconnect }}</p>
             <label
               >{{ t.username }}<input
                 name="eduUser"
@@ -1022,255 +1064,297 @@
             </button>
           </form>
           <ng-container *ngIf="eduLoaded">
-            <div class="card edu-form">
-              <p>
-                {{ eduOffline ? t.eduOffline : t.eduConnectionStatus }}: {{ eduAccount }}
-                <span *ngIf="eduLastSync"
-                  >· {{ t.eduLastSync }}: {{ eduLastSync | date:'short' }}</span
-                >
-              </p>
+            <div class="card edu-status-bar">
+              <div class="edu-status-meta">
+                <span class="edu-status-dot" [class.offline]="eduOffline" aria-hidden="true"></span>
+                <div>
+                  <strong>{{ eduOffline ? t.eduOffline : t.eduConnectionStatus }}</strong>
+                  <p class="muted">{{ eduAccount }}<span *ngIf="eduLastSync"> · {{ t.eduLastSync }}: {{ eduLastSync | date:'short' }}</span></p>
+                </div>
+              </div>
               <button
                 *ngIf="gateway.disconnectEduvidual"
                 type="button"
+                class="secondary"
                 (click)="disconnectEdu()"
                 [disabled]="busy || eduForumBusy || eduNotificationBusy > 0 || documentsBusy"
               >
                 {{ t.eduDisconnect }}
               </button>
             </div>
-            <section class="card edu-form" *ngIf="!selectedCourse">
-              <h2>{{ t.eduNotifications }}</h2>
-              <p *ngIf="eduUnread > 0">{{ t.eduUnread }} · {{ eduUnread }}</p>
-              <button
-                type="button"
-                class="text-button"
-                *ngIf="!eduOffline"
-                (click)="loadEduNotifications()"
-                [disabled]="eduNotificationsBusy || eduNotificationBusy > 0"
-              >
-                {{ eduNotificationsBusy ? t.loading : t.refresh }}
-              </button>
-              <p *ngIf="eduNotificationsSaved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
-              <p *ngIf="eduNotificationsError" role="alert">
-                {{ t[eduNotificationsError] }}
-              </p>
-              <p
-                *ngIf="!eduNotificationsBusy && !eduNotificationsError && !eduNotifications.length"
-              >
-                {{ t.eduEmpty }}
-              </p>
-              <article *ngFor="let notification of eduNotifications">
-                <strong>{{ notification.title || t.noTitle }}</strong>
-                <span *ngIf="!notification.read"> · {{ t.eduUnread }}</span>
-                <p *ngIf="notification.text">{{ notification.text }}</p>
-                <time
-                  *ngIf="notification.date as date"
-                  [attr.datetime]="date | date:'yyyy-MM-ddTHH:mm:ssZZZZZ'"
-                  >{{ eduNotificationDate(date) }}</time
-                >
-                <button
-                  *ngIf="!notification.read && !eduOffline && !eduNotificationsSaved"
-                  type="button"
-                  class="text-button"
-                  [disabled]="eduNotificationBusy > 0 || eduForumBusy || eduNotificationsBusy"
-                  (click)="markEduNotification(notification.id)"
-                >
-                  {{ t.eduMarkRead }}
-                </button>
-              </article>
-            </section>
-            <section class="card edu-form" *ngIf="!selectedCourse">
-              <h2>{{ t.eduCalendar }}</h2>
-              <button
-                type="button"
-                class="text-button"
-                *ngIf="!eduOffline"
-                [disabled]="eduCalendarBusy"
-                (click)="loadEduCalendar()"
-              >
-                {{ eduCalendarBusy ? t.loading : t.refresh }}
-              </button>
-              <p *ngIf="eduCalendarSaved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
-              <p *ngIf="eduCalendarError" role="alert">{{ t.eduUnavailable }}</p>
-              <p *ngIf="!eduCalendarBusy && !eduCalendarError && !eduCalendar.length">
-                {{ t.eduEmpty }}
-              </p>
-              <article *ngFor="let event of eduCalendar">
-                <strong>{{ event.title || t.noTitle }}</strong>
-                <p>
-                  <time [attr.datetime]="event.at | date:'yyyy-MM-ddTHH:mm'">{{ eduNotificationDate(event.at) }}</time>
-                  <span *ngIf="event.course"> · {{ event.course }}</span>
+            <div class="edu-overview-grid" *ngIf="!selectedCourse">
+              <section class="card edu-card">
+                <div class="card-head">
+                  <h2>
+                    <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'mail' }"></ng-container>
+                    {{ t.eduNotifications }}
+                    <b *ngIf="eduUnread > 0" class="badge static">{{ eduUnread }}</b>
+                  </h2>
+                  <button
+                    type="button"
+                    class="text-button"
+                    *ngIf="!eduOffline"
+                    (click)="loadEduNotifications()"
+                    [disabled]="eduNotificationsBusy || eduNotificationBusy > 0"
+                  >
+                    {{ eduNotificationsBusy ? t.loading : t.refresh }}
+                  </button>
+                </div>
+                <p *ngIf="eduNotificationsSaved as saved" class="muted">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
+                <p *ngIf="eduNotificationsError" class="alert" role="alert">
+                  {{ t[eduNotificationsError] }}
                 </p>
-              </article>
-            </section>
-            <section class="card edu-form sync-card" *ngIf="canSyncDocuments && !eduOffline">
-              <button
-                type="button"
-                class="primary"
-                [disabled]="documentsBusy"
-                (click)="syncDocuments()"
-              >
-                {{ documentsBusy ? t.documentsRunning : t.syncDocuments }}
-              </button>
-              <ng-container *ngIf="documentSettings as ds">
-                <p class="sync-status">{{ ds.folder ? t.documentsFolder(ds.folder) : t.documentsNoFolder }}</p>
-                <p class="sync-status" *ngIf="ds.folder && ds.lastSync">{{ t.documentsLast(documentsWhen(ds.lastSync)) }}</p>
-                <label class="sync-status"
-                  >{{ t.documentsLimit }}
-                  <select [disabled]="documentsBusy" [value]="ds.limitMb" (change)="changeDocumentLimit($any($event.target).value)">
-                    <option *ngFor="let mb of ds.limits" [value]="mb" [selected]="mb === ds.limitMb">{{ t.documentsLimitLabel(mb) }}</option>
-                  </select></label
+                <p
+                  *ngIf="!eduNotificationsBusy && !eduNotificationsError && !eduNotifications.length"
+                  class="muted"
                 >
-                <button type="button" *ngIf="ds.hasDefault && !ds.folder" [disabled]="documentsBusy" (click)="changeDocumentFolder('default')">{{ t.documentsDefault }}</button>
-                <button type="button" [disabled]="documentsBusy" (click)="changeDocumentFolder('choose')">{{ t.documentsChoose }}</button>
-                <button type="button" *ngIf="ds.folder" [disabled]="documentsBusy" (click)="changeDocumentFolder('none')">{{ t.documentsRemove }}</button>
+                  {{ t.eduEmpty }}
+                </p>
+                <div class="edu-stack" *ngIf="eduNotifications.length">
+                  <article *ngFor="let notification of eduNotifications" class="edu-row" [class.unread]="!notification.read">
+                    <div class="edu-row-head">
+                      <strong>{{ notification.title || t.noTitle }}</strong>
+                      <span *ngIf="!notification.read" class="status-pill" data-state="open">{{ t.eduUnread }}</span>
+                    </div>
+                    <p *ngIf="notification.text" class="muted">{{ notification.text }}</p>
+                    <div class="edu-row-foot">
+                      <time
+                        *ngIf="notification.date as date"
+                        class="muted"
+                        [attr.datetime]="date | date:'yyyy-MM-ddTHH:mm:ssZZZZZ'"
+                        >{{ eduNotificationDate(date) }}</time
+                      >
+                      <button
+                        *ngIf="!notification.read && !eduOffline && !eduNotificationsSaved"
+                        type="button"
+                        class="text-button"
+                        [disabled]="eduNotificationBusy > 0 || eduForumBusy || eduNotificationsBusy"
+                        (click)="markEduNotification(notification.id)"
+                      >
+                        {{ t.eduMarkRead }}
+                      </button>
+                    </div>
+                  </article>
+                </div>
+              </section>
+              <section class="card edu-card">
+                <div class="card-head">
+                  <h2>
+                    <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'calendar' }"></ng-container>
+                    {{ t.eduCalendar }}
+                  </h2>
+                  <button
+                    type="button"
+                    class="text-button"
+                    *ngIf="!eduOffline"
+                    [disabled]="eduCalendarBusy"
+                    (click)="loadEduCalendar()"
+                  >
+                    {{ eduCalendarBusy ? t.loading : t.refresh }}
+                  </button>
+                </div>
+                <p *ngIf="eduCalendarSaved as saved" class="muted">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
+                <p *ngIf="eduCalendarError" class="alert" role="alert">{{ t.eduUnavailable }}</p>
+                <p *ngIf="!eduCalendarBusy && !eduCalendarError && !eduCalendar.length" class="muted">
+                  {{ t.eduEmpty }}
+                </p>
+                <div class="edu-stack" *ngIf="eduCalendar.length">
+                  <article *ngFor="let event of eduCalendar" class="edu-row">
+                    <strong>{{ event.title || t.noTitle }}</strong>
+                    <p class="muted">
+                      <time [attr.datetime]="event.at | date:'yyyy-MM-ddTHH:mm'">{{ eduNotificationDate(event.at) }}</time>
+                      <span *ngIf="event.course"> · {{ event.course }}</span>
+                    </p>
+                  </article>
+                </div>
+              </section>
+            </div>
+            <section class="card edu-card sync-card" *ngIf="canSyncDocuments && !eduOffline && !selectedCourse">
+              <div class="card-head">
+                <h2><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'book' }"></ng-container>{{ t.materialsTitle }}</h2>
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="documentsBusy"
+                  (click)="syncDocuments()"
+                >
+                  {{ documentsBusy ? t.documentsRunning : t.syncDocuments }}
+                </button>
+              </div>
+              <ng-container *ngIf="documentSettings as ds">
+                <p class="sync-status muted">{{ ds.folder ? t.documentsFolder(ds.folder) : t.documentsNoFolder }}</p>
+                <p class="sync-status muted" *ngIf="ds.folder && ds.lastSync">{{ t.documentsLast(documentsWhen(ds.lastSync)) }}</p>
+                <div class="edu-actions">
+                  <label class="inline-field"
+                    >{{ t.documentsLimit }}
+                    <select [disabled]="documentsBusy" [value]="ds.limitMb" (change)="changeDocumentLimit($any($event.target).value)">
+                      <option *ngFor="let mb of ds.limits" [value]="mb" [selected]="mb === ds.limitMb">{{ t.documentsLimitLabel(mb) }}</option>
+                    </select></label
+                  >
+                  <button type="button" class="secondary" *ngIf="ds.hasDefault && !ds.folder" [disabled]="documentsBusy" (click)="changeDocumentFolder('default')">{{ t.documentsDefault }}</button>
+                  <button type="button" class="secondary" [disabled]="documentsBusy" (click)="changeDocumentFolder('choose')">{{ t.documentsChoose }}</button>
+                  <button type="button" class="secondary" *ngIf="ds.folder" [disabled]="documentsBusy" (click)="changeDocumentFolder('none')">{{ t.documentsRemove }}</button>
+                </div>
               </ng-container>
               <p class="sync-status" aria-live="polite" *ngIf="documentsReport">
                 {{ t.documentsResult(documentsReport) }}
               </p>
             </section>
-            <div class="item-list card" *ngIf="!selectedCourse">
-              <div *ngIf="!eduItems.length" class="empty-state">
+            <div class="edu-course-grid" *ngIf="!selectedCourse">
+              <div *ngIf="!eduItems.length" class="card empty-state">
                 {{ t.noItems }}
               </div>
-              <article *ngFor="let course of eduItems" class="item-row">
-                <div class="item-body">
-                  <button
-                    type="button"
-                    class="text-button"
-                    (click)="openCourse(course)"
-                  >
-                    {{ course.title || t.noTitle }}
-                  </button>
-                  <p *ngIf="course.description">{{ course.description }}</p>
-                  <p *ngIf="course.progress !== undefined">
-                    <progress max="100" [value]="course.progress" [attr.aria-label]="t.eduProgress(course.progress)"></progress>
-                    {{ t.eduProgress(course.progress) }}
-                  </p>
+              <button
+                *ngFor="let course of eduItems"
+                type="button"
+                class="card edu-course-card"
+                (click)="openCourse(course)"
+              >
+                <div class="edu-course-head">
+                  <span class="item-dot" aria-hidden="true"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'book' }"></ng-container></span>
+                  <strong>{{ course.title || t.noTitle }}</strong>
+                  <span class="home-card-arrow" aria-hidden="true">›</span>
                 </div>
-              </article>
+                <p *ngIf="course.description" class="muted">{{ course.description }}</p>
+                <div *ngIf="course.progress !== undefined" class="edu-progress-wrap">
+                  <progress class="edu-progress" max="100" [value]="course.progress" [attr.aria-label]="t.eduProgress(course.progress)"></progress>
+                  <small class="muted">{{ t.eduProgress(course.progress) }}</small>
+                </div>
+              </button>
             </div>
-            <div *ngIf="selectedCourse" class="card edu-form">
+            <div *ngIf="selectedCourse" class="card edu-card edu-course-detail">
               <button
                 type="button"
-                class="text-button"
+                class="back-pill"
                 [disabled]="eduForumBusy"
                 (click)="closeCourse()"
               >
+                <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'left' }"></ng-container>
                 {{ t.courseBack }}
               </button>
-              <h2>{{ selectedCourse.title || t.noTitle }}</h2>
-              <p *ngIf="selectedCourse.description">
+              <h2 class="edu-detail-title">{{ selectedCourse.title || t.noTitle }}</h2>
+              <p *ngIf="selectedCourse.description" class="muted">
                 {{ selectedCourse.description }}
               </p>
-              <h3>{{ t.eduDetails }}</h3>
-              <section *ngFor="let group of eduGroups">
-                <h3>{{ group.title }}</h3>
-                <p *ngIf="group.loading">{{ t.loading }}</p>
-                <p *ngIf="group.saved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
-                <p *ngIf="group.error" role="alert">{{ t.eduUnavailable }}</p>
-                <p *ngIf="!group.loading && !group.error && !group.rows.length">
+              <h3 class="edu-section-title">{{ t.eduDetails }}</h3>
+              <section *ngFor="let group of eduGroups" class="edu-subcard">
+                <h4>{{ group.title }}</h4>
+                <p *ngIf="group.loading" class="muted">{{ t.loading }}</p>
+                <p *ngIf="group.saved as saved" class="muted">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
+                <p *ngIf="group.error" class="alert" role="alert">{{ t.eduUnavailable }}</p>
+                <p *ngIf="!group.loading && !group.error && !group.rows.length" class="muted">
                   {{ t.eduEmpty }}
                 </p>
-                <article *ngFor="let row of group.rows">
-                  <strong>{{ row.title || t.noTitle }}</strong>
-                  <p *ngIf="row.detail">{{ row.detail }}</p>
-                  <p *ngFor="let line of row.lines">{{ line }}</p>
-                  <button
-                    *ngIf="row.id && group.kind !== 'grades'"
-                    type="button"
-                    class="text-button"
-                    [disabled]="eduForumBusy"
-                    (click)="openEduDetail(group.kind === 'assignments' ? 'submission' : group.kind === 'forums' ? 'discussions' : 'attempts', row.id)"
-                  >
-                    {{ t.eduShow }}
-                  </button>
-                </article>
+                <div class="edu-stack" *ngIf="group.rows.length">
+                  <article *ngFor="let row of group.rows" class="edu-row">
+                    <strong>{{ row.title || t.noTitle }}</strong>
+                    <p *ngIf="row.detail" class="muted">{{ row.detail }}</p>
+                    <p *ngFor="let line of row.lines" class="muted">{{ line }}</p>
+                    <button
+                      *ngIf="row.id && group.kind !== 'grades'"
+                      type="button"
+                      class="secondary"
+                      [disabled]="eduForumBusy"
+                      (click)="openEduDetail(group.kind === 'assignments' ? 'submission' : group.kind === 'forums' ? 'discussions' : 'attempts', row.id)"
+                    >
+                      {{ t.eduShow }}
+                    </button>
+                  </article>
+                </div>
               </section>
-              <section aria-live="polite" *ngIf="eduDetailOpened">
-                <h3>
+              <section class="edu-subcard" aria-live="polite" *ngIf="eduDetailOpened">
+                <h4>
                   {{ eduDetailKind === 'submission' ? t.eduStatus :
                   eduDetailKind === 'attempts' ? t.eduAttempts : eduDetailKind
                   === 'discussions' ? t.eduDiscussions : t.eduPosts }}
-                </h3>
-                <button
-                  type="button"
-                  class="text-button"
-                  *ngIf="eduDetailKind === 'posts' && eduForumId"
-                  [disabled]="eduForumBusy"
-                  (click)="openEduDetail('discussions', eduForumId)"
-                >
-                  {{ t.eduDiscussions }}
-                </button>
-                <ng-container
-                  *ngIf="eduDetailKind === 'discussions' && !eduOffline && !eduDetailSaved && !eduDetailBusy && !eduDetailError"
-                >
-                  <ng-container *ngFor="let group of eduGroups">
-                    <ng-container *ngIf="group.kind === 'forums'">
-                      <ng-container *ngFor="let forum of group.rows">
-                        <button
-                          type="button"
-                          class="text-button"
-                          *ngIf="forum.id === eduDetailId && forum.canStart"
-                          [disabled]="eduForumBusy"
-                          (click)="startEduPost(forum.id)"
-                        >
-                          {{ t.eduNewTopic }}
-                        </button>
+                </h4>
+                <div class="edu-actions">
+                  <button
+                    type="button"
+                    class="secondary"
+                    *ngIf="eduDetailKind === 'posts' && eduForumId"
+                    [disabled]="eduForumBusy"
+                    (click)="openEduDetail('discussions', eduForumId)"
+                  >
+                    {{ t.eduDiscussions }}
+                  </button>
+                  <ng-container
+                    *ngIf="eduDetailKind === 'discussions' && !eduOffline && !eduDetailSaved && !eduDetailBusy && !eduDetailError"
+                  >
+                    <ng-container *ngFor="let group of eduGroups">
+                      <ng-container *ngIf="group.kind === 'forums'">
+                        <ng-container *ngFor="let forum of group.rows">
+                          <button
+                            type="button"
+                            class="primary"
+                            *ngIf="forum.id === eduDetailId && forum.canStart"
+                            [disabled]="eduForumBusy"
+                            (click)="startEduPost(forum.id)"
+                          >
+                            {{ t.eduNewTopic }}
+                          </button>
+                        </ng-container>
                       </ng-container>
                     </ng-container>
                   </ng-container>
-                </ng-container>
+                </div>
                 <p
                   *ngIf="!eduDetailBusy && !eduDetailError && !eduDetailRows.length"
+                  class="muted"
                 >
                   {{ t.eduEmpty }}
                 </p>
-                <p *ngIf="eduDetailBusy">{{ t.loading }}</p>
-                <p *ngIf="eduDetailSaved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
-                <p *ngIf="eduDetailError" role="alert">
+                <p *ngIf="eduDetailBusy" class="muted">{{ t.loading }}</p>
+                <p *ngIf="eduDetailSaved as saved" class="muted">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
+                <p *ngIf="eduDetailError" class="alert" role="alert">
                   {{ t.eduUnavailable }}
                 </p>
-                <p *ngIf="eduPostFileError" role="alert">{{ t.eduAttachmentFailed }}</p>
-                <article *ngFor="let row of eduDetailRows">
-                  <strong>{{ row.title || t.noTitle }}</strong>
-                  <span *ngIf="row.pinned"> · {{ t.eduPinned }}</span>
-                  <p *ngIf="row.detail">{{ row.detail }}</p>
-                  <p *ngFor="let line of row.lines">{{ line }}</p>
-                  <ng-container *ngIf="row.files?.length">
-                    <small>{{ t.eduAttachments }}</small>
-                    <button
-                      *ngFor="let file of row.files"
-                      type="button"
-                      class="text-button"
-                      [disabled]="eduPostFileBusy || eduOffline || !!eduDetailSaved"
-                      (click)="downloadPostFile(row.id, file)"
-                    >
-                      {{ file.name }} ({{ fileSize(file.size) }})
-                    </button>
-                  </ng-container>
-                  <button
-                    *ngIf="eduDetailKind === 'discussions' && row.id"
-                    type="button"
-                    class="text-button"
-                    [disabled]="eduForumBusy"
-                    (click)="openEduDetail('posts', row.id)"
-                  >
-                    {{ t.eduPosts }}
-                  </button>
-                  <button
-                    *ngIf="row.canReply && row.id"
-                    type="button"
-                    class="text-button"
-                    [disabled]="eduForumBusy"
-                    (click)="startEduPost(row.id, row.title)"
-                  >
-                    {{ t.eduReply }}
-                  </button>
-                </article>
+                <p *ngIf="eduPostFileError" class="alert" role="alert">{{ t.eduAttachmentFailed }}</p>
+                <div class="edu-stack" *ngIf="eduDetailRows.length">
+                  <article *ngFor="let row of eduDetailRows" class="edu-row">
+                    <div class="edu-row-head">
+                      <strong>{{ row.title || t.noTitle }}</strong>
+                      <span *ngIf="row.pinned" class="status-pill">{{ t.eduPinned }}</span>
+                    </div>
+                    <p *ngIf="row.detail" class="muted">{{ row.detail }}</p>
+                    <p *ngFor="let line of row.lines" class="muted">{{ line }}</p>
+                    <div class="edu-actions" *ngIf="row.files?.length">
+                      <small class="muted">{{ t.eduAttachments }}:</small>
+                      <button
+                        *ngFor="let file of row.files"
+                        type="button"
+                        class="secondary"
+                        [disabled]="eduPostFileBusy || eduOffline || !!eduDetailSaved"
+                        (click)="downloadPostFile(row.id, file)"
+                      >
+                        {{ file.name }} ({{ fileSize(file.size) }})
+                      </button>
+                    </div>
+                    <div class="edu-actions" *ngIf="(eduDetailKind === 'discussions' && row.id) || (row.canReply && row.id)">
+                      <button
+                        *ngIf="eduDetailKind === 'discussions' && row.id"
+                        type="button"
+                        class="secondary"
+                        [disabled]="eduForumBusy"
+                        (click)="openEduDetail('posts', row.id)"
+                      >
+                        {{ t.eduPosts }}
+                      </button>
+                      <button
+                        *ngIf="row.canReply && row.id"
+                        type="button"
+                        class="secondary"
+                        [disabled]="eduForumBusy"
+                        (click)="startEduPost(row.id, row.title)"
+                      >
+                        {{ t.eduReply }}
+                      </button>
+                    </div>
+                  </article>
+                </div>
                 <form
                   *ngIf="eduForumPost as post"
-                  class="edu-form"
+                  class="edu-subform"
                   (ngSubmit)="sendEduPost()"
                 >
                   <h4>
@@ -1294,24 +1378,27 @@
                       [disabled]="eduForumBusy"
                     ></textarea>
                   </label>
-                  <button
-                    type="submit"
-                    class="primary"
-                    [disabled]="eduForumBusy || eduNotificationBusy > 0 || !post.subject.trim() || !post.text.trim()"
-                  >
-                    {{ t.eduForumSend }}
-                  </button>
-                  <button
-                    type="button"
-                    class="text-button"
-                    [disabled]="eduForumBusy"
-                    (click)="eduForumPost = undefined"
-                  >
-                    {{ t.eduCancel }}
-                  </button>
+                  <div class="edu-actions">
+                    <button
+                      type="submit"
+                      class="primary"
+                      [disabled]="eduForumBusy || eduNotificationBusy > 0 || !post.subject.trim() || !post.text.trim()"
+                    >
+                      {{ t.eduForumSend }}
+                    </button>
+                    <button
+                      type="button"
+                      class="secondary"
+                      [disabled]="eduForumBusy"
+                      (click)="eduForumPost = undefined"
+                    >
+                      {{ t.eduCancel }}
+                    </button>
+                  </div>
                 </form>
                 <p
                   *ngIf="eduForumStatus"
+                  [class]="eduForumStatus === 'eduPostSent' ? 'notice' : 'alert'"
                   [attr.role]="eduForumStatus === 'eduPostSent' ? 'status' : 'alert'"
                 >
                   {{ t[eduForumStatus] }}
@@ -1326,10 +1413,10 @@
                   (changed)="openEduDetail('submission', eduDetailId)"
                 />
               </section>
-              <h3>{{ t.courseContents }}</h3>
-              <p *ngIf="courseSaved as saved">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
-              <p *ngIf="courseBusy" aria-live="polite">{{ t.loading }}</p>
-              <p *ngIf="courseError" role="alert">
+              <h3 class="edu-section-title">{{ t.courseContents }}</h3>
+              <p *ngIf="courseSaved as saved" class="muted">{{ t.eduSaved }} · {{ saved | date:'short' }}</p>
+              <p *ngIf="courseBusy" class="muted" aria-live="polite">{{ t.loading }}</p>
+              <p *ngIf="courseError" class="alert" role="alert">
                 {{ t.courseError }}
                 <button
                   type="button"
@@ -1340,52 +1427,61 @@
                   {{ t.courseRetry }}
                 </button>
               </p>
-              <p *ngIf="!courseBusy && !courseError && !courseSections.length">
+              <p *ngIf="!courseBusy && !courseError && !courseSections.length" class="muted">
                 {{ t.courseEmpty }}
               </p>
-              <section *ngIf="courseFiles.length">
-                <h3>{{ t.materialsTitle }}</h3>
-                <p *ngIf="fileError" role="alert">
+              <section *ngIf="courseFiles.length" class="edu-subcard">
+                <h4>{{ t.materialsTitle }}</h4>
+                <p *ngIf="fileError" class="alert" role="alert">
                   {{ eduOffline ? t.materialNeedsOnline : t.materialFailed }}
                 </p>
-                <article *ngFor="let file of courseFiles">
-                  <strong>{{ file.name }}</strong>
-                  <p>
-                    {{ fileSize(file.size) }}
-                    <span *ngIf="isFileSaved(file)"> · {{ t.materialSaved }}</span>
-                  </p>
-                  <button
-                    type="button"
-                    (click)="openMaterial(file)"
-                    [disabled]="!!fileBusy"
-                  >
-                    {{ t.materialOpen }}
-                  </button>
-                  <button
-                    type="button"
-                    *ngIf="!isFileSaved(file)"
-                    (click)="saveMaterial(file)"
-                    [disabled]="!!fileBusy"
-                  >
-                    {{ t.materialSave }}
-                  </button>
-                  <button
-                    type="button"
-                    *ngIf="isFileSaved(file)"
-                    (click)="removeMaterial(file)"
-                    [disabled]="!!fileBusy"
-                  >
-                    {{ t.materialRemove }}
-                  </button>
-                </article>
+                <div class="edu-stack">
+                  <article *ngFor="let file of courseFiles" class="edu-row">
+                    <strong>{{ file.name }}</strong>
+                    <p class="muted">
+                      {{ fileSize(file.size) }}
+                      <span *ngIf="isFileSaved(file)"> · {{ t.materialSaved }}</span>
+                    </p>
+                    <div class="edu-actions">
+                      <button
+                        type="button"
+                        class="secondary"
+                        (click)="openMaterial(file)"
+                        [disabled]="!!fileBusy"
+                      >
+                        {{ t.materialOpen }}
+                      </button>
+                      <button
+                        type="button"
+                        class="secondary"
+                        *ngIf="!isFileSaved(file)"
+                        (click)="saveMaterial(file)"
+                        [disabled]="!!fileBusy"
+                      >
+                        {{ t.materialSave }}
+                      </button>
+                      <button
+                        type="button"
+                        class="secondary"
+                        *ngIf="isFileSaved(file)"
+                        (click)="removeMaterial(file)"
+                        [disabled]="!!fileBusy"
+                      >
+                        {{ t.materialRemove }}
+                      </button>
+                    </div>
+                  </article>
+                </div>
               </section>
-              <section *ngFor="let section of courseSections">
-                <h3>{{ section.title || t.noTitle }}</h3>
-                <p *ngIf="section.description">{{ section.description }}</p>
-                <article *ngFor="let module of section.modules">
-                  <strong>{{ module.title || t.noTitle }}</strong>
-                  <p *ngIf="module.description">{{ module.description }}</p>
-                </article>
+              <section *ngFor="let section of courseSections" class="edu-subcard">
+                <h4>{{ section.title || t.noTitle }}</h4>
+                <p *ngIf="section.description" class="muted">{{ section.description }}</p>
+                <div class="edu-stack" *ngIf="section.modules.length">
+                  <article *ngFor="let module of section.modules" class="edu-row">
+                    <strong>{{ module.title || t.noTitle }}</strong>
+                    <p *ngIf="module.description" class="muted">{{ module.description }}</p>
+                  </article>
+                </div>
               </section>
             </div>
           </ng-container>
@@ -1603,13 +1699,18 @@
             <div class="setting-row" *ngIf="showShortcuts">
               <div>
                 <strong>{{ t.shortcutsTitle }}</strong>
-                <p *ngFor="let row of t.shortcutList"><kbd>{{ row[0] }}</kbd> {{ row[1] }}</p>
+                <div class="shortcut-list">
+                  <p *ngFor="let row of t.shortcutList"><kbd>{{ row[0] }}</kbd> <span>{{ row[1] }}</span></p>
+                </div>
               </div>
-              <button type="button" (click)="showShortcuts = false">×</button>
+              <button type="button" class="secondary" (click)="showShortcuts = false">×</button>
             </div>
-            <button type="button" class="text-button" *ngIf="!showShortcuts" (click)="showShortcuts = true">
-              {{ t.shortcutsTitle }}
-            </button>
+            <div class="setting-row" *ngIf="!showShortcuts">
+              <strong>{{ t.shortcutsTitle }}</strong>
+              <button type="button" class="secondary" (click)="showShortcuts = true">
+                {{ t.homeOpen }}
+              </button>
+            </div>
             <div class="setting-row">
               <div>
                 <strong>{{ t.icsExport }}</strong>
@@ -1635,7 +1736,7 @@
               ><strong>{{ t.notifyReminders }}</strong
               ><input type="checkbox" [checked]="notifyOn" (change)="toggleNotify()"
             /></label>
-            <p *ngIf="notifyDenied" role="alert">{{ t.notifyDenied }}</p>
+            <p *ngIf="notifyDenied" class="alert" role="alert">{{ t.notifyDenied }}</p>
             <ng-container *ngIf="gateway.appVersion">
               <label class="setting-row"
                 ><strong>{{ t.updateAuto }}</strong
@@ -1643,11 +1744,13 @@
               /></label>
               <div class="setting-row">
                 <div>
-                  <button type="button" (click)="checkUpdate(false)" [disabled]="updateStatus === 'checking'">
-                    {{ t.updateCheck }}
-                  </button>
+                  <strong>{{ t.updateCheck }}</strong>
                   <p *ngIf="updateStatus">{{ updateStatus === 'checking' ? t.updateChecking : updateStatus === 'none' ? t.updateNone : t.updateFailed }}</p>
+                  <p *ngIf="!updateStatus && appVersion" class="muted">v{{ appVersion }}</p>
                 </div>
+                <button type="button" class="secondary" (click)="checkUpdate(false)" [disabled]="updateStatus === 'checking'">
+                  {{ t.updateCheck }}
+                </button>
               </div>
             </ng-container>
             <label class="setting-row" *ngIf="autoStart !== undefined"
@@ -1672,21 +1775,22 @@
               </button>
             </div>
           </div>
-          <section class="card edu-form" *ngIf="!eduOnly">
+          <section class="card settings-section" *ngIf="!eduOnly">
             <h2>{{ t.profilesTitle }}</h2>
             <p class="muted">{{ t.profilesHint }}</p>
             <p *ngIf="!knownProfiles.length" class="muted">{{ t.profilesNone }}</p>
             <div class="setting-row" *ngFor="let profile of knownProfiles">
               <div>
                 <strong>{{ profileLabel(profile) }}</strong>
-                <small *ngIf="profile.id === activeProfileId"> · {{ t.profileActive }}</small>
+                <small *ngIf="profile.id === activeProfileId" class="status-pill" data-state="excused" style="margin-left: 6px">{{ t.profileActive }}</small>
                 <p class="muted">{{ profile.server }}</p>
                 <p *ngIf="profileRemoving === profile.id" role="alert">{{ t.profileRemoveAsk }}</p>
               </div>
-              <span>
+              <span class="profile-actions">
                 <button
                   *ngIf="profile.id !== activeProfileId && profileRemoving !== profile.id"
                   type="button"
+                  class="secondary"
                   [disabled]="busy"
                   (click)="switchProfile(profile)"
                 >
@@ -1720,9 +1824,11 @@
                 </button>
               </span>
             </div>
-            <button type="button" [disabled]="busy" (click)="switchProfile()">{{ t.profileAdd }}</button>
+            <div class="settings-foot">
+              <button type="button" class="secondary" [disabled]="busy" (click)="switchProfile()">{{ t.profileAdd }}</button>
+            </div>
           </section>
-          <section class="card edu-form sync-card">
+          <section class="card settings-section sync-card">
             <h2>{{ t.deviceSync }}</h2>
             <p class="muted">{{ t.deviceSyncHint }}</p>
             <form
@@ -1812,9 +1918,22 @@
         <p>{{ t.noItems }}</p>
       </div>
       <article *ngFor="let item of currentItems" class="item-row" [class.done]="active==='homeworks' && isHomeworkDone(item)">
-        <div class="item-dot" [class.warn]="active==='absences' && absenceState(item)==='open'" [class.ok]="active==='absences' && absenceState(item)==='excused'">
-          <ng-container *ngTemplateOutlet="ico; context: { $implicit: active === 'exams' ? 'exam' : active === 'absences' ? 'absences' : 'tasks' }"></ng-container>
-        </div>
+        <label *ngIf="active==='homeworks' && workspace; else stdItemDot" class="hw-ring" [attr.title]="t.completedHomework">
+          <input
+            type="checkbox"
+            [ngModel]="isHomeworkDone(item)"
+            (ngModelChange)="setHomeworkDone(item, $event)"
+            [attr.aria-label]="t.completedHomework + ': ' + (item.title || t.noTitle)"
+          />
+          <span class="hw-ring-circle" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+          </span>
+        </label>
+        <ng-template #stdItemDot>
+          <div class="item-dot" [class.warn]="active==='absences' && absenceState(item)==='open'" [class.ok]="active==='absences' && absenceState(item)==='excused'">
+            <ng-container *ngTemplateOutlet="ico; context: { $implicit: active === 'exams' ? 'exam' : active === 'absences' ? 'absences' : 'tasks' }"></ng-container>
+          </div>
+        </ng-template>
         <div class="item-body">
           <strong>{{ item.title || t.noTitle }}</strong>
           <p *ngIf="item.description">{{ item.description }}</p>
@@ -1828,21 +1947,11 @@
           <button
             *ngIf="active==='absences'"
             type="button"
+            class="secondary"
             (click)="printExcuse(item)"
           >
             {{ t.excuseDay }}
           </button>
-          <label
-            *ngIf="active==='homeworks' && workspace"
-            class="homework-check"
-          >
-            <input
-              type="checkbox"
-              [ngModel]="isHomeworkDone(item)"
-              (ngModelChange)="setHomeworkDone(item, $event)"
-            />
-            {{ t.completedHomework }}
-          </label>
         </div>
         <time
           >{{ itemDate(item.date) }}<span

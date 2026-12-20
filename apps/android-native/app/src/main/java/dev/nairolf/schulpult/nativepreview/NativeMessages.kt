@@ -115,11 +115,7 @@ internal fun NativeMessagesScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (showBack) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    TextButton(onClick = { open = null }) {
-                        Icon(Ico.back, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(t("Zurück", "Back"))
-                    }
+                    SoftButton(t("Zurück", "Back"), { open = null }, icon = Ico.arrowBack)
                 }
             }
             SpCard(Modifier.fillMaxWidth()) {
@@ -145,16 +141,20 @@ internal fun NativeMessagesScreen(
                     Spacer(Modifier.height(6.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         shown.attachments.forEach { name ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(Ico.file, null, Modifier.size(18.dp), tint = sp.accent)
-                                Text(name, style = MaterialTheme.typography.bodyMedium, color = sp.text1)
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                IconBadge(Ico.file, sp.accent, 34.dp)
+                                Text(name, style = MaterialTheme.typography.bodyMedium, color = sp.text1, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
                 }
                 if (!loading && (offline || shown?.attachments?.isNotEmpty() == true)) {
                     Spacer(Modifier.height(12.dp))
-                    SoftButton(t("In WebUntis öffnen", "Open in WebUntis"), { openWeb() })
+                    SoftButton(t("In WebUntis öffnen", "Open in WebUntis"), { openWeb() }, icon = Ico.openInNew)
                 }
             }
         }
@@ -186,7 +186,11 @@ internal fun NativeMessagesScreen(
                         SpCard(
                             Modifier.fillMaxWidth(),
                             onClick = { show(row) },
-                            color = if (selected) sp.accent.copy(alpha = 0.08f) else sp.surface,
+                            color = when {
+                                selected -> sp.accent.copy(alpha = if (sp.dark) 0.16f else 0.08f)
+                                row.unread -> sp.accent.copy(alpha = if (sp.dark) 0.08f else 0.03f)
+                                else -> sp.surface
+                            },
                             border = if (selected) sp.accent else sp.border,
                         ) {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

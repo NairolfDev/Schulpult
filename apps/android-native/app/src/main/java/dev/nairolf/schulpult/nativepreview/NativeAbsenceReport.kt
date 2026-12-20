@@ -46,6 +46,7 @@ internal object NativeAbsenceReport {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NativeAbsenceReportDialog(repository: SchoolRepository, credentials: Credentials, english: Boolean, onDismiss: (Boolean) -> Unit) {
     fun t(de: String, en: String) = if (english) en else de
@@ -81,7 +82,7 @@ internal fun NativeAbsenceReportDialog(repository: SchoolRepository, credentials
         }, confirmButton = { TextButton(onClick = {
             confirmation = false; sending = true
             scope.launch { result = repository.reportAbsence(credentials, report); sending = false }
-        }) { Text(t("Senden", "Send")) } }, dismissButton = { TextButton(onClick = { confirmation = false }) { Text(t("Zurück", "Back")) } })
+        }) { Text(t("Senden", "Send"), color = sp.accent, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) } }, dismissButton = { TextButton(onClick = { confirmation = false }) { Text(t("Zurück", "Back"), color = sp.text2) } })
     } else SpDialog(onDismissRequest = { if (!sending) onDismiss(result == NativeAbsenceReport.Result.SENT) }, title = { Text(t("Abwesenheit melden", "Report absence")) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (sending) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested); Text(t("Wird gesendet …", "Sending …"), color = sp.text2) }
@@ -101,7 +102,7 @@ internal fun NativeAbsenceReportDialog(repository: SchoolRepository, credentials
                     SpField(until, { until = it }, t("Ende (HH:MM)", "End (HH:MM)"))
                 }
                 Text(t("Grund", "Reason"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     NativeAbsenceReport.reasons.forEach { option ->
                         Pill(reasonLabel(option), reason == option, { reason = option })
                     }
@@ -111,7 +112,7 @@ internal fun NativeAbsenceReportDialog(repository: SchoolRepository, credentials
             }
         }
     }, confirmButton = {
-        if (result == null && !sending) TextButton(enabled = report != null, onClick = { confirmation = true }) { Text(t("Weiter", "Continue")) }
-        else if (!sending) TextButton(onClick = { onDismiss(result == NativeAbsenceReport.Result.SENT) }) { Text(t("Schließen", "Close")) }
-    }, dismissButton = { if (result == null && !sending) TextButton(onClick = { onDismiss(false) }) { Text(t("Abbrechen", "Cancel")) } })
+        if (result == null && !sending) TextButton(enabled = report != null, onClick = { confirmation = true }) { Text(t("Weiter", "Continue"), color = if (report != null) sp.accent else sp.text3) }
+        else if (!sending) TextButton(onClick = { onDismiss(result == NativeAbsenceReport.Result.SENT) }) { Text(t("Schließen", "Close"), color = sp.accent) }
+    }, dismissButton = { if (result == null && !sending) TextButton(onClick = { onDismiss(false) }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
 }

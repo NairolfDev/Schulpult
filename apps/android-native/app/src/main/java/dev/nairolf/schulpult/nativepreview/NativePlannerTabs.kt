@@ -3,7 +3,6 @@ package dev.nairolf.schulpult.nativepreview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -25,6 +24,9 @@ import java.util.Locale
 
 private fun clock(value: Int) = "%02d:%02d".format(Locale.ROOT, value / 100, value % 100)
 private fun shortDate(date: LocalDate?) = date?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")).orEmpty()
+private fun prettyDueDate(date: LocalDate?, english: Boolean): String = date?.format(
+    DateTimeFormatter.ofPattern(if (english) "EEE, d MMM" else "EE., d. MMM", if (english) Locale.UK else Locale.GERMANY),
+).orEmpty()
 
 internal fun countdown(days: Long, english: Boolean) = when {
     days <= 0 -> if (english) "Today" else "Heute"
@@ -81,7 +83,7 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
             val planned = tasks.count { it.has("examId") && it.optLong("examId") == exam.id }
             val days = ChronoUnit.DAYS.between(today, exam.date)
             SpCard(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         IconBadge(Ico.exam, sp.exam, 40.dp)
                         Column(Modifier.weight(1f)) {
@@ -94,7 +96,7 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (planned > 0) {
                             StatusPill(t("Lernplan: $planned", "Study plan: $planned"), sp.success)
-                            TextButton(onClick = { store.deleteStudyPlan(exam.id); local++; notice = ""; onChanged() }) { Text(t("Entfernen", "Remove"), color = sp.cancelled) }
+                            SoftButton(t("Entfernen", "Remove"), { store.deleteStudyPlan(exam.id); local++; notice = ""; onChanged() }, contentColor = sp.cancelled)
                         } else {
                             SoftButton(t("Lernplan erstellen", "Create study plan"), {
                                 val plan = NativeStudyPlan.plan(exam, LocalDate.now(), LocalDateTime.now(), english)
@@ -159,7 +161,7 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
                 IconBadge(Ico.edu, sp.accent, 40.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(a.title, style = MaterialTheme.typography.titleMedium, color = sp.text1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val meta = listOfNotNull("Eduvidual", a.course.takeIf { it.isNotBlank() }, a.due?.let { t("Fällig ", "Due ") + shortDate(it.toLocalDate()) + " " + "%02d:%02d".format(Locale.ROOT, it.hour, it.minute) }).joinToString(" · ")
+                    val meta = listOfNotNull("Eduvidual", a.course.takeIf { it.isNotBlank() }, a.due?.let { t("fällig ", "due ") + prettyDueDate(it.toLocalDate(), english) + " " + "%02d:%02d".format(Locale.ROOT, it.hour, it.minute) }).joinToString(" · ")
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = sp.text2)
                 }
                 if (a.submitted) StatusPill(t("Abgegeben", "Submitted"), sp.success)
@@ -171,23 +173,34 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
     @Composable fun tile(item: NativeHomework.Item) {
         val overdue = item.overdue(today)
         val long = subjectNames[item.subject.uppercase()].orEmpty()
-        val tint = subjectTint(item.subject, sp.dark)
         SpCard(Modifier.fillMaxWidth(), border = if (overdue) sp.cancelled.copy(alpha = 0.5f) else sp.border) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Checkbox(checked = item.done, enabled = !item.locked, onCheckedChange = { store.setHomeworkDone(item.id, it); local++; onChanged() }, colors = CheckboxDefaults.colors(checkedColor = sp.accent))
-                Box(Modifier.padding(top = 10.dp).width(4.dp).height(36.dp).clip(CircleShape).background(if (overdue) sp.cancelled else tint.stripe))
-                Spacer(Modifier.width(4.dp))
-                Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                CheckRing(
+                    checked = item.done,
+                    onToggle = { store.setHomeworkDone(item.id, !item.done); local++; onChanged() },
+                    enabled = !item.locked,
+                    ringColor = if (overdue) sp.cancelled else sp.homework,
+                )
+                Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         if (long.isNotBlank()) "$long (${item.subject})" else item.subject,
                         style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                         color = if (item.done) sp.text3 else sp.text1,
                         textDecoration = if (item.done) TextDecoration.LineThrough else null,
                     )
-                    if (item.text.isNotBlank()) Text(item.text, style = MaterialTheme.typography.bodyMedium, color = if (item.done) sp.text3 else sp.text1)
-                    if (item.remark.isNotBlank()) Text(item.remark, style = MaterialTheme.typography.bodySmall, color = sp.text2)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(listOfNotNull(t("Fällig ", "Due ") + shortDate(item.due), item.teacher.takeIf { it.isNotBlank() }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (overdue) sp.cancelled else sp.text3)
+                    if (item.text.isNotBlank()) {
+                        Text(item.text, style = MaterialTheme.typography.bodyMedium, color = if (item.done) sp.text3 else sp.text1)
+                    }
+                    if (item.remark.isNotBlank()) {
+                        Text(item.remark, style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                        val meta = listOfNotNull(
+                            t("fällig ", "due ") + prettyDueDate(item.due, english),
+                            item.teacher.takeIf { it.isNotBlank() }?.let { t("von $it", "by $it") },
+                        ).joinToString(" · ")
+                        Text(meta, style = MaterialTheme.typography.bodySmall, color = if (overdue) sp.cancelled else sp.text3, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (overdue) StatusPill(t("Überfällig", "Overdue"), sp.cancelled)
                         else if (item.done) StatusPill(t("Erledigt", "Done"), sp.success)
                     }
@@ -197,19 +210,20 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
     }
 
     @Composable fun row(r: NativeHomework.Row) { r.web?.let { tile(it) }; r.edu?.let { eduTile(it) } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (items.isEmpty() && (!eduConnected || edu.isEmpty())) {
             EmptyStateCard(Ico.homework, t("Keine Hausübungen", "No homework"), t("Es sind keine Hausübungen eingetragen.", "No homework is entered."))
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(t("Offen", "Open"), !showAll, { showAll = false })
-                Pill(t("Alle", "All"), showAll, { showAll = true })
-            }
+            SegmentedPill(
+                options = listOf(t("Offen", "Open"), t("Alle", "All")),
+                selectedIndex = if (showAll) 1 else 0,
+                onSelect = { showAll = it == 1 },
+            )
             if (upcoming.isEmpty() && past.isEmpty()) EmptyStateCard(Ico.checkCircle, t("Alles erledigt", "All done"))
         }
-        if (upcoming.isNotEmpty()) { SectionLabel(t("Anstehend", "Upcoming")); upcoming.forEach { row(it) } }
+        if (upcoming.isNotEmpty()) { SectionLabel(t("Bevorstehend", "Upcoming"), Modifier); upcoming.forEach { row(it) } }
         if (past.isNotEmpty()) { SectionLabel(t("Vergangen", "Past")); past.forEach { row(it) } }
-        if (!eduConnected) SpCard(Modifier.fillMaxWidth(), onClick = onOpenEdu, color = sp.accent.copy(alpha = 0.08f), border = sp.accent.copy(alpha = 0.35f)) {
+        if (!eduConnected) SpCard(Modifier.fillMaxWidth(), onClick = onOpenEdu, color = sp.accent.copy(alpha = if (sp.dark) 0.14f else 0.08f), border = sp.accent.copy(alpha = 0.35f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(Ico.edu, sp.accent, 42.dp)
                 Column(Modifier.weight(1f)) {
@@ -258,8 +272,8 @@ internal fun LessonNoteDialog(store: NativePlannerStore, lesson: Lesson, english
     var subjectText by remember(lesson) { mutableStateOf(if (hasSubject) store.noteFor(subjectKey) else "") }
     SpDialog(onDismissRequest = { onDone(false) }, title = { Text(lesson.longName.ifBlank { lesson.subject }) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(lessonText, { lessonText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zur Stunde", "Lesson note")) }, minLines = 2, shape = RoundedCornerShape(14.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border))
-            if (hasSubject) OutlinedTextField(subjectText, { subjectText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zum Fach", "Subject note")) }, minLines = 2, shape = RoundedCornerShape(14.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border))
+            OutlinedTextField(lessonText, { lessonText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zur Stunde", "Lesson note")) }, minLines = 2, shape = RoundedCornerShape(14.dp), colors = spFieldColors())
+            if (hasSubject) OutlinedTextField(subjectText, { subjectText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zum Fach", "Subject note")) }, minLines = 2, shape = RoundedCornerShape(14.dp), colors = spFieldColors())
         }
     }, confirmButton = {
         TextButton(onClick = {
@@ -267,8 +281,8 @@ internal fun LessonNoteDialog(store: NativePlannerStore, lesson: Lesson, english
             if (store.noteFor(lessonKey) != lessonText.trim()) { store.setNoteKey(lessonKey, lessonText); changed = true }
             if (hasSubject && store.noteFor(subjectKey) != subjectText.trim()) { store.setNoteKey(subjectKey, subjectText); changed = true }
             onDone(changed)
-        }) { Text(t("Speichern", "Save")) }
-    }, dismissButton = { TextButton(onClick = { onDone(false) }) { Text(t("Abbrechen", "Cancel")) } })
+        }) { Text(t("Speichern", "Save"), color = sp.accent) }
+    }, dismissButton = { TextButton(onClick = { onDone(false) }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
 }
 
 /** Bereits geladene Kursunterlagen (Zwischenspeicher je Kurs); neue laden unter Eduvidual › Kurs › Unterlagen. */

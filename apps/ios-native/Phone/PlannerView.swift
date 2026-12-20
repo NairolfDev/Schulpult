@@ -54,7 +54,16 @@ struct PlannerView: View {
                     ForEach(data.todos) { task in
                         HStack {
                             Button { toggle(task.id) } label: {
-                                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+                                ZStack {
+                                    if task.done {
+                                        Circle().fill(Theme.success)
+                                        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                                    } else {
+                                        Circle().stroke(Theme.homework, lineWidth: 2)
+                                    }
+                                }
+                                .frame(width: 22, height: 22)
+                                .contentShape(Circle())
                             }.buttonStyle(.plain).accessibilityLabel(task.done ? tr("Als offen markieren", "Mark incomplete") : tr("Als erledigt markieren", "Mark complete"))
                             Button { editing = task } label: {
                                 VStack(alignment: .leading) {

@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.foundation.background
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         if (intent?.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++ // shortcut or tile on a cold start
         handlePlannerIntent(intent)
         UiPrefs.load(this)
@@ -774,6 +776,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 onOpen = { target -> section = when (target) { "courses" -> SchoolSection.COURSES; "absences" -> SchoolSection.ABSENCES; "messages" -> SchoolSection.MESSAGES; else -> SchoolSection.TIMETABLE } },
                                 onSearch = { section = SchoolSection.SEARCH }, onRefresh = ::refreshNow, onQuestions = { promptsShown = false },
                                 onProfile = { section = SchoolSection.SETTINGS }, onChanged = ::requestSync,
+                                onCalendar = { lesson -> if (!exportLesson(context, lesson)) error = text("Kalender konnte nicht geöffnet werden.", "Could not open the calendar.") },
+                                hasNote = { lesson -> plannerRevision >= 0 && profileStores?.planner?.noteFor(NativeNotes.lesson(lesson))?.isNotEmpty() == true },
+                                onNote = if (profileStores != null) ({ lesson -> noteLesson = lesson }) else null,
                             )
                         }
                         SchoolSection.SEARCH -> {
@@ -888,17 +893,10 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 hasNote = { lesson -> plannerRevision >= 0 && profileStores?.planner?.noteFor(NativeNotes.lesson(lesson))?.isNotEmpty() == true },
                                 onNote = if (profileStores != null) ({ lesson -> noteLesson = lesson }) else null,
                             )
-                            val noteStore = profileStores?.planner
-                            noteLesson?.let { lesson ->
-                                if (noteStore != null) LessonNoteDialog(noteStore, lesson, english) { changed ->
-                                    noteLesson = null
-                                    if (changed) { plannerRevision++; requestSync() }
-                                }
-                            }
                         }
                     SchoolSection.SETTINGS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         ScreenHeader(text("Einstellungen", "Settings"))
-                        Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SettingsGroup(text("Profil", "Profile")) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Avatar(initialsOf(profile?.username.orEmpty()), 48.dp)
@@ -906,20 +904,21 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         Text(profile?.username.orEmpty(), fontWeight = FontWeight.Bold, color = sp.text1)
                                         Text(profile?.school.orEmpty(), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                     }
-                                    SoftButton(text("Abmelden", "Sign out"), { signOut() }, enabled = !busy)
+                                    SoftButton(text("Abmelden", "Sign out"), { signOut() }, enabled = !busy, contentColor = sp.cancelled)
                                 }
                                 savedProfiles.profiles.filter { ProfileBook.idOf(it) != profile?.let { p -> ProfileBook.idOf(p) } }.forEach { saved ->
                                     HorizontalDivider(color = sp.border)
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(saved.username, color = sp.text1)
+                                            Text(saved.username, color = sp.text1, fontWeight = FontWeight.Medium)
                                             Text(saved.school, style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                         }
-                                        TextButton(enabled = !busy, onClick = { busy = true; error = ""; scope.launch { authenticate(saved, true) } }) { Text(text("Wechseln", "Switch")) }
-                                        TextButton(enabled = !busy, onClick = { profileToRemove = saved }) { Text(text("Entfernen", "Remove")) }
+                                        SoftButton(text("Wechseln", "Switch"), { busy = true; error = ""; scope.launch { authenticate(saved, true) } }, enabled = !busy)
+                                        SoftButton(text("Entfernen", "Remove"), { profileToRemove = saved }, enabled = !busy, contentColor = sp.cancelled)
                                     }
                                 }
-                                TextButton(enabled = !busy, onClick = { addingProfile = connected }) { Text(text("Profil hinzufügen", "Add profile")) }
+                                HorizontalDivider(color = sp.border)
+                                SoftButton(text("Profil hinzufügen", "Add profile"), { addingProfile = connected }, enabled = !busy, icon = Ico.add)
                             }
                             SettingsGroup(text("Darstellung", "Appearance")) {
                                 Text(text("Design", "Theme"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
@@ -997,20 +996,52 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         }
                                     }
                                 }
-                                if (plannerEnabled["briefing"] == true) TextButton(onClick = {
-                                    chooseReminderTime(briefingMinute) { value ->
-                                        briefingMinute = value
-                                        preferences.edit().putInt("remindBriefingMinutes", value).apply(); requestSync()
+                                if (plannerEnabled["briefing"] == true) {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                            .background(sp.nested)
+                                            .clickable {
+                                                chooseReminderTime(briefingMinute) { value ->
+                                                    briefingMinute = value
+                                                    preferences.edit().putInt("remindBriefingMinutes", value).apply(); requestSync()
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        IconBadge(Ico.schedule, sp.accent, 36.dp)
+                                        Text(text("Morgenübersicht", "Morning briefing"), Modifier.weight(1f), color = sp.text1, fontWeight = FontWeight.Medium)
+                                        StatusPill("${minuteTime(briefingMinute)}", sp.accent)
+                                        Icon(Ico.next, null, tint = sp.text3)
                                     }
-                                }) { Text(text("Morgenübersicht", "Morning briefing") + " · ${minuteTime(briefingMinute)}") }
-                                if (plannerEnabled["homework"] == true || plannerEnabled["exams"] == true || plannerEnabled["excuse"] == true || plannerEnabled["edu"] == true) TextButton(onClick = {
-                                    chooseReminderTime(eveningMinute) { value ->
-                                        eveningMinute = value
-                                        preferences.edit().putInt("remindEveningMinutes", value).apply(); requestSync()
+                                }
+                                if (plannerEnabled["homework"] == true || plannerEnabled["exams"] == true || plannerEnabled["excuse"] == true || plannerEnabled["edu"] == true) {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                            .background(sp.nested)
+                                            .clickable {
+                                                chooseReminderTime(eveningMinute) { value ->
+                                                    eveningMinute = value
+                                                    preferences.edit().putInt("remindEveningMinutes", value).apply(); requestSync()
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        IconBadge(Ico.schedule, sp.accent, 36.dp)
+                                        Text(text("Erinnerungszeit am Abend", "Evening reminder time"), Modifier.weight(1f), color = sp.text1, fontWeight = FontWeight.Medium)
+                                        StatusPill("${minuteTime(eveningMinute)}", sp.accent)
+                                        Icon(Ico.next, null, tint = sp.text3)
                                     }
-                                }) { Text(text("Erinnerungszeit am Abend", "Evening reminder time") + " · ${minuteTime(eveningMinute)}") }
+                                }
                                 if (plannerEnabled["exams"] == true) {
-                                    Text(text("Vorlauf für Prüfungen", "Advance notice for exams"), color = sp.text1)
+                                    Text(text("Vorlauf für Prüfungen", "Advance notice for exams"), color = sp.text1, style = MaterialTheme.typography.titleSmall)
                                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         for (days in listOf(1, 2, 3, 5, 7)) Pill(if (days == 1) text("1 Tag", "1 day") else text("$days Tage", "$days days"), examDays == days, {
                                             examDays = days
@@ -1018,9 +1049,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         })
                                     }
                                 }
-                                Text(text("Geplante Planererinnerungen", "Scheduled planner reminders") + " · $plannerScheduled", color = sp.text2)
-                                TextButton(onClick = { reminderTestSent = PlannerReminderScheduler.sendTest(context, english) }) { Text(text("Test-Erinnerung senden", "Send test reminder")) }
-                                if (reminderTestSent == false) Text(text("Mitteilungen müssen in Android erlaubt sein.", "Android notifications must be enabled."), color = sp.cancelled)
+                                Text(text("Geplante Planererinnerungen", "Scheduled planner reminders") + " · $plannerScheduled", color = sp.text2, style = MaterialTheme.typography.bodySmall)
+                                SoftButton(text("Test-Erinnerung senden", "Send test reminder"), { reminderTestSent = PlannerReminderScheduler.sendTest(context, english) }, icon = Ico.notifications)
+                                if (reminderTestSent == false) Text(text("Mitteilungen müssen in Android erlaubt sein.", "Android notifications must be enabled."), color = sp.cancelled, style = MaterialTheme.typography.bodySmall)
                             }
                             SettingsGroup(text("Geräte & Kalender", "Devices & calendar")) {
                                 SwitchRow(text("Nach Prüfungen fragen", "Ask after exams"), text("Beim Start und im Notenbuch. Wird mit anderen Geräten abgeglichen.", "At start and in the grade book. Synced with other devices."), homeCards.gradePromptsEnabled()) { on ->
@@ -1043,20 +1074,22 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             }
                             SettingsGroup(text("Speicher", "Storage")) {
                                 var storageBytes by remember(section) { mutableStateOf(StorageUsage.bytes(context)) }
-                                Text(text("Zwischenspeicher: ", "Cache: ") + StorageUsage.format(storageBytes, text.locale), color = sp.text1)
+                                Text(text("Zwischenspeicher: ", "Cache: ") + StorageUsage.format(storageBytes, text.locale), color = sp.text1, fontWeight = FontWeight.Medium)
                                 Text(text("Gespeicherte Stundenpläne und Eduvidual-Daten. Anmeldungen, Noten und Planer bleiben.", "Saved timetables and Eduvidual data. Sign-ins, grades and planner stay."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                 SoftButton(text("Zwischenspeicher leeren", "Clear cache"), {
                                     StorageUsage.clear(context)
                                     eduCacheScope?.invalidate()
                                     cacheTime = null
                                     storageBytes = StorageUsage.bytes(context)
-                                }, enabled = !busy && storageBytes > 0)
+                                }, enabled = !busy && storageBytes > 0, icon = Ico.delete)
                             }
                             SettingsGroup(text("Schulpult-Gerätesync", "Schulpult device sync")) {
-                                Text(text("Gleicht Sprache, Notenbuch und Planer mit deinen anderen Geräten ab.", "Syncs language, grade book, and planner with your other devices."), color = sp.text2)
+                                Text(text("Gleicht Sprache, Notenbuch und Planer mit deinen anderen Geräten ab.", "Syncs language, grade book, and planner with your other devices."), color = sp.text2, style = MaterialTheme.typography.bodySmall)
                                 if (syncConnected) {
-                                    SoftButton(text("Jetzt abgleichen", "Sync now"), ::requestSync, enabled = !syncBusy)
-                                    TextButton(onClick = { firebase.disconnect(); syncUid = null; syncStatus = null; syncEmail = "" }, enabled = !syncBusy) { Text(text("Sync-Konto abmelden", "Sign out of sync")) }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SoftButton(text("Jetzt abgleichen", "Sync now"), ::requestSync, enabled = !syncBusy, icon = Ico.refresh)
+                                        SoftButton(text("Sync-Konto abmelden", "Sign out of sync"), { firebase.disconnect(); syncUid = null; syncStatus = null; syncEmail = "" }, enabled = !syncBusy, contentColor = sp.cancelled)
+                                    }
                                 } else {
                                     SpField(syncEmail, { syncEmail = it }, text("E-Mail-Adresse", "Email address"), keyboardType = KeyboardType.Email, enabled = !syncBusy)
                                     SpField(syncPassword, { syncPassword = it }, text("Passwort für Schulpult-Sync", "Schulpult sync password"), secret = true, enabled = !syncBusy)
@@ -1079,7 +1112,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         }
                                     })
                                 }
-                                if (syncBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent)
+                                if (syncBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested)
                                 if (syncNotifyBlocked) Text(text("Erinnerungen von einem anderen Gerät bleiben aus, bis die Benachrichtigungs-Berechtigung erteilt ist.", "Reminders from another device stay off until notification permission is granted."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                 when (syncStatus) {
                                     LanguageSyncStatus.UPDATED -> Text(text("Geräteabgleich abgeschlossen.", "Device sync complete."), color = sp.text1)
@@ -1094,6 +1127,13 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             Spacer(Modifier.height(24.dp))
                         }
                     }
+                    }
+                    val noteStore = profileStores?.planner
+                    noteLesson?.let { lesson ->
+                        if (noteStore != null) LessonNoteDialog(noteStore, lesson, english) { changed ->
+                            noteLesson = null
+                            if (changed) { plannerRevision++; requestSync() }
+                        }
                     }
                 }
             }
@@ -1118,9 +1158,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     savedProfiles = vault.loadBook()
                     profileToRemove = null
                     reminderRefresh++ // the vault changed: re-save the reminder plan for the active profile
-                }) { Text(text("Entfernen", "Remove")) }
+                }) { Text(text("Entfernen", "Remove"), color = sp.cancelled, fontWeight = FontWeight.SemiBold) }
             },
-            dismissButton = { TextButton(onClick = { profileToRemove = null }) { Text(text("Abbrechen", "Cancel")) } },
+            dismissButton = { TextButton(onClick = { profileToRemove = null }) { Text(text("Abbrechen", "Cancel"), color = sp.text2) } },
         )
     }
 

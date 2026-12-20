@@ -60,6 +60,7 @@ private class StatusBadge(val icon: ImageVector, val color: Color)
 private fun badgeOf(l: Lesson): StatusBadge? = when (l.status) {
     "cancelled" -> StatusBadge(Ico.cancelled, sp.cancelled)
     "changed" -> StatusBadge(Ico.swap, sp.substitution)
+    "roomChange" -> StatusBadge(Ico.room, sp.roomChange)
     "exam" -> StatusBadge(Ico.star, sp.exam)
     "extra" -> StatusBadge(Ico.star, sp.special)
     else -> null
@@ -76,23 +77,49 @@ private fun LessonTile(l: Lesson, now: LocalDateTime, hasNote: Boolean, compact:
     val cancelled = l.status == "cancelled"
     val current = isCurrent(l, now)
     val shape = RoundedCornerShape(12.dp)
-    val bg = if (cancelled) sp.cancelled.copy(alpha = 0.10f) else if (current) sp.accent.copy(alpha = 0.18f) else tint.surface
-    val border = if (cancelled) Modifier.border(1.5.dp, sp.cancelled.copy(alpha = 0.7f), shape) else if (current) Modifier.border(2.dp, sp.accent, shape) else Modifier
+    val bg = if (cancelled) sp.cancelled.copy(alpha = 0.10f) else if (current) sp.accent.copy(alpha = 0.16f) else tint.surface
+    val border = if (cancelled) Modifier.border(1.5.dp, sp.cancelled.copy(alpha = 0.65f), shape) else if (current) Modifier.border(2.dp, sp.accent, shape) else Modifier
     val badge = badgeOf(l)
     Box(modifier.alpha(if (isPast(l, now) && !cancelled) sp.pastAlpha else 1f).clip(shape).background(sp.surface).background(bg).then(border).clickable(onClick = onClick)) {
         Box(Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight().background(if (cancelled) sp.cancelled else tint.stripe))
-        Column(Modifier.padding(start = 9.dp, top = 6.dp, end = 4.dp, bottom = 4.dp)) {
-            Text(subjectKey(l), fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 16.sp, color = if (cancelled) sp.text1 else tint.text, maxLines = 1, overflow = TextOverflow.Clip,
-                textDecoration = if (cancelled) TextDecoration.LineThrough else null)
-            if (l.room.isNotBlank()) Text(l.room, fontSize = if (compact) 11.sp else 12.sp, color = if (l.status == "changed") sp.substitution else sp.text2, maxLines = 1, overflow = TextOverflow.Clip,
-                fontWeight = if (l.status == "changed") FontWeight.Bold else FontWeight.Normal)
-            if (l.teacher.isNotBlank()) Text(l.teacher, fontSize = if (compact) 11.sp else 12.sp, color = sp.text3, maxLines = 1, overflow = TextOverflow.Clip)
+        Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 5.dp, end = 4.dp, bottom = 4.dp)) {
+            Text(
+                subjectKey(l),
+                modifier = Modifier.padding(end = if (badge != null) 20.dp else 0.dp),
+                fontWeight = FontWeight.Bold,
+                fontSize = if (compact) 13.sp else 15.sp,
+                color = if (cancelled) sp.text1 else tint.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (cancelled) TextDecoration.LineThrough else null,
+            )
+            if (l.room.isNotBlank()) {
+                Text(
+                    l.room,
+                    fontSize = if (compact) 11.sp else 12.sp,
+                    color = if (l.status == "changed" || l.status == "roomChange") sp.substitution else sp.text2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (l.status == "changed" || l.status == "roomChange") FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+            if (l.teacher.isNotBlank()) {
+                Text(
+                    l.teacher,
+                    modifier = Modifier.padding(end = if (hasNote) 16.dp else 0.dp),
+                    fontSize = if (compact) 10.sp else 12.sp,
+                    color = sp.text3,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        if (badge != null) BadgeDot(badge, 18.dp, Modifier.align(Alignment.TopEnd).padding(4.dp))
-        if (hasNote) Icon(Ico.note, null, Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp), tint = sp.homework)
+        if (badge != null) BadgeDot(badge, 17.dp, Modifier.align(Alignment.TopEnd).padding(4.dp))
+        if (hasNote) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp).clip(CircleShape).background(sp.homework), contentAlignment = Alignment.Center) {
+            Icon(Ico.note, null, Modifier.size(11.dp), tint = Color.White)
+        }
     }
 }
-
 
 private fun weekNumber(week: LocalDate) = week.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
 private fun weekRange(week: LocalDate, end: LocalDate, text: Copy): String {
@@ -126,17 +153,19 @@ internal fun TimetableScreen(
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(text("Stundenplan", "Timetable"), "${text("KW", "CW")} ${weekNumber(week)} · ${weekRange(week, end, text)}") {
-            IconButton({ onWeek(week.minusWeeks(1)) }, enabled = !busy) { Icon(Ico.back, text("Vorherige Woche", "Previous week")) }
-            IconButton({ onWeek(week.plusWeeks(1)) }, enabled = !busy) { Icon(Ico.next, text("Nächste Woche", "Next week")) }
-            if (wide) Row(Modifier.padding(horizontal = 6.dp).clip(CircleShape).background(sp.nested).padding(3.dp)) {
-                Pill(text("Woche", "Week"), !dayMode, { dayMode = false })
-                Pill(text("Tag", "Day"), dayMode, { dayMode = true })
-            } else IconButton({ dayMode = !dayMode }) { Icon(if (dayMode) Ico.plan else Ico.dayList, text("Woche/Tag", "Week/day")) }
+            IconButton({ onWeek(week.minusWeeks(1)) }, enabled = !busy) { Icon(Ico.back, text("Vorherige Woche", "Previous week"), tint = sp.text1) }
+            IconButton({ onWeek(week.plusWeeks(1)) }, enabled = !busy) { Icon(Ico.next, text("Nächste Woche", "Next week"), tint = sp.text1) }
+            if (wide) SegmentedPill(
+                options = listOf(text("Woche", "Week"), text("Tag", "Day")),
+                selectedIndex = if (dayMode) 1 else 0,
+                onSelect = { dayMode = it == 1 },
+                modifier = Modifier.padding(horizontal = 6.dp),
+            ) else IconButton({ dayMode = !dayMode }) { Icon(if (dayMode) Ico.plan else Ico.dayList, text("Woche/Tag", "Week/day"), tint = sp.text1) }
             Box {
-                IconButton({ menu = true }) { Icon(Ico.more3, text("Mehr", "More")) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text(text("Heute", "Today")) }, { menu = false; onToday(); selectedDate = LocalDate.now().toString() }, enabled = !busy)
-                    DropdownMenuItem({ Text(text("Woche als Kalenderdatei speichern", "Save week as calendar file")) }, { menu = false; onExportWeek() }, enabled = !busy && weekLessons.any { it.status != "cancelled" })
+                IconButton({ menu = true }) { Icon(Ico.more3, text("Mehr", "More"), tint = sp.text1) }
+                DropdownMenu(menu, { menu = false }, containerColor = sp.surface) {
+                    DropdownMenuItem({ Text(text("Heute", "Today"), color = sp.text1) }, { menu = false; onToday(); selectedDate = LocalDate.now().toString() }, enabled = !busy)
+                    DropdownMenuItem({ Text(text("Woche als Kalenderdatei speichern", "Save week as calendar file"), color = sp.text1) }, { menu = false; onExportWeek() }, enabled = !busy && weekLessons.any { it.status != "cancelled" })
                 }
             }
         }
@@ -148,12 +177,14 @@ internal fun TimetableScreen(
         if (loadFailed) Banner(
             if (cacheTime != null) text("Aktualisierung fehlgeschlagen.", "Refresh failed.") else text("Aktualisierung fehlgeschlagen. Für diese Woche gibt es keinen gespeicherten Stand.", "Refresh failed. There is no saved snapshot for this week."),
             error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        ) { TextButton(onRetry, enabled = !busy) { Text(text("Erneut versuchen", "Try again")) } }
+        ) { TextButton(onRetry, enabled = !busy) { Text(text("Erneut versuchen", "Try again"), color = sp.accent) } }
 
         if (!busy && weekLessons.isEmpty() && !loadFailed) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text(text("Keine Stunden in dieser Woche.", "No lessons this week."), color = sp.text2) }
+            Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
+                EmptyStateCard(Ico.plan, text("Keine Stunden in dieser Woche", "No lessons this week"))
+            }
         } else if (dayMode) {
-            DayView(text, dates, day, weekLessons, now, wide, hasNote, { selectedDate = it.toString() }, { detail = it }, Modifier.weight(1f))
+            DayView(text, dates, day, weekLessons, now, hasNote, { selectedDate = it.toString() }, { detail = it }, Modifier.weight(1f))
         } else if (wide) {
             Row(Modifier.weight(1f).padding(end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 WeekGrid(text, dates, weekLessons, now, true, hasNote, { detail = it }, Modifier.weight(1f))
@@ -171,10 +202,10 @@ internal fun TimetableScreen(
 private fun DayHeaderCell(day: LocalDate, today: Boolean, text: Copy, modifier: Modifier = Modifier) {
     val label = day.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, text.locale).removeSuffix(".").uppercase(text.locale).take(2)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (today) sp.accent else sp.text3)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (today) sp.accent else sp.text3)
         Spacer(Modifier.height(4.dp))
         Box(Modifier.clip(CircleShape).background(if (today) sp.accent else Color.Transparent).padding(horizontal = 10.dp, vertical = 4.dp)) {
-            Text("${day.dayOfMonth}.${day.monthValue}.", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (today) sp.onAccent else sp.text1, maxLines = 1)
+            Text("${day.dayOfMonth}.${day.monthValue}.", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (today) sp.onAccent else sp.text1, maxLines = 1)
         }
     }
 }
@@ -184,35 +215,63 @@ internal fun WeekGrid(text: Copy, dates: List<LocalDate>, lessons: List<Lesson>,
     val rows = remember(lessons) { WeekLayout.rows(lessons) }
     val rowH = if (wide) 76f else 64f
     val gap = 8f
-    val timeW = if (wide) 52.dp else 42.dp
+    val timeW = if (wide) 52.dp else 44.dp
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(start = timeW, end = 4.dp, bottom = 6.dp)) {
             dates.forEach { DayHeaderCell(it, it == now.toLocalDate(), text, Modifier.weight(1f)) }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(sp.border))
+        HorizontalDivider(color = sp.border, thickness = 1.dp)
         Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 12.dp)) {
             Box(Modifier.width(timeW).height(WeekLayout.total(rows, rowH).dp)) {
                 rows.forEachIndexed { i, r ->
                     val top = WeekLayout.top(rows, i, rowH, gap)
-                    Text(clockText(r.start / 60 * 100 + r.start % 60), Modifier.offset(y = top.dp).padding(start = 4.dp), fontSize = 11.sp, color = sp.text3, maxLines = 1)
+                    Text(clockText(r.start / 60 * 100 + r.start % 60), Modifier.offset(y = top.dp).padding(start = 6.dp), fontSize = 11.sp, color = sp.text3, maxLines = 1)
                     val nextStart = rows.getOrNull(i + 1)?.start
-                    if (nextStart == null || nextStart > r.end) Text(clockText(r.end / 60 * 100 + r.end % 60), Modifier.offset(y = (top + rowH - 14).dp).padding(start = 4.dp), fontSize = 10.sp, color = sp.text3, maxLines = 1)
+                    if (nextStart == null || nextStart > r.end) {
+                        Text(clockText(r.end / 60 * 100 + r.end % 60), Modifier.offset(y = (top + rowH - 14).dp).padding(start = 6.dp), fontSize = 10.sp, color = sp.text3, maxLines = 1)
+                    }
                 }
             }
-            BoxWithConstraints(Modifier.weight(1f).padding(end = 4.dp).height(WeekLayout.total(rows, rowH).dp)) {
+            BoxWithConstraints(Modifier.weight(1f).padding(end = 6.dp).height(WeekLayout.total(rows, rowH).dp)) {
                 val colW = maxWidth / dates.size
-                dates.forEachIndexed { di, date ->
-                    lessons.filter { lessonDay(it) == date }.forEach { l ->
-                        val span = WeekLayout.span(rows, l) ?: return@forEach
-                        val top = WeekLayout.top(rows, span.first, rowH, gap)
-                        val h = WeekLayout.height(rows, span, rowH, gap)
-                        LessonTile(l, now, hasNote(l), !wide, { onLesson(l) }, Modifier.offset(x = colW * di + 2.dp, y = top.dp + 1.dp).size(colW - 4.dp, (h - 2).dp))
+                val slotShape = RoundedCornerShape(12.dp)
+                val emptyFill = sp.nested.copy(alpha = if (sp.dark) 0.42f else 0.55f)
+                // Dezente Platzhalter für freie Stunden wie im Flutter-Wochenplan.
+                dates.indices.forEach { di ->
+                    rows.indices.forEach { ri ->
+                        val top = WeekLayout.top(rows, ri, rowH, gap)
+                        Box(
+                            Modifier
+                                .offset(x = colW * di + 2.dp, y = top.dp + 1.dp)
+                                .size(colW - 4.dp, (rowH - 2f).dp)
+                                .clip(slotShape)
+                                .background(emptyFill),
+                        )
                     }
                 }
                 val todayIndex = dates.indexOf(now.toLocalDate())
-                if (todayIndex >= 0) WeekLayout.nowY(rows, now.hour * 60 + now.minute, rowH, gap)?.let { y ->
-                    Box(Modifier.offset(x = colW * todayIndex, y = y.dp - 1.dp).width(colW).height(2.dp).background(sp.cancelled))
-                    Box(Modifier.offset(x = colW * todayIndex - 4.dp, y = y.dp - 5.dp).size(9.dp).clip(CircleShape).background(sp.cancelled))
+                val nowLineY = if (todayIndex >= 0) WeekLayout.nowY(rows, now.hour * 60 + now.minute, rowH, gap) else null
+                // Rote Zeitlinie dezent hinter den Kacheln, damit Fachtexte sauber lesbar bleiben.
+                if (nowLineY != null) {
+                    Box(Modifier.offset(x = colW * todayIndex, y = nowLineY.dp - 0.75.dp).width(colW).height(1.5.dp).background(sp.cancelled.copy(alpha = 0.7f)))
+                }
+                dates.forEachIndexed { di, date ->
+                    val placements = WeekLayout.layoutDay(lessons.filter { lessonDay(it) == date }, rows)
+                    placements.forEach { p ->
+                        val top = WeekLayout.top(rows, p.span.first, rowH, gap)
+                        val h = WeekLayout.height(rows, p.span, rowH, gap)
+                        val slotW = colW / p.columns
+                        val xOff = colW * di + slotW * p.column + 2.dp
+                        val tileW = (slotW - if (p.columns > 1) 3.dp else 4.dp).coerceAtLeast(18.dp)
+                        LessonTile(
+                            p.lesson, now, hasNote(p.lesson), !wide || p.columns > 1,
+                            { onLesson(p.lesson) },
+                            Modifier.offset(x = xOff, y = top.dp + 1.dp).size(tileW, (h - 2f).dp),
+                        )
+                    }
+                }
+                if (nowLineY != null) {
+                    Box(Modifier.offset(x = colW * todayIndex - 3.dp, y = nowLineY.dp - 4.dp).size(8.dp).clip(CircleShape).background(sp.cancelled))
                 }
             }
         }
@@ -220,16 +279,16 @@ internal fun WeekGrid(text: Copy, dates: List<LocalDate>, lessons: List<Lesson>,
 }
 
 @Composable
-private fun DayView(text: Copy, dates: List<LocalDate>, day: LocalDate, lessons: List<Lesson>, now: LocalDateTime, wide: Boolean, hasNote: (Lesson) -> Boolean, onDay: (LocalDate) -> Unit, onLesson: (Lesson) -> Unit, modifier: Modifier) {
+private fun DayView(text: Copy, dates: List<LocalDate>, day: LocalDate, lessons: List<Lesson>, now: LocalDateTime, hasNote: (Lesson) -> Boolean, onDay: (LocalDate) -> Unit, onLesson: (Lesson) -> Unit, modifier: Modifier) {
     val items = lessons.filter { lessonDay(it) == day }.sortedBy { it.start }
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             dates.forEach { d ->
                 Pill(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, text.locale).removeSuffix("."), d == day, { onDay(d) }, Modifier.weight(1f), sub = "${d.dayOfMonth}.${d.monthValue}.")
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (items.isEmpty()) SpCard(Modifier.fillMaxWidth()) { Text(text("Kein Unterricht an diesem Tag.", "No lessons on this day."), color = sp.text2) }
+            if (items.isEmpty()) EmptyStateCard(Ico.plan, text("Kein Unterricht an diesem Tag", "No lessons on this day"))
             items.forEach { l -> DayLessonRow(text, l, now, hasNote(l)) { onLesson(l) } }
         }
     }
@@ -265,9 +324,9 @@ internal fun DayLessonRow(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Bo
 @Composable
 private fun LegendEntry(label: String, color: Color, icon: ImageVector?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(width = 26.dp, height = 20.dp).clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.size(width = 28.dp, height = 22.dp).clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.CenterStart) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(color))
-            if (icon != null) Icon(icon, null, Modifier.align(Alignment.TopEnd).size(12.dp), tint = color)
+            if (icon != null) Icon(icon, null, Modifier.align(Alignment.Center).padding(start = 2.dp).size(13.dp), tint = color)
         }
         Text(label, color = sp.text1, fontSize = 14.sp)
     }
@@ -279,15 +338,17 @@ private fun LegendContent(text: Copy, lessons: List<Lesson>) {
         Text(text("Legende", "Legend"), style = MaterialTheme.typography.titleMedium, color = sp.text1)
         Text(text("Status", "Status"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = sp.text2)
         LegendEntry(text("Entfall", "Cancelled"), sp.cancelled, Ico.cancelled)
-        LegendEntry(text("Vertretung / Änderung", "Substitution / change"), sp.substitution, Ico.swap)
+        LegendEntry(text("Vertretung", "Substitution"), sp.substitution, Ico.swap)
+        LegendEntry(text("Raumänderung", "Room change"), sp.roomChange, Ico.room)
         LegendEntry(text("Prüfung", "Exam"), sp.exam, Ico.star)
         LegendEntry(text("Zusatzstunde", "Extra lesson"), sp.special, Ico.star)
+        LegendEntry(text("Hausübung fällig", "Homework due"), sp.homework, Ico.note)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(width = 26.dp, height = 20.dp).clip(RoundedCornerShape(6.dp)).border(2.dp, sp.accent, RoundedCornerShape(6.dp)))
+            Box(Modifier.size(width = 28.dp, height = 22.dp).clip(RoundedCornerShape(6.dp)).border(2.dp, sp.accent, RoundedCornerShape(6.dp)))
             Text(text("Aktuelle Stunde", "Current lesson"), color = sp.text1, fontSize = 14.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(width = 26.dp, height = 20.dp), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxWidth().height(2.dp).background(sp.cancelled)) }
+            Box(Modifier.size(width = 28.dp, height = 22.dp), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxWidth().height(2.dp).background(sp.cancelled)) }
             Text(text("Aktuelle Uhrzeit", "Current time"), color = sp.text1, fontSize = 14.sp)
         }
         val subjects = lessons.filter { subjectKey(it).isNotBlank() }.distinctBy { subjectKey(it).uppercase() }.sortedBy { subjectKey(it).lowercase() }
@@ -306,10 +367,11 @@ private fun LegendContent(text: Copy, lessons: List<Lesson>) {
 @Composable
 private fun PhoneLegend(text: Copy, lessons: List<Lesson>) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(sp.surface).border(1.dp, sp.border)) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(sp.cancelled, sp.substitution, sp.roomChange, sp.exam, sp.special, sp.homework).forEach { Box(Modifier.size(12.dp).clip(CircleShape).background(it)) }
-            Text(text("Legende", "Legend"), Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold, color = sp.text1)
+    Column(Modifier.fillMaxWidth().background(sp.surface)) {
+        HorizontalDivider(color = sp.border, thickness = 1.dp)
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(sp.cancelled, sp.substitution, sp.roomChange, sp.exam, sp.special, sp.homework).forEach { Box(Modifier.size(11.dp).clip(CircleShape).background(it)) }
+            Text(text("Legende", "Legend"), Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = sp.text1)
             Icon(if (open) Icons.Outlined.ExpandMore else Ico.expand, null, tint = sp.text2)
         }
         if (open) Box(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp)) { LegendContent(text, lessons) }
@@ -318,29 +380,32 @@ private fun PhoneLegend(text: Copy, lessons: List<Lesson>) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LessonDetail(text: Copy, l: Lesson, wide: Boolean, hasNote: Boolean, onNote: (() -> Unit)?, onCalendar: () -> Unit, onDismiss: () -> Unit) {
+internal fun LessonDetail(text: Copy, l: Lesson, wide: Boolean, hasNote: Boolean, onNote: (() -> Unit)?, onCalendar: () -> Unit, onDismiss: () -> Unit) {
     val body: @Composable ColumnScope.() -> Unit = {
         val tint = subjectTint(subjectKey(l), sp.dark)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.width(5.dp).height(44.dp).clip(CircleShape).background(tint.stripe))
+            Box(Modifier.width(5.dp).height(46.dp).clip(CircleShape).background(if (l.status == "cancelled") sp.cancelled else tint.stripe))
             Column(Modifier.weight(1f)) {
                 Text(l.longName.ifBlank { l.subject }, style = MaterialTheme.typography.titleLarge, color = sp.text1)
-                Text(listOfNotNull(lessonDay(l)?.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", text.locale)), "${clockText(l.start)}–${clockText(l.end)}").joinToString(" · "), color = sp.text2)
+                Text(listOfNotNull(lessonDay(l)?.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", text.locale)), "${clockText(l.start)}–${clockText(l.end)}").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = sp.text2)
             }
             badgeOf(l)?.let { BadgeDot(it, 28.dp) }
         }
-        Spacer(Modifier.height(12.dp))
-        val status = when (l.status) { "cancelled" -> text("Entfällt", "Cancelled"); "changed" -> text("Vertretung / Änderung", "Substitution / change"); "exam" -> text("Prüfung", "Exam"); "extra" -> text("Zusatzstunde", "Extra lesson"); else -> null }
-        if (status != null) Banner(status, error = l.status == "cancelled")
+        Spacer(Modifier.height(14.dp))
+        val status = when (l.status) { "cancelled" -> text("Entfällt", "Cancelled"); "changed" -> text("Vertretung / Änderung", "Substitution / change"); "roomChange" -> text("Raumänderung", "Room change"); "exam" -> text("Prüfung", "Exam"); "extra" -> text("Zusatzstunde", "Extra lesson"); else -> null }
+        if (status != null) { Banner(status, error = l.status == "cancelled"); Spacer(Modifier.height(8.dp)) }
         listOf(text("Raum", "Room") to l.room, text("Lehrkraft", "Teacher") to l.teacher, text("Fach", "Subject") to l.subject).filter { it.second.isNotBlank() }.forEach { (k, v) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text(k, Modifier.width(100.dp), color = sp.text2); Text(v, color = sp.text1, fontWeight = FontWeight.SemiBold) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(k, Modifier.width(100.dp), color = sp.text2, fontSize = 14.sp)
+                Text(v, color = sp.text1, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (l.status != "cancelled") SoftButton(text("In Kalender öffnen", "Open in calendar"), onCalendar)
-            if (onNote != null && l.subject.isNotBlank()) SoftButton(text("Notiz", "Note") + if (hasNote) " ✓" else "", onNote)
+            if (l.status != "cancelled") SoftButton(text("In Kalender öffnen", "Open in calendar"), onCalendar, icon = Ico.calendar)
+            if (onNote != null && l.subject.isNotBlank()) SoftButton(text("Notiz", "Note") + if (hasNote) " ✓" else "", onNote, icon = Ico.note)
         }
     }
-    if (wide) AlertDialog(onDismissRequest = onDismiss, containerColor = sp.surface, shape = RoundedCornerShape(24.dp), confirmButton = { TextButton(onDismiss) { Text(text("Schließen", "Close")) } }, text = { Column(content = body) })
+    if (wide) AlertDialog(onDismissRequest = onDismiss, containerColor = sp.surface, shape = RoundedCornerShape(24.dp), confirmButton = { TextButton(onDismiss) { Text(text("Schließen", "Close"), color = sp.accent) } }, text = { Column(content = body) })
     else ModalBottomSheet(onDismissRequest = onDismiss, containerColor = sp.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) { Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), content = body) }
 }

@@ -254,6 +254,10 @@ struct SchoolView: View {
                      onOpenGrades: { dest = .grades },
                      onUnreadChanged: { unread = $0 },
                      names: subjectNames, wide: wide,
+                     hasExam: { lessonHasExam($0) },
+                     hasHomework: { lessonHasHomework($0) },
+                     lessonBadge: { lessonBadge($0) },
+                     onSyncNotes: { Task { await syncLanguage(); await refreshPlannerReminders() } },
                      onSearch: { showSearch = true }, onRefresh: { Task { if !busy { await loadWeek() } } }, onProfile: { dest = .settings })
         case .plan:
             timetableView
@@ -553,6 +557,15 @@ struct SchoolView: View {
                     }.buttonStyle(.plain)
                 }
                 timetableReminderSettings
+                settingsCard(tr("Fehlzeiten", "Absences"), symbol: "calendar.badge.exclamationmark", color: Theme.roomChange) {
+                    Stepper(tr("Grenze", "Limit") + ": \(absenceThresholdHours) h", value: $absenceThresholdHours, in: 4...200, step: 2)
+                        .font(.subheadline).foregroundStyle(Theme.textPrimary)
+                    Divider().overlay(activeBorder)
+                    Stepper(tr("Frist", "Deadline") + ": \(excuseDeadlineDays) " + tr("Tage", "days"), value: $excuseDeadlineDays, in: 1...60)
+                        .font(.subheadline).foregroundStyle(Theme.textPrimary)
+                    Text(tr("Bestimmt die Ring-Anzeige und Erinnerungen an offene Entschuldigungen.", "Controls the absence gauge and reminders for open excuses."))
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
+                }
                 calendarSettings
             }
             .padding(Theme.pagePadding)

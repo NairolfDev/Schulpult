@@ -43,17 +43,17 @@ internal fun BackupSection(stores: NativeProfileStores, english: Boolean, onImpo
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("Sicherung (Noten, Planer, Notizen)", "Backup (grades, planner, notes)"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
         Text(t("Exportiert alles, was nur auf diesem Gerät liegt, als Datei.", "Exports everything that lives only on this device as a file."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SoftButton(t("Exportieren", "Export"), { export.launch("units-backup.json") })
-            SoftButton(t("Importieren", "Import"), { pick.launch(arrayOf("application/json", "text/plain", "*/*")) })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SoftButton(t("Exportieren", "Export"), { export.launch("units-backup.json") }, icon = Ico.download)
+            SoftButton(t("Importieren", "Import"), { pick.launch(arrayOf("application/json", "text/plain", "*/*")) }, icon = Ico.upload)
         }
-        TextButton(onClick = { paste = "" }) { Text(t("Text einfügen", "Paste text")) }
+        SoftButton(t("Text einfügen", "Paste text"), { paste = "" }, icon = Ico.note)
         if (message.isNotEmpty()) Banner(message, error = failed)
     }
     paste?.let { text ->
         SpDialog(onDismissRequest = { paste = null }, title = { Text(t("Sicherung importieren", "Import backup")) },
-            text = { OutlinedTextField(text, { paste = it }, Modifier.fillMaxWidth(), minLines = 6, maxLines = 10, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = sp.surface, unfocusedContainerColor = sp.surface, unfocusedBorderColor = sp.border)) },
-            confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { paste = null; import(text) }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { paste = null }) { Text(t("Abbrechen", "Cancel")) } })
+            text = { OutlinedTextField(text, { paste = it }, Modifier.fillMaxWidth(), minLines = 6, maxLines = 10, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), colors = spFieldColors()) },
+            confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { paste = null; import(text) }) { Text("OK", color = if (text.isNotBlank()) sp.accent else sp.text3) } },
+            dismissButton = { TextButton(onClick = { paste = null }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
     }
 }

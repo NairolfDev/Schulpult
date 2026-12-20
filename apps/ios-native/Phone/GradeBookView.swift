@@ -81,25 +81,26 @@ struct GradeBookView: View {
 
     private var subtitleText: String {
         if let overall = overallAverage {
-            return tr("Schnitt \(number(overall)) · \(gradedCount) bewertet", "Avg \(number(overall)) · \(gradedCount) graded")
+            return tr("Gesamtschnitt \(number(overall)) · \(gradedCount) Noten", "Overall average \(number(overall)) · \(gradedCount) grades")
         }
-        return tr("\(gradedCount) bewertete Einträge", "\(gradedCount) graded entries")
+        return tr("\(gradedCount) Noten", "\(gradedCount) grades")
+    }
+
+    private func categoryBreakdown(for subject: String) -> [(GradeCategory, Double)] {
+        GradeCategory.allCases.compactMap { category in
+            let values = book.entries.filter { $0.subject == subject && $0.category == category && $0.status != "skipped" }
+                .compactMap(book.result)
+            guard !values.isEmpty else { return nil }
+            return (category, values.reduce(0, +) / Double(values.count))
+        }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ScreenHeader(title: tr("Noten", "Grades"), subtitle: subtitleText) {
-                    HStack(spacing: 2) {
-                        IconButton(symbol: "slider.horizontal.3", label: tr("Standardwerte", "Defaults")) {
-                            scale = ScaleTarget(subject: nil)
-                        }
-                        Button { Haptics.tap(); editing = GradeEntry() } label: {
-                            Image(systemName: "plus").font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(onAccent)
-                                .frame(width: 38, height: 38)
-                                .background(Circle().fill(accent))
-                        }.buttonStyle(.plain).accessibilityLabel(tr("Note hinzufügen", "Add grade"))
+                    IconButton(symbol: "slider.horizontal.3", label: tr("Standardwerte", "Defaults")) {
+                        scale = ScaleTarget(subject: nil)
                     }
                 }
 
@@ -123,9 +124,34 @@ struct GradeBookView: View {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 32)
                 }
             }
-            .padding(Theme.pagePadding)
+            .padding(.horizontal, Theme.pagePadding)
+            .padding(.top, Theme.pagePadding)
+            .padding(.bottom, 92)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if ready {
+                Button { Haptics.tap(); editing = GradeEntry() } label: {
+                    Label(tr("Note eintragen", "Add grade"), systemImage: "plus")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(dark ? onAccent : Theme.accent(key: appearance.accentKey, dark: false))
+                        .padding(.horizontal, 18).padding(.vertical, 14)
+                        .background {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(dark ? accent : surface)
+                            if !dark {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(accent.opacity(0.16))
+                            }
+                        }
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(accent.opacity(dark ? 0 : 0.25), lineWidth: 1))
+                        .shadow(color: Color.black.opacity(dark ? 0.35 : 0.12), radius: 10, x: 0, y: 4)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 20).padding(.bottom, 16)
+                .accessibilityLabel(tr("Note eintragen", "Add grade"))
+            }
         }
         .canvasBackground()
         .toolbar(hideNavBar ? .hidden : .automatic, for: .navigationBar)
@@ -178,37 +204,26 @@ struct GradeBookView: View {
 
     @ViewBuilder private var overviewContent: some View {
         questionsCard
-        if let overall = overallAverage {
-            HStack(spacing: 14) {
-                IconTile(symbol: "graduationcap", color: Theme.gradeColor(overall))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("Gesamtschnitt", "Overall average")).font(.headline).foregroundStyle(Theme.textPrimary)
-                    Text(tr("\(subjects.count) Fächer · \(gradedCount) Noten", "\(subjects.count) subjects · \(gradedCount) grades"))
-                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
-                }
-                Spacer()
-                GradeBadge(value: overall, language: language, large: true)
-            }.frame(maxWidth: .infinity).schulpultCard()
-        }
         if subjects.isEmpty {
             VStack(spacing: 12) {
                 Image(systemName: "graduationcap").font(.system(size: 36)).foregroundStyle(Theme.textTertiary)
                 Text(tr("Noch keine Noten vorhanden.", "No grades yet.")).font(.headline).foregroundStyle(Theme.textPrimary)
-                Text(tr("Tippe auf +, um deine erste Note einzutragen.", "Tap + to add your first grade."))
+                Text(tr("Tippe auf „Note eintragen“, um deine erste Note hinzuzufügen.", "Tap “Add grade” to record your first grade."))
                     .font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 Button { Haptics.tap(); editing = GradeEntry() } label: {
-                    Label(tr("Note hinzufügen", "Add grade"), systemImage: "plus")
+                    Label(tr("Note eintragen", "Add grade"), systemImage: "plus")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(onAccent)
                         .padding(.horizontal, 18).padding(.vertical, 10)
                         .background(Capsule().fill(accent))
                 }.buttonStyle(.plain)
             }.frame(maxWidth: .infinity).padding(.vertical, 24).schulpultCard()
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 ForEach(subjects, id: \.self) { subject in
-                    let tint = SubjectTint(subject)
                     let avg = book.average(subject: subject)
                     let count = book.entries.filter { $0.subject == subject && $0.status != "skipped" }.count
+                    let breakdown = categoryBreakdown(for: subject)
+                    let gradeColor = avg.map(Theme.gradeColor) ?? Theme.textSecondary
                     NavigationLink {
                         SubjectGradesDetailView(
                             subject: subject,
@@ -230,25 +245,56 @@ struct GradeBookView: View {
                             }
                         )
                     } label: {
-                        HStack(spacing: 12) {
-                            RoundedRectangle(cornerRadius: 2).fill(tint.stripe).frame(width: 4, height: 42)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(displayName(for: subject)).font(.headline).foregroundStyle(Theme.textPrimary).lineLimit(1)
-                                Text(tr("\(count) Einträge", "\(count) entries"))
-                                    .font(.caption).foregroundStyle(Theme.textSecondary)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 14) {
+                                // Links: quadratisch-gerundete, farbig hinterlegte Schnitt-Kachel (wie de-4-grades.png)
+                                Text(avg.map { number($0) } ?? "–")
+                                    .font(.system(size: 17, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(avg == nil ? Theme.textTertiary : gradeColor)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                                    .frame(width: 58, height: 58)
+                                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(avg == nil ? nested : gradeColor.opacity(0.14)))
+                                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(avg == nil ? border : gradeColor.opacity(0.55), lineWidth: 1.2))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(displayName(for: subject)).font(.headline.weight(.bold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                                    Text("\(subject) · " + tr(count == 1 ? "1 Note" : "\(count) Noten", count == 1 ? "1 grade" : "\(count) grades"))
+                                        .font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 6)
+                                if let avg {
+                                    VStack(alignment: .trailing, spacing: 0) {
+                                        Text("\(min(5, max(1, Int(avg.rounded()))))")
+                                            .font(.system(size: 26, weight: .bold).monospacedDigit())
+                                            .foregroundStyle(Theme.textPrimary)
+                                        Text(tr("Note", "Grade")).font(.caption2).foregroundStyle(Theme.textTertiary)
+                                    }
+                                } else {
+                                    Text(tr("Offen", "Open")).font(.caption.weight(.semibold)).foregroundStyle(Theme.textSecondary)
+                                        .padding(.horizontal, 10).padding(.vertical, 4)
+                                        .background(Capsule().fill(nested))
+                                }
                             }
-                            Spacer()
-                            if let avg {
-                                GradeBadge(value: avg, language: language)
-                            } else {
-                                Text(tr("Offen", "Open")).font(.caption.weight(.semibold)).foregroundStyle(Theme.textSecondary)
-                                    .padding(.horizontal, 10).padding(.vertical, 4)
-                                    .background(Capsule().fill(nested))
+                            if !breakdown.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 6) {
+                                        ForEach(breakdown, id: \.0) { category, mean in
+                                            let pillColor = Theme.gradeColor(mean)
+                                            let rounded = min(5, max(1, Int(mean.rounded())))
+                                            HStack(spacing: 6) {
+                                                Circle().fill(pillColor).frame(width: 8, height: 8)
+                                                Text("\(category.label(language)) \(rounded)")
+                                                    .font(.caption.weight(.medium))
+                                                    .foregroundStyle(Theme.textPrimary)
+                                            }
+                                            .padding(.horizontal, 10).padding(.vertical, 5)
+                                            .background(Capsule().fill(nested))
+                                        }
+                                    }
+                                }
                             }
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
                         }
-                        .frame(maxWidth: .infinity)
-                        .schulpultCard(padding: 14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .schulpultCard(padding: 16)
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }

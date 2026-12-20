@@ -149,7 +149,7 @@ function plainText(document: Document, html: string): string {
       </ng-container>
       <p *ngIf="loaded && !canEdit">{{ t.locked }}</p>
       <ng-container *ngIf="loaded && canEdit">
-        <p>{{ t.formatting }}</p>
+        <p class="muted">{{ t.formatting }}</p>
         <label
           >{{ t.text
           }}<textarea
@@ -159,54 +159,65 @@ function plainText(document: Document, html: string): string {
             [disabled]="busy || uncertain"
           ></textarea>
         </label>
-        <button
-          type="button"
-          (click)="save()"
-          [disabled]="busy || uncertain || !!selectedFile || text === savedText"
-        >
-          {{ t.save }}
-        </button>
+        <div class="btn-row">
+          <button
+            type="button"
+            class="primary"
+            (click)="save()"
+            [disabled]="busy || uncertain || !!selectedFile || text === savedText"
+          >
+            {{ t.save }}
+          </button>
+        </div>
       </ng-container>
       <ng-container *ngIf="loaded && gateway.eduAddFirstFile && !gateway.eduSetFiles">
-        <p *ngIf="!canAddFile">{{ t.fileUnavailable }}</p>
-        <div *ngIf="canAddFile">
+        <p *ngIf="!canAddFile" class="muted">{{ t.fileUnavailable }}</p>
+        <div *ngIf="canAddFile" class="file-block">
           <label>{{ t.file }} <input #fileInput type="file" (change)="selectFile($event)" [disabled]="busy || uncertain || text !== savedText" /></label>
-          <button type="button" (click)="saveFile()" [disabled]="busy || uncertain || text !== savedText || !selectedFile">{{ t.fileSave }}</button>
-          <button *ngIf="selectedFile" type="button" (click)="selectedFile = null; fileInput.value = ''" [disabled]="busy">{{ t.cancel }}</button>
+          <div class="btn-row">
+            <button type="button" class="primary" (click)="saveFile()" [disabled]="busy || uncertain || text !== savedText || !selectedFile">{{ t.fileSave }}</button>
+            <button *ngIf="selectedFile" type="button" (click)="selectedFile = null; fileInput.value = ''" [disabled]="busy">{{ t.cancel }}</button>
+          </div>
         </div>
       </ng-container>
       <ng-container *ngIf="loaded && gateway.eduSetFiles">
         <h4>{{ t.files }}</h4>
-        <p *ngIf="!canEditFiles">{{ t.fileUnavailable }}</p>
+        <p *ngIf="!canEditFiles" class="muted">{{ t.fileUnavailable }}</p>
         <ng-container *ngIf="canEditFiles">
-          <p *ngIf="!existing.length && !pending.length">{{ t.filesNone }}</p>
-          <ul>
-            <li *ngFor="let file of existing">
-              <span [style.text-decoration]="isRemoved(file.name) ? 'line-through' : 'none'">{{ file.name }} ({{ file.size }} B)</span>
-              <span *ngIf="isRemoved(file.name)"> – {{ t.fileRemoved }}</span>
-              <button type="button" (click)="toggleRemove(file.name)" [disabled]="busy || uncertain">{{ isRemoved(file.name) ? t.fileKeep : t.fileRemove }}</button>
+          <p *ngIf="!existing.length && !pending.length" class="muted">{{ t.filesNone }}</p>
+          <ul class="file-list" *ngIf="existing.length || pending.length">
+            <li *ngFor="let file of existing" class="file-row">
+              <div class="file-meta">
+                <span [style.text-decoration]="isRemoved(file.name) ? 'line-through' : 'none'">{{ file.name }} ({{ file.size }} B)</span>
+                <span *ngIf="isRemoved(file.name)" class="muted"> – {{ t.fileRemoved }}</span>
+              </div>
+              <div class="btn-row">
+                <button type="button" (click)="toggleRemove(file.name)" [disabled]="busy || uncertain">{{ isRemoved(file.name) ? t.fileKeep : t.fileRemove }}</button>
+              </div>
               <label>{{ t.fileReplace }} <input type="file" (change)="replaceFile($event, file.name)" [disabled]="busy || uncertain || text !== savedText" /></label>
             </li>
-            <li *ngFor="let file of pending; let i = index">
-              {{ file.name }} ({{ file.file.size }} B) – {{ t.fileNew }}
+            <li *ngFor="let file of pending; let i = index" class="file-row">
+              <div class="file-meta">{{ file.name }} ({{ file.file.size }} B) – <b>{{ t.fileNew }}</b></div>
               <button type="button" (click)="pending.splice(i, 1)" [disabled]="busy">{{ t.cancel }}</button>
             </li>
           </ul>
           <label>{{ t.filesAdd }} <input type="file" multiple (change)="addFiles($event)" [disabled]="busy || uncertain || text !== savedText" /></label>
-          <p *ngIf="filesError" role="alert">{{ filesError }}</p>
-          <button type="button" (click)="saveFiles()" [disabled]="busy || uncertain || text !== savedText || !filesDirty || !!filesError">{{ t.filesSave }}</button>
-          <button type="button" (click)="discardFiles()" [disabled]="busy || !filesDirty">{{ t.filesDiscard }}</button>
+          <p *ngIf="filesError" class="err-msg" role="alert">{{ filesError }}</p>
+          <div class="btn-row">
+            <button type="button" class="primary" (click)="saveFiles()" [disabled]="busy || uncertain || text !== savedText || !filesDirty || !!filesError">{{ t.filesSave }}</button>
+            <button type="button" (click)="discardFiles()" [disabled]="busy || !filesDirty">{{ t.filesDiscard }}</button>
+          </div>
         </ng-container>
       </ng-container>
       <ng-container *ngIf="loaded && canSubmit">
-        <p *ngIf="text !== savedText">{{ t.unsaved }}</p>
-        <p *ngIf="requiresStatement && !statementText" role="alert">
+        <p *ngIf="text !== savedText" class="muted">{{ t.unsaved }}</p>
+        <p *ngIf="requiresStatement && !statementText" class="err-msg" role="alert">
           {{ t.statementUnavailable }}
         </p>
-        <div *ngIf="statementText" id="edu-school-statement" style="white-space: pre-line">
+        <div *ngIf="statementText" id="edu-school-statement" class="statement-box">
           {{ statementText }}
         </div>
-        <label *ngIf="statementText"
+        <label *ngIf="statementText" class="check-label"
           ><input
             type="checkbox"
             [(ngModel)]="statement"
@@ -214,25 +225,11 @@ function plainText(document: Document, html: string): string {
             [disabled]="busy || uncertain"
           />{{ t.statement }}</label
         >
-        <button
-          *ngIf="!confirming"
-          type="button"
-          (click)="confirming = true"
-          [disabled]="
-            busy ||
-            uncertain ||
-            text !== savedText ||
-            filesDirty ||
-            !statementAccepted
-          "
-        >
-          {{ t.submit }}
-        </button>
-        <div *ngIf="confirming" role="group" [attr.aria-label]="t.confirm">
-          <p>{{ t.confirm }}</p>
+        <div class="btn-row" *ngIf="!confirming">
           <button
             type="button"
-            (click)="submit()"
+            class="primary"
+            (click)="confirming = true"
             [disabled]="
               busy ||
               uncertain ||
@@ -241,33 +238,74 @@ function plainText(document: Document, html: string): string {
               !statementAccepted
             "
           >
-            {{ t.confirmSubmit }}
-          </button>
-          <button type="button" (click)="confirming = false" [disabled]="busy">
-            {{ t.cancel }}
+            {{ t.submit }}
           </button>
         </div>
+        <div *ngIf="confirming" class="confirm-box" role="group" [attr.aria-label]="t.confirm">
+          <p><strong>{{ t.confirm }}</strong></p>
+          <div class="btn-row">
+            <button
+              type="button"
+              class="primary"
+              (click)="submit()"
+              [disabled]="
+                busy ||
+                uncertain ||
+                text !== savedText ||
+                filesDirty ||
+                !statementAccepted
+              "
+            >
+              {{ t.confirmSubmit }}
+            </button>
+            <button type="button" (click)="confirming = false" [disabled]="busy">
+              {{ t.cancel }}
+            </button>
+          </div>
+        </div>
       </ng-container>
-      <button
-        *ngIf="!busy"
-        type="button"
-        (click)="load()"
-        [disabled]="!uncertain && loaded && (text !== savedText || !!selectedFile || filesDirty)"
-      >
-        {{ t.reload }}
-      </button>
+      <div class="btn-row" *ngIf="!busy">
+        <button
+          type="button"
+          (click)="load()"
+          [disabled]="!uncertain && loaded && (text !== savedText || !!selectedFile || filesDirty)"
+        >
+          {{ t.reload }}
+        </button>
+      </div>
     </section>
   `,
   styles: `
     :host { display: block; margin-top: 14px; color: var(--ink); }
-    section { background: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
+    * { box-sizing: border-box; }
+    section { background: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: grid; gap: 12px; }
     h3, h4, p { margin: 0; }
+    h3 { font-size: 16px; font-weight: 750; }
+    h4 { font-size: 14px; font-weight: 700; color: var(--muted); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .err-msg { color: var(--k-cancelled, #dc2626); font-size: 13px; font-weight: 600; }
     label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
-    textarea, input[type="file"] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; width: 100%; }
-    button { justify-self: start; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 13px; font-weight: 650; cursor: pointer; }
+    .check-label { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 500; cursor: pointer; }
+    .check-label input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+    textarea, input[type="file"] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; width: 100%; outline: none; }
+    textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+    input[type="file"]::file-selector-button {
+      margin-right: 10px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px;
+      background: var(--soft); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+    }
+    input[type="file"]::file-selector-button:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .file-block { display: grid; gap: 10px; }
+    .file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .file-row { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
+    .file-meta { font-size: 14px; overflow-wrap: anywhere; }
+    .statement-box { white-space: pre-line; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 13px; color: var(--muted); }
+    .confirm-box { background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+    button { padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 13px; font-weight: 650; cursor: pointer; }
     button:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    button.primary:hover:not(:disabled) { filter: brightness(0.94); background: var(--accent); color: var(--on-accent); }
     button:disabled { opacity: 0.55; cursor: default; }
-    ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 6px; }
   `,
 })
 export class EduSubmissionEditor implements OnChanges {

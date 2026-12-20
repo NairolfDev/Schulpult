@@ -1,1 +1,26 @@
-<resources><string name="widget_name">Stundenplan</string><string name="widget_no_lesson">Heute kein weiterer Unterricht</string><string name="widget_open_app">Schulpult öffnen</string><string name="widget_no_data">Kein Stundenplan gespeichert</string><string name="widget_updated">Stand: %1$s</string><string name="sync_channel">Schulaktualisierungen</string><string name="sync_changed_title">Stundenplan geändert</string><string name="sync_changed_body">Öffne Schulpult für den aktuellen Stundenplan.</string><string name="widget_week_name">Wochenstundenplan</string><string name="widget_week_title">Woche %1$s – %2$s</string><string name="widget_week_empty">Kein Unterricht in dieser Woche</string><string name="widget_cancelled">Entfällt</string><string name="widget_agenda_name">Pr�fungen und Haus�bungen</string><string name="widget_absence_name">Fehlstunden</string><string name="widget_module_unavailable">Keine Daten verf�gbar</string><string name="widget_exams">Pr�fungen</string><string name="widget_homework">Haus�bungen</string><string name="widget_no_exams">Keine Pr�fungen im abgefragten Zeitraum</string><string name="widget_no_homework">Keine offenen Haus�bungen im abgefragten Zeitraum</string><string name="widget_module_sync">Pr�fungen: %1$s � Haus�bungen: %2$s</string><string name="widget_absence_count">%1$d Eintr�ge im abgefragten Schuljahr</string><string name="widget_excused">Entschuldigt</string><string name="widget_unexcused">Nicht entschuldigt</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Stundenplan</string>
+    <string name="widget_no_lesson">Heute kein weiterer Unterricht</string>
+    <string name="widget_open_app">Schulpult öffnen</string>
+    <string name="widget_no_data">Kein Stundenplan gespeichert</string>
+    <string name="widget_updated">Stand: %1$s</string>
+    <string name="sync_channel">Schulaktualisierungen</string>
+    <string name="sync_changed_title">Stundenplan geändert</string>
+    <string name="sync_changed_body">Öffne Schulpult für den aktuellen Stundenplan.</string>
+    <string name="widget_week_name">Wochenstundenplan</string>
+    <string name="widget_week_title">Woche %1$s – %2$s</string>
+    <string name="widget_week_empty">Kein Unterricht in dieser Woche</string>
+    <string name="widget_cancelled">Entfällt</string>
+    <string name="widget_agenda_name">Prüfungen und Hausübungen</string>
+    <string name="widget_absence_name">Fehlstunden</string>
+    <string name="widget_module_unavailable">Keine Daten verfügbar</string>
+    <string name="widget_exams">Prüfungen</string>
+    <string name="widget_homework">Hausübungen</string>
+    <string name="widget_no_exams">Keine Prüfungen im abgefragten Zeitraum</string>
+    <string name="widget_no_homework">Keine offenen Hausübungen im abgefragten Zeitraum</string>
+    <string name="widget_module_sync">Prüfungen: %1$s · Hausübungen: %2$s</string>
+    <string name="widget_absence_count">%1$d Einträge im abgefragten Schuljahr</string>
+    <string name="widget_excused">Entschuldigt</string>
+    <string name="widget_unexcused">Nicht entschuldigt</string>
+</resources>

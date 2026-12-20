@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.0'
-    MARKETING_VERSION: '5.0.0'
-    CURRENT_PROJECT_VERSION: '50010'
+    MARKETING_VERSION: '5.0.1'
+    CURRENT_PROJECT_VERSION: '50011'
 targets:
   SchulpultPhone:
     type: application
@@ -46,6 +46,7 @@ targets:
     sources:
       - Watch
       - Shared/WatchPayload.swift
+      - Shared/SubjectPalette.swift
     info:
       path: Configuration/WatchInfo.plist
       properties:

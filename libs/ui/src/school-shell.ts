@@ -1178,6 +1178,9 @@ export class SchoolShell {
   get gaugeColor(): string {
     return GAUGE_COLORS[absenceLevel(this.absenceTotals?.open ?? 0, this.absenceLimit)];
   }
+  get gaugeLevel() {
+    return absenceLevel(this.absenceTotals?.open ?? 0, this.absenceLimit);
+  }
   get absenceLevelMessage(): string {
     const open = this.absenceTotals?.open ?? 0;
     return this.t.absenceLevelText(absenceLevel(open, this.absenceLimit), open, this.absenceLimit);
@@ -1668,9 +1671,13 @@ export class SchoolShell {
 
   constructor() {
     if (this.gateway.connectSaved) void this.restoreLogin();
-    const applySystemTheme = () => this.changeDetector.markForCheck();
+    const applySystemTheme = () => {
+      this.syncDocumentTheme();
+      this.changeDetector.markForCheck();
+    };
     this.darkPreference?.addEventListener("change", applySystemTheme);
     this.document.documentElement.lang = this.language;
+    this.syncDocumentTheme();
     void this.gateway.setLanguage?.(this.language).catch(() => undefined);
     if (this.updateAutoCheck) void this.checkUpdate(true);
     const window = this.document.defaultView;
@@ -2467,9 +2474,19 @@ export class SchoolShell {
     };
   }
 
+  private syncDocumentTheme(): void {
+    const root = this.document.documentElement;
+    if (!root?.classList) return;
+    const isDark = this.dark;
+    root.classList.toggle("dark", isDark);
+    root.classList.toggle("light", !isDark);
+    root.classList.toggle("amoled", isDark && this.preferences.amoledDark);
+  }
+
   private applyPreferences(settings: SyncSettings) {
     this.preferences = settings;
     this.document.documentElement.lang = this.language;
+    this.syncDocumentTheme();
     void this.gateway.setLanguage?.(this.language).catch(() => undefined);
     try {
       this.document.defaultView?.localStorage.setItem(

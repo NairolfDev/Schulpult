@@ -38,4 +38,20 @@ class WeekLayoutTest {
             assertFalse("violett: $s", c.blue > c.green && c.red > c.green)
         }
     }
+    @Test fun concurrentLessonsSplitColumns() {
+        val a = l(800, 940, "AM")
+        val b = l(800, 850, "D")
+        val c = l(850, 940, "E")
+        val d = l(955, 1045, "GGP")
+        val placements = WeekLayout.layoutDay(listOf(a, b, c, d), rows)
+        val bySubject = placements.associateBy { it.lesson.subject }
+        assertEquals(2, bySubject.getValue("AM").columns)
+        assertEquals(2, bySubject.getValue("D").columns)
+        assertEquals(2, bySubject.getValue("E").columns)
+        assertEquals(0, bySubject.getValue("AM").column)
+        assertEquals(1, bySubject.getValue("D").column)
+        assertEquals(1, bySubject.getValue("E").column)
+        assertEquals(1, bySubject.getValue("GGP").columns)
+        assertEquals(0, bySubject.getValue("GGP").column)
+    }
 }

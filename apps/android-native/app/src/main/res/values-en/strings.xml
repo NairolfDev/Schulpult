@@ -1,1 +1,26 @@
-<resources><string name="widget_name">Timetable</string><string name="widget_no_lesson">No more lessons today</string><string name="widget_open_app">Open Schulpult</string><string name="widget_no_data">No saved timetable</string><string name="widget_updated">Last sync: %1$s</string><string name="sync_channel">School updates</string><string name="sync_changed_title">Timetable changed</string><string name="sync_changed_body">Open Schulpult to see the latest timetable.</string><string name="widget_week_name">Weekly timetable</string><string name="widget_week_title">Week %1$s – %2$s</string><string name="widget_week_empty">No lessons this week</string><string name="widget_cancelled">Cancelled</string><string name="widget_agenda_name">Exams and homework</string><string name="widget_absence_name">Absences</string><string name="widget_module_unavailable">No data available</string><string name="widget_exams">Exams</string><string name="widget_homework">Homework</string><string name="widget_no_exams">No exams in the fetched period</string><string name="widget_no_homework">No open homework in the fetched period</string><string name="widget_module_sync">Exams: %1$s � Homework: %2$s</string><string name="widget_absence_count">%1$d records in the fetched school year</string><string name="widget_excused">Excused</string><string name="widget_unexcused">Unexcused</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Timetable</string>
+    <string name="widget_no_lesson">No more lessons today</string>
+    <string name="widget_open_app">Open Schulpult</string>
+    <string name="widget_no_data">No saved timetable</string>
+    <string name="widget_updated">Last sync: %1$s</string>
+    <string name="sync_channel">School updates</string>
+    <string name="sync_changed_title">Timetable changed</string>
+    <string name="sync_changed_body">Open Schulpult to see the latest timetable.</string>
+    <string name="widget_week_name">Weekly timetable</string>
+    <string name="widget_week_title">Week %1$s – %2$s</string>
+    <string name="widget_week_empty">No lessons this week</string>
+    <string name="widget_cancelled">Cancelled</string>
+    <string name="widget_agenda_name">Exams and homework</string>
+    <string name="widget_absence_name">Absences</string>
+    <string name="widget_module_unavailable">No data available</string>
+    <string name="widget_exams">Exams</string>
+    <string name="widget_homework">Homework</string>
+    <string name="widget_no_exams">No exams in the fetched period</string>
+    <string name="widget_no_homework">No open homework in the fetched period</string>
+    <string name="widget_module_sync">Exams: %1$s · Homework: %2$s</string>
+    <string name="widget_absence_count">%1$d records in the fetched school year</string>
+    <string name="widget_excused">Excused</string>
+    <string name="widget_unexcused">Unexcused</string>
+</resources>

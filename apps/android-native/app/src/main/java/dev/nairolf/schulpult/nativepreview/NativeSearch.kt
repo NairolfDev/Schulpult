@@ -342,26 +342,38 @@ internal fun NativeSearchScreen(
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(t("Suche & Räume", "Search & rooms"), t("Alles finden, freie Räume und andere Pläne", "Find everything, free rooms and other timetables"))
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Pill(t("Suche", "Search"), mode == 0, { mode = 0 })
-            Pill(t("Freie Räume", "Free rooms"), mode == 1, { mode = 1 })
-            Pill(t("Pläne", "Timetables"), mode == 2, { mode = 2 })
-        }
+        SegmentedPill(
+            options = listOf(t("Suche", "Search"), t("Freie Räume", "Free rooms"), t("Pläne", "Timetables")),
+            selectedIndex = mode,
+            onSelect = { mode = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            expand = true,
+        )
         Spacer(Modifier.height(6.dp))
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (mode) {
                 0 -> {
-                    SpField(query, { query = it }, t("Suchen (Fächer, Aufgaben, Räume, …)", "Search (subjects, tasks, rooms, …)"))
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(t("Fächer, Lehrkräfte, Aufgaben, Räume …", "Subjects, teachers, tasks, rooms …"), color = sp.text3) },
+                        singleLine = true,
+                        leadingIcon = { Icon(Ico.search, null, tint = sp.text2) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            { IconButton(onClick = { query = "" }) { Icon(Ico.close, t("Löschen", "Clear"), tint = sp.text2) } }
+                        } else null,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = spFieldColors(),
+                    )
                     val hits = remember(query, sources) { NativeSearch.search(query, sources) }
                     if (query.isBlank()) {
                         SectionLabel(t("Schnellzugriff", "Quick access"))
                         SpCard(Modifier.fillMaxWidth()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                sources.shortcuts.forEach { s ->
+                            Column {
+                                sources.shortcuts.forEachIndexed { idx, s ->
+                                    if (idx > 0) HorizontalDivider(color = sp.border, thickness = 1.dp, modifier = Modifier.padding(start = 48.dp))
                                     Row(
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(NativeSearch.Hit(NativeSearch.Kind.SETTING, s.title, "", 1, s.target)) }.padding(horizontal = 6.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -377,22 +389,33 @@ internal fun NativeSearchScreen(
                     } else if (hits.isEmpty()) {
                         EmptyStateCard(Ico.search, t("Keine Treffer", "No results"), t("Keine Treffer für „${query.trim()}“.", "No results for \"${query.trim()}\"."))
                     } else {
+                        var firstHitShown = false
                         hits.groupBy { it.kind }.forEach { (kind, groupHits) ->
                             SectionLabel(groupLabel(kind))
-                            SpCard(Modifier.fillMaxWidth()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    groupHits.forEach { hit ->
-                                        Row(
-                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(hit) }.padding(horizontal = 6.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            IconBadge(groupIcon(hit.kind), sp.accent, 36.dp)
-                                            Column(Modifier.weight(1f)) {
-                                                Text(hit.title, color = sp.text1, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                if (hit.subtitle.isNotBlank()) Text(hit.subtitle, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            Icon(Ico.next, null, tint = sp.text3)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                groupHits.forEach { hit ->
+                                    val isTop = !firstHitShown
+                                    firstHitShown = true
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (isTop) sp.accent.copy(alpha = if (sp.dark) 0.18f else 0.10f) else androidx.compose.ui.graphics.Color.Transparent)
+                                            .clickable { onOpen(hit) }
+                                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        Icon(groupIcon(hit.kind), null, Modifier.size(22.dp), tint = if (isTop) sp.accent else sp.text2)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text(
+                                                hit.title,
+                                                color = if (isTop) sp.accent else sp.text1,
+                                                fontWeight = if (isTop) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (hit.subtitle.isNotBlank()) Text(hit.subtitle, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }

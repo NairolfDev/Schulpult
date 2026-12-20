@@ -59,8 +59,18 @@ internal fun GradeTrendChart(points: List<NativeGradeExtras.Point>, label: (Loca
             fun y(g: Double) = ((g - 1) / 4).toFloat().coerceIn(0f, 1f) * size.height
             (0..4).forEach { drawLine(grid, Offset(0f, it * size.height / 4), Offset(size.width, it * size.height / 4)) }
             val path = Path().apply { points.forEachIndexed { i, p -> if (i == 0) moveTo(x(p), y(p.grade)) else lineTo(x(p), y(p.grade)) } }
-            drawPath(path, line, style = Stroke(width = 4f))
-            points.forEach { drawCircle(line, 8f, Offset(x(it), y(it.grade))) }
+            val fill = Path().apply {
+                addPath(path)
+                lineTo(x(points.last()), size.height)
+                lineTo(x(points.first()), size.height)
+                close()
+            }
+            drawPath(fill, line.copy(alpha = 0.12f))
+            drawPath(path, line, style = Stroke(width = 4.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            points.forEach {
+                drawCircle(Color.White, 10f, Offset(x(it), y(it.grade)))
+                drawCircle(line, 7f, Offset(x(it), y(it.grade)))
+            }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

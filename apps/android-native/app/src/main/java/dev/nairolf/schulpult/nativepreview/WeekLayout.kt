@@ -39,4 +39,34 @@ internal object WeekLayout {
         }
         return null
     }
+
+    data class Placement(val lesson: Lesson, val span: IntRange, val column: Int, val columns: Int)
+
+    /** Verteilt sich überschneidende Stunden eines Tages nebeneinander auf Spalten. */
+    fun layoutDay(dayLessons: List<Lesson>, rows: List<Row>): List<Placement> {
+        val spanned = dayLessons.mapNotNull { l -> span(rows, l)?.let { l to it } }
+            .sortedWith(compareBy({ it.second.first }, { -it.second.last }, { it.first.start }, { -it.first.end }, { it.first.id }))
+        if (spanned.isEmpty()) return emptyList()
+        val clusters = mutableListOf<MutableList<Pair<Lesson, IntRange>>>()
+        var clusterEnd = -1
+        for (item in spanned) {
+            if (clusters.isEmpty() || item.second.first > clusterEnd) {
+                clusters += mutableListOf(item)
+                clusterEnd = item.second.last
+            } else {
+                clusters.last() += item
+                clusterEnd = maxOf(clusterEnd, item.second.last)
+            }
+        }
+        return clusters.flatMap { cluster ->
+            val laneEnds = mutableListOf<Int>()
+            val assigned = cluster.map { (lesson, range) ->
+                val lane = laneEnds.indexOfFirst { it < range.first }.let { if (it >= 0) it else laneEnds.size }
+                if (lane == laneEnds.size) laneEnds += range.last else laneEnds[lane] = range.last
+                Triple(lesson, range, lane)
+            }
+            val total = laneEnds.size.coerceAtLeast(1)
+            assigned.map { (lesson, range, lane) -> Placement(lesson, range, lane, total) }
+        }
+    }
 }

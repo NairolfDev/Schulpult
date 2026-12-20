@@ -17,6 +17,10 @@ struct HomeView: View {
     var onUnreadChanged: (Int) -> Void = { _ in }
     var names: [String: String] = [:]
     var wide = false
+    var hasExam: (SchoolLesson) -> Bool = { _ in false }
+    var hasHomework: (SchoolLesson) -> Bool = { _ in false }
+    var lessonBadge: (SchoolLesson) -> LessonBadge? = { _ in nil }
+    var onSyncNotes: () -> Void = {}
     var onSearch: () -> Void = {}
     var onRefresh: () -> Void = {}
     var onProfile: () -> Void = {}
@@ -27,6 +31,7 @@ struct HomeView: View {
     @State private var messages: [UntisMessage] = []
     @State private var news: [UntisNewsItem] = []
     @State private var newsDay = 0
+    @State private var detailLesson: SchoolLesson?
     private let cache = TimetableCache()
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
@@ -56,7 +61,10 @@ struct HomeView: View {
     }
 
     private var context: TimetableContext {
-        TimetableContext(language: language, longTeacher: false, dimPast: true, periods: false, grid: school.grid, names: names) { _ in nil }
+        TimetableContext(
+            language: language, longTeacher: false, dimPast: true, periods: false,
+            grid: school.grid, names: names, badge: lessonBadge, hasExam: hasExam, hasHomework: hasHomework
+        )
     }
 
     var body: some View {
@@ -65,6 +73,11 @@ struct HomeView: View {
         }
         .canvasBackground()
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $detailLesson) { lesson in
+            LessonDetailSheet(lesson: lesson, context: context) {
+                LessonNotesView(lesson: lesson, server: server, school: schoolName, username: username, language: language, profileChanged: onSyncNotes)
+            }
+        }
         .task { await loadExtras() }
         .refreshable {
             onRefresh()
@@ -74,7 +87,12 @@ struct HomeView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.schulpultAppearance) private var appearance
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark) }
+    private var dark: Bool { colorScheme == .dark }
+    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
+    private var onAccent: Color { Theme.onAccent(dark: dark, amoled: appearance.amoled) }
+    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
+    private var nested: Color { Theme.nested(dark: dark, amoled: appearance.amoled) }
+    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
 
     private func content(now: Date) -> some View {
         let dateText = now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: language == "en" ? "en" : "de")))
@@ -83,31 +101,61 @@ struct HomeView: View {
         let rightCards = shown.filter { $0.0 != .now && $0.0 != .day }
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                ScreenHeader(title: greeting(now), subtitle: "\(dateText) · \(tr("Stand", "Updated")) \(stand)") {
-                    HStack(spacing: 0) {
-                        IconButton(symbol: "magnifyingglass", label: tr("Suche", "Search"), action: onSearch)
-                        IconButton(symbol: "arrow.clockwise", label: tr("Aktualisieren", "Refresh")) { Task { await loadExtras(); onRefresh() } }
-                        Button(action: onProfile) { AvatarCircle(name: username) }.buttonStyle(.plain).accessibilityLabel(tr("Profil", "Profile"))
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(greeting(now))
+                            .font(.system(size: wide ? 30 : 27, weight: .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.62)
+                        Text("\(dateText) · \(tr("Stand", "Updated")) \(stand)")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer(minLength: 4)
+                    HStack(spacing: 2) {
+                        Button(action: onSearch) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.textPrimary).frame(width: 34, height: 34).contentShape(Circle())
+                        }.buttonStyle(.plain).accessibilityLabel(tr("Suche", "Search"))
+                        Button { Task { await loadExtras(); onRefresh() } } label: {
+                            Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.textPrimary).frame(width: 34, height: 34).contentShape(Circle())
+                        }.buttonStyle(.plain).accessibilityLabel(tr("Aktualisieren", "Refresh"))
+                        Button(action: onProfile) {
+                            AvatarCircle(name: username, size: 38)
+                        }.buttonStyle(.plain).accessibilityLabel(tr("Profil", "Profile")).padding(.leading, 2)
                     }
                 }
                 if promptCount > 0 {
-                    Button { Haptics.tap(); onOpenGrades() } label: {
+                    VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
-                            IconTile(symbol: "questionmark.bubble", color: accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(tr("Prüfungsfragen", "Exam questions")).font(.headline).foregroundStyle(Theme.textPrimary)
-                                Text(promptCount == 1
-                                     ? tr("1 offene Frage zu einer Prüfung", "1 open question about an exam")
-                                     : tr("\(promptCount) offene Fragen zu Prüfungen", "\(promptCount) open questions about exams"))
-                                    .font(.subheadline).foregroundStyle(Theme.textSecondary)
-                            }
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                            Image(systemName: "questionmark.square.dashed")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(accent)
+                            Text(promptCount == 1
+                                 ? tr("1 Frage zu deinen Prüfungen", "1 question about your exams")
+                                 : tr("\(promptCount) Fragen zu deinen Prüfungen", "\(promptCount) questions about your exams"))
+                                .font(.headline)
+                                .foregroundStyle(Theme.textPrimary)
+                            Spacer(minLength: 0)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .schulpultCard(fill: accent.opacity(0.08))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(accent.opacity(0.35), lineWidth: 1))
-                    }.buttonStyle(.plain)
+                        HStack {
+                            Spacer()
+                            Button { Haptics.tap(); onOpenGrades() } label: {
+                                Text(tr("Jetzt beantworten", "Answer now"))
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(onAccent)
+                                    .padding(.horizontal, 20).padding(.vertical, 12)
+                                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(accent))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .schulpultCard(padding: 18, fill: accent.opacity(dark ? 0.14 : 0.08))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(accent.opacity(0.35), lineWidth: 1))
                 }
                 if shown.isEmpty {
                     Text(cards.isEmpty ? tr("Alle Startkarten sind ausgeblendet.", "All home cards are hidden.")
@@ -124,8 +172,15 @@ struct HomeView: View {
                 }
                 NavigationLink { HomeCardsEditor(language: language) } label: {
                     Label(tr("Startkarten anpassen", "Customize home cards"), systemImage: "slider.horizontal.3")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(accent).frame(maxWidth: .infinity)
-                }.padding(.vertical, 8)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Capsule().fill(surface))
+                        .overlay(Capsule().stroke(border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
             }
             .padding(.horizontal, Theme.pagePadding).padding(.vertical, 12)
             .frame(maxWidth: wide ? 1100 : .infinity)
@@ -160,10 +215,16 @@ struct HomeView: View {
             let nowMinutes = TimetableClock.minutes(clock)
             let progress = isNow ? min(max(Double(nowMinutes - startMinutes) / Double(max(endMinutes - startMinutes, 1)), 0), 1) : 0
             let following: SchoolLesson? = isNow ? held.first(where: { $0.startTime >= lesson.endTime }) : nil
+            let liveDot = Color(red: 0x4A / 255, green: 0xDE / 255, blue: 0x80 / 255)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Circle().fill(isNow ? Color(red: 0x86 / 255, green: 0xEF / 255, blue: 0xAC / 255) : Color.white.opacity(0.8))
-                        .frame(width: 9, height: 9)
+                    ZStack {
+                        if isNow {
+                            Circle().fill(liveDot.opacity(0.35)).frame(width: 17, height: 17)
+                        }
+                        Circle().fill(isNow ? liveDot : Color.white.opacity(0.85))
+                            .frame(width: 9, height: 9)
+                    }.frame(width: 17, height: 17)
                     Text(isNow ? tr("JETZT", "NOW") : tr("ALS NÄCHSTES", "UP NEXT")).font(.subheadline.weight(.bold)).tracking(1.5)
                 }
                 Text(context.longName(lesson)).font(.system(size: 28, weight: .bold)).lineLimit(3).minimumScaleFactor(0.7)
@@ -171,7 +232,7 @@ struct HomeView: View {
                 if !details.isEmpty { Text(details).font(.title3).opacity(0.9) }
                 Text("\(Theme.clock(lesson.startTime))–\(Theme.clock(lesson.endTime))").font(.headline.monospacedDigit()).opacity(0.88)
                 if isNow {
-                    CapsuleProgressBar(value: progress, trackColor: Color.white.opacity(0.28), fillColor: .white, height: 7)
+                    CapsuleProgressBar(value: progress, trackColor: Color.white.opacity(0.28), fillColor: .white, height: 10)
                         .padding(.vertical, 6)
                 }
                 HStack {
@@ -179,7 +240,7 @@ struct HomeView: View {
                                : tr("in \(max(startMinutes - nowMinutes, 0)) min", "in \(max(startMinutes - nowMinutes, 0)) min")).font(.headline)
                     Spacer()
                     if let following {
-                        Text(tr("Danach: ", "Then: ") + [following.subject, following.room].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text(tr("Danach: ", "Then: ") + [following.subject, Theme.clock(following.startTime)].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.subheadline).opacity(0.88).lineLimit(1)
                     }
                 }
@@ -188,7 +249,9 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(22)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.nowGradient))
+            .onTapGesture { Haptics.tap(); detailLesson = lesson }
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
         } else {
             infoCard(.now, lines)
         }
@@ -198,33 +261,62 @@ struct HomeView: View {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
         let clock = (parts.hour ?? 0) * 100 + (parts.minute ?? 0)
         let lessons = todaysLessons
-        return Button { openTab(0) } label: {
-            VStack(alignment: .leading, spacing: 6) {
+        func isCurrent(_ lesson: SchoolLesson) -> Bool {
+            lesson.startTime <= clock && clock < lesson.endTime && lesson.code != "cancelled"
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            Button { Haptics.tap(); openTab(0) } label: {
                 HStack {
                     Label(tr("Heute", "Today"), systemImage: "calendar").font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
                     Spacer()
                     Text(tr("\(lessons.count) Stunden", "\(lessons.count) lessons")).font(.subheadline).foregroundStyle(Theme.textTertiary)
-                }.padding(.bottom, 4)
-                ForEach(Array(lessons.enumerated()), id: \.offset) { _, lesson in
-                    LessonRow(lesson: lesson, context: context, current: lesson.startTime <= clock && clock < lesson.endTime && lesson.code != "cancelled",
-                              past: lesson.endTime <= clock, plain: true)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                }.padding(.bottom, 6).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            ForEach(Array(lessons.enumerated()), id: \.offset) { index, lesson in
+                let current = isCurrent(lesson)
+                let nextIsCurrent = index + 1 < lessons.count && isCurrent(lessons[index + 1])
+                Button { Haptics.tap(); detailLesson = lesson } label: {
+                    LessonRow(lesson: lesson, context: context, current: current, past: lesson.endTime <= clock, plain: true)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                if index < lessons.count - 1 && !current && !nextIsCurrent {
+                    Divider().overlay(border).padding(.leading, 62)
                 }
-            }.schulpultCard()
-        }.buttonStyle(.plain)
+            }
+        }.schulpultCard()
     }
 
     private func infoCard(_ card: HomeCard, _ lines: [String]) -> some View {
-        let content = VStack(alignment: .leading, spacing: 8) {
+        let tint = Self.tileColor(for: card)
+        let content = VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                IconTile(symbol: card.symbol, color: Self.tileColor(for: card))
+                IconTile(symbol: card.symbol, color: tint)
                 Text(card.title(language)).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
                 Spacer()
-                if card == .messages || Self.tab(for: card) != nil { Image(systemName: "chevron.right").foregroundStyle(Theme.textTertiary) }
+                if card == .messages || Self.tab(for: card) != nil {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                }
             }
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                Text(line).font(index == 0 ? .headline : .subheadline).foregroundStyle(index == 0 ? Theme.textPrimary : Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    HStack(alignment: .top, spacing: 10) {
+                        RoundedRectangle(cornerRadius: 2).fill(tint.opacity(index == 0 ? 0.85 : 0.45))
+                            .frame(width: 3, height: 18)
+                            .padding(.top, 2)
+                        Text(line)
+                            .font(index == 0 ? .subheadline.weight(.semibold) : .subheadline)
+                            .foregroundStyle(index == 0 ? Theme.textPrimary : Theme.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, 7)
+                    if index < lines.count - 1 {
+                        Divider().overlay(border).padding(.leading, 13)
+                    }
+                }
             }
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(nested.opacity(0.65)))
         }.schulpultCard()
         return Group {
             if card == .messages {

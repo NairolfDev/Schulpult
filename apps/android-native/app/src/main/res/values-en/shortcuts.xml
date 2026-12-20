@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tile_label">Timetable</string>
     <string name="tile_until">%1$s until %2$s</string>

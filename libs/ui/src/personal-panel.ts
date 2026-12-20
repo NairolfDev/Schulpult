@@ -311,6 +311,12 @@ export class PersonalPanel implements OnChanges {
           this.filter === "all" || todo.done === (this.filter === "done"),
       );
   }
+  trackTask(_index: number, task: Todo): string {
+    return task.id;
+  }
+  trackIndex(index: number): number {
+    return index;
+  }
   get hasDone() {
     return this.workspace.todos().some((todo) => todo.done);
   }

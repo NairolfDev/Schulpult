@@ -1,7 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tile_label">Stundenplan</string>
     <string name="tile_until">%1$s bis %2$s</string>
-    <string name="tile_next">Als N\u00e4chstes %1$s, %2$s</string>
+    <string name="tile_next">Als Nächstes %1$s, %2$s</string>
     <string name="shortcut_timetable">Stundenplan</string>
     <string name="shortcut_planner">Planer</string>
     <string name="shortcut_absences">Fehlzeiten</string>

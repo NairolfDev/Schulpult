@@ -154,13 +154,42 @@ struct WeekGridView: View {
         let gridWidth = colWidth * CGFloat(days.count)
         let (today, time) = TimetableClock.now()
         let starts = Dictionary(grouping: lessons, by: \.startTime).keys.sorted()
+        let slots = emptySlotRanges
+        let nested = Theme.nested(dark: colorScheme == .dark, amoled: appearance.amoled)
+        let border = Theme.border(dark: colorScheme == .dark, amoled: appearance.amoled)
         let hourMarks = Array(stride(from: ((start + 59) / 60) * 60, through: end, by: 60))
         return ZStack(alignment: .topLeading) {
             Color.clear.frame(width: timeWidth + gridWidth + 8, height: height + 8)
             // Dezente Stundenlinien für bessere Orientierung im Raster
             ForEach(hourMarks, id: \.self) { minute in
                 let y = CGFloat(minute - start) * perMinute
-                Rectangle().fill(Theme.border.opacity(0.65)).frame(width: gridWidth, height: 1)
+                Rectangle().fill(border.opacity(0.55)).frame(width: gridWidth, height: 1)
+                    .offset(x: timeWidth, y: y).allowsHitTesting(false)
+            }
+            // Dezente Platzhalter für freie Stunden (wie in de-2-timetable.png)
+            ForEach(Array(days.enumerated()), id: \.offset) { index, day in
+                let number = TimetableClock.dayNumber(day)
+                let dayLessons = lessons.filter { $0.date == number }
+                ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
+                    let occupied = dayLessons.contains {
+                        TimetableClock.minutes($0.startTime) < slot.end && TimetableClock.minutes($0.endTime) > slot.start
+                    }
+                    if !occupied {
+                        let y = CGFloat(slot.start - start) * perMinute
+                        let h = CGFloat(slot.end - slot.start) * perMinute
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(nested.opacity(colorScheme == .dark ? 0.36 : 0.55))
+                            .frame(width: colWidth - 4, height: max(h - 2, 16))
+                            .offset(x: timeWidth + colWidth * CGFloat(index) + 2, y: y + 1)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
+            // Dezente Zeitlinie hinter den Kacheln, damit Text gut lesbar bleibt
+            if days.contains(where: { TimetableClock.dayNumber($0) == today }),
+               TimetableClock.minutes(time) >= start, TimetableClock.minutes(time) <= end {
+                let y = CGFloat(TimetableClock.minutes(time) - start) * perMinute
+                Rectangle().fill(Theme.cancelled.opacity(0.22)).frame(width: gridWidth, height: 1)
                     .offset(x: timeWidth, y: y).allowsHitTesting(false)
             }
             // Zeitspalte
@@ -168,34 +197,87 @@ struct WeekGridView: View {
                 Text(entry.text).font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Theme.textTertiary)
                     .frame(width: timeWidth - 6, alignment: .trailing).offset(x: 0, y: entry.y)
             }
-            // Kacheln
+            // Kacheln (mit Spaltenaufteilung bei zeitgleichen Stunden)
             ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                 let number = TimetableClock.dayNumber(day)
-                let dayLessons = lessons.filter { $0.date == number }
-                ForEach(Array(dayLessons.enumerated()), id: \.offset) { _, lesson in
+                let placed = Self.layoutLanes(lessons.filter { $0.date == number })
+                ForEach(Array(placed.enumerated()), id: \.offset) { _, item in
+                    let lesson = item.lesson
                     let y = CGFloat(TimetableClock.minutes(lesson.startTime) - start) * perMinute
                     let h = CGFloat(TimetableClock.minutes(lesson.endTime) - TimetableClock.minutes(lesson.startTime)) * perMinute
                     let isCurrent = number == today && lesson.startTime <= time && time < lesson.endTime && lesson.code != "cancelled"
+                    let laneWidth = (colWidth - 4) / CGFloat(item.lanes)
+                    let x = timeWidth + colWidth * CGFloat(index) + 2 + laneWidth * CGFloat(item.lane)
                     LessonTile(lesson: lesson, context: context, height: max(h - 2, 18), current: isCurrent,
                                past: context.dimPast && DisplayOptions.isPast(lesson, today: today, time: time))
-                        .frame(width: colWidth - 4, height: max(h - 2, 18))
-                        .offset(x: timeWidth + colWidth * CGFloat(index) + 2, y: y + 1)
+                        .frame(width: max(laneWidth - (item.lanes > 1 ? 1.5 : 0), 12), height: max(h - 2, 18))
+                        .offset(x: x, y: y + 1)
                         .onTapGesture { Haptics.tap(); onSelect(lesson) }
                 }
             }
-            // Aktuelle Uhrzeit
+            // Aktuelle Uhrzeit in der heutigen Spalte (schmal & dezent für beste Lesbarkeit)
             if let column = days.firstIndex(where: { TimetableClock.dayNumber($0) == today }),
                TimetableClock.minutes(time) >= start, TimetableClock.minutes(time) <= end {
                 let y = CGFloat(TimetableClock.minutes(time) - start) * perMinute
-                Rectangle().fill(Theme.cancelled.opacity(0.25)).frame(width: gridWidth, height: 1)
-                    .offset(x: timeWidth, y: y).allowsHitTesting(false)
                 ZStack(alignment: .leading) {
-                    Rectangle().fill(Theme.cancelled).frame(width: colWidth, height: 2)
-                    Circle().fill(Theme.cancelled).frame(width: 9, height: 9).offset(x: -4)
+                    Rectangle().fill(Theme.cancelled.opacity(0.88)).frame(width: colWidth, height: 1.5)
+                    Circle().fill(Theme.cancelled).frame(width: 8, height: 8).offset(x: -4)
                 }
                 .offset(x: timeWidth + colWidth * CGFloat(column), y: y - 4).allowsHitTesting(false)
             }
         }
+    }
+
+    private var emptySlotRanges: [(start: Int, end: Int)] {
+        if !context.grid.isEmpty {
+            let (start, end) = range
+            return context.grid.filter { $0.end > start && $0.start < end }.map { ($0.start, $0.end) }
+        }
+        var seen = Set<String>()
+        var result: [(start: Int, end: Int)] = []
+        for lesson in lessons {
+            let s = TimetableClock.minutes(lesson.startTime)
+            let e = TimetableClock.minutes(lesson.endTime)
+            guard e > s, e - s <= 65, seen.insert("\(s)-\(e)").inserted else { continue }
+            result.append((s, e))
+        }
+        return result.sorted { $0.start < $1.start }
+    }
+
+    private static func layoutLanes(_ dayLessons: [SchoolLesson]) -> [(lesson: SchoolLesson, lane: Int, lanes: Int)] {
+        let sorted = dayLessons.sorted { ($0.startTime, $0.endTime, $0.subject) < ($1.startTime, $1.endTime, $1.subject) }
+        var clusters: [[SchoolLesson]] = []
+        var clusterEnd = -1
+        for lesson in sorted {
+            let s = TimetableClock.minutes(lesson.startTime)
+            let e = TimetableClock.minutes(lesson.endTime)
+            if clusters.isEmpty || s >= clusterEnd {
+                clusters.append([lesson])
+                clusterEnd = e
+            } else {
+                clusters[clusters.count - 1].append(lesson)
+                clusterEnd = max(clusterEnd, e)
+            }
+        }
+        var result: [(lesson: SchoolLesson, lane: Int, lanes: Int)] = []
+        for cluster in clusters {
+            var laneEnds: [Int] = []
+            var assigned: [(SchoolLesson, Int)] = []
+            for lesson in cluster {
+                let s = TimetableClock.minutes(lesson.startTime)
+                let e = TimetableClock.minutes(lesson.endTime)
+                if let reuse = laneEnds.firstIndex(where: { $0 <= s }) {
+                    laneEnds[reuse] = e
+                    assigned.append((lesson, reuse))
+                } else {
+                    laneEnds.append(e)
+                    assigned.append((lesson, laneEnds.count - 1))
+                }
+            }
+            let total = max(laneEnds.count, 1)
+            for (lesson, lane) in assigned { result.append((lesson, lane, total)) }
+        }
+        return result
     }
 
     private func timeLabels(starts: [Int], start: Int) -> [(text: String, y: CGFloat)] {
@@ -237,7 +319,9 @@ struct LessonTile: View {
                 Rectangle().fill(stripe).frame(width: 3)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(lesson.subject.isEmpty ? "–" : lesson.subject).font(.system(size: 13, weight: .bold))
-                        .strikethrough(cancelled).foregroundStyle(cancelled ? Theme.cancelled : tint.text).lineLimit(1).minimumScaleFactor(0.7)
+                        .strikethrough(cancelled).foregroundStyle(cancelled ? Theme.cancelled : tint.text)
+                        .lineLimit(1).minimumScaleFactor(0.72)
+                        .padding(.trailing, badge != nil ? 19 : 0)
                     if height >= 34, !lesson.room.isEmpty {
                         Text(lesson.room).font(.system(size: 11)).foregroundStyle(lesson.code == "irregular" ? Theme.substitution : Theme.textSecondary).lineLimit(1)
                     }
@@ -248,7 +332,7 @@ struct LessonTile: View {
                 Spacer(minLength: 0)
             }.clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             if let badge {
-                BadgeDot(badge: badge, size: 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(3)
+                BadgeDot(badge: badge, size: 17).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(3)
             }
         }
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -349,10 +433,10 @@ struct LegendPanel: View {
             entry(.substitution, tr("Vertretung", "Substitution"))
             dotEntry(Theme.roomChange, tr("Raumänderung", "Room change"))
             entry(.exam, tr("Prüfung", "Exam"))
-            dotEntry(Theme.special, tr("Sonderstunde", "Special lesson"))
+            dotEntry(Theme.special, tr("Zusatzstunde", "Extra lesson"))
             entry(.homework, tr("Hausübung fällig", "Homework due"))
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 5).stroke(Theme.accent, lineWidth: 2).frame(width: 30, height: 18)
+                RoundedRectangle(cornerRadius: 5).stroke(Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark), lineWidth: 2).frame(width: 30, height: 18)
                 Text(tr("Aktuelle Stunde", "Current lesson")).foregroundStyle(Theme.textPrimary)
             }
             HStack(spacing: 10) {
@@ -378,6 +462,9 @@ struct LegendPanel: View {
         .schulpultCard()
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
+
     private func entry(_ badge: LessonBadge, _ text: String) -> some View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 2).fill(badge.color).frame(width: 4, height: 18)
@@ -397,11 +484,14 @@ struct LegendPanel: View {
 
 /// Aufklappbare Legende für schmale Bildschirme.
 struct LegendBar: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.schulpultAppearance) private var appearance
     let language: String
     let subjects: [(String, String)]
     @State private var open = false
 
     var body: some View {
+        let dark = colorScheme == .dark
         VStack(spacing: 0) {
             Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
                 HStack(spacing: 8) {
@@ -417,8 +507,8 @@ struct LegendBar: View {
                 ScrollView { LegendPanel(language: language, subjects: subjects).padding(.horizontal, 16).padding(.bottom, 12) }.frame(maxHeight: 320)
             }
         }
-        .background(Theme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
+        .background(Theme.surface(dark: dark, amoled: appearance.amoled))
+        .overlay(alignment: .top) { Rectangle().fill(Theme.border(dark: dark, amoled: appearance.amoled)).frame(height: 1) }
     }
 }
 
