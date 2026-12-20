@@ -2,7 +2,7 @@ import { bootstrapApplication } from "@angular/platform-browser";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { SCHOOL_GATEWAY, SchoolShell, lessonRange } from "@schulpult/ui";
+import { SCHOOL_GATEWAY, SchoolShell, lessonRange, parseSchools } from "@schulpult/ui";
 import type {
   AbsenceReport,
   AbsenceContext,
@@ -20,6 +20,7 @@ import type {
 } from "@schulpult/ui";
 
 const gateway: SchoolGateway = {
+  searchSchools: async (query: string) => parseSchools(await invoke<unknown>("search_schools", { query })),
   connect: (login: UntisLogin, remember = false) =>
     invoke<void>("connect", { login, remember }),
   connectSaved: () => invoke<boolean>("connect_saved"),

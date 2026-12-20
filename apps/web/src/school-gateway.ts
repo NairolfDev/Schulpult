@@ -3,7 +3,9 @@ import { MAX_MATERIAL_BYTES } from "../../../libs/ui/src/edu-files.ts";
 import { courseProgress, postAttachment, stripPostUrls } from "../../../libs/ui/src/edu-extras.ts";
 import { lessonInfoFrom, lessonRange } from "../../../libs/ui/src/lesson-info.ts";
 import { schoolProfileId } from "../../../libs/ui/src/profile-sync.ts";
+import { parseSchools } from "../../../libs/ui/src/shell-model.ts";
 import type {
+  SchoolHit,
   AbsenceReport,
   Lesson,
   LessonEntity,
@@ -57,6 +59,20 @@ export class BrowserSchoolGateway implements SchoolGateway {
 
   constructor(request: Request = globalThis.fetch.bind(globalThis)) {
     this.request = request;
+  }
+
+  async searchSchools(query: string): Promise<SchoolHit[]> {
+    const search = query.trim();
+    if (search.length < 3) return [];
+    const response = await this.send(
+      "/untis/mobile.webuntis.com/ms/schoolquery2",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: "schulpult", method: "searchSchool", params: [{ search }], jsonrpc: "2.0" }),
+      },
+    );
+    return parseSchools(await response.json());
   }
 
   async connect(login: UntisLogin): Promise<void> {

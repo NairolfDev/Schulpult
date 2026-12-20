@@ -7,65 +7,111 @@
   [attr.data-accent]="preferences.accentColor"
 >
   <aside
+    *ngIf="inApp && !obStep"
     class="sidebar"
-    [class.open]="mobileNav"
-    [attr.aria-label]="t.navigation"
+    [attr.aria-label]="u.navMain"
   >
     <div class="brand">
-      <img
-        class="brand-mark"
-        src="app_icon.png"
-        alt=""
-        width="37"
-        height="37"
-      /><strong>Schulpult</strong
-      ><button
-        class="mobile-close icon-button"
+      <img class="brand-mark" src="app_icon.png" alt="" width="40" height="40" />
+      <strong>Schulpult</strong>
+    </div>
+    <button
+      *ngIf="!eduOnly"
+      type="button"
+      class="search-field"
+      (click)="openSearch()"
+      [attr.aria-label]="t.searchOpen"
+      [title]="t.searchOpen"
+    >
+      <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'search' }"></ng-container>
+      <span>{{ u.searchField }}</span>
+      <kbd>{{ u.searchKeys }}</kbd>
+    </button>
+    <nav>
+      <button
+        *ngFor="let view of navViews"
         type="button"
-        (click)="mobileNav=false"
-        [attr.aria-label]="t.close"
+        class="nav-item"
+        [class.selected]="active===view"
+        [attr.aria-current]="active===view ? 'page' : null"
+        (click)="navigate(view)"
       >
-        ×
+        <span class="nav-icon"
+          ><ng-container *ngTemplateOutlet="ico; context: { $implicit: navIcons[view] }"></ng-container
+          ><b *ngIf="view==='messages' && unreadMessages > 0" class="badge">{{ unreadMessages }}</b></span
+        ><span class="nav-label">{{ navLabel(view) }}</span>
+      </button>
+    </nav>
+    <div class="sidebar-bottom">
+      <button
+        *ngIf="!eduOnly"
+        class="icon-button"
+        type="button"
+        (click)="navigate('settings')"
+        [class.selected]="active==='settings'"
+        [attr.aria-label]="t.settings"
+        [title]="t.settings"
+      >
+        <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'gear' }"></ng-container>
+      </button>
+      <span class="avatar" [title]="accountName" [attr.aria-label]="accountName">{{ initialsOf(accountName) }}</span>
+    </div>
+  </aside>
+  <nav *ngIf="inApp && !obStep" class="bottom-nav" [attr.aria-label]="u.navMain">
+    <button
+      *ngFor="let item of bottomItems"
+      type="button"
+      class="bn-item"
+      [class.selected]="item.active"
+      [attr.aria-current]="item.active ? 'page' : null"
+      (click)="moreOpen=false; navigate(item.view)"
+    >
+      <span class="bn-pill"
+        ><ng-container *ngTemplateOutlet="ico; context: { $implicit: item.icon }"></ng-container
+      ></span>
+      <span class="bn-label">{{ item.label }}</span>
+    </button>
+    <button
+      *ngIf="!eduOnly"
+      type="button"
+      class="bn-item"
+      [class.selected]="moreOpen || isMoreActive()"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="moreOpen"
+      (click)="moreOpen=!moreOpen"
+    >
+      <span class="bn-pill"
+        ><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'menu' }"></ng-container
+        ><b *ngIf="moreBadge > 0" class="badge">{{ moreBadge }}</b></span
+      >
+      <span class="bn-label">{{ u.navMore }}</span>
+    </button>
+  </nav>
+  <div *ngIf="moreOpen && inApp" class="sheet-scrim" (click)="moreOpen=false">
+    <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="u.moreTitle" (click)="$event.stopPropagation()">
+      <h2>{{ u.moreTitle }}</h2>
+      <button type="button" class="sheet-row" (click)="moreOpen=false; openSearch()">
+        <span class="sheet-icon"
+          ><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'search' }"></ng-container
+        ></span>
+        <span>{{ u.searchRooms }}</span>
+      </button>
+      <button
+        *ngFor="let view of moreViews"
+        type="button"
+        class="sheet-row"
+        [class.selected]="active===view"
+        (click)="openMore(view)"
+      >
+        <span class="sheet-icon"
+          ><ng-container *ngTemplateOutlet="ico; context: { $implicit: navIcons[view] }"></ng-container
+        ></span>
+        <span>{{ navLabel(view) }}</span>
+        <b *ngIf="view==='messages' && unreadMessages > 0" class="badge static">{{ unreadMessages }}</b>
       </button>
     </div>
-    <ng-container *ngIf="inApp">
-      <nav>
-        <button
-          *ngFor="let view of visibleViews"
-          type="button"
-          class="nav-item"
-          [class.selected]="active===view"
-          [attr.aria-current]="active===view ? 'page' : null"
-          (click)="navigate(view)"
-        >
-          <span class="nav-icon" aria-hidden="true">{{ icons[view] }}</span
-          ><span>{{ t[view] }}</span
-          ><span *ngIf="active===view" class="nav-indicator"></span>
-        </button>
-      </nav>
-      <div class="sidebar-bottom">
-        <div class="account-badge">
-          <div class="avatar">
-            {{ (eduOnly ? eduAccount : login.username).slice(0,1).toUpperCase() }}
-          </div>
-          <div class="account-copy">
-            <strong>{{ eduOnly ? eduAccount : login.username }}</strong
-            ><small *ngIf="!eduOnly">{{ login.school }}</small>
-          </div>
-          <button
-            *ngIf="!eduOnly"
-            class="icon-button"
-            type="button"
-            (click)="navigate('settings')"
-            [attr.aria-label]="t.settings"
-          >
-            ⚙
-          </button>
-        </div>
-      </div>
-    </ng-container>
-  </aside>
-  <div *ngIf="mobileNav" class="scrim" (click)="mobileNav=false"></div>
+  </div>
+
   <div *ngIf="searchOpen" class="search-scrim" (click)="closeSearch()">
     <div
       class="search-panel card"
@@ -101,82 +147,19 @@
       <small class="muted">{{ t.searchHint }}</small>
     </div>
   </div>
-  <main class="main">
-    <header class="topbar">
-      <button
-        *ngIf="inApp"
-        class="mobile-menu icon-button"
-        type="button"
-        (click)="mobileNav=true"
-        [attr.aria-label]="t.menu"
-      >
-        ☰
-      </button>
-      <div class="top-label">{{ inApp ? t[active] : t.signIn }}</div>
-      <div class="top-actions">
-        <button
-          *ngIf="inApp"
-          class="icon-button"
-          type="button"
-          (click)="openSearch()"
-          [attr.aria-label]="t.searchOpen"
-          [title]="t.searchOpen"
-        >
-          ⌕
-        </button>
-        <span *ngIf="connected" class="top-date"
-          >{{ displayDate(start) }} – {{ displayDate(end, true) }}</span
-        ><button
-          *ngIf="connected && active!=='settings' && active!=='eduvidual'"
-          class="icon-button refresh"
-          type="button"
-          [disabled]="busy"
-          (click)="refresh()"
-          [attr.aria-label]="t.refresh"
-          [title]="t.refresh"
-        >
-          ↻
-        </button>
-      </div>
-    </header>
+  <main class="main" [class.onboarding]="!!obStep">
     <div class="content">
-      <div *ngIf="error" class="alert" role="alert">{{ error }}</div>
-      <section *ngIf="!inApp" class="login-layout">
-        <div class="login-intro">
-          <h1>{{ t.welcome }}</h1>
-          <div class="login-art" aria-hidden="true">
-            <div class="art-card">
-              <div class="art-line short"></div>
-              <div class="art-line"></div>
-              <div class="art-row">
-                <i></i>
-                <div>
-                  <div class="art-line"></div>
-                  <div class="art-line short"></div>
-                </div>
-              </div>
-              <div class="art-row teal">
-                <i></i>
-                <div>
-                  <div class="art-line"></div>
-                  <div class="art-line short"></div>
-                </div>
-              </div>
-              <div class="art-row">
-                <i></i>
-                <div>
-                  <div class="art-line"></div>
-                  <div class="art-line short"></div>
-                </div>
-              </div>
-            </div>
-            <div class="art-orbit"></div>
-          </div>
+      <div *ngIf="error && inApp" class="alert" role="alert">{{ error }}</div>
+      <section *ngIf="obStep === 'welcome' || obStep === 'school' || obStep === 'login'" class="onboard">
+        <div class="ob-lang">
+          <button type="button" class="lang" (click)="setLanguage('de')" [class.chosen]="language==='de'">Deutsch</button>
+          <span>·</span>
+          <button type="button" class="lang" (click)="setLanguage('en')" [class.chosen]="language==='en'">English</button>
         </div>
-        <form class="card login-card" (ngSubmit)="signIn()" #loginForm="ngForm">
-          <div class="card-icon">↗</div>
-          <h2>{{ t.loginTitle }}</h2>
-          <p class="muted">{{ t.loginIntro }}</p>
+        <div *ngIf="obStep === 'welcome'" class="ob-step">
+          <img class="ob-logo" src="app_icon.png" alt="" width="88" height="88" />
+          <h1>{{ u.obWelcomeTitle }}</h1>
+          <p class="ob-text">{{ u.obWelcomeText }}</p>
           <div *ngIf="knownProfiles.length" class="profile-pick" role="group" [attr.aria-label]="t.profilePick">
             <button
               *ngFor="let profile of knownProfiles"
@@ -187,46 +170,9 @@
               {{ profileLabel(profile) }}
             </button>
           </div>
-          <label
-            >{{ t.server }}<input
-              name="server"
-              [(ngModel)]="login.server"
-              required
-              autocomplete="url"
-              [placeholder]="t.serverHint" /></label
-          ><label
-            >{{ t.school }}<input
-              name="school"
-              [(ngModel)]="login.school"
-              required
-              autocomplete="organization"
-              [placeholder]="t.schoolHint" /></label
-          ><label
-            >{{ t.username }}<input
-              name="username"
-              [(ngModel)]="login.username"
-              required
-              autocomplete="username" /></label
-          ><label
-            >{{ t.password }}<input
-              name="password"
-              [(ngModel)]="login.password"
-              required
-              type="password"
-              autocomplete="current-password" /></label
-          ><label *ngIf="canRememberLogin" class="remember-login"
-            ><input
-              type="checkbox"
-              name="rememberLogin"
-              [(ngModel)]="rememberLogin"
-            />
-            {{ t.rememberLogin }}</label
-          ><button
-            class="primary wide"
-            type="submit"
-            [disabled]="busy || loginForm.invalid"
-          >
-            {{ busy ? t.connecting : t.connect }} <span>→</span>
+          <div *ngIf="error" class="alert" role="alert">{{ error }}</div>
+          <button type="button" class="primary wide" (click)="startOnboarding('school')">
+            {{ u.obStart }} <span>→</span>
           </button>
           <div *ngIf="savedEdu" class="saved-edu">
             <button type="button" (click)="openSavedEdu()" [disabled]="busy">
@@ -234,25 +180,153 @@
             </button>
             <small>{{ t.eduSavedHint }}</small>
           </div>
-          <div class="login-language">
-            <button
-              type="button"
-              (click)="setLanguage('de')"
-              [class.chosen]="language==='de'"
-            >
-              Deutsch</button
-            ><span>·</span
-            ><button
-              type="button"
-              (click)="setLanguage('en')"
-              [class.chosen]="language==='en'"
-            >
-              English
+        </div>
+        <div *ngIf="obStep === 'school'" class="ob-step">
+          <small class="ob-count">{{ u.obStep(1, 4) }}</small>
+          <h1>{{ u.obSchoolTitle }}</h1>
+          <p class="ob-text">{{ u.obSchoolText }}</p>
+          <ng-container *ngIf="canSearchSchools && !manualSchool">
+            <input
+              class="ob-search"
+              type="search"
+              name="schoolQuery"
+              autocomplete="off"
+              [placeholder]="u.obSchoolPlaceholder"
+              [attr.aria-label]="u.obSchoolPlaceholder"
+              [(ngModel)]="schoolQuery"
+              (ngModelChange)="onSchoolInput()"
+            />
+            <div class="ob-hits" aria-live="polite">
+              <p *ngIf="schoolSearching" class="muted">{{ t.loading }}</p>
+              <p *ngIf="schoolSearchFailed" class="muted">{{ u.obSchoolFail }}</p>
+              <p *ngIf="!schoolSearching && !schoolSearchFailed && schoolQuery.trim().length >= 3 && !schoolHits.length" class="muted">
+                {{ u.obSchoolEmpty }}
+              </p>
+              <button *ngFor="let hit of schoolHits" type="button" class="ob-hit" (click)="pickSchool(hit)">
+                <strong>{{ hit.displayName }}</strong>
+                <small>{{ hit.address }}</small>
+              </button>
+            </div>
+            <button type="button" class="text-button" (click)="manualSchool = true">{{ u.obManual }}</button>
+          </ng-container>
+          <form
+            *ngIf="!canSearchSchools || manualSchool"
+            class="ob-form"
+            (ngSubmit)="startOnboarding('login')"
+            #schoolForm="ngForm"
+          >
+            <label
+              >{{ t.server }}<input
+                name="server"
+                [(ngModel)]="login.server"
+                required
+                autocomplete="url"
+                [placeholder]="t.serverHint"
+            /></label>
+            <label
+              >{{ t.school }}<input
+                name="school"
+                [(ngModel)]="login.school"
+                required
+                autocomplete="organization"
+                [placeholder]="t.schoolHint"
+            /></label>
+            <button class="primary wide" type="submit" [disabled]="schoolForm.invalid">
+              {{ u.obStart }} <span>→</span>
             </button>
-          </div>
+            <button *ngIf="canSearchSchools" type="button" class="text-button" (click)="manualSchool = false">
+              {{ u.obManualBack }}
+            </button>
+          </form>
+          <button type="button" class="text-button" (click)="startOnboarding('welcome')">{{ u.obBack }}</button>
+        </div>
+        <form *ngIf="obStep === 'login'" class="ob-step" (ngSubmit)="signIn()" #loginForm="ngForm">
+          <small class="ob-count">{{ u.obStep(2, 4) }}</small>
+          <h1>{{ u.obLoginTitle }}</h1>
+          <p class="ob-text">{{ u.obLoginText }} <strong>{{ schoolSchoolName || login.school }}</strong></p>
+          <div *ngIf="error" class="alert" role="alert">{{ error }}</div>
+          <label
+            >{{ t.username }}<input
+              name="username"
+              [(ngModel)]="login.username"
+              required
+              autocomplete="username"
+          /></label>
+          <label
+            >{{ t.password }}<input
+              name="password"
+              [(ngModel)]="login.password"
+              required
+              type="password"
+              autocomplete="current-password"
+          /></label>
+          <label *ngIf="canRememberLogin" class="remember-login"
+            ><input type="checkbox" name="rememberLogin" [(ngModel)]="rememberLogin" />
+            {{ t.rememberLogin }}</label
+          >
+          <button class="primary wide" type="submit" [disabled]="busy || loginForm.invalid">
+            {{ busy ? t.connecting : t.connect }} <span>→</span>
+          </button>
+          <button type="button" class="text-button" (click)="startOnboarding('school')">{{ u.obBack }}</button>
         </form>
       </section>
-      <ng-container *ngIf="inApp">
+      <section *ngIf="obStep === 'edu'" class="onboard">
+        <form class="ob-step" (ngSubmit)="onboardEdu()" #obEduForm="ngForm">
+          <small class="ob-count">{{ u.obStep(3, 4) }}</small>
+          <h1>{{ u.obEduTitle }}</h1>
+          <p class="ob-text">{{ u.obEduText }}</p>
+          <div *ngIf="error" class="alert" role="alert">{{ error }}</div>
+          <label
+            >{{ t.username }}<input name="eduUser" [(ngModel)]="eduUser" required autocomplete="username"
+          /></label>
+          <label
+            >{{ t.password }}<input
+              name="eduPassword"
+              [(ngModel)]="eduPassword"
+              required
+              type="password"
+              autocomplete="current-password"
+          /></label>
+          <label *ngIf="gateway.restoreEduvidual" class="remember-login"
+            ><input type="checkbox" name="eduRemember" [(ngModel)]="eduRemember" /> {{ t.eduRemember }}</label
+          >
+          <button class="primary wide" type="submit" [disabled]="busy || obEduForm.invalid">
+            {{ busy ? t.connecting : t.eduButton }} <span>→</span>
+          </button>
+          <button type="button" class="text-button" (click)="nextOnboarding()">{{ u.obSkip }}</button>
+        </form>
+      </section>
+      <section *ngIf="obStep === 'account'" class="onboard">
+        <form class="ob-step" (ngSubmit)="onboardSync()" #obSyncForm="ngForm">
+          <small class="ob-count">{{ u.obStep(4, 4) }}</small>
+          <h1>{{ u.obAccountTitle }}</h1>
+          <p class="ob-text">{{ u.obAccountText }}</p>
+          <p *ngIf="syncResult === 'error'" class="alert" role="alert">{{ t.syncFailed }}</p>
+          <label
+            >{{ t.syncEmail }}<input
+              type="email"
+              name="syncEmail"
+              [(ngModel)]="syncEmail"
+              required
+              email
+              autocomplete="username"
+          /></label>
+          <label
+            >{{ t.password }}<input
+              type="password"
+              name="syncPassword"
+              [(ngModel)]="syncPassword"
+              required
+              autocomplete="current-password"
+          /></label>
+          <button class="primary wide" type="submit" [disabled]="syncBusy || obSyncForm.invalid">
+            {{ syncBusy ? t.syncRunning : t.syncConnect }} <span>→</span>
+          </button>
+          <button type="button" class="text-button" (click)="finishOnboarding()">{{ u.obSkip }}</button>
+        </form>
+      </section>
+
+      <ng-container *ngIf="inApp && !obStep">
         <div
           *ngIf="summary.unavailable?.length && (active==='home' || active==='exams' || active==='homeworks')"
           class="notice"
@@ -270,46 +344,87 @@
           </button>
           <button type="button" class="text-button" (click)="updateNotice = null" aria-label="×">×</button>
         </div>
-        <section *ngIf="active==='home'" class="page">
+        <section *ngIf="active==='home'" class="page home">
           <div class="page-heading">
-            <div><h1>{{ t.home }}</h1></div>
-            <div class="date-chip">◷ &nbsp;{{ weekLabel }}</div>
+            <div>
+              <h1>{{ greeting }}</h1>
+              <p>{{ todayLabel }} · {{ u.asOf }} {{ time(nowDate.getHours() * 100 + nowDate.getMinutes()) }}</p>
+            </div>
+            <ng-container *ngTemplateOutlet="pageActions; context: { avatar: true }"></ng-container>
           </div>
+          <div class="home-grid">
+            <div class="home-main">
+              <section *ngIf="homeShown('now')" [style.order]="homeIndex('now')" class="now-card" aria-live="polite">
+                <ng-container *ngIf="currentLesson as lesson; else noNow">
+                  <div class="now-label"><i class="live-dot"></i>{{ u.now | uppercase }}</div>
+                  <h2>{{ subjectLong(lesson) }}</h2>
+                  <p class="now-meta">{{ roomTeacher(lesson) }}</p>
+                  <p class="now-time">{{ time(lesson.startTime) }}–{{ time(lesson.endTime) }}</p>
+                  <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="((progressOf(lesson) || 0) * 100) | number:'1.0-0'">
+                    <i [style.width.%]="(progressOf(lesson) || 0) * 100"></i>
+                  </div>
+                  <div class="now-foot">
+                    <strong>{{ u.minutesLeft(minutesLeftOf(lesson)) }}</strong>
+                    <span *ngIf="nextLesson as following">{{ u.next }}: {{ subjectName(following) }} · {{ time(following.startTime) }}</span>
+                  </div>
+                </ng-container>
+                <ng-template #noNow>
+                  <div class="now-label"><i class="live-dot off"></i>{{ u.now | uppercase }}</div>
+                  <h2>{{ todayLessons.length ? (nextLesson ? u.noNow : u.schoolDone) : u.noLessonsToday }}</h2>
+                  <p class="now-meta" *ngIf="nextLesson as following">{{ u.next }}: {{ subjectLong(following) }} · {{ time(following.startTime) }}</p>
+                </ng-template>
+              </section>
+              <section *ngIf="homeShown('day')" [style.order]="homeIndex('day')" class="card today-card">
+                <div class="card-head">
+                  <h2><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'calendar' }"></ng-container>{{ u.todayTitle }}</h2>
+                  <small>{{ u.hours(todayLessons.length) }}</small>
+                </div>
+                <p *ngIf="!todayLessons.length" class="muted">{{ u.noLessonsToday }}</p>
+                <button
+                  *ngFor="let lesson of todayLessons"
+                  type="button"
+                  class="today-row"
+                  [class.current]="lesson === currentLesson"
+                  [class.cancelled]="lesson.code==='cancelled'"
+                  [class.past]="isPastLesson(lesson)"
+                  [style]="tint(lesson)"
+                  (click)="navigate('timetable'); openLesson(lesson)"
+                >
+                  <time>{{ time(lesson.startTime) }}</time>
+                  <i class="stripe"></i>
+                  <span class="today-text">
+                    <strong>{{ subjectLong(lesson) }}</strong>
+                    <small>{{ roomTeacher(lesson) }}<ng-container *ngIf="kindOf(lesson) !== 'regular'"> · {{ kindLabel(lesson) }}</ng-container></small>
+                  </span>
+                </button>
+              </section>
+            </div>
+            <div class="home-side">
+              <section *ngIf="homeShown('homework')" [style.order]="homeIndex('homework')" class="card list-card">
+                <div class="card-head">
+                  <h2><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'tasks' }"></ng-container>{{ t.homeworks }}</h2>
+                  <button type="button" class="text-button" (click)="navigate('homeworks')">{{ t.viewAll }} →</button>
+                </div>
+                <p *ngIf="!summary.homeworks.length" class="muted">{{ t.noItems }}</p>
+                <div *ngFor="let item of summary.homeworks.slice(0, 4)" class="mini-row">
+                  <strong>{{ item.title || t.noTitle }}</strong>
+                  <small>{{ item.description }}</small>
+                  <time>{{ itemDate(item.date) }}</time>
+                </div>
+              </section>
+              <section *ngIf="homeShown('exams')" [style.order]="homeIndex('exams')" class="card list-card">
+                <div class="card-head">
+                  <h2><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'exam' }"></ng-container>{{ t.exams }}</h2>
+                  <button type="button" class="text-button" (click)="navigate('exams')">{{ t.viewAll }} →</button>
+                </div>
+                <p *ngIf="!summary.exams.length" class="muted">{{ t.noItems }}</p>
+                <div *ngFor="let item of summary.exams.slice(0, 4)" class="mini-row">
+                  <strong>{{ item.title || t.noTitle }}</strong>
+                  <small>{{ item.description }}</small>
+                  <time>{{ itemDate(item.date) }}</time>
+                </div>
+              </section>
 
-          <div class="stats">
-            <button
-              *ngIf="homeShown('now')"
-              [style.order]="homeIndex('now')"
-              class="stat card"
-              (click)="navigate('timetable')">
-              <span class="stat-icon blue">▦</span
-              ><span
-                ><small>{{ t.lessons }}</small
-                ><strong>{{ summary.lessons.length }}</strong></span
-              ><span class="arrow">↗</span></button
-            ><button
-              *ngIf="homeShown('exams')"
-              [style.order]="homeIndex('exams')"
-              class="stat card"
-              (click)="navigate('exams')">
-              <span class="stat-icon amber">◷</span
-              ><span
-                ><small>{{ t.exams }}</small
-                ><strong>{{ summary.exams.length }}</strong></span
-              ><span class="arrow">↗</span></button
-            ><button
-              *ngIf="homeShown('homework')"
-              [style.order]="homeIndex('homework')"
-              class="stat card"
-              (click)="navigate('homeworks')">
-              <span class="stat-icon teal">☑</span
-              ><span
-                ><small>{{ t.homeworks }}</small
-                ><strong>{{ summary.homeworks.length }}</strong></span
-              ><span class="arrow">↗</span>
-            </button>
-          </div>
-          <div class="home-cards">
             <button
               *ngIf="homeShown('absences') && absenceTotals"
               [style.order]="homeIndex('absences')"
@@ -383,41 +498,134 @@
                 {{ t.homeOpen }}
               </button>
             </section>
-          </div>
-          <div class="section-title" *ngIf="homeShown('day')">
-            <div>
-              <h2>{{ t.weekOverview }}</h2>
-              <p>{{ t.weekHint }}</p>
             </div>
-            <button class="text-button" (click)="navigate('timetable')">
-              {{ t.viewAll }} →
-            </button>
-          </div>
-          <div class="week-preview" *ngIf="homeShown('day')" [style.--days]="days.length">
-            <button
-              *ngFor="let day of days"
-              class="preview-day card"
-              (click)="navigate('timetable')"
-            >
-              <span>{{ dayName(day) }}</span
-              ><strong [class.today-number]="isToday(day)"
-                >{{ day.getDate() }}</strong
-              ><small>{{ lessonsFor(day).length }} {{ t.lessons }}</small>
-              <div class="mini-lines">
-                <i *ngFor="let lesson of lessonsFor(day).slice(0,3)"></i>
-              </div>
-            </button>
           </div>
         </section>
-        <section *ngIf="active==='timetable'" class="page">
+        <section *ngIf="active==='timetable'" class="page plan">
           <div class="page-heading">
             <div>
               <h1>{{ t.timetable }}</h1>
-              <p>{{ t.weekHint }}</p>
+              <p>{{ planSubtitle }}</p>
+            </div>
+            <div class="plan-actions">
+              <button type="button" class="icon-button" (click)="changeWeek(-1)" [disabled]="busy" [attr.aria-label]="t.previous">
+                <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'left' }"></ng-container>
+              </button>
+              <button type="button" class="today-button" (click)="goToday()" [disabled]="busy">{{ t.today }}</button>
+              <button type="button" class="icon-button" (click)="changeWeek(1)" [disabled]="busy" [attr.aria-label]="t.next">
+                <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'right' }"></ng-container>
+              </button>
+              <div class="seg" role="group">
+                <button type="button" [class.on]="preferences.defaultTimetableView !== 'day'" (click)="setAppearance('defaultTimetableView', 'week')">
+                  <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'plan' }"></ng-container><span>{{ u.weekView }}</span>
+                </button>
+                <button type="button" [class.on]="preferences.defaultTimetableView === 'day'" (click)="setAppearance('defaultTimetableView', 'day')">
+                  <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'list' }"></ng-container><span>{{ u.dayViewLabel }}</span>
+                </button>
+              </div>
+              <ng-container *ngTemplateOutlet="pageActions"></ng-container>
             </div>
           </div>
-          <ng-container *ngTemplateOutlet="weekControls"></ng-container>
-          <section *ngIf="lessonDetail as lesson" class="card lesson-detail" [attr.data-kind]="kindOf(lesson)">
+          <div class="plan-layout">
+            <div class="plan-main" [class.busy]="busy">
+              <div *ngIf="preferences.defaultTimetableView === 'day'" class="day-chips" role="group" [attr.aria-label]="t.dayView">
+                <button
+                  *ngFor="let day of days; let i = index"
+                  type="button"
+                  class="day-chip"
+                  [class.on]="i === timetableDay"
+                  [class.today]="isToday(day)"
+                  (click)="timetableDay = i"
+                >
+                  <small>{{ dayName(day) }}</small><b>{{ day.getDate() }}.{{ day.getMonth() + 1 }}.</b>
+                </button>
+              </div>
+              <ng-container *ngIf="grid as g">
+                <div *ngIf="preferences.defaultTimetableView !== 'day'" class="week" [style.--days]="timetableDays.length" [style.--rows]="g.slots.length">
+                  <div class="week-head">
+                    <span></span>
+                    <div *ngFor="let day of timetableDays" class="wh" [class.today]="isToday(day)">
+                      <small>{{ dayName(day) }}</small><b>{{ day.getDate() }}.{{ day.getMonth() + 1 }}.</b>
+                    </div>
+                  </div>
+                  <div class="week-body">
+                    <span *ngFor="let slot of g.slots; let i = index" class="slot-time" [style.grid-row]="i + 1">{{ time(slot) }}</span>
+                    <ng-container *ngFor="let column of g.columns; let d = index">
+                      <div
+                        *ngFor="let item of column"
+                        class="tile"
+                        [attr.data-kind]="kindOf(item.lesson)"
+                        [class.cancelled]="item.lesson.code==='cancelled'"
+                        [class.past]="preferences.dimPastLessons && isPastLesson(item.lesson)"
+                        [class.current]="progressOf(item.lesson) !== null"
+                        [style]="tint(item.lesson)"
+                        [style.grid-row]="item.row + ' / span ' + item.span"
+                        [style.grid-column]="d + 2"
+                      >
+                        <button type="button" class="tile-main" (click)="openLesson(item.lesson)" [attr.aria-label]="subjectLong(item.lesson) + ', ' + time(item.lesson.startTime) + '–' + time(item.lesson.endTime) + ' ' + kindLabel(item.lesson)">
+                          <b class="t-sub">{{ subjectName(item.lesson) }}</b>
+                          <span *ngIf="item.lesson.rooms.length" [class.changed]="kindOf(item.lesson)==='roomChange'">{{ item.lesson.rooms[0].name }}</span>
+                          <span *ngIf="item.lesson.teachers.length" class="t-teacher">{{ teacherLabel(item.lesson) }}</span>
+                        </button>
+                        <span *ngIf="kindOf(item.lesson) !== 'regular'" class="k-badge" [attr.data-kind]="kindOf(item.lesson)" aria-hidden="true">
+                          <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'k-' + kindOf(item.lesson) }"></ng-container>
+                        </span>
+                        <i *ngIf="progressOf(item.lesson) as p" class="now-line" [style.top.%]="p * 100"></i>
+                      </div>
+                    </ng-container>
+                    <p *ngIf="!g.slots.length" class="empty-state">{{ t.noDayLessons }}</p>
+                  </div>
+                </div>
+                <div *ngIf="preferences.defaultTimetableView === 'day'" class="day-list">
+                  <ng-container *ngIf="g.columns[0] as column">
+                    <p *ngIf="!column.length" class="empty-state">{{ t.noDayLessons }}</p>
+                    <button
+                      *ngFor="let item of column"
+                      type="button"
+                      class="day-row"
+                      [attr.data-kind]="kindOf(item.lesson)"
+                      [class.cancelled]="item.lesson.code==='cancelled'"
+                      [class.past]="preferences.dimPastLessons && isPastLesson(item.lesson)"
+                      [class.current]="progressOf(item.lesson) !== null"
+                      [style]="tint(item.lesson)"
+                      (click)="openLesson(item.lesson)"
+                    >
+                      <time>{{ time(item.lesson.startTime) }}<small>{{ time(item.lesson.endTime) }}</small></time>
+                      <i class="stripe"></i>
+                      <span class="today-text">
+                        <strong>{{ subjectLong(item.lesson) }}</strong>
+                        <small>{{ roomTeacher(item.lesson) }}</small>
+                      </span>
+                      <span *ngIf="kindOf(item.lesson) !== 'regular'" class="k-pill" [attr.data-kind]="kindOf(item.lesson)">{{ kindLabel(item.lesson) }}</span>
+                    </button>
+                  </ng-container>
+                </div>
+              </ng-container>
+            </div>
+            <aside *ngIf="flag('showLegend')" class="legend-panel" [class.open]="legendOpen" [attr.aria-label]="u.legend">
+              <button type="button" class="legend-toggle" (click)="legendOpen = !legendOpen" [attr.aria-expanded]="legendOpen">
+                <span class="legend-dots" aria-hidden="true"><i data-kind="cancelled"></i><i data-kind="substitution"></i><i data-kind="roomChange"></i><i data-kind="exam"></i><i data-kind="additional"></i></span>
+                <strong>{{ u.legend }}</strong>
+                <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'up' }"></ng-container>
+              </button>
+              <div class="legend-body">
+                <h3>{{ u.legendStatus }}</h3>
+                <ul>
+                  <li *ngFor="let kind of legendKinds"><span class="k-badge inline" [attr.data-kind]="kind"><ng-container *ngTemplateOutlet="ico; context: { $implicit: 'k-' + kind }"></ng-container></span>{{ t.lessonKinds[kind] }}</li>
+                  <li><span class="swatch current"></span>{{ u.legendNow }}</li>
+                  <li><span class="swatch past"></span>{{ u.legendPast }}</li>
+                  <li><span class="swatch line"></span>{{ u.legendNowLine }}</li>
+                </ul>
+                <h3>{{ u.legendSubjects }}</h3>
+                <div class="subject-chips">
+                  <span *ngFor="let s of weekSubjects" class="subject-chip" [style]="tintOf(s.name)"><b>{{ s.name }}</b><span class="chip-long">{{ s.longName }}</span></span>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          <div *ngIf="lessonDetail as lesson" class="dialog-scrim" (click)="lessonDetail = undefined">
+          <section class="dialog card lesson-detail" role="dialog" aria-modal="true" [attr.data-kind]="kindOf(lesson)" [style]="tint(lesson)" (click)="$event.stopPropagation()">
             <h2>
               {{ lesson.subjects[0]?.longName || lesson.subjects[0]?.name || '—' }}
               <small>{{ kindLabel(lesson) }}</small>
@@ -506,9 +714,13 @@
             <p *ngIf="workspace && lesson.subjects.length && workspace.note('L:' + lesson.date + ':' + lesson.subjects[0].name.toUpperCase() + ':' + lesson.startTime) as saved" class="muted">{{ saved }}</p>
             <p *ngIf="workspace && lesson.subjects.length && workspace.note('S:' + lesson.subjects[0].name.toUpperCase()) as savedSubject" class="muted">{{ t.subjectNote }}: {{ savedSubject }}</p>
           </section>
+          </div>
+          <div *ngIf="lessonNoteEditor as note" class="dialog-scrim" (click)="lessonNoteEditor = undefined">
           <form
-            *ngIf="lessonNoteEditor as note"
-            class="card edu-form lesson-note"
+            class="dialog card edu-form lesson-note"
+            role="dialog"
+            aria-modal="true"
+            (click)="$event.stopPropagation()"
             (ngSubmit)="saveLessonNote()"
           >
             <label
@@ -538,62 +750,7 @@
               {{ t.closeLessonNote }}
             </button>
           </form>
-          <div
-            *ngIf="preferences.defaultTimetableView === 'day'"
-            class="setting-row"
-          >
-            <label
-              >{{ t.dayView }}
-              <select [(ngModel)]="timetableDay">
-                <option *ngFor="let day of days; let i = index" [ngValue]="i">
-                  {{ dayName(day) }} {{ day.getDate() }}
-                </option>
-              </select></label
-            >
           </div>
-          <div class="timetable" [style.--days]="timetableDays.length">
-            <div *ngFor="let day of timetableDays" class="day-column">
-              <div class="day-header" [class.current]="isToday(day)">
-                <span>{{ dayName(day) }}</span
-                ><strong>{{ day.getDate() }}</strong>
-              </div>
-              <div
-                *ngFor="let lesson of lessonsFor(day)"
-                class="lesson"
-                [attr.data-kind]="kindOf(lesson)"
-                [class.cancelled]="lesson.code==='cancelled'"
-                [class.past]="preferences.dimPastLessons && isPastLesson(lesson)"
-              >
-                <span class="lesson-time"
-                  >{{ time(lesson.startTime) }} – {{ time(lesson.endTime)
-                  }}</span
-                ><button type="button" class="lesson-title" (click)="openLesson(lesson)">
-                  {{ lesson.subjects[0]?.name || '—' }}
-                </button
-                ><small *ngIf="lesson.code==='cancelled'">{{ t.cancel }}</small
-                ><small *ngIf="lesson.rooms.length"
-                  >{{ lesson.rooms[0].name }}</small
-                ><small *ngIf="lesson.teachers.length"
-                  >{{ teacherLabel(lesson) }}</small
-                ><button
-                  *ngIf="workspace && lesson.subjects.length"
-                  type="button"
-                  class="text-button"
-                  (click)="openLessonNote(lesson)"
-                >
-                  {{ t.lessonNote }}
-                </button>
-              </div>
-              <div *ngIf="!lessonsFor(day).length" class="empty-day">
-                {{ t.noDayLessons }}
-              </div>
-            </div>
-          </div>
-          <p *ngIf="flag('showLegend')" class="legend" [attr.aria-label]="t.legendTitle">
-            <span *ngFor="let kind of legendKinds" class="legend-item" [attr.data-kind]="kind"
-              >{{ t.lessonKinds[kind] }}</span
-            >
-          </p>
         </section>
         <section
           *ngIf="active==='exams'||active==='homeworks'||active==='absences'||active==='messages'"
@@ -601,13 +758,23 @@
         >
           <div class="page-heading">
             <div>
-              <h1>{{ t[active] }}</h1>
+              <h1>{{ isTaskView ? u.tasksTitle : t[active] }}</h1>
               <p>
                 {{ active==='exams' ? t.examsHint : active==='homeworks' ?
                 t.homeworksHint : active==='absences' ? t.absencesHint :
                 t.messagesHint }}
               </p>
             </div>
+            <ng-container *ngTemplateOutlet="pageActions"></ng-container>
+          </div>
+          <div *ngIf="isTaskView" class="task-tabs" role="tablist">
+            <button type="button" role="tab" [attr.aria-selected]="active==='homeworks'" [class.on]="active==='homeworks'" (click)="navigate('homeworks')">
+              {{ u.homeworksTab }}<b>{{ summary.homeworks.length }}</b>
+            </button>
+            <button type="button" role="tab" [attr.aria-selected]="active==='exams'" [class.on]="active==='exams'" (click)="navigate('exams')">
+              {{ u.examsTab }}<b>{{ summary.exams.length }}</b>
+            </button>
+            <button type="button" role="tab" (click)="navigate('planner')">{{ u.plannerTab }}</button>
           </div>
           <form
             *ngIf="active==='absences'"
@@ -790,6 +957,7 @@
               <h1>{{ t.planner }}</h1>
               <p>{{ t.plannerHint }}</p>
             </div>
+            <ng-container *ngTemplateOutlet="pageActions"></ng-container>
           </div>
           <exam-planner
             *ngIf="workspace as profile"
@@ -818,6 +986,7 @@
             <button *ngIf="eduOnly" type="button" (click)="leaveEduOnly()" [disabled]="busy">
               {{ t.eduBackToLogin }}
             </button>
+            <ng-container *ngTemplateOutlet="pageActions"></ng-container>
           </div>
           <form
             *ngIf="!eduLoaded || eduOffline"
@@ -1231,6 +1400,7 @@
               <h1>{{ t.settings }}</h1>
               <p>{{ t.preferences }}</p>
             </div>
+            <ng-container *ngTemplateOutlet="pageActions"></ng-container>
           </div>
           <div class="settings-card card">
             <div class="setting-row">
@@ -1681,4 +1851,52 @@
       </article>
     </div></ng-template
   >
+  <ng-template #pageActions let-avatar="avatar">
+    <div class="page-actions" *ngIf="!eduOnly">
+      <button class="icon-button" type="button" (click)="openSearch()" [attr.aria-label]="t.searchOpen" [title]="t.searchOpen">
+        <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'search' }"></ng-container>
+      </button>
+      <button
+        *ngIf="connected && active!=='settings' && active!=='eduvidual'"
+        class="icon-button refresh"
+        type="button"
+        [disabled]="busy"
+        (click)="refresh()"
+        [attr.aria-label]="t.refresh"
+        [title]="t.refresh"
+      >
+        <ng-container *ngTemplateOutlet="ico; context: { $implicit: 'refresh' }"></ng-container>
+      </button>
+      <button *ngIf="avatar" class="avatar button-avatar" type="button" (click)="navigate('settings')" [attr.aria-label]="t.settings" [title]="accountName">
+        {{ initialsOf(accountName) }}
+      </button>
+    </div>
+  </ng-template>
+  <ng-template #ico let-n>
+    <svg class="ico" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" [ngSwitch]="n">
+      <ng-container *ngSwitchCase="'home'"><rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/></ng-container>
+      <ng-container *ngSwitchCase="'plan'"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M8 4v16M12 4v16M16 4v16"/></ng-container>
+      <ng-container *ngSwitchCase="'tasks'"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h6"/></ng-container>
+      <ng-container *ngSwitchCase="'exam'"><path d="M6 3h9l4 4v14H6z"/><path d="M9 14l2 2 4-4"/></ng-container>
+      <ng-container *ngSwitchCase="'grades'"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></ng-container>
+      <ng-container *ngSwitchCase="'absences'"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18M10 13.5l4 4M14 13.5l-4 4"/></ng-container>
+      <ng-container *ngSwitchCase="'mail'"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 7l9 6 9-6"/></ng-container>
+      <ng-container *ngSwitchCase="'book'"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/></ng-container>
+      <ng-container *ngSwitchCase="'gear'"><circle cx="12" cy="12" r="3"/><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.2a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.2a2 2 0 0 1 1 1.7V20a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.2a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.2a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/></ng-container>
+      <ng-container *ngSwitchCase="'search'"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></ng-container>
+      <ng-container *ngSwitchCase="'refresh'"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></ng-container>
+      <ng-container *ngSwitchCase="'menu'"><path d="M4 7h16M4 12h16M4 17h16"/></ng-container>
+      <ng-container *ngSwitchCase="'left'"><path d="M15 5l-7 7 7 7"/></ng-container>
+      <ng-container *ngSwitchCase="'right'"><path d="M9 5l7 7-7 7"/></ng-container>
+      <ng-container *ngSwitchCase="'up'"><path d="M6 15l6-6 6 6"/></ng-container>
+      <ng-container *ngSwitchCase="'list'"><path d="M4 7h16M4 12h16M4 17h16"/></ng-container>
+      <ng-container *ngSwitchCase="'calendar'"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/></ng-container>
+      <ng-container *ngSwitchCase="'k-cancelled'"><circle cx="12" cy="12" r="8"/><path d="M6.3 6.3l11.4 11.4"/></ng-container>
+      <ng-container *ngSwitchCase="'k-substitution'"><path d="M7 8h12l-3-3M17 16H5l3 3"/></ng-container>
+      <ng-container *ngSwitchCase="'k-roomChange'"><path d="M12 21s-6-5.6-6-10a6 6 0 0 1 12 0c0 4.4-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></ng-container>
+      <ng-container *ngSwitchCase="'k-exam'"><path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5L12 16.3 7 19l1.1-5.5L4 9.7 9.6 9z"/></ng-container>
+      <ng-container *ngSwitchCase="'k-additional'"><path d="M12 5v14M5 12h14"/></ng-container>
+      <ng-container *ngSwitchCase="'k-special'"><path d="M12 5v14M5 12h14"/></ng-container>
+    </svg>
+  </ng-template>
 </div>

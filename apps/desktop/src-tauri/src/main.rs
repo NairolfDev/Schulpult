@@ -445,6 +445,17 @@ async fn report_absence(
             _ => "report_failed".into(),
         })
 }
+/// Public WebUntis school search (the service the official apps use).
+#[tauri::command]
+async fn search_schools(query: String) -> Result<Value, String> {
+    webuntis::search_schools(
+        &webuntis::HttpTransport::default(),
+        "https://mobile.webuntis.com/ms/schoolquery2",
+        &query,
+    )
+    .await
+    .map_err(safe_error)
+}
 #[tauri::command]
 async fn messages(state: tauri::State<'_, SchoolState>) -> Result<Vec<Value>, String> {
     let mut guard = state.untis.lock().await;
@@ -1695,6 +1706,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            search_schools,
             connect,
             connect_saved,
             profile_id,

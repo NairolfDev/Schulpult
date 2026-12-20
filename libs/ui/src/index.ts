@@ -9,3 +9,4 @@ export * from "./edu-files";
 export * from "./update-check";
 export * from "./shortcuts";
 export { lessonRange } from "./lesson-info";
+export { parseSchools } from "./shell-model";

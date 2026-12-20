@@ -148,7 +148,17 @@ export interface LessonInfo {
   attachments: { name: string; url: string }[];
 }
 
+/** One result of the public WebUntis school search. */
+export interface SchoolHit {
+  server: string;
+  loginName: string;
+  displayName: string;
+  address: string;
+}
+
 export interface SchoolGateway {
+  /** Public WebUntis school search; missing where the platform cannot reach it. */
+  searchSchools?(query: string): Promise<SchoolHit[]>;
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
   connectSaved?(): Promise<boolean>;
   profileId(): Promise<string | null>;
