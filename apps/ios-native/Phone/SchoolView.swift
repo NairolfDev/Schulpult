@@ -26,6 +26,7 @@ struct SchoolView: View {
     @AppStorage("themeMode") private var themeMode = "system"
     @AppStorage("accentColor") private var accentColor = "blue"
     @AppStorage("compactDensity") private var compactDensity = false
+    @AppStorage("amoledDark") private var amoledDark = false
     @AppStorage("mergeDoubleLessons") private var mergeDoubleLessons = true
     @AppStorage("preferLongTeacherNames") private var longTeacherNames = false
     @AppStorage("dimPastLessons") private var dimPastLessons = true
@@ -47,8 +48,13 @@ struct SchoolView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var lessons: [SchoolLesson] = []
-    @State private var notesLesson: SchoolLesson?
-    @State private var tab = 5
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var dest = AppDest.home
+    @State private var loginStep = 0
+    @State private var setupStep: Int?
+    @State private var taskSegment = 0
+    @State private var unread = 0
+    @State private var subjectNames: [String: String] = [:]
     @State private var showSearch = false
     @State private var showFilter = false
     @State private var cachedAt: Date?
@@ -107,7 +113,7 @@ struct SchoolView: View {
 
     var body: some View {
         Group {
-            if signedIn { mainView } else { loginView }
+            if signedIn && setupStep == nil { mainView } else if signedIn { setupView } else { loginView }
         }
         .task {
             guard !restored else { return }
@@ -132,184 +138,182 @@ struct SchoolView: View {
     }
 
     private var loginView: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Label("Schulpult", systemImage: "graduationcap.fill")
-                        .font(.largeTitle.bold()).foregroundStyle(ink)
-                }
-                Section {
-                    Picker(tr("Anmeldung", "Sign-in method"), selection: $useQR) {
-                        Text(tr("Passwort", "Password")).tag(false)
-                        Text(tr("QR-Link", "QR link")).tag(true)
-                    }.pickerStyle(.segmented)
-                    if useQR {
-                        SecureField(tr("QR-Link einfügen", "Paste QR link"), text: $qrLink)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button { showQRScanner = true } label: {
-                            Label(tr("QR-Code scannen", "Scan QR code"), systemImage: "qrcode.viewfinder")
-                        }
-                        Text(tr("Füge den Link aus dem WebUntis-QR-Code ein.", "Paste the link from the WebUntis QR code."))
-                            .font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        TextField(tr("Server (z. B. server.webuntis.com)", "Server (e.g. server.webuntis.com)"), text: $server)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                        TextField(tr("Schule", "School"), text: $school).autocorrectionDisabled()
-                        TextField(tr("Benutzername", "Username"), text: $username)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        SecureField(tr("Passwort", "Password"), text: $password)
-                    }
-                    Toggle(tr("Anmeldung sicher merken", "Remember sign-in securely"), isOn: $remember)
-                } header: {
-                    Text(tr("Bei WebUntis anmelden", "Sign in to WebUntis"))
-                } footer: {
-                    Text(tr("Wenn aktiviert, werden deine Zugangsdaten im Schlüsselbund gespeichert.", "When enabled, your credentials are stored in the keychain."))
-                }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
-                Section {
-                    Button { Task { await signIn() } } label: {
-                        HStack { Spacer(); if busy { ProgressView() }; Text(tr("Anmelden", "Sign in")).bold(); Spacer() }
-                    }.disabled(busy || (useQR ? qrLink.isEmpty : (server.isEmpty || school.isEmpty || username.isEmpty || password.isEmpty)))
-                }
-                languagePicker
-                languageSyncSection
+        let languageBinding = Binding(get: { language }, set: { value in
+            language = value
+            if syncConnected { Task { await syncLanguage() } }
+        })
+        return Group {
+            switch loginStep {
+            case 0:
+                WelcomeStep(language: resolvedLanguage, languageSetting: languageBinding, canCancel: addingProfile && registry.active != nil,
+                            onStart: { loginStep = 1 }, onCancel: { Task { await cancelAddingProfile() } })
+            case 1:
+                SchoolSearchStep(language: resolvedLanguage, server: $server, school: $school, useQR: $useQR,
+                                 onPick: { loginStep = 2 }, onBack: { loginStep = 0 })
+            default:
+                CredentialsStep(language: resolvedLanguage, server: server, school: school, username: $username, password: $password, qrLink: $qrLink,
+                                useQR: $useQR, remember: $remember, busy: busy, error: error, onScan: { showQRScanner = true },
+                                onSignIn: { Task { await signIn() } }, onBack: { loginStep = 1; error = nil })
             }
-            .navigationTitle(tr("Willkommen", "Welcome"))
-            .toolbar {
-                if addingProfile && registry.active != nil {
-                    ToolbarItem(placement: .cancellationAction) { Button(tr("Abbrechen", "Cancel")) { Task { await cancelAddingProfile() } } }
-                }
-            }
-            .sheet(isPresented: $showQRScanner) {
-                QRScannerView(language: resolvedLanguage) { qrLink = $0 }
+        }
+        .sheet(isPresented: $showQRScanner) {
+            QRScannerView(language: resolvedLanguage) { qrLink = $0 }
+        }
+    }
+
+    /// Schritte nach der ersten Anmeldung: Eduvidual und Schulpult-Konto (beide optional), dann fertig.
+    private var setupView: some View {
+        Group {
+            switch setupStep ?? 3 {
+            case 3:
+                EduvidualStep(language: resolvedLanguage, username: $courseUsername, password: $coursePassword, remember: $rememberEduvidual,
+                              busy: busy, error: courseError, onConnect: {
+                    Task { await loadCourses(); if courseError == nil, coursesLoaded { setupStep = 4 } }
+                }, onSkip: { courseError = nil; setupStep = 4 })
+            case 4:
+                AccountStep(language: resolvedLanguage, email: $syncEmail, password: $syncPassword, busy: syncBusy, failed: syncStatus == .signInFailed,
+                            onConnect: { Task { await connectLanguageSync(); if syncConnected { setupStep = 5 } } }, onSkip: { setupStep = 5 })
+            default:
+                DoneStep(language: resolvedLanguage) { setupStep = nil }
             }
         }
     }
 
-    /// Reiter in der Leiste; der Start-Tab steht vorn und landet auf dem iPhone nicht unter „Mehr“.
+    /// Breit (iPad, Mac): Seitenleiste. Schmal: untere Leiste mit Start, Plan, Aufgaben, Noten, Mehr.
+    private var wide: Bool { sizeClass == .regular }
+
     private var mainView: some View {
-        TabView(selection: $tab) {
-            ForEach(StartTab.order(first: StartTab.tag(for: startTab)), id: \.self) { index in
-                tabContent(index).tag(index)
-            }
+        Group {
+            if wide { splitView } else { phoneTabs }
+        }
+        .task(id: connected) {
+            guard connected else { return }
+            subjectNames = await client.untisSubjectNames()
+            if let inbox = try? await client.untisMessages() { unread = inbox.filter { !$0.isRead }.count }
         }
         .onAppear {
             guard !startTabApplied else { return }
             startTabApplied = true
-            tab = StartTab.tag(for: startTab)
-        }
-    }
-
-    @ViewBuilder private func tabContent(_ index: Int) -> some View {
-        switch index {
-        case 5:
-            NavigationStack {
-                HomeView(input: homeInput, client: client, language: resolvedLanguage, server: server, schoolName: school, username: username,
-                         keepOffline: remember) { tab = $0 }
-            }.tabItem { Label(tr("Start", "Home"), systemImage: "house") }
-        case 0:
-            NavigationStack { timetableView }
-                .tabItem { Label(tr("Stundenplan", "Timetable"), systemImage: "calendar") }
-        case 1:
-            NavigationStack { coursesView }
-                .tabItem { Label(tr("Kurse", "Courses"), systemImage: "books.vertical") }
-        case 2:
-            NavigationStack { UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember) { Task { await syncLanguage(); await refreshPlannerReminders() } } }
-                .tabItem { Label("WebUntis", systemImage: "list.bullet.rectangle") }
-        case 3:
-            NavigationStack {
-                PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
-                            profileRevision: profileSyncRevision, lessons: lessons + reminderLessons + promptLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
-            }.tabItem { Label(tr("Planer", "Planner"), systemImage: "checklist") }
-        default:
-            NavigationStack { settingsView }
-                .tabItem { Label(tr("Einstellungen", "Settings"), systemImage: "gearshape") }
-        }
-    }
-
-    private var timetableView: some View {
-        List {
-            Section {
-                HStack {
-                    Button { moveWeek(-1) } label: { Image(systemName: "chevron.left") }
-                        .accessibilityLabel(tr("Vorherige Woche", "Previous week"))
-                    Spacer()
-                    Button(weekLabel) { week = Self.startOfWeek(Date()); Task { await loadWeek() } }
-                        .font(.headline).foregroundStyle(ink)
-                    Spacer()
-                    Button { moveWeek(1) } label: { Image(systemName: "chevron.right") }
-                        .accessibilityLabel(tr("Nächste Woche", "Next week"))
-                }.buttonStyle(.plain).disabled(busy)
-            }
-            if let cachedAt {
-                Section {
-                    Label(tr("Gespeicherter Stand", "Saved snapshot") + " · " + cachedAt.formatted(date: .abbreviated, time: .shortened), systemImage: "externaldrive")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            if busy { Section { ProgressView(tr("Wird geladen …", "Loading…")) } }
-            if let error { Section { Text(error).foregroundStyle(.red) } }
-            if !busy && lessons.isEmpty && error == nil {
-                Section { ContentUnavailableView(tr("Keine Stunden", "No lessons"), systemImage: "calendar", description: Text(tr("Für diese Woche sind keine Stunden vorhanden.", "There are no lessons for this week."))) }
-            }
-            ForEach(groupedDates, id: \.self) { date in
-                Section(dayLabel(date)) {
-                    ForEach(shownLessons.filter { $0.date == date }, id: \.id) { lesson in
-                        Button { notesLesson = lesson } label: {
-                        HStack(alignment: .top, spacing: 14) {
-                            VStack(alignment: .leading) {
-                                if timeAxisMode == "periods", let period = DisplayOptions.periodLabel(lesson, grid: timeGrid) {
-                                    Text(period).bold()
-                                    Text(tr("Std.", "Period")).foregroundStyle(.secondary)
-                                } else {
-                                    Text(timeLabel(lesson.startTime)).bold()
-                                    Text(timeLabel(lesson.endTime)).foregroundStyle(.secondary)
-                                }
-                            }.font(.subheadline.monospacedDigit()).frame(width: 52, alignment: .leading)
-                            RoundedRectangle(cornerRadius: 2).fill(statusColor(lesson.code)).frame(width: 4)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(lesson.subject.isEmpty ? tr("Unterricht", "Lesson") : lesson.subject).font(.headline)
-                                let details = [lesson.room, DisplayOptions.teacher(lesson, long: longTeacherNames)].filter { !$0.isEmpty }.joined(separator: " · ")
-                                if !details.isEmpty { Text(details).font(.subheadline).foregroundStyle(.secondary) }
-                                if lesson.code == "cancelled" {
-                                    Text(tr("Entfallen", "Cancelled")).font(.caption).foregroundStyle(statusColor(lesson.code))
-                                } else if lesson.code == "irregular" {
-                                    Text(tr("Geändert", "Changed")).font(.caption).foregroundStyle(statusColor(lesson.code))
-                                }
-                            }
-                        }.padding(.vertical, compactDensity ? 0 : 3).contentShape(Rectangle()) }.buttonStyle(.plain)
-                        .opacity(dimPastLessons && isPast(lesson) ? 0.5 : 1)
-                        .accessibilityHint(tr("Notizen zur Stunde öffnen", "Open lesson notes"))
-                    }
-                }
-            }
-            if showLegend && !lessons.isEmpty {
-                Section(tr("Legende", "Legend")) {
-                    HStack(spacing: 16) {
-                        legendItem(nil, tr("Normal", "Regular"))
-                        legendItem("irregular", tr("Geändert", "Changed"))
-                        legendItem("cancelled", tr("Entfallen", "Cancelled"))
-                    }.font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .task(id: "\(timeAxisMode)-\(connected)") {
-            if timeAxisMode == "periods", connected, timeGrid.isEmpty { timeGrid = await client.untisSchoolCalendar().grid }
-        }
-        .navigationTitle(tr("Stundenplan", "Timetable"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Suche", "Search")) }
-            ToolbarItem(placement: .secondaryAction) { Button { showFilter = true } label: { Label(tr("Suche & Räume", "Search & rooms"), systemImage: "person.2.crop.square.stack") } }
+            dest = AppDest(startTab: startTab)
         }
         .sheet(isPresented: $showFilter) { FilterView(client: client, language: resolvedLanguage) }
         .sheet(isPresented: $showSearch) {
             GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage, exams: reminderExams,
-                             homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope, client: client, keepOffline: remember) { tab = $0 }
+                             homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope, client: client, keepOffline: remember) { dest = AppDest(tag: $0) }
         }
-        .sheet(item: $notesLesson) { lesson in
+    }
+
+    private var phoneTabs: some View {
+        TabView(selection: Binding(get: { dest.phoneTab }, set: { dest = $0 })) {
+            NavigationStack { destinationView(.home) }
+                .tabItem { Label(AppDest.home.title(resolvedLanguage), systemImage: AppDest.home.symbol) }.tag(AppDest.home)
+            NavigationStack { destinationView(.plan) }
+                .tabItem { Label(AppDest.plan.title(resolvedLanguage), systemImage: AppDest.plan.symbol) }.tag(AppDest.plan)
+            NavigationStack { destinationView(.tasks) }
+                .tabItem { Label(AppDest.tasks.title(resolvedLanguage), systemImage: AppDest.tasks.symbol) }.tag(AppDest.tasks)
+            NavigationStack { destinationView(.grades) }
+                .tabItem { Label(AppDest.grades.title(resolvedLanguage), systemImage: AppDest.grades.symbol) }.tag(AppDest.grades)
+            MoreTab(target: $dest, language: resolvedLanguage, username: username, school: school, unread: unread) { destinationView($0) }
+                .tabItem { Label(AppDest.more.title(resolvedLanguage), systemImage: AppDest.more.symbol) }.badge(unread).tag(AppDest.more)
+        }
+    }
+
+    private var splitView: some View {
+        NavigationSplitView {
+            SidebarView(selection: Binding(get: { dest == .more ? .home : dest }, set: { dest = $0 }), language: resolvedLanguage,
+                        username: username, unread: unread) { showSearch = true }
+                .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
+                .toolbar(.hidden, for: .navigationBar)
+        } detail: {
+            Group {
+                if dest == .filter {
+                    FilterView(client: client, language: resolvedLanguage, embedded: true)
+                } else {
+                    NavigationStack { destinationView(dest == .more ? .home : dest) }
+                }
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+
+    @ViewBuilder private func destinationView(_ item: AppDest) -> some View {
+        switch item {
+        case .home, .more:
+            HomeView(input: homeInput, client: client, language: resolvedLanguage, server: server, schoolName: school, username: username,
+                     keepOffline: remember, openTab: { dest = AppDest(tag: $0) }, names: subjectNames, wide: wide,
+                     onSearch: { showSearch = true }, onRefresh: { Task { if !busy { await loadWeek() } } }, onProfile: { dest = .settings })
+        case .plan:
+            timetableView
+        case .tasks:
+            TasksScreen(language: resolvedLanguage, counts: taskCounts, segment: $taskSegment) { segment in
+                switch segment {
+                case 0:
+                    UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember,
+                                     profileChanged: { Task { await syncLanguage(); await refreshPlannerReminders() } }, fixed: .homeworks)
+                case 1:
+                    UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember,
+                                     profileChanged: { Task { await syncLanguage(); await refreshPlannerReminders() } }, fixed: .exams)
+                default:
+                    plannerView
+                }
+            }
+        case .grades:
+            GradeBookView(server: server, school: school, username: username, language: resolvedLanguage, profileRevision: profileSyncRevision,
+                          lessons: lessons + reminderLessons + promptLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
+        case .absences:
+            UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember,
+                             profileChanged: { Task { await syncLanguage(); await refreshPlannerReminders() } }, fixed: .absences)
+        case .filter:
+            FilterView(client: client, language: resolvedLanguage)
+        case .planner:
+            plannerView
+        case .messages:
+            UntisMessagesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember)
+        case .courses:
+            coursesView
+        case .settings:
+            settingsView
+        }
+    }
+
+    private var plannerView: some View {
+        PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
+                    profileRevision: profileSyncRevision, lessons: lessons + reminderLessons + promptLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
+    }
+
+    /// Zähler der Aufgaben-Reiter: offene Hausübungen, kommende Prüfungen, offene Planer-Aufgaben.
+    private var taskCounts: [Int] {
+        let today = Self.dateNumber(Date())
+        let planner = (try? PlannerStore().load(server: server, school: school, username: username)) ?? PlannerData()
+        let open = reminderHomework.filter { !$0.completed && !planner.homeworkDone.contains($0.rawID) && $0.date >= today }.count
+        return [open, reminderExams.filter { $0.date >= today }.count, planner.todos.filter { !$0.done }.count]
+    }
+
+    private func sameSubject(_ a: String, _ b: String) -> Bool {
+        !a.isEmpty && !b.isEmpty && (a.caseInsensitiveCompare(b) == .orderedSame || subjectNames[b]?.caseInsensitiveCompare(a) == .orderedSame)
+    }
+
+    private func lessonBadge(_ lesson: SchoolLesson) -> LessonBadge? {
+        let exam = reminderExams.contains { item in
+            item.date == lesson.date && sameSubject(item.subject, lesson.subject)
+                && (item.startTime == 0 || (item.startTime < lesson.endTime && (item.endTime == 0 || item.endTime > lesson.startTime)))
+        }
+        let homework = reminderHomework.contains { !$0.completed && $0.date == lesson.date && sameSubject($0.subject, lesson.subject) }
+        return LessonBadge.badge(for: lesson, exam: exam, homework: homework)
+    }
+
+    private var timetableView: some View {
+        let context = TimetableContext(language: resolvedLanguage, longTeacher: longTeacherNames, dimPast: dimPastLessons, periods: timeAxisMode == "periods",
+                                       grid: timeGrid, names: subjectNames) { lessonBadge($0) }
+        return TimetableScreen(lessons: shownLessons, week: week, context: context, wide: wide, showLegend: showLegend, busy: busy, error: error, cachedAt: cachedAt,
+                               onMove: { moveWeek($0) }, onToday: { week = Self.startOfWeek(Date()); Task { await loadWeek() } },
+                               onSearch: { showSearch = true }, onFilter: { showFilter = true }, onRefresh: { Task { if !busy { await loadWeek() } } }) { lesson in
             LessonNotesView(lesson: lesson, server: server, school: school, username: username, language: resolvedLanguage) { Task { await syncLanguage() } }
         }
-        .refreshable { if !busy { await loadWeek() } }
+        .task(id: "\(timeAxisMode)-\(connected)") {
+            if timeAxisMode == "periods", connected, timeGrid.isEmpty { timeGrid = await client.untisSchoolCalendar().grid }
+        }
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private var coursesView: some View {
@@ -428,6 +432,7 @@ struct SchoolView: View {
                     Text("Pink").tag("pink")
                     Text(tr("System", "System")).tag("system")
                 }
+                Toggle(tr("AMOLED-Schwarz im Dunkelmodus", "AMOLED black in dark mode"), isOn: $amoledDark)
                 Toggle(tr("Kompakte Dichte", "Compact density"), isOn: $compactDensity)
                 Toggle(tr("Haptisches Feedback", "Haptic feedback"), isOn: $haptics)
             }
@@ -710,6 +715,7 @@ struct SchoolView: View {
             registryStore.save(registry)
             addingProfile = false
             connected = true
+            setupStep = 3
             signedIn = true
             profileSyncGeneration = UUID()
             PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
@@ -734,7 +740,7 @@ struct SchoolView: View {
         await client.signOut()
         connected = false; cachedAt = nil
         WatchPublisher.shared.clear(language: resolvedLanguage)
-        signedIn = false; password = ""
+        signedIn = false; password = ""; loginStep = 0; setupStep = nil; dest = .home
         lessons = []; timeGrid = []; error = nil
         resetEduvidualView()
     }

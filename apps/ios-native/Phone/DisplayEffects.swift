@@ -28,11 +28,12 @@ struct DisplayEffectsModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     func body(content: Content) -> some View {
-        let amoled = DisplayOptions.usesAmoled(setting: amoledDark, dark: colorScheme == .dark)
+        let _ = amoledDark // neu zeichnen, wenn AMOLED wechselt (Theme liest den Schalter)
         let still = DisplayOptions.motionReduced(setting: reduceMotion, system: systemReduceMotion)
+        // Schulpult-Fläche (hell/dunkel/AMOLED) hinter allen Listen; AMOLED steckt im Farbwert `Theme.canvas`.
         content
-            .scrollContentBackground(amoled ? .hidden : .automatic)
-            .background { if amoled { Color.black.ignoresSafeArea() } }
+            .scrollContentBackground(.hidden)
+            .background { Theme.canvas.ignoresSafeArea() }
             .transaction { if still { $0.animation = nil } }
     }
 }

@@ -11,6 +11,12 @@ struct HomeView: View {
     var keepOffline = false
     /// Wechselt zum Reiter, der zur Karte gehört.
     var openTab: (Int) -> Void = { _ in }
+    var names: [String: String] = [:]
+    var wide = false
+    var onSearch: () -> Void = {}
+    var onRefresh: () -> Void = {}
+    var onProfile: () -> Void = {}
+    @AppStorage("mergeDoubleLessons") private var mergeDouble = true
     @AppStorage("homeCardOrder") private var orderText = ""
     @AppStorage("homeHiddenCards") private var hiddenText = ""
     @State private var school = SchoolCalendar()
@@ -34,42 +40,170 @@ struct HomeView: View {
         return cards.map { ($0, HomeContent.lines($0, data, now: now, language: language)) }.filter { !$0.1.isEmpty }
     }
 
+    private var firstName: String {
+        let part = username.split(whereSeparator: { ".- _@".contains($0) }).first.map(String.init) ?? ""
+        return part.isEmpty ? "" : part.prefix(1).uppercased() + part.dropFirst()
+    }
+
+    private func greeting(_ now: Date) -> String {
+        let hour = Calendar.current.component(.hour, from: now)
+        let base = hour < 11 ? tr("Guten Morgen", "Good morning") : (hour < 18 ? tr("Guten Tag", "Hello") : tr("Guten Abend", "Good evening"))
+        return firstName.isEmpty ? base : "\(base), \(firstName)"
+    }
+
+    private var context: TimetableContext {
+        TimetableContext(language: language, longTeacher: false, dimPast: true, periods: false, grid: school.grid, names: names) { _ in nil }
+    }
+
     var body: some View {
-        List {
-            if shown.isEmpty {
-                Text(cards.isEmpty ? tr("Alle Startkarten sind ausgeblendet.", "All home cards are hidden.")
-                                   : tr("Gerade gibt es nichts anzuzeigen.", "There is nothing to show right now."))
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(shown, id: \.0.id) { card, lines in
-                Section {
-                    if card == .messages {
-                        NavigationLink {
-                            UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username, keepOffline: keepOffline)
-                        } label: { rows(lines) }
-                    } else if let tab = Self.tab(for: card) {
-                        Button { openTab(tab) } label: { rows(lines) }.buttonStyle(.plain)
-                    } else { rows(lines) }
-                } header: { Label(card.title(language), systemImage: card.symbol) }
-            }
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            content(now: timeline.date)
         }
-        .navigationTitle(tr("Start", "Home"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                NavigationLink { HomeCardsEditor(language: language) } label: { Image(systemName: "slider.horizontal.3") }
-                    .accessibilityLabel(tr("Startkarten anpassen", "Customize home cards"))
-            }
-        }
+        .canvasBackground()
+        .toolbar(.hidden, for: .navigationBar)
         .task { await loadExtras() }
         .refreshable { await loadExtras() }
     }
 
-    private func rows(_ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                Text(line).font(index == 0 ? .headline : .subheadline).foregroundStyle(index == 0 ? .primary : .secondary)
+    private func content(now: Date) -> some View {
+        let dateText = now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: language == "en" ? "en" : "de")))
+        let stand = now.formatted(date: .omitted, time: .shortened)
+        let leftCards = shown.filter { $0.0 == .now || $0.0 == .day }
+        let rightCards = shown.filter { $0.0 != .now && $0.0 != .day }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ScreenHeader(title: greeting(now), subtitle: "\(dateText) · \(tr("Stand", "Updated")) \(stand)") {
+                    HStack(spacing: 0) {
+                        IconButton(symbol: "magnifyingglass", label: tr("Suche", "Search"), action: onSearch)
+                        IconButton(symbol: "arrow.clockwise", label: tr("Aktualisieren", "Refresh")) { Task { await loadExtras(); onRefresh() } }
+                        Button(action: onProfile) { AvatarCircle(name: username) }.buttonStyle(.plain).accessibilityLabel(tr("Profil", "Profile"))
+                    }
+                }
+                if shown.isEmpty {
+                    Text(cards.isEmpty ? tr("Alle Startkarten sind ausgeblendet.", "All home cards are hidden.")
+                                       : tr("Gerade gibt es nichts anzuzeigen.", "There is nothing to show right now."))
+                        .foregroundStyle(Theme.textSecondary).schulpultCard()
+                }
+                if wide {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(spacing: 16) { ForEach(leftCards, id: \.0.id) { card($0.0, $0.1, now: now) } }
+                        VStack(spacing: 16) { ForEach(rightCards, id: \.0.id) { card($0.0, $0.1, now: now) } }
+                    }
+                } else {
+                    ForEach(shown, id: \.0.id) { card($0.0, $0.1, now: now) }
+                }
+                NavigationLink { HomeCardsEditor(language: language) } label: {
+                    Label(tr("Startkarten anpassen", "Customize home cards"), systemImage: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blue).frame(maxWidth: .infinity)
+                }.padding(.vertical, 8)
             }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.pagePadding).padding(.vertical, 12)
+            .frame(maxWidth: wide ? 1100 : .infinity)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder private func card(_ card: HomeCard, _ lines: [String], now: Date) -> some View {
+        switch card {
+        case .now: nowCard(now: now, lines: lines)
+        case .day: dayCard(now: now)
+        default: infoCard(card, lines)
+        }
+    }
+
+    private var todaysLessons: [SchoolLesson] {
+        let today = TimetableClock.dayNumber(Date())
+        var seen = Set<String>()
+        let own = input.lessons.filter { $0.date == today && seen.insert("\($0.id)-\($0.startTime)").inserted }
+        return DisplayOptions.merge(own, enabled: mergeDouble)
+    }
+
+    @ViewBuilder private func nowCard(now: Date, lines: [String]) -> some View {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let clock = (parts.hour ?? 0) * 100 + (parts.minute ?? 0)
+        let held = todaysLessons.filter { $0.code != "cancelled" }
+        let current = held.first { $0.startTime <= clock && clock < $0.endTime }
+        let next = held.first { $0.startTime > clock }
+        if let lesson = current ?? next {
+            let isNow = current != nil
+            let startMinutes = TimetableClock.minutes(lesson.startTime), endMinutes = TimetableClock.minutes(lesson.endTime)
+            let nowMinutes = TimetableClock.minutes(clock)
+            let progress = isNow ? min(max(Double(nowMinutes - startMinutes) / Double(max(endMinutes - startMinutes, 1)), 0), 1) : 0
+            let following: SchoolLesson? = isNow ? held.first(where: { $0.startTime >= lesson.endTime }) : nil
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Circle().fill(Theme.success).frame(width: 10, height: 10)
+                    Text(isNow ? tr("JETZT", "NOW") : tr("ALS NÄCHSTES", "UP NEXT")).font(.subheadline.weight(.bold)).tracking(1.5)
+                }
+                Text(context.longName(lesson)).font(.system(size: 28, weight: .bold)).lineLimit(3).minimumScaleFactor(0.7)
+                let details = context.details(lesson)
+                if !details.isEmpty { Text(details).font(.title3).opacity(0.85) }
+                Text("\(Theme.clock(lesson.startTime))–\(Theme.clock(lesson.endTime))").font(.headline.monospacedDigit()).opacity(0.85)
+                if isNow {
+                    ProgressView(value: progress).tint(.white).background(Capsule().fill(Color.white.opacity(0.25))).scaleEffect(x: 1, y: 1.6)
+                        .padding(.vertical, 6)
+                }
+                HStack {
+                    Text(isNow ? tr("noch \(max(endMinutes - nowMinutes, 0)) min", "\(max(endMinutes - nowMinutes, 0)) min left")
+                               : tr("in \(max(startMinutes - nowMinutes, 0)) min", "in \(max(startMinutes - nowMinutes, 0)) min")).font(.headline)
+                    Spacer()
+                    if let following {
+                        Text(tr("Danach: ", "Then: ") + [following.subject, following.room].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline).opacity(0.85).lineLimit(1)
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(22)
+            .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Theme.nowGradient))
+            .accessibilityElement(children: .combine)
+        } else {
+            infoCard(.now, lines)
+        }
+    }
+
+    private func dayCard(now: Date) -> some View {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let clock = (parts.hour ?? 0) * 100 + (parts.minute ?? 0)
+        let lessons = todaysLessons
+        return Button { openTab(0) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label(tr("Heute", "Today"), systemImage: "calendar").font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    Text(tr("\(lessons.count) Stunden", "\(lessons.count) lessons")).font(.subheadline).foregroundStyle(Theme.textTertiary)
+                }.padding(.bottom, 4)
+                ForEach(lessons, id: \.id) { lesson in
+                    LessonRow(lesson: lesson, context: context, current: lesson.startTime <= clock && clock < lesson.endTime,
+                              past: lesson.endTime <= clock, plain: true)
+                }
+            }.schulpultCard()
+        }.buttonStyle(.plain)
+    }
+
+    private func infoCard(_ card: HomeCard, _ lines: [String]) -> some View {
+        let content = VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                IconTile(symbol: card.symbol)
+                Text(card.title(language)).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                Spacer()
+                if card == .messages || Self.tab(for: card) != nil { Image(systemName: "chevron.right").foregroundStyle(Theme.textTertiary) }
+            }
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                Text(line).font(index == 0 ? .headline : .subheadline).foregroundStyle(index == 0 ? Theme.textPrimary : Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.schulpultCard()
+        return Group {
+            if card == .messages {
+                NavigationLink {
+                    UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username, keepOffline: keepOffline)
+                } label: { content }.buttonStyle(.plain)
+            } else if let tab = Self.tab(for: card) {
+                Button { openTab(tab) } label: { content }.buttonStyle(.plain)
+            } else { content }
+        }
     }
 
     /// 0 Stundenplan, 1 Kurse, 2 WebUntis.
@@ -77,7 +211,8 @@ struct HomeView: View {
         switch card {
         case .now, .day, .changes: return 0
         case .eduvidual: return 1
-        case .absences, .exams, .homework: return 2
+        case .absences: return 9
+        case .exams, .homework: return 6
         case .holidays, .news, .messages: return nil
         }
     }

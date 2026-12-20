@@ -1,23 +1,29 @@
 import SwiftUI
 
 enum Palette {
-    static let surface = Color.white.opacity(0.08)
-    static let surfaceHigh = Color.white.opacity(0.14)
-    static let accent = Color(red: 37 / 255, green: 99 / 255, blue: 235 / 255)
-    static let teal = Color(red: 13 / 255, green: 148 / 255, blue: 136 / 255)
-    static let deepBlue = Color(red: 29 / 255, green: 78 / 255, blue: 216 / 255)
-    static let secondary = Color.white.opacity(0.75)
-    static let tertiary = Color.white.opacity(0.55)
-    static let cancelled = deepBlue
-    static let changed = teal
-    static let exam = accent
+    // Dunkle Flächen wie in der Wear-OS-App und in Flutter (surface/nested im Dunkelmodus).
+    static let surface = Color(red: 0x1C / 255, green: 0x20 / 255, blue: 0x30 / 255)
+    static let surfaceHigh = Color(red: 0x27 / 255, green: 0x2C / 255, blue: 0x3D / 255)
+    static let card = Color(red: 0x14 / 255, green: 0x17 / 255, blue: 0x22 / 255)
+    static let accent = Color(red: 0x60 / 255, green: 0xA5 / 255, blue: 0xFA / 255)
+    static let teal = Color(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255)
+    static let deepBlue = Color(red: 37 / 255, green: 99 / 255, blue: 235 / 255)
+    static let secondary = Color(red: 0xA2 / 255, green: 0xA8 / 255, blue: 0xBA / 255)
+    static let tertiary = Color(red: 0x6E / 255, green: 0x74 / 255, blue: 0x88 / 255)
+    static let danger = Color(red: 0xF8 / 255, green: 0x71 / 255, blue: 0x71 / 255)
+    static let orange = Color(red: 0xFB / 255, green: 0x92 / 255, blue: 0x3C / 255)
+    static let pink = Color(red: 0xF4 / 255, green: 0x72 / 255, blue: 0xB6 / 255)
+    static let cancelled = danger
+    static let changed = orange
+    static let exam = pink
     static let ok = teal
-    static let warning = deepBlue
+    static let warning = danger
 
     static func color(for lesson: WatchLesson) -> Color {
         switch lesson.state {
-        case .cancelled: return deepBlue
-        case .changed, .extra: return teal
+        case .cancelled: return danger
+        case .changed, .extra: return orange
+        case .exam: return pink
         default: return accent
         }
     }
@@ -76,7 +82,7 @@ struct TimetableView: View {
                         : day.lessons
                     if !lessons.isEmpty {
                         Text(strings.dayLabel(day.day, now: now))
-                            .font(.caption.weight(.bold))
+                            .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(Palette.accent)
                             .padding(.top, 8)
                         ForEach(lessons) { lesson in
@@ -156,7 +162,7 @@ struct HeroCard: View {
                 .tracking(1)
                 .foregroundStyle(content.color)
             Text(content.title)
-                .font(.system(size: 22, weight: .heavy))
+                .font(.system(size: 38, weight: .heavy))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             if !content.detail.isEmpty {
@@ -179,8 +185,8 @@ struct HeroCard: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .padding(.horizontal, 10)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Palette.surface))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(content.color.opacity(0.35)))
+        .background(RoundedRectangle(cornerRadius: 24).fill(Palette.card))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(content.color.opacity(0.45), lineWidth: 1.5))
     }
 
     private struct Content {

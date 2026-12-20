@@ -11,7 +11,10 @@ struct UntisModulesView: View {
     private let store = PlannerStore()
     @State private var planner = PlannerData()
     @State private var plannerError: String?
-    @State private var module: UntisModule = .exams
+    /// Fester Bereich (Aufgaben, Fehlzeiten); ohne Angabe wählt man per Umschalter.
+    var fixed: UntisModule? = nil
+    @State private var picked: UntisModule = .exams
+    private var module: UntisModule { fixed ?? picked }
     @State private var items: [UntisModuleItem] = []
     @State private var absenceEntries: [AbsenceEntry] = []
     @State private var schoolCalendar = SchoolCalendar()
@@ -20,12 +23,12 @@ struct UntisModulesView: View {
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     var body: some View {
         List {
-            NavigationLink {
+            if fixed == nil { NavigationLink {
                 UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username, keepOffline: keepOffline)
-            } label: { Label(tr("Nachrichten", "Messages"), systemImage: "envelope") }
-            Picker(tr("Bereich", "Section"), selection: $module) {
+            } label: { Label(tr("Nachrichten", "Messages"), systemImage: "envelope") } }
+            if fixed == nil { Picker(tr("Bereich", "Section"), selection: $picked) {
                 ForEach(UntisModule.allCases) { Text($0.title(language)).tag($0) }
-            }.pickerStyle(.segmented)
+            }.pickerStyle(.segmented) }
             Text(module == .absences ? tr("Zeitraum: aktuelles Schuljahr", "Period: current school year") : tr("Zeitraum: sechs Monate vor bis sechs Monate nach heute", "Period: six months before to six months after today"))
                 .font(.caption).foregroundStyle(.secondary)
             if let plannerError { Text(plannerError).font(.footnote).foregroundStyle(.red) }
@@ -36,26 +39,34 @@ struct UntisModulesView: View {
             else if items.isEmpty { Text(tr("Keine Einträge im Zeitraum.", "No entries in this period.")).foregroundStyle(.secondary) }
             else {
                 ForEach(items) { item in
-                    HStack(alignment: .top) {
+                    HStack(alignment: .top, spacing: 12) {
                         if module == .homeworks, item.rawID > 0 { homeworkCheck(item) }
                         VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title.isEmpty ? module.title(language) : item.title).font(.headline)
-                        if item.date > 0 { Text(formatted(item.date)).font(.subheadline) }
-                        ForEach(Array(item.details.enumerated()), id: \.offset) { _, detail in Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                            Text(item.title.isEmpty ? module.title(language) : item.title).font(.headline).foregroundStyle(Theme.textPrimary)
+                            if item.date > 0 {
+                                Text(formatted(item.date)).font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(module == .exams ? Theme.exam : Theme.homework)
+                            }
+                            ForEach(Array(item.details.enumerated()), id: \.offset) { _, detail in Text(detail).font(.subheadline).foregroundStyle(Theme.textSecondary) }
                             if module == .exams, item.rawID > 0, item.date > 0 { studyPlanRow(item) }
                         }
+                        Spacer(minLength: 0)
                     }
+                    .listRowBackground(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface)
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.border)).padding(.vertical, 4))
+                    .listRowSeparator(.hidden)
                 }
             }
         }
-        .navigationTitle(tr("WebUntis", "WebUntis"))
+        .listStyle(.plain)
+        .navigationTitle(fixed.map { $0.title(language) } ?? tr("WebUntis", "WebUntis"))
         .task(id: module) { planner = (try? store.load(server: server, school: schoolName, username: username)) ?? PlannerData(); await load() }
         .refreshable { await load() }
     }
     private func homeworkCheck(_ item: UntisModuleItem) -> some View {
         let done = PlannerLogic.isHomeworkDone(planner, id: item.rawID, completedInUntis: item.completed)
         return Button { savePlanner(PlannerLogic.settingHomework(planner, id: item.rawID, done: !done)) } label: {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Color(red: 13 / 255, green: 148 / 255, blue: 136 / 255) : .secondary)
+            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? Theme.success : Theme.textTertiary)
         }
         .buttonStyle(.plain).disabled(item.completed)
         .accessibilityLabel(done ? tr("Als offen markieren", "Mark incomplete") : tr("Als erledigt markieren", "Mark complete"))
