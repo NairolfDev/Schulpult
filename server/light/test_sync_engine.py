@@ -1,7 +1,10 @@
 import unittest
 from datetime import date
+from io import BytesIO
+from unittest.mock import patch
+from urllib.error import HTTPError
 
-from sync_engine import normalize, reconcile
+from sync_engine import TOKEN_URL, SyncError, normalize, reconcile, request
 
 
 def item(key="untis-homework:15", **changes):
@@ -60,6 +63,20 @@ class ReconciliationTest(unittest.TestCase):
         self.assertEqual([x["key"] for x in tasks], [f"untis-study:12:{x}" for x in range(5,0,-1)])
         late = normalize(data, today=date(2027,1,8))
         self.assertEqual([x["date"] for x in late if x["target"]=="task"], ["2027-01-08","2027-01-09"])
+
+    def test_exams_without_webuntis_id_are_kept_apart(self):
+        def exam(day, start, subject):
+            return {"id":0,"name":subject,"subject":subject,"date":day,"startTime":start,"endTime":start+50}
+        items = normalize({"webuntis":{"exams":[exam(20270111,800,"POS1"), exam(20270111,955,"D")]}},
+                          today=date(2027,1,1))
+        self.assertEqual(sum(x["category"]=="Prüfung" for x in items), 2)
+        self.assertEqual(sum(x["category"]=="Lernplan" for x in items), 10)
+
+    def test_expired_google_login_says_how_to_reconnect(self):
+        def fail(*args, **kwargs):
+            raise HTTPError(TOKEN_URL, 400, "Bad Request", {}, BytesIO(b'{"error": "invalid_grant"}'))
+        with patch("sync_engine.urlopen", fail), self.assertRaisesRegex(SyncError, "neu verbinden"):
+            request(TOKEN_URL, {}, form=True)
 
     def test_existing_task_requires_first_adoption(self):
         plan = self.plan([item()], [task()])

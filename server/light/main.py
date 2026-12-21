@@ -213,7 +213,13 @@ def worker():
 
 def oauth():
     file = STATE / "credentials.json"
-    cfg = json.loads(file.read_text())["installed"]
+    if file.exists():
+        cfg = json.loads(file.read_text())["installed"]
+    else:
+        with db() as conn:
+            cfg = setting(conn, "google_client")
+        if not cfg:
+            raise SystemExit(f"{file} fehlt.")
     state = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
