@@ -78,6 +78,17 @@ class ReconciliationTest(unittest.TestCase):
         with patch("sync_engine.urlopen", fail), self.assertRaisesRegex(SyncError, "neu verbinden"):
             request(TOKEN_URL, {}, form=True)
 
+    def test_old_exam_and_study_entries_match_by_date_and_subject(self):
+        def study(label, day="2026-12-12"):
+            return item("untis-study:x:1", category="Lernplan", label=label, date=day)
+        old = task(title="Lernen: E1 (noch 3 Tage)")
+        self.assertEqual(self.plan([study("Lernen: E1")], [old])[0]["action"], "adopt")
+        self.assertEqual(self.plan([study("Lernen: D")], [old])[0]["action"], "create")
+        exam = item("untis-exam:y", category="Prüfung", label="Prüfung: E1", target="event")
+        row = {"id":"ev","summary":"SMÜP: E1","start":{"date":"2026-12-12"}}
+        plan = reconcile([exam], {"task": [], "event": [row]}, {})
+        self.assertEqual((plan[0]["action"], plan[0]["id"]), ("adopt", "ev"))
+
     def test_existing_task_requires_first_adoption(self):
         plan = self.plan([item()], [task()])
         self.assertEqual((plan[0]["action"], plan[0]["id"]), ("adopt", "task1"))

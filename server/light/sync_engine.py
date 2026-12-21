@@ -223,6 +223,10 @@ def legacy_id(key):
     return None
 
 
+def subject_of(title):
+    return re.sub(r" \(noch \d+ tage?\)$", "", title.casefold()).split(": ", 1)[-1]
+
+
 def reconcile(items, inventory, state):
     plan = []
     for item in items:
@@ -250,13 +254,21 @@ def reconcile(items, inventory, state):
         elif not identifier:
             similar = []
             label = item["label"].casefold()
+            # Prüfungen und Lerntermine: gleiches Datum und Fach, nicht ähnlicher Titel.
+            by_subject = key.startswith(("untis-exam:", "untis-study:"))
             for row in possible:
                 if remote_date(target, row) != item["date"]:
                     continue
                 other = (row.get("summary") or row.get("title") or "").casefold()
                 own = row.get("extendedProperties", {}).get("private", {}).get("schulpult")
                 foreign_owned = own or "Schulpult-ID:" in (row.get("notes") or "")
-                if not foreign_owned and SequenceMatcher(None, label, other).ratio() >= .65:
+                if foreign_owned:
+                    continue
+                if by_subject:
+                    if (other.startswith("lernen:") == label.startswith("lernen:")
+                            and subject_of(other) == subject_of(label)):
+                        similar.append((True, row["id"]))
+                elif SequenceMatcher(None, label, other).ratio() >= .65:
                     similar.append((label == other, row["id"]))
             if len(similar) == 1 and similar[0][0]:
                 identifier, action = similar[0][1], "adopt"
