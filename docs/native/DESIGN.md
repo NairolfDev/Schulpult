@@ -42,6 +42,7 @@ Ein Look ändert nur: Farben, Schrift, Radien und die Bausteine unten. Aufbau, R
 | `heft` | Playpen Sans 700 | Atkinson Hyperlegible 400, 700 |
 | `block` | Archivo 900, Breite 125 % | Archivo 400 bis 800 |
 
+- Dateien: `assets/fonts` (`.ttf` für Android und Apple, `.woff` für Web und Desktop), gebaut mit `tool/build_fonts.py`. Feste Schnitte, keine variablen Achsen. `archivo_wide_black` ist der breite Titelschnitt. Fehlt ein seltenes Zeichen, zeichnet es das System; Playpen Sans hat keine gleich breiten Ziffern und wird nicht für Uhrzeiten benutzt.
 - Schriften liegen in der App, nie von einem fremden Server. Alle vier stehen unter der SIL Open Font License, der Lizenztext kommt in die Lizenzliste der App.
 - Größen: Titel 28 bis 32, Zwischentitel 18 bis 20, Text 15 bis 17, kleinste Schrift 13. Uhrzeiten mit Ziffern gleicher Breite.
 - Die Schriftgröße des Systems gilt. Bei großer Schrift bricht Text um oder wird gekürzt, er überlappt nie.
