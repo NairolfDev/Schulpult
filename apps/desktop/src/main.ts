@@ -16,6 +16,7 @@ import type {
   CourseSection,
   EduDetail,
   EduMaterial,
+  EduSite,
   Lesson,
   MasterData,
   PlannerData,
@@ -34,7 +35,7 @@ const cacheStore: CacheStore = {
   size: () => invoke<number>("cache_size"),
 };
 const eduCourse = (id: number) =>
-  invoke<{ sections: CourseSection[]; files: EduMaterial[] }>("edu_course", { id });
+  invoke<{ sections: CourseSection[]; files: EduMaterial[]; raw?: unknown }>("edu_course", { id });
 
 const gateway: SchoolGateway = {
   cacheStore,
@@ -111,6 +112,17 @@ const gateway: SchoolGateway = {
     invoke<void>("edu_clear_files", { courseId, assignmentId }),
   eduSubmit: (courseId, assignmentId, expectedStatement) =>
     invoke<void>("edu_submit", { courseId, assignmentId, expectedStatement }),
+  eduRead: (fn, params) => invoke<unknown>("edu_read", { function: fn, params }),
+  eduSend: (fn, params) => invoke<unknown>("edu_send", { function: fn, params }),
+  eduSite: () => invoke<EduSite>("edu_site"),
+  eduImage: async (url) => new Uint8Array(await invoke<ArrayBuffer>("edu_image", { url })),
+  connectEduvidualToken: (token, remember = false) =>
+    invoke<{ username: string; courses: SchoolItem[] }>("connect_eduvidual_token", { token, remember }),
+  untisSelf: () => invoke<{ personId: number; classId: number }>("untis_self"),
+  untisRead: (path, query = {}) => invoke<unknown>("untis_read", { path, query }),
+  untisSend: (path, body, files) =>
+    invoke<unknown>("untis_send", { path, body, files: files?.map((file) => [file.name, file.bytes]) ?? null }),
+  untisAttachment: async (id) => new Uint8Array(await invoke<ArrayBuffer>("untis_attachment", { id })),
   syncDocuments: (onlyIfDue = false) =>
     invoke<DocumentSyncReport | null>("sync_documents", { onlyIfDue }),
   documentsSettings: () => invoke<DocumentSettings>("documents_settings"),

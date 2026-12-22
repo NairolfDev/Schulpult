@@ -1,5 +1,6 @@
-import { KEEP_WEEKS, WEEKS_AFTER, WEEKS_BEFORE, failureOf, isFresh, loadState, type Failure, type LoadState, type PolicyName } from "./cache-policy.ts";
+import { KEEP_WEEKS, WEEKS_AFTER, WEEKS_BEFORE, codeOf, failureOf, isFresh, loadState, type Failure, type LoadState, type PolicyName } from "./cache-policy.ts";
 import type { AbsenceContext, Lesson, MasterData, SchoolGateway, SchoolSummary } from "./gateway";
+import { classRows, untisMessage, untisMessages, type UntisMessage, type UntisMessageDetail } from "./untis-extras.ts";
 import { SchoolCache, limiter, type RefreshOptions, type Saved } from "./school-cache.ts";
 
 /** Ein Datensatz mit Schlüssel, Frist und Anfrage. Neue Bereiche brauchen nur einen weiteren Eintrag. */
@@ -206,6 +207,20 @@ export async function dayPlan(gateway: SchoolGateway, master: MasterData, date: 
   throw failure;
 }
 
+/** Neue Schnittstelle zuerst; erlaubt die Schule sie nicht, gilt der bisherige Weg. Antwortet auch der nur mit einer Webseite, ist es nicht freigegeben. */
+async function orElse<T>(load: (() => Promise<unknown>) | undefined, parse: (value: unknown) => T, old: () => Promise<T>): Promise<T> {
+  let refused: unknown;
+  try {
+    if (load) return parse(await load());
+  } catch (error) {
+    if (failureOf(error) !== "forbidden" && codeOf(error) !== "response") throw error;
+    refused = error;
+  }
+  return old().catch((error) => {
+    throw failureOf(refused) === "forbidden" && codeOf(error) === "response" ? refused : error;
+  });
+}
+
 /** Alle WebUntis-Datensätze eines Profils. */
 export const schoolResources = (gateway: SchoolGateway) => ({
   week: (monday: number): Resource<SchoolSummary> => ({
@@ -234,12 +249,16 @@ export const schoolResources = (gateway: SchoolGateway) => ({
     load: () => gateway.absences(start, end),
     keep: 2,
   }),
-  messages: () => ({ key: "messages", policy: "school" as const, load: () => gateway.messages() }),
+  messages: (): Resource<UntisMessage[]> => ({
+    key: "messages",
+    policy: "school",
+    load: () => orElse(gateway.untisRead?.bind(gateway, "rest/view/v1/messages"), untisMessages, () => gateway.messages()),
+  }),
   /** Nur beim Öffnen laden: der Abruf markiert die Nachricht an der Schule als gelesen. */
-  message: (id: number) => ({
+  message: (id: number): Resource<UntisMessageDetail> => ({
     key: `message:${id}`,
-    policy: "school" as const,
-    load: () => gateway.messageDetail!(id),
+    policy: "school",
+    load: () => orElse<UntisMessageDetail>(gateway.untisRead?.bind(gateway, `rest/view/v1/messages/${id}`), untisMessage, () => gateway.messageDetail!(id)),
     keep: 50,
   }),
   news: (date: number) => ({
@@ -252,7 +271,17 @@ export const schoolResources = (gateway: SchoolGateway) => ({
   planner: (today: number) => ({
     key: "planner-data",
     policy: "school" as const,
-    load: () => gateway.plannerData!(shiftDay(today, -365), shiftDay(today, 90)),
+    load: async () => {
+      const [startDate, endDate] = [shiftDay(today, -365), shiftDay(today, 90)];
+      const data = await gateway.plannerData!(startDate, endDate);
+      if (data.classbook !== null || !gateway.untisRead || !gateway.untisSelf) return data;
+      // Die gewohnte Klassenbuch-Abfrage ist gesperrt: Ersatz, sonst bleibt der Teil leer.
+      const events = await gateway.untisSelf()
+        .then(({ personId }) => gateway.untisRead!("classreg/classregevents", { startDate, endDate, studentId: personId }))
+        .then((value) => classRows(value).map((row) => ({ date: row.from, subjectname: row.text ? row.title : "", text: row.text ?? row.title })))
+        .catch(() => null);
+      return { ...data, classbook: events };
+    },
   }),
   lesson: (lesson: Lesson) => ({
     key: `lesson:${lesson.date}:${lesson.startTime}:${lesson.endTime}:${lesson.id}`,

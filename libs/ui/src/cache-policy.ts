@@ -38,12 +38,13 @@ export function filePrefetchAllowed(setting: FilePrefetch, metered: boolean): bo
   return setting === "always" || (setting === "wifi" && !metered);
 }
 
+/** Kennung eines Fehlers: der Desktop wirft Texte, der Browser Objekte. */
+export const codeOf = (error: unknown): string =>
+  typeof error === "string" ? error : String((error as { kind?: unknown } | null)?.kind ?? (error as Error | null)?.message ?? "");
+
 /** Fehler der Gateways: der Browser wirft ein Objekt mit `kind`, der Desktop einen Kurztext. */
 export function failureOf(error: unknown): Failure {
-  const code =
-    typeof error === "string"
-      ? error
-      : String((error as { kind?: unknown } | null)?.kind ?? (error as Error | null)?.message ?? "");
+  const code = codeOf(error);
   if (code === "permission" || code === "edu_denied") return "forbidden";
   return code === "auth" || code === "edu_auth" ? "auth" : "network";
 }

@@ -1,6 +1,7 @@
 import type { Resource } from "./cached-gateway.ts";
 import { calendarEvents, postFiles, quizAttempts, quizzes, submissionFeedback, type EduEvent } from "./edu-extras.ts";
 import type { EduDetailRow, EduGroupRow, EduNotification, EduvidualCache } from "./eduvidual-cache.ts";
+import { courseItems, type CourseSectionItems } from "./edu-course.ts";
 import type { CourseSection, EduDetail, EduMaterial, SchoolGateway, SchoolItem } from "./gateway";
 import type { SchoolCache } from "./school-cache.ts";
 
@@ -11,12 +12,17 @@ export interface EduCourses {
 export interface EduCourse {
   sections: CourseSection[];
   files: EduMaterial[];
+  /** Alle Aktivitäten; fehlt bei einem Stand aus einer älteren Version. */
+  items?: CourseSectionItems[];
 }
 export interface EduNotifications {
   rows: EduNotification[];
   unread: number;
 }
 export type EduGroupKind = "assignments" | "forums" | "quizzes" | "grades";
+
+/** So viele Themen liefert eine Abfrage. */
+export const FORUM_PAGE = 50;
 
 type Line = (value: any) => string;
 /** Kurze Zeilen in der Sprache der Oberfläche. */
@@ -181,11 +187,13 @@ export function eduResources(
       key: `course:${id}`,
       policy: "eduvidual",
       keep: 80,
+      incomplete: (course) => !course.items && !!gateway.eduCourse,
       load: async () => {
-        const { sections, files } = gateway.eduCourse
+        const { sections, files, raw } = gateway.eduCourse
           ? await gateway.eduCourse(id)
-          : { sections: await gateway.courseContents(id), files: [] };
+          : { sections: await gateway.courseContents(id), files: [], raw: undefined };
         return {
+          ...(raw !== undefined && { items: courseItems(raw) }),
           sections: sections.map((section) => ({
             id: section.id,
             title: text(section.title),
@@ -201,6 +209,9 @@ export function eduResources(
         };
       },
     }),
+    /** Ältere Themen eines Forums, seitenweise wie die erste Abfrage. */
+    olderDiscussions: async (id: number, page: number): Promise<EduDetailRow[]> =>
+      detailRows("discussions", await gateway.eduRead!("mod_forum_get_forum_discussions", { forumid: id, sortorder: -1, page, perpage: FORUM_PAGE })),
     group: (kind: EduGroupKind, id: number): Resource<EduGroupRow[]> => ({
       key: `group:${kind}:${id}`,
       policy: "eduvidual",

@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { memoryStore, SchoolCache } from "../../../libs/ui/src/school-cache.ts";
 import { dayPlan, LiveData, schoolResources } from "../../../libs/ui/src/cached-gateway.ts";
+import type { CallParams } from "../../../libs/ui/src/calls.ts";
+import { courseItems } from "../../../libs/ui/src/edu-course.ts";
+import { QuizRun, quizIntro } from "../../../libs/ui/src/quiz-flow.ts";
+import { officeHours, replyBody, REPLY_PATH, sendBody, SEND_PATH, sentMessages, untisMessage, untisMessages } from "../../../libs/ui/src/untis-extras.ts";
 import { BrowserSchoolGateway } from "../src/school-gateway.ts";
 // @ts-expect-error reines JavaScript ohne Typen
 import { startFakeSchool } from "./fake-school.mjs";
@@ -81,4 +85,50 @@ test("offline and an ended session keep the saved week, an expired token is rene
   const ended = await data.show(week, { force: true });
   assert.equal(ended.value?.lessons.length, first.lessons.length);
   assert.equal(lost, 1);
+});
+
+test("messages, office hours, course contents and a whole quiz run against the fake school", async () => {
+  const web = gateway();
+  await web.connect(login);
+  assert.deepEqual(untisMessages(await web.untisRead("rest/view/v1/messages")).map((m) => [m.id, m.needsConfirmation, m.canReply]), [[501, false, false], [503, true, false], [502, false, true]]);
+  await web.untisSend("rest/view/v1/messages/503/read-confirmation", {});
+  assert.equal(untisMessages(await web.untisRead("rest/view/v1/messages")).length, 2);
+  await web.untisSend(SEND_PATH, sendBody("Frage", "Wann ist der Test? äöü", [2]), [{ name: "a.pdf", bytes: [1, 2, 3] }]);
+  assert.deepEqual(school.state.super.multipart, { message: sendBody("Frage", "Wann ist der Test? äöü", [2]), names: ["a.pdf"] });
+  assert.equal(sentMessages(await web.untisRead("rest/view/v1/messages/sent"))[0].sender, "Huber");
+  await web.untisSend(REPLY_PATH(502), replyBody("Stundentausch", "Passt!"));
+  assert.equal(untisMessage(await web.untisRead("rest/view/v1/messages/502")).replies?.[0].text, "Passt!");
+  assert.equal(officeHours(await web.untisRead("public/officehours/hours", { date: 20261214, klasseId: 1 })).length, 2);
+  school.state.super.untis = "html";
+  await assert.rejects(web.untisRead("public/officehours/classes"), { kind: "permission" });
+  assert.ok((await web.week(monday, day(13))).lessons.length);
+  school.state.super.untis = "";
+
+  await web.connectEduvidual("max", "x");
+  const opens = courseItems(await web.eduRead("core_course_get_contents", { courseid: 702 })).flatMap((s) => s.items.map((i) => i.opens));
+  for (const kind of ["assign", "forum", "quiz", "page", "book", "glossary", "wiki", "choice", "feedback", "files", "link", "text", "web", "locked"] as const) assert.ok(opens.includes(kind), kind);
+  const drafts = new Map<string, unknown>();
+  const port = {
+    read: (fn: string, params: CallParams) => web.eduRead(fn, params), write: (fn: string, params: CallParams) => web.eduSend(fn, params), now: Date.now, later: () => () => undefined,
+    load: (key: string) => drafts.get(key), keep: (key: string, value: unknown) => void (value === null ? drafts.delete(key) : drafts.set(key, value)), changed: () => undefined,
+  };
+  const intro = await quizIntro(port, 7023);
+  assert.deepEqual([intro.gate, intro.password, intro.used], ["app", true, 0]);
+  assert.equal((await quizIntro(port, 7029)).gate, "browser");
+  const wrong = new QuizRun(port, { quizId: 7023, sequential: false, password: "falsch" });
+  await wrong.start();
+  assert.deepEqual([wrong.phase, wrong.notice, wrong.detail], ["loading", "refused", "Das eingegebene Kennwort war falsch."]);
+  const run = new QuizRun(port, { quizId: 7023, sequential: false, password: "netz" });
+  await run.start();
+  const sequence = () => run.questions.map((q) => ({ name: `q9:${q.slot}_:sequencecheck`, value: String(q.sequence) }));
+  run.ready(sequence());
+  run.input([...sequence(), { name: "q9:1_answer", value: "1" }]);
+  await run.go(1);
+  assert.equal(run.page, 1);
+  run.ready(sequence());
+  await run.overview();
+  assert.deepEqual(run.summary.map((q) => q.open), [false, true, true, true, true]);
+  await run.submit();
+  assert.equal(run.review?.grade, "4");
+  assert.equal(drafts.size, 0);
 });

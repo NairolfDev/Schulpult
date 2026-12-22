@@ -1,4 +1,5 @@
 import { InjectionToken } from "@angular/core";
+import type { CallParams } from "./calls";
 import type { CacheStore } from "./school-cache";
 
 export interface UntisLogin {
@@ -203,7 +204,30 @@ export interface MasterData {
   timegrid: TimegridSlot[];
 }
 
+/** Schalter und Nummern aus der Site-Info von Eduvidual. */
+export interface EduSite {
+  userId: number;
+  functions: string[];
+}
+
+/**
+ * Etappe 3: `eduRead`, `eduSend`, `untisRead` und `untisSend` nehmen nur Aufrufe aus calls.json an. Fehler haben die
+ * Form von `CallFailure`; ein Schreibaufruf wird nie wiederholt, eine verlorene Antwort heißt `uncertain`.
+ */
 export interface SchoolGateway {
+  eduRead?(fn: string, params: CallParams): Promise<unknown>;
+  eduSend?(fn: string, params: CallParams): Promise<unknown>;
+  eduSite?(): Promise<EduSite>;
+  /** Bild aus Eduvidual-HTML, höchstens 5 MB. */
+  eduImage?(url: string): Promise<Uint8Array>;
+  /** Mit dem Zugang aus der Anmeldung im Browser verbinden. */
+  connectEduvidualToken?(token: string, remember?: boolean): Promise<{ username: string; courses: SchoolItem[] }>;
+  untisRead?(path: string, query?: CallParams): Promise<unknown>;
+  /** Mit `files` als multipart, sonst als JSON. */
+  untisSend?(path: string, body: unknown, files?: EduFileAdd[]): Promise<unknown>;
+  /** Anhang einer Nachricht, höchstens 25 MiB; ohne Sitzungsdaten vom Speicherdienst geladen. */
+  untisAttachment?(id: string): Promise<Uint8Array>;
+  untisSelf?(): Promise<{ personId: number; classId: number }>;
   /** Public WebUntis school search; missing where the platform cannot reach it. */
   searchSchools?(query: string): Promise<SchoolHit[]>;
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
@@ -248,8 +272,8 @@ export interface SchoolGateway {
   /** Browser: the token was rejected; drop it from memory (nothing else is removed). */
   eduSessionEnded?(): Promise<void>;
   courseContents(id: number): Promise<CourseSection[]>;
-  /** Sections and files of a course from one single request. */
-  eduCourse?(id: number): Promise<{ sections: CourseSection[]; files: EduMaterial[] }>;
+  /** Sections and files of a course from one single request; `raw` is that answer for `courseItems`, never saved. */
+  eduCourse?(id: number): Promise<{ sections: CourseSection[]; files: EduMaterial[]; raw?: unknown }>;
   eduDetail(kind: EduDetail, id: number): Promise<unknown>;
   eduCourseFiles?(courseId: number): Promise<EduMaterial[]>;
   /** Raw file content, at most 25 MiB. */
@@ -276,7 +300,7 @@ export interface SchoolGateway {
   ): Promise<void>;
   /** Desktop only: version of the running app, for the update notice. */
   appVersion?(): Promise<string>;
-  /** Desktop only: opens a GitHub release page in the system browser. */
+  /** Desktop only: opens a release page or another http(s) link in the system browser. */
   openExternal?(url: string): Promise<void>;
   /** Desktop only: system notification (the browser uses the Notification API). */
   notify?(title: string, body: string): Promise<void>;

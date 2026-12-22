@@ -3,6 +3,7 @@ mod credential_vault;
 mod doc_settings;
 mod documents;
 mod eduvidual_vault;
+mod extras;
 use schulpult_core::{
     cache::SnapshotStore,
     eduvidual::{course_progress, post_attachment, strip_post_urls, EduvidualClient, ErrorKind as EduErrorKind},
@@ -908,6 +909,7 @@ async fn connect_eduvidual(
             profile_id: profile,
             username: username.trim().into(),
             password,
+            token: None,
         };
         tauri::async_runtime::spawn_blocking(move || vault.save(&credentials))
             .await
@@ -940,10 +942,15 @@ async fn restore_eduvidual(
         return Err("vault_unavailable".into());
     }
     let client = Arc::new(EduSession::new()?);
-    if let Err(error) = client
-        .login_password(&credentials.username, &credentials.password)
-        .await
-    {
+    let login = match credentials.token {
+        Some(token) => client.login_token(token).await,
+        None => {
+            client
+                .login_password(&credentials.username, &credentials.password)
+                .await
+        }
+    };
+    if let Err(error) = login {
         if error.kind == EduErrorKind::Auth {
             let vault = eduvidual_vault::EduVault::new(&app, &profile)?;
             tauri::async_runtime::spawn_blocking(move || vault.forget())
@@ -1044,7 +1051,7 @@ async fn edu_course(id: i64, state: tauri::State<'_, SchoolState>) -> Result<Val
     let client = eduvidual(&state).await?;
     let _slot = REQUESTS.acquire().await;
     let data = client.load_contents(id).await?;
-    Ok(json!({"sections": course_sections(&data)?, "files": course_file_list(&data)}))
+    Ok(json!({"sections": course_sections(&data)?, "files": course_file_list(&data), "raw": *data}))
 }
 #[tauri::command]
 async fn edu_file(
@@ -1939,9 +1946,12 @@ fn release_url_allowed(url: &str) -> bool {
 }
 #[tauri::command]
 fn open_external(url: String) -> Result<(), String> {
-    if !release_url_allowed(&url) {
-        return Err("Dieser Link darf nicht geöffnet werden.".into());
-    }
+    let url = if release_url_allowed(&url) {
+        url
+    } else {
+        schulpult_core::eduvidual::browser_url(&url)
+            .ok_or("Dieser Link darf nicht geöffnet werden.")?
+    };
     #[cfg(target_os = "windows")]
     let mut command = std::process::Command::new("explorer.exe");
     #[cfg(target_os = "macos")]
@@ -2068,7 +2078,16 @@ fn main() {
             set_autostart,
             set_menu_language,
             open_external,
-            notify
+            notify,
+            extras::edu_read,
+            extras::edu_send,
+            extras::edu_site,
+            extras::edu_image,
+            extras::connect_eduvidual_token,
+            extras::untis_self,
+            extras::untis_read,
+            extras::untis_send,
+            extras::untis_attachment
         ])
         .run(tauri::generate_context!())
         .expect("Schulpult konnte nicht gestartet werden");

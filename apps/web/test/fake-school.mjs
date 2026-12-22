@@ -12,9 +12,13 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PICTURE, functions, richCourse, superMoodle, superRest, superState } from "./fake-super.mjs";
 
 const DIST = fileURLToPath(new URL("../dist/browser", import.meta.url));
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff": "font/woff", ".woff2": "font/woff2" };
+
+const previewRules = async () =>
+  /"Content-Security-Policy",\s*"value": "([^"]+)"/.exec(await readFile(new URL("../firebase.preview.json", import.meta.url), "utf8"))[1];
 
 // --- Erfundene Daten
 
@@ -125,15 +129,15 @@ function rest(path, query, state) {
   const sender = (name) => ({ displayName: name });
   const messages = [
     { id: 501, subject: "Elternsprechtag", sentDateTime: iso(shift(now, -1)), sender: sender("Direktion"), contentPreview: "Der Elternsprechtag findet am …", isMessageRead: state.read.has(501) },
-    { id: 502, subject: "Stundentausch", sentDateTime: iso(shift(now, -4)), sender: sender("Berger"), contentPreview: "Am Donnerstag tauschen wir …", isMessageRead: true },
+    { id: 502, subject: "Stundentausch", sentDateTime: iso(shift(now, -4)), sender: sender("Berger"), contentPreview: "Am Donnerstag tauschen wir …", isMessageRead: true, isReplyAllowed: true, hasAttachments: true },
   ];
-  const confirm = { id: 503, subject: "Skikurs: bitte bestätigen", sentDateTime: iso(shift(now, -2)), sender: sender("Winkler"), contentPreview: "Anmeldung bis Freitag …", isMessageRead: state.read.has(503) };
-  if (path === "rest/view/v1/messages") return { incomingMessages: messages, readConfirmationMessages: [confirm] };
+  const confirm = state.super.confirmed.has(503) ? null : { id: 503, subject: "Skikurs: bitte bestätigen", sentDateTime: iso(shift(now, -2)), sender: sender("Winkler"), contentPreview: "Anmeldung bis Freitag …", isMessageRead: state.read.has(503) };
+  if (path === "rest/view/v1/messages") return { incomingMessages: messages, readConfirmationMessages: confirm ? [confirm] : [] };
   const id = Number(path.match(/^rest\/view\/v1\/messages\/(\d+)$/)?.[1]);
-  const message = [...messages, confirm].find((item) => item.id === id);
+  const message = [...messages, confirm].find((item) => item?.id === id);
   if (message) {
     state.read.add(id);
-    return { ...message, content: `<p>Liebe Schülerinnen und Schüler,</p><p>das ist der volle Text zu „${message.subject}“.<br>Er ist länger als die Vorschau.</p><p>Liebe Grüße</p>`, attachments: [{ name: "Information.pdf" }] };
+    return { ...message, content: `<p>Liebe Schülerinnen und Schüler,</p><p>das ist der volle Text zu „${message.subject}“.<br>Er ist länger als die Vorschau.</p><p>Liebe Grüße</p>`, attachments: [{ name: "Information.pdf" }], storageAttachments: id === 502 ? [{ id: "ab-502", name: "Tauschplan.pdf" }] : [], replyHistory: state.super.replies.get(id) ?? [] };
   }
   return undefined;
 }
@@ -142,9 +146,16 @@ function moodle(fn, body, state) {
   const now = today();
   const course = Number(body.get("courseid") ?? body.get("courseids[0]"));
   const item = Number(body.get("assignid") ?? body.get("forumid") ?? body.get("discussionid") ?? body.get("quizid"));
+  if (fn === "core_course_get_contents" && course === 702) return richCourse(state);
+  if (fn !== "mod_quiz_get_quizzes_by_courses" || course === 702) {
+    const answer = superMoodle(fn, body, state, Date.now() + clockShift);
+    if (answer !== undefined && (fn !== "mod_quiz_get_user_attempts" || item === 7023 || item === 7029)) return answer;
+  }
   switch (fn) {
-    case "core_webservice_get_site_info": return { userid: 77, fullname: "Max Beispiel", sitename: "Demo" };
+    case "core_webservice_get_site_info": return { userid: 77, username: "max.beispiel", functions: functions(state), fullname: "Max Beispiel", sitename: "Demo" };
     case "core_course_get_enrolled_courses_by_timeline_classification":
+      if (body.get("classification") === "past") return { courses: Number(body.get("offset")) ? [] : [{ id: 690, fullname: "Datenbanken 2AHIT", summary: "", progress: 100 }], nextoffset: 1 };
+      if (body.get("classification") === "future") return { courses: [], nextoffset: 0 };
       return { courses: Number(body.get("offset")) ? [] : COURSES.map(([id, fullname, progress]) => ({ id, fullname, summary: `<p>Unterlagen zu ${fullname}</p>`, progress })), nextoffset: COURSES.length };
     case "core_calendar_get_calendar_upcoming_view":
       return { events: COURSES.map(([id, fullname], i) => ({ id: 900 + i, name: `Abgabe ${i + 1} ist fällig`, activityname: `Abgabe ${i + 1}`, modulename: "assign", instance: id * 10 + 1, timesort: seconds(shift(now, i + 1)), course: { id, fullname } })) };
@@ -158,7 +169,9 @@ function moodle(fn, body, state) {
     case "mod_assign_get_assignments": return { courses: [{ id: course, assignments: [{ id: course * 10 + 1, cmid: course * 100 + 11, name: "Abgabe 1", intro: "<p>Als PDF abgeben</p>", duedate: seconds(shift(now, 2)), submissiondrafts: 1, configs: [{ subtype: "assignsubmission", plugin: "onlinetext", name: "enabled", value: "1" }] }] }] };
     case "mod_assign_get_submission_status": return { lastattempt: { canedit: true, gradingstatus: "notgraded", submission: { status: "draft", attemptnumber: 0, timemodified: seconds(now, 8), plugins: [] } } };
     case "mod_forum_get_forums_by_courses": return [{ id: course * 10 + 2, name: "Fragen zum Kurs", intro: "Hier Fragen stellen", cancreatediscussions: true }];
-    case "mod_forum_get_forum_discussions": return { discussions: [{ discussion: item * 10, name: "Frage zu Beispiel 3", message: "<p>Wie geht Punkt b?</p>", userfullname: "Lena Beispiel", pinned: false }] };
+    case "mod_forum_get_forum_discussions":
+      if (item === 7022) return { discussions: Array.from({ length: Number(body.get("page")) > 1 ? 0 : Number(body.get("page")) ? 3 : Number(body.get("perpage")) || 10 }, (_, i) => ({ discussion: 90000 - i - 100 * Number(body.get("page")), name: `Frage ${Number(body.get("page")) ? "älter" : "neu"} ${i + 1}`, message: "<p>Wie geht das?</p>", userfullname: "Lena Beispiel", pinned: false })) };
+      return { discussions: [{ discussion: item * 10, name: "Frage zu Beispiel 3", message: "<p>Wie geht Punkt b?</p>", userfullname: "Lena Beispiel", pinned: false }] };
     case "mod_forum_get_discussion_posts": return { posts: [{ id: 1, subject: "Frage zu Beispiel 3", message: "<p>Wie geht Punkt b?</p>", author: { fullname: "Lena Beispiel" }, timecreated: seconds(shift(now, -2), 9), capabilities: { reply: true } }] };
     case "mod_quiz_get_quizzes_by_courses": return { quizzes: [{ id: course * 10 + 3, name: "Wiederholung", intro: "", timelimit: 600, attempts: 2, grade: 10 }] };
     case "mod_quiz_get_user_attempts": return { attempts: [{ attempt: 1, state: "finished", timestart: seconds(shift(now, -5), 9), timefinish: seconds(shift(now, -5), 10), sumgrades: 8 }] };
@@ -174,13 +187,15 @@ function moodle(fn, body, state) {
 
 /** Startet die erfundene Schule; `state` lässt sich auch im laufenden Betrieb ändern. */
 export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST } = {}) {
-  const state = { delay, offline: false, session: 1, token: 1, reported: [], read: new Set(), log: [], active: 0, peak: 0 };
+  const state = { delay, offline: false, session: 1, token: 1, reported: [], read: new Set(), super: superState(), log: [], active: 0, peak: 0 };
   const controls = () => `<!doctype html><meta charset="utf-8"><title>Erfundene Schule</title><h1>Erfundene Schule</h1>
 <p>Verzögerung ${state.delay} ms, ${state.offline ? "OHNE NETZ" : "mit Netz"}, höchstens ${state.peak} Anfragen gleichzeitig</p>
 <ul><li><a href="/__fake/offline?on=1">Netz aus</a> / <a href="/__fake/offline?on=0">Netz an</a>
 <li><a href="/__fake/delay?ms=0">0 ms</a>, <a href="/__fake/delay?ms=3000">3 s</a>, <a href="/__fake/delay?ms=10000">10 s</a> je Anfrage
 <li><a href="/__fake/expire?what=token">Token ablaufen lassen</a> (App erneuert still) / <a href="/__fake/expire?what=session">Sitzung beenden</a> (App fragt nach der Anmeldung)
 <li>Uhr: <a href="/__fake/clock?at=2026-12-15T10:20">Dienstag 10:20</a>, <a href="/__fake/clock?at=2026-12-17T11:00">zwei Gruppen</a>, <a href="/__fake/clock?at=2026-12-28T09:00">Ferien</a>, <a href="/__fake/clock">echt</a> (danach App zweimal neu laden: der Service Worker zeigt zuerst die gespeicherte Startseite)
+<li>Test: <a href="/__fake/quiz?left=20">nur noch 20 s</a>, <a href="/__fake/quiz?elsewhere=1">im Browser weitergemacht</a>, <a href="/__fake/quiz?done=1">im Browser abgegeben</a> (Passwort des Tests: netz)
+<li>WebUntis: <a href="/__fake/untis?as=html">HTML statt JSON</a>, <a href="/__fake/untis?as=denied">gesperrt</a>, <a href="/__fake/untis?as=">normal</a>; Eduvidual: <a href="/__fake/edu?denied=1">Funktionen gesperrt</a>, <a href="/__fake/edu?denied=">normal</a>
 <li><a href="/__fake/reset">Protokoll leeren</a></ul><pre>${state.log.join("\n")}</pre>`;
 
   const server = createServer(async (request, response) => {
@@ -199,6 +214,14 @@ export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST }
           state.token++;
           if (url.searchParams.get("what") !== "token") state.session++;
         }
+        const quiz = state.super.attempt;
+        if (what === "quiz" && quiz) {
+          if (url.searchParams.has("left")) quiz.end = Math.floor((Date.now() + clockShift) / 1000) + Number(url.searchParams.get("left"));
+          if (url.searchParams.has("done")) quiz.state = "finished";
+          if (url.searchParams.has("elsewhere")) for (const slot of [1, 3, 5]) { state.super.answers[slot] = { answer: slot === 5 ? "Im Browser getippt" : "1" }; state.super.sequence[slot]++; }
+        }
+        if (what === "untis") state.super.untis = url.searchParams.get("as") ?? "";
+        if (what === "edu") state.super.eduDenied = !!url.searchParams.get("denied");
         if (what === "reset") Object.assign(state, { log: [], peak: 0 });
         return what ? send(303, "", "text/plain", { Location: "/__fake/" }) : send(200, controls(), MIME[".html"]);
       }
@@ -220,6 +243,8 @@ export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST }
 
         if (url.pathname.startsWith("/eduvidual/")) {
           if (url.pathname.endsWith("/login/token.php")) return send(200, form.get("password") === "falsch" ? { errorcode: "invalidlogin" } : { token: "erfunden" });
+          if (url.pathname.endsWith("bild.png")) return send(200, PICTURE, "image/png");
+          if (url.pathname.endsWith("index.html")) return send(200, "<h3>Kapitel</h3><p>Text aus dem Handbuch.</p>", "text/html");
           if (url.pathname.includes("pluginfile.php")) return send(200, "Erfundenes Skript der Demo-Schule.", "text/plain");
           return send(200, moodle(form.get("wsfunction"), form, state));
         }
@@ -235,6 +260,8 @@ export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST }
           state.reported.push({ ...report, id: 450 + state.reported.length, isExcused: false });
           return send(200, {});
         }
+        const extra = superRest(request.method, path, url.searchParams, raw, state, iso(today(), "09:30"));
+        if (extra) return send(extra.status, extra.body, extra.type);
         const answer = rest(path, url.searchParams, state);
         return answer ? send(200, answer) : send(404, {});
       }
@@ -247,7 +274,8 @@ export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST }
       const redirect = `<script>{const real=fetch;globalThis.fetch=(url,init)=>real(String(url).startsWith("https://www.eduvidual.at/")?String(url).replace("https://www.eduvidual.at","/eduvidual"):url,init)}</script>`;
       const clock = clockShift ? `<script>{const Real=Date;globalThis.Date=class extends Real{constructor(...a){a.length?super(...a):super(Real.now()+${clockShift})}static now(){return Real.now()+${clockShift}}}}</script>` : "";
       const html = await readFile(join(root, "index.html"), "utf8").catch(() => "<head></head>Zuerst npm run build:web ausführen.");
-      return send(200, html.replace("<head>", `<head>${clock}${redirect}`), MIME[".html"]);
+      // Dieselben Regeln wie beim Hosting, damit ein gesperrter Rahmen oder ein gesperrtes Bild hier auffällt; nur die zwei Zeilen oben dürfen laufen.
+      return send(200, html.replace("<head>", `<head>${clock}${redirect}`), MIME[".html"], { "Content-Security-Policy": `${await previewRules()}; script-src 'self' 'unsafe-inline'` });
     } catch (error) {
       if (!response.headersSent) send(500, { error: String(error) });
     }
