@@ -14,7 +14,12 @@ targets:
   SchulpultPhone:
     type: application
     platform: iOS
-    sources: [Phone, Shared]
+    sources:
+      - Phone
+      - Shared
+      # Gemeinsame Regeln für Testfelder, auch für Android, Web und Desktop.
+      - path: ../../assets/quiz/form.js
+        buildPhase: resources
     info:
       path: Configuration/PhoneInfo.plist
       properties:

@@ -1,8 +1,10 @@
+import AuthenticationServices
 import SwiftUI
 
 @MainActor
 struct SchoolView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.webAuthenticationSession) private var browserSession
     @AppStorage("language") private var language = "de"
     @AppStorage("syncToWatch") private var syncToWatch = true
     @AppStorage("remindNextLesson") private var remindNextLesson = false
@@ -177,6 +179,8 @@ struct SchoolView: View {
                 EduvidualStep(language: resolvedLanguage, username: $courseUsername, password: $coursePassword, remember: $rememberEduvidual,
                               busy: busy, error: courseErrorText, onConnect: {
                     Task { await loadCourses(); if courseErrorText == nil, data.courses.value != nil { setupStep = 4 } }
+                }, onBrowser: {
+                    Task { await signInWithBrowser(); if courseErrorText == nil, data.courses.value != nil { setupStep = 4 } }
                 }, onSkip: { courseError = nil; setupStep = 4 })
             case 4:
                 AccountStep(language: resolvedLanguage, email: $syncEmail, password: $syncPassword, busy: syncBusy, failed: syncStatus == .signInFailed,
@@ -293,6 +297,10 @@ struct SchoolView: View {
             UntisMessagesView(language: resolvedLanguage)
         case .courses:
             coursesView
+        case .officeHours:
+            OfficeHoursView(language: resolvedLanguage, lessons: lessons + data.upcomingLessons)
+        case .services:
+            ServicesView(language: resolvedLanguage)
         case .settings:
             settingsView
         }
@@ -366,52 +374,27 @@ struct SchoolView: View {
 
     private var coursesView: some View {
         LookForm {
-            if needsEduvidualLogin { eduvidualLogin }
+            if needsEduvidualLogin {
+                EduvidualLoginSection(language: resolvedLanguage, username: $courseUsername, password: $coursePassword, remember: $rememberEduvidual, busy: busy,
+                                      onConnect: { Task { await loadCourses() } }, onBrowser: { Task { await signInWithBrowser() } })
+            }
             if let text = courseErrorText { Text(text).foregroundStyle(Theme.cancelled) }
             if let account = linkedCourseUsername {
                 if data.courses.state == .firstLoad { PlaceholderRows(language: resolvedLanguage) }
-                if data.courses.value != nil { courseList }
+                if data.courses.value != nil {
+                    CourseListSections(knownSubjects: Array(Set(lessons.map(\.subject))), language: resolvedLanguage, cacheScope: courseCacheScope, revision: courseCacheRevision)
+                }
                 eduvidualAccount(account)
             }
         }
         .navigationTitle(tr("Kurse", "Courses"))
-        .task(id: data.eduScope) { await data.loadCourses() }
+        .task(id: data.eduScope) {
+            await data.loadCourses()
+            await data.loadEduvidualExtras(.normal)
+        }
         .refreshable { await refreshCourses() }
         .confirmationDialog(tr("Eduvidual und Offline-Daten entfernen?", "Remove Eduvidual and its offline data?"), isPresented: $confirmCourseDisconnect) {
             Button(tr("Eduvidual trennen", "Disconnect Eduvidual"), role: .destructive) { Task { await disconnectEduvidual() } }
-        }
-    }
-
-    private var eduvidualLogin: some View {
-        Section {
-            Text(tr("Melde dich bei eduvidual an, um deine Kurse zu laden.", "Sign in to eduvidual to load your courses."))
-                .foregroundStyle(Theme.textSecondary)
-            TextField(tr("Benutzername", "Username"), text: $courseUsername)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-            SecureField(tr("Passwort", "Password"), text: $coursePassword)
-            Toggle(tr("Eduvidual-Anmeldung auf diesem Gerät speichern", "Remember Eduvidual sign-in on this device"), isOn: $rememberEduvidual)
-            Button(busy ? tr("Anmeldung läuft …", "Signing in…") : tr("Kurse laden", "Load courses")) { Task { await loadCourses() } }
-                .disabled(busy || courseUsername.isEmpty || coursePassword.isEmpty)
-        } header: { Text("eduvidual") }
-    }
-
-    @ViewBuilder private var courseList: some View {
-        Section {
-            NavigationLink(tr("Benachrichtigungen", "Notifications")) {
-                MoodleNotificationsView(language: resolvedLanguage).id(courseCacheRevision)
-            }
-            NavigationLink(tr("Materialien", "Materials")) {
-                MaterialsView(courses: courses, knownSubjects: Array(Set(lessons.map(\.subject))), language: resolvedLanguage, cacheScope: courseCacheScope)
-                    .id(courseCacheRevision)
-            }
-        }
-        Section(tr("Meine Kurse", "My courses")) {
-            if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(Theme.textSecondary) }
-            ForEach(courses, id: \.id) { course in
-                NavigationLink { CourseContentsView(course: course, language: resolvedLanguage, cacheScope: courseCacheScope).id(courseCacheRevision) } label: {
-                    Label(course.title, systemImage: "book.closed").foregroundStyle(Theme.accent)
-                }
-            }
         }
     }
 
@@ -968,6 +951,7 @@ struct SchoolView: View {
             try EduvidualCache().clear(profile: key)
             try MaterialStore().clear(profile: key)
             try DraftKeyVault.store()?.clear(profile: key)
+            try DraftKeyVault.store()?.clear(profile: MessageDraftBox.untisProfile(key))
             try EduvidualVault.clear(profile: key)
             try CredentialVault.clear(profile: entry.id)
         } catch {
@@ -981,6 +965,7 @@ struct SchoolView: View {
         registryStore.save(registry)
         if wasActive { await endSession() }
         await data.store.clear(scope: key)
+        await EduvidualBrowserStore.clear(profile: key)
         try? MaterialStore().clear(profile: key) // falls bis eben noch vorausgeladen wurde
         busy = false; signingOut = false
         if wasActive, let next = registry.active { await openStored(next, syncSettings: true) }
@@ -1111,12 +1096,43 @@ struct SchoolView: View {
         } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
     }
 
-    /// Verbindet ein Eduvidual-Konto oder ersetzt das bisherige.
     private func loadCourses() async {
         let name = courseUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !name.isEmpty, !coursePassword.isEmpty else { return }
+        await connectEduvidual(EduvidualCredentials(username: name, password: coursePassword))
+    }
+
+    /// Anmeldung auf der Seite von Eduvidual. Es zählt nur ein Zugang, der mit dem eigenen `passport` unterschrieben ist.
+    private func signInWithBrowser() async {
+        let passport = EduvidualSSO.passport(), current = profileSyncGeneration
+        guard !busy, let url = EduvidualSSO.launchURL(passport: passport) else { return }
         busy = true
-        let credentials = EduvidualCredentials(username: name, password: coursePassword)
+        courseError = nil
+        do {
+            // Ohne gemeinsame Cookies: Mehrere Profile dürfen sich nicht gegenseitig anmelden.
+            let link = try await browserSession.authenticate(using: url, callbackURLScheme: EduvidualSSO.scheme, preferredBrowserSession: .ephemeral)
+            guard let token = EduvidualSSO.token(from: link.absoluteString, passport: passport) else { throw SchoolClient.EduvidualError.credentialsRejected }
+            var credentials = try await client.browserCredentials(token: token)
+            // Gleiches Konto in anderer Schreibweise: Zwischenspeicher und Entwürfe bleiben.
+            if let linked = linkedCourseUsername, linked.caseInsensitiveCompare(credentials.username) == .orderedSame {
+                credentials = EduvidualCredentials(username: linked, password: "", token: token)
+            }
+            busy = false
+            guard current == profileSyncGeneration else { return }
+            courseUsername = credentials.username
+            await connectEduvidual(credentials)
+        } catch {
+            busy = false
+            if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { return }
+            if current == profileSyncGeneration { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
+        }
+    }
+
+    /// Verbindet ein Eduvidual-Konto oder ersetzt das bisherige.
+    private func connectEduvidual(_ credentials: EduvidualCredentials) async {
+        guard !busy else { return }
+        busy = true
+        let name = credentials.username
         let persist = rememberEduvidual
         let profile = eduvidualProfile
         let current = profileSyncGeneration
@@ -1132,6 +1148,9 @@ struct SchoolView: View {
             guard current == profileSyncGeneration else { return }
             if cleared { courseCacheRevision += 1 }
             linkedCourseUsername = name
+            // Auch im eingebauten Browser darf kein früheres Konto angemeldet bleiben.
+            if cleared { await EduvidualBrowserStore.clear(profile: profile) }
+            guard current == profileSyncGeneration else { return }
             courseCacheScope?.invalidate()
             courseCacheScope = persist ? .init(profile: profile, account: name) : nil
             await data.openEduvidual(account: name, persistent: persist)
@@ -1145,6 +1164,7 @@ struct SchoolView: View {
         courseError = nil
         await data.loadCourses(.force)
         await data.loadDeadlines(.force)
+        await data.loadEduvidualExtras(.force)
     }
 
     private func clearEduvidualCache() async {
@@ -1178,6 +1198,7 @@ struct SchoolView: View {
             data.closeEduvidual()
             await client.disconnectEduvidual()
             await data.store.clear(scope: SchoolStore.eduvidualScope(eduvidualProfile))
+            await EduvidualBrowserStore.clear(profile: eduvidualProfile)
             try? MaterialStore().clear(profile: eduvidualProfile) // falls bis eben noch vorausgeladen wurde
             resetEduvidualView()
             // Abgaben des getrennten Kontos dürfen weder erinnern noch auf der Uhr stehen bleiben.
@@ -1234,419 +1255,5 @@ struct SchoolView: View {
     private static func dateNumber(_ date: Date) -> Int {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return (parts.year ?? 0) * 10000 + (parts.month ?? 0) * 100 + (parts.day ?? 0)
-    }
-}
-
-private func eduvidualErrorText(_ error: Error, language: String) -> String {
-    func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
-    switch error as? SchoolClient.EduvidualError {
-    case .credentialsRejected:
-        return tr("Eduvidual hat die Anmeldung abgelehnt. Gib deine Zugangsdaten erneut ein.", "Eduvidual rejected the sign-in. Enter your credentials again.")
-    case .sessionExpired:
-        return tr("Die Eduvidual-Anmeldung ist abgelaufen. Verbinde dein Konto erneut.", "Your Eduvidual session expired. Reconnect your account.")
-    case .maintenance:
-        return tr("Eduvidual wird gerade gewartet.", "Eduvidual is undergoing maintenance.")
-    case .accessDenied:
-        return tr("Eduvidual hat den Zugriff verweigert.", "Eduvidual denied access.")
-    case .unavailable:
-        return tr("Die Eduvidual-App-Schnittstelle ist nicht verfügbar.", "The Eduvidual app service is unavailable.")
-    case .unexpectedResponse:
-        return tr("Eduvidual hat eine unerwartete Antwort gesendet.", "Eduvidual returned an unexpected response.")
-    case nil:
-        if error is CredentialVault.VaultError {
-            return tr("Der System-Schlüsselbund ist nicht verfügbar.", "The system keychain is unavailable.")
-        }
-        if error is URLError {
-            return tr("Eduvidual ist über das Netzwerk nicht erreichbar.", "Eduvidual could not be reached over the network.")
-        }
-        return tr("Eduvidual-Daten konnten nicht aktualisiert werden.", "Could not update Eduvidual data.")
-    }
-}
-
-private struct EduvidualReadView<Value: Codable & Sendable, Content: View>: View {
-    @Environment(SchoolData.self) private var data
-    let language: String
-    let resource: String
-    /// Steigt nach einem Schreibvorgang: Dann zählt nur ein neuer Abruf.
-    var refreshRevision = 0
-    let fetch: @Sendable () async throws -> Value
-    @ViewBuilder let content: (Value?) -> Content
-    @State private var entry = Entry<Value>()
-    @State private var loadedRevision = 0
-
-    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
-
-    var body: some View {
-        let state = entry.state
-        LookList {
-            if let date = entry.savedAt, state != .forbidden {
-                LabeledContent(tr("Stand", "Updated"), value: standText(date)).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
-            }
-            if state == .firstLoad { PlaceholderRows(language: language) }
-            if let error = entry.error {
-                Text(eduvidualErrorText(error, language: language)).foregroundStyle(Theme.cancelled)
-                Button(tr("Erneut versuchen", "Try again")) { Task { await load(.force) } }
-            }
-            content(state == .forbidden ? nil : entry.value)
-        }
-        .task(id: refreshRevision) {
-            let mode: LoadMode = refreshRevision == loadedRevision ? .normal : .afterWrite
-            loadedRevision = refreshRevision
-            await load(mode)
-        }
-        .refreshable { await load(.force) }
-    }
-
-    /// Zeigt den gespeicherten Stand und ersetzt ihn, sobald neue Daten da sind; ein Fehler lässt ihn stehen.
-    private func load(_ mode: LoadMode) async {
-        if entry.snapshot == nil {
-            let saved = await data.eduvidual(Value.self, resource, .saved, fetch: fetch)
-            if entry.snapshot == nil { entry.snapshot = saved.snapshot }
-        }
-        entry.loading = true
-        let next = await data.eduvidual(Value.self, resource, mode, fetch: fetch)
-        guard !Task.isCancelled else { return }
-        entry = next
-    }
-}
-
-private struct CourseContentsView: View {
-    @Environment(SchoolData.self) private var data
-    let course: SchoolCourse
-    let language: String
-    let cacheScope: EduvidualCache.Scope?
-
-    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
-
-    var body: some View {
-        EduvidualReadView(language: language, resource: "contents-\(course.id)", fetch: { [client = data.client, id = course.id] in
-            try await client.eduvidualContents(courseID: id)
-        }) { sections in
-            Section(tr("Aktivitäten", "Activities")) {
-                NavigationLink(tr("Noten", "Grades")) {
-                    MoodleGradesView(courseID: course.id, language: language)
-                }
-                NavigationLink(tr("Aufgaben", "Assignments")) { activityList("assignment") }
-                NavigationLink(tr("Foren", "Forums")) { activityList("forum") }
-                NavigationLink(tr("Tests", "Quizzes")) { activityList("quiz") }
-            }
-            if let sections {
-                if sections.isEmpty { Text(tr("Keine Kursinhalte gefunden.", "No course contents found.")).foregroundStyle(Theme.textSecondary) }
-                let progress = CourseProgress(sections)
-                if progress.total > 0 {
-                    Section(tr("Fortschritt", "Progress")) {
-                        ProgressView(value: progress.fraction) {
-                            Text(tr("\(progress.done) von \(progress.total) Aktivitäten abgeschlossen", "\(progress.done) of \(progress.total) activities completed"))
-                        }.tint(Theme.accent)
-                    }
-                }
-                ForEach(sections) { section in
-                    Section(section.name) {
-                        if section.activities.isEmpty { Text(tr("Keine Aktivitäten.", "No activities.")).foregroundStyle(Theme.textSecondary) }
-                        ForEach(section.activities) { activity in
-                            HStack {
-                                Text(activity.name)
-                                if (activity.tracking ?? 0) > 0 {
-                                    Spacer()
-                                    Image(systemName: (1...3).contains(activity.state ?? 0) ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle((1...3).contains(activity.state ?? 0) ? Theme.success : Theme.textSecondary)
-                                        .accessibilityLabel((1...3).contains(activity.state ?? 0) ? tr("Abgeschlossen", "Completed") : tr("Offen", "Open"))
-                                }
-                            }
-                            ForEach(activity.files ?? []) { file in
-                                MaterialFileRow(file: file, scope: cacheScope, language: language)
-                            }
-                        }
-                    }
-                }
-            }
-        }.navigationTitle(course.title)
-    }
-
-    private func activityList(_ kind: String) -> some View {
-        MoodleListView(courseID: course.id, language: language, kind: kind, cacheScope: cacheScope)
-    }
-}
-
-private struct MoodleListView: View {
-    private struct ForumTarget: Identifiable {
-        struct ID: Hashable {
-            let target: Int
-            let generation: Int
-        }
-        let id: ID
-        let subject: String
-    }
-
-    @Environment(SchoolData.self) private var data
-    let courseID: Int
-    let language: String
-    let kind: String
-    let cacheScope: EduvidualCache.Scope?
-    var parentID: Int = 0
-    @State private var forumPermission: EduvidualForumWrite.Permission?
-    @State private var forumPermissionOnline = false
-    @State private var forumDrafts: [ForumTarget.ID: EduvidualForumDraft] = [:]
-    @State private var forumTarget: ForumTarget?
-    @State private var revision = 0
-    @State private var confirmedForumID: Int?
-
-    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
-
-    var body: some View {
-        EduvidualReadView(language: language, resource: "\(kind)-\(courseID)-\(parentID)", refreshRevision: revision, fetch: {
-            [client = data.client, kind = kind, courseID = courseID, parentID = parentID] in
-            try await Self.items(kind, courseID: courseID, parentID: parentID, client: client)
-        }) { items in
-            if let confirmedForumID {
-                Text(tr("Eduvidual bestätigt den Beitrag (ID \(confirmedForumID)).", "Eduvidual confirmed the post (ID \(confirmedForumID))."))
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            if kind == "discussion", let target = composeTarget(for: parentID, subject: "") {
-                Button(tr("Neues Thema", "New topic")) { forumTarget = target }
-            }
-            if let items {
-                if items.isEmpty { Text(tr("Keine Einträge gefunden.", "No items found.")).foregroundStyle(Theme.textSecondary) }
-                ForEach(items) { item in
-                    if kind == "assignment" {
-                        NavigationLink {
-                            MoodleSubmissionView(item: item, courseID: courseID, language: language, cacheScope: cacheScope)
-                        } label: { row(item) }
-                    } else if let childKind {
-                        VStack(alignment: .leading, spacing: 8) {
-                            NavigationLink {
-                                MoodleListView(courseID: courseID, language: language, kind: childKind, cacheScope: cacheScope, parentID: item.id)
-                            } label: { row(item) }
-                            if let link = item.link, let url = URL(string: link) {
-                                Link(tr("Test im Browser starten", "Start quiz in browser"), destination: url)
-                                    .buttonStyle(.borderless)
-                            }
-                        }
-                    } else if kind == "post", let target = composeTarget(for: item.id, subject: "Re: \(item.title)") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            row(item)
-                            Button(tr("Antworten", "Reply")) { forumTarget = target }
-                                .buttonStyle(.borderless)
-                        }
-                    } else { row(item) }
-                }
-            }
-        }
-        .navigationTitle(title)
-        .task(id: revision) { await loadForumPermissions() }
-        .sheet(item: $forumTarget) { target in
-            if let action = forumAction {
-                EduvidualForumComposer(action: action, client: data.client, scopeID: forumScopeID, targetID: target.id.target,
-                                       generation: target.id.generation, language: language, draft: forumDraft(for: target)) { id in
-                    forumDrafts.removeValue(forKey: target.id)
-                    confirmedForumID = id
-                    revision += 1
-                } onUncertain: {
-                    confirmedForumID = nil
-                    revision += 1
-                }
-            }
-        }
-    }
-
-    private var forumAction: EduvidualForumWrite? {
-        switch kind {
-        case "discussion": return .topic
-        case "post": return .reply
-        default: return nil
-        }
-    }
-
-    private var forumScopeID: Int { kind == "discussion" ? courseID : parentID }
-
-    @MainActor private func loadForumPermissions() async {
-        guard let action = forumAction else { return }
-        do {
-            let permissions = try await data.client.moodleForumPermissions(action, scopeID: forumScopeID)
-            try Task.checkCancellation()
-            forumPermission = permissions
-            forumPermissionOnline = true
-            forumDrafts = forumDrafts.filter { $0.key.generation == permissions.generation }
-        } catch {
-            if !Task.isCancelled { forumPermissionOnline = false }
-        }
-    }
-
-    private func composeTarget(for id: Int, subject: String) -> ForumTarget? {
-        guard let forumPermission else { return nil }
-        let key = ForumTarget.ID(target: id, generation: forumPermission.generation)
-        guard forumDrafts[key] != nil || forumPermissionOnline && forumPermission.targets.contains(id) else { return nil }
-        return ForumTarget(id: key, subject: subject)
-    }
-
-    private func forumDraft(for target: ForumTarget) -> Binding<EduvidualForumDraft> {
-        Binding(get: { forumDrafts[target.id] ?? EduvidualForumDraft(subject: target.subject) },
-                set: { forumDrafts[target.id] = $0 })
-    }
-
-    private var childKind: String? {
-        switch kind {
-        case "forum": return "discussion"
-        case "quiz": return "attempt"
-        case "discussion": return "post"
-        default: return nil
-        }
-    }
-
-    private var title: String {
-        switch kind {
-        case "assignment": return tr("Aufgaben", "Assignments")
-        case "forum": return tr("Foren", "Forums")
-        case "discussion": return tr("Diskussionen", "Discussions")
-        case "quiz": return tr("Tests", "Quizzes")
-        case "post": return tr("Beiträge", "Posts")
-        default: return tr("Versuche", "Attempts")
-        }
-    }
-
-    private func row(_ item: MoodleItem) -> some View {
-        VStack(alignment: .leading) {
-            Text(item.title)
-            if !item.detail.isEmpty { Text(item.detail).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
-        }
-    }
-
-    nonisolated private static func items(_ kind: String, courseID: Int, parentID: Int, client: SchoolClient) async throws -> [MoodleItem] {
-        switch kind {
-        case "assignment": return try await client.moodleAssignments(courseID: courseID)
-        case "forum": return try await client.moodleForums(courseID: courseID)
-        case "discussion": return try await client.moodleDiscussions(id: parentID)
-        case "quiz": return try await client.moodleQuizzes(courseID: courseID)
-        case "post": return try await client.moodlePosts(id: parentID)
-        default: return try await client.moodleAttempts(id: parentID)
-        }
-    }
-}
-
-private struct MoodleSubmissionView: View {
-    @Environment(SchoolData.self) private var data
-    let item: MoodleItem
-    let courseID: Int
-    let language: String
-    let cacheScope: EduvidualCache.Scope?
-    @State private var submissionRevision = 0
-
-    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
-
-    var body: some View {
-        EduvidualReadView(language: language, resource: "submission-\(item.id)", refreshRevision: submissionRevision, fetch: {
-            [client = data.client, id = item.id] in
-            try await client.moodleSubmission(id: id)
-        }) { submission in
-            if !item.detail.isEmpty { LabeledContent(tr("Fällig", "Due"), value: item.detail) }
-            if let submission {
-                LabeledContent(tr("Abgabe", "Submission"), value: statusText(submission.state))
-                if let grade = submission.grade, !grade.isEmpty { LabeledContent(tr("Bewertung", "Grade"), value: grade) }
-            }
-            NavigationLink(tr("Online-Text", "Online text")) {
-                EduvidualOnlineTextView(client: data.client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
-                    submissionRevision += 1
-                }
-            }
-            NavigationLink(tr("Dateien", "Files")) {
-                EduvidualFilesView(client: data.client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
-                    submissionRevision += 1
-                }
-            }
-        }
-        .navigationTitle(item.title)
-        .onChange(of: submissionRevision) { _, _ in
-            // Mit der Abgabe ändern sich auch Fristen und Kursfortschritt.
-            Task {
-                await data.loadDeadlines(.afterWrite)
-                _ = await data.courseContents(courseID, .afterWrite)
-            }
-        }
-    }
-
-    private func statusText(_ value: String) -> String {
-        switch value {
-        case "submitted": return tr("Abgegeben", "Submitted")
-        case "draft": return tr("Entwurf", "Draft")
-        case "reopened": return tr("Erneut geöffnet", "Reopened")
-        case "open", "new": return tr("Offen", "Open")
-        default: return value
-        }
-    }
-}
-
-private struct MoodleGradesView: View {
-    @Environment(SchoolData.self) private var data
-    let courseID: Int
-    let language: String
-
-    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
-
-    var body: some View {
-        EduvidualReadView(language: language, resource: "grades-\(courseID)", fetch: { [client = data.client, courseID = courseID] in
-            try await client.moodleGrades(courseID: courseID)
-        }) { grades in
-            if let grades {
-                if grades.isEmpty { Text(tr("Keine Noten gefunden.", "No grades found.")).foregroundStyle(Theme.textSecondary) }
-                ForEach(grades) { grade in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(grade.name.isEmpty ? tr("Note", "Grade") : grade.name).font(Theme.font(.headline, .semibold))
-                        if !grade.grade.isEmpty { LabeledContent(tr("Note", "Grade"), value: plain(grade.grade)) }
-                        if !grade.range.isEmpty { LabeledContent(tr("Bereich", "Range"), value: plain(grade.range)) }
-                        if !grade.percent.isEmpty { LabeledContent(tr("Prozent", "Percent"), value: plain(grade.percent)) }
-                        if !grade.feedback.isEmpty { Text(plain(grade.feedback)).font(Theme.font(.caption)) }
-                    }
-                }
-            }
-        }.navigationTitle(tr("Noten", "Grades"))
-    }
-
-    private func plain(_ value: String) -> String { value.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression) }
-}
-
-private struct MoodleNotificationsView: View {
-    @Environment(SchoolData.self) private var data
-    let language: String
-    @State private var revision = 0
-    /// Hier als gelesen markiert; gilt sofort, bis die neue Liste da ist.
-    @State private var marked = Set<Int>()
-    @State private var markingID: Int?
-    @State private var markFailed = false
-    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
-
-    var body: some View {
-        EduvidualReadView(language: language, resource: "notifications", refreshRevision: revision, fetch: { [client = data.client] in
-            try await client.moodleNotifications()
-        }) { items in
-            if let items {
-                if items.isEmpty { Text(tr("Keine Benachrichtigungen gefunden.", "No notifications found.")).foregroundStyle(Theme.textSecondary) }
-                if markFailed { Text(tr("Die Benachrichtigung konnte nicht als gelesen markiert werden.", "Could not mark the notification as read.")).foregroundStyle(Theme.cancelled) }
-                ForEach(items) { row($0) }
-            }
-        }.navigationTitle(tr("Benachrichtigungen", "Notifications"))
-    }
-
-    private func row(_ item: MoodleNotification) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(item.subject).font(Theme.font(.headline, .semibold))
-            if !item.text.isEmpty { Text(item.text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)) }
-            if let created = item.created { Text(created, style: .date).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
-            if item.read || marked.contains(item.id) {
-                Text(tr("Gelesen", "Read")).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
-            } else {
-                Button(tr("Als gelesen markieren", "Mark as read")) { Task { await markRead(item.id) } }.disabled(markingID != nil)
-            }
-        }
-    }
-
-    private func markRead(_ id: Int) async {
-        guard markingID == nil else { return }
-        markingID = id; markFailed = false
-        defer { markingID = nil }
-        do {
-            try await data.client.markMoodleNotificationRead(id: id)
-            marked.insert(id)
-            revision += 1
-        } catch { markFailed = true }
     }
 }

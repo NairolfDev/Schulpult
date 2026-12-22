@@ -157,6 +157,19 @@ final class EduvidualFilesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
+    /// Nach der Abgabe verschwinden alle Seiten dieses Versuchs, sonst nichts.
+    func testDiscardAllRemovesOnlyThisAttempt() throws {
+        let (store, directory) = makeStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let draft = EduvidualDraft(text: "x", savedAt: Date())
+        for (id, kind) in [(5, "quiz-0"), (5, "quiz-1"), (5, "text"), (51, "quiz-0")] { store.save(draft, profile: "p", account: "a", assignment: id, kind: kind) }
+        store.discardAll(profile: "p", assignment: 5, kindPrefix: "quiz-")
+        XCTAssertNil(store.load(profile: "p", account: "a", assignment: 5, kind: "quiz-0"))
+        XCTAssertNil(store.load(profile: "p", account: "a", assignment: 5, kind: "quiz-1"))
+        XCTAssertNotNil(store.load(profile: "p", account: "a", assignment: 5, kind: "text"))
+        XCTAssertNotNil(store.load(profile: "p", account: "a", assignment: 51, kind: "quiz-0"))
+    }
+
     func testDraftSizeLimitAndProfileClear() throws {
         let (store, directory) = makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }

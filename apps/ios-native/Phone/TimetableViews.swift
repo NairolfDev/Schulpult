@@ -390,6 +390,7 @@ struct LessonDetailSheet<Notes: View>: View {
                     if showExam { row("star.fill", context.tr("Prüfung", "Exam"), nil, Theme.exam) }
                     if showHomework { row("pencil.and.list.clipboard", context.tr("Hausübung fällig", "Homework due"), nil, Theme.homework) }
                 }.schulpultCard()
+                LessonExtraView(lesson: lesson, language: context.language)
                 Button { showNotes = true } label: {
                     Label(context.tr("Notizen zur Stunde", "Lesson notes"), systemImage: "square.and.pencil").mainButton()
                 }.buttonStyle(.plain)

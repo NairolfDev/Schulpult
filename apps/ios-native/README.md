@@ -46,3 +46,12 @@ Die Anmeldung liest WebUntis-QR-Codes lokal mit der Kamera oder übernimmt einen
 - Auswahl beim ersten Start vor der Schulsuche, einmal nach dem Update (`lookChosen`) und in den Einstellungen unter „Aussehen“. `accentColor` wird nur noch im Gerätesync weitergereicht.
 - Schriften liegen in `Phone/Fonts` und `Watch/Fonts` (Kopien aus `assets/fonts`), die OFL-Texte zeigt „Lizenzen der Schriften“.
 - iOS schreibt die Statusleiste nur schwarz oder weiß: Trägt eine Kopffarbe das nicht (gelb im Dunkelmodus), steht dort der Grund.
+
+## Volle Funktionen
+
+- Freigabe: Eduvidual-Bereiche erscheinen nur, wenn ihre Funktion in der Website-Info steht (eigener Datensatz `functions`), WebUntis-Bereiche erst nach einer erfolgreichen Antwort. Netzfehler blenden nichts aus.
+- Kurse: Abschnitte mit Texten und allen Aktivitäten, Häkchen, Abstimmungen, Feedback (lesen), Seiten, Bücher, Glossare und Wikis. Unbekanntes öffnet in einer Web-Ansicht, die nur das eigene Eduvidual lädt. Fremdes HTML läuft durch `SafePage` (keine Skripte, kein Netz, Bilder als `data:`).
+- Tests: `Shared/QuizRun.swift` entscheidet (getestet), `Phone/QuizDriver.swift` führt aus, `assets/quiz/form.js` liest und füllt die Felder. Es läuft nie mehr als ein Schreibvorgang; nach einem Netzfehler wird zuerst der Stand gelesen. Das Testpasswort bleibt im Arbeitsspeicher.
+- Nachrichten: Posteingang, Gesendetes, Schreiben, Antworten, Lesebestätigung und Anhänge aus WebUntis, dazu bestehende Eduvidual-Unterhaltungen. Entwürfe liegen verschlüsselt auf dem Gerät, bis das Senden bestätigt ist.
+- Außerdem: Lehrstoff und Notizen in den Stundendetails, Sprechstunden, Dienste, Befreiungen und Klassenbucheinträge, Termine, Notenübersicht, ältere Forendiskussionen, Eduvidual-Anmeldung im Browser.
+- Nichts davon ist mit echten Konten oder auf Geräten geprüft.

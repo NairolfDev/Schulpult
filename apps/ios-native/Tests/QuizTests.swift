@@ -51,6 +51,11 @@ final class QuizTests: XCTestCase {
         XCTAssertThrowsError(try QuizModels.validateSaved(Data(#"{"status":false}"#.utf8)))
     }
 
+    func testServerTime() {
+        XCTAssertEqual(QuizModels.serverTime("Tue, 13 Oct 2026 14:00:00 GMT"), Date(timeIntervalSince1970: 1_791_900_000))
+        XCTAssertNil(QuizModels.serverTime("gestern"))
+    }
+
     func testRequestFields() {
         let answers = [QuizField(name: "q9:1_:sequencecheck", value: "1"), QuizField(name: "q9:1_answer", value: "ä")]
         XCTAssertEqual(QuizModels.saveFields(attempt: 8, answers: answers, password: nil),

@@ -1,45 +1,123 @@
 import SwiftUI
 
+/// Nachrichten: Posteingang und Gesendetes aus WebUntis, dazu Direktnachrichten aus Eduvidual, soweit freigegeben.
 struct UntisMessagesView: View {
+    private enum Box: Hashable { case inbox, sent, eduvidual }
+
     @Environment(SchoolData.self) private var data
     let language: String
     @State private var webURL: URL?
+    @State private var picked = Box.inbox
+    @State private var composing = false
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
+    private var rules: UntisMessagePermissions? { data.messageRules.denied ? nil : data.messageRules.value }
+    private var boxes: [Box] {
+        var out = [Box.inbox]
+        if rules?.showSent == true, !data.sentMessages.denied { out.append(.sent) }
+        if data.hasDirectMessages, !data.conversations.denied { out.append(.eduvidual) }
+        return out
+    }
+    /// Fällt ein Bereich weg, gilt wieder der Posteingang.
+    private var box: Box { boxes.contains(picked) ? picked : .inbox }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                LoadNotice(state: data.messages.state, message: untisErrorText(data.messages.error, language: language), savedAt: data.messages.savedAt,
-                           language: language) { Task { await data.loadMessages(.force) } }
-                if data.messages.state == .firstLoad { PlaceholderRows(rows: 4, language: language) }
-                if messages.isEmpty, data.messages.state == .content || data.messages.state == .contentStale {
-                    VStack(spacing: 8) {
-                        Image(systemName: "envelope.open").font(Theme.font(.largeTitle)).foregroundStyle(Theme.textSecondary)
-                        Text(tr("Keine Nachrichten.", "No messages.")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
-                    }.frame(maxWidth: .infinity).padding(.vertical, 32).schulpultCard()
+        VStack(spacing: 0) {
+            if boxes.count > 1 { tabs }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    switch box {
+                    case .inbox: list(data.messages, sent: false)
+                    case .sent: list(data.sentMessages, sent: true)
+                    case .eduvidual: ConversationList(language: language)
+                    }
                 }
-                ForEach(messages) { message in
-                    NavigationLink {
-                        UntisMessageDetailView(message: message, language: language, webURL: webURL)
-                    } label: { row(message) }.buttonStyle(.plain)
-                }
+                .padding(Theme.pageInsets)
+                .frame(maxWidth: 900)
+                .frame(maxWidth: .infinity)
             }
-            .padding(Theme.pageInsets)
-            .frame(maxWidth: 900)
-            .frame(maxWidth: .infinity)
+            .refreshable { await load(.force) }
         }
         .canvasBackground(margin: true)
         .navigationTitle(tr("Nachrichten", "Messages"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if box != .eduvidual, rules?.canWrite == true {
+                    Button { composing = true } label: { Label(tr("Neue Nachricht", "New message"), systemImage: "square.and.pencil") }
+                }
+            }
+        }
+        .sheet(isPresented: $composing) { MessageComposer(reply: nil, language: language) }
         .task {
             webURL = await data.client.untisWebURL(fragment: "/messages")
-            await data.loadMessages()
+            await data.loadMessageRules()
+            await load(.normal)
         }
-        .refreshable { await data.loadMessages(.force) }
+        .onChange(of: box) { _, _ in Task { await load(.normal) } }
     }
 
-    private var messages: [UntisMessage] { data.messages.state == .forbidden ? [] : data.messages.value ?? [] }
+    private func load(_ mode: LoadMode) async {
+        switch box {
+        case .inbox:
+            await data.loadMessages(mode)
+            await data.loadMessageStatus(mode)
+        case .sent: await data.loadSentMessages(mode)
+        case .eduvidual:
+            await data.loadConversations(mode)
+            await data.loadDirectUnread(mode)
+        }
+    }
 
-    private func row(_ message: UntisMessage) -> some View {
+    private var tabs: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) { ForEach(boxes, id: \.self) { tab($0) } }.padding(Theme.insets(vertical: 12))
+        }
+    }
+
+    private func tab(_ item: Box) -> some View {
+        let count = item == .inbox ? data.schoolUnread : item == .eduvidual ? data.directUnread.value ?? 0 : 0
+        return Button { Haptics.tap(); picked = item } label: {
+            HStack(spacing: 6) {
+                Text(name(item))
+                if count > 0 { CountBadge(count: count) }
+            }.choice(box == item)
+        }.buttonStyle(.plain).accessibilityAddTraits(box == item ? .isSelected : [])
+    }
+
+    private func name(_ item: Box) -> String {
+        switch item {
+        case .inbox: return tr("Schule", "School")
+        case .sent: return tr("Gesendet", "Sent")
+        case .eduvidual: return "Eduvidual"
+        }
+    }
+
+    @ViewBuilder private func list(_ entry: Entry<[UntisMessage]>, sent: Bool) -> some View {
+        let messages = entry.state == .forbidden ? [] : entry.value ?? []
+        LoadNotice(state: entry.state, message: untisErrorText(entry.error, language: language), savedAt: entry.savedAt,
+                   language: language) { Task { await load(.force) } }
+        if entry.state == .firstLoad { PlaceholderRows(rows: 4, language: language) }
+        if messages.isEmpty, entry.state == .content || entry.state == .contentStale {
+            VStack(spacing: 8) {
+                Image(systemName: "envelope.open").font(Theme.font(.largeTitle)).foregroundStyle(Theme.textSecondary)
+                Text(tr("Keine Nachrichten.", "No messages.")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
+            }.frame(maxWidth: .infinity).padding(.vertical, 32).schulpultCard()
+        }
+        ForEach(messages) { message in
+            NavigationLink {
+                UntisMessageDetailView(message: message, language: language, webURL: webURL, sent: sent)
+            } label: { UntisMessageRow(message: message, sent: sent, language: language) }.buttonStyle(.plain)
+        }
+    }
+}
+
+private struct UntisMessageRow: View {
+    let message: UntisMessage
+    let sent: Bool
+    let language: String
+    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+
+    var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Circle().fill(message.isRead ? Color.clear : Theme.accent).frame(width: 9, height: 9).padding(.top, 6)
                 .accessibilityLabel(message.isRead ? "" : tr("Ungelesen", "Unread"))
@@ -52,10 +130,14 @@ struct UntisMessagesView: View {
                         Image(systemName: "paperclip").font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                             .accessibilityLabel(tr("Anhänge", "Attachments"))
                     }
+                    if message.needsConfirmation == true {
+                        Image(systemName: "checkmark.seal").font(Theme.font(.caption)).foregroundStyle(Theme.substitution)
+                            .accessibilityLabel(tr("Lesebestätigung offen", "Read confirmation pending"))
+                    }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.textSecondary)
                 }
-                let meta = [message.sender.isEmpty ? "" : tr("Von \(message.sender)", "From \(message.sender)"),
+                let meta = [message.sender.isEmpty ? "" : sent ? tr("An \(message.sender)", "To \(message.sender)") : tr("Von \(message.sender)", "From \(message.sender)"),
                             message.sentDateTime.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !meta.isEmpty { Text(meta).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
                 let preview = UntisMessages.plainText(message.body)
@@ -65,74 +147,5 @@ struct UntisMessagesView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .schulpultCard(padding: 14)
         .contentShape(Rectangle())
-    }
-}
-
-private struct UntisMessageDetailView: View {
-    @State var message: UntisMessage
-    let language: String
-    let webURL: URL?
-    @Environment(SchoolData.self) private var data
-    private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
-
-    var body: some View {
-        let text = UntisMessages.plainText(message.body)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(message.subject.isEmpty ? "–" : message.subject).font(Theme.font(.title2, .bold)).foregroundStyle(Theme.textPrimary)
-                    let meta = [message.sender.isEmpty ? "" : tr("Von \(message.sender)", "From \(message.sender)"),
-                                message.sentDateTime.map { $0.formatted(date: .complete, time: .shortened) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !meta.isEmpty { Text(meta).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
-                }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(Self.linked(text.isEmpty ? tr("Diese Nachricht hat keinen Text.", "This message has no text.") : text))
-                        .foregroundStyle(Theme.textPrimary).textSelection(.enabled)
-                    if !message.fullLoaded && !text.isEmpty {
-                        Text(tr("Nur die Vorschau ist verfügbar.", "Only the preview is available.")).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
-
-                if !message.attachments.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(tr("Anhänge", "Attachments")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
-                        ForEach(message.attachments) { attachment in
-                            let title = attachment.name.isEmpty ? tr("Anhang", "Attachment") : attachment.name
-                            if let url = attachment.openableURL {
-                                Link(destination: url) { Label(title, systemImage: "paperclip").foregroundStyle(Theme.accent) }
-                            } else if let webURL {
-                                Link(destination: webURL) { Label("\(title) – " + tr("in WebUntis öffnen", "open in WebUntis"), systemImage: "paperclip").foregroundStyle(Theme.accent) }
-                            } else {
-                                Label(title, systemImage: "paperclip").foregroundStyle(Theme.textSecondary)
-                            }
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
-                } else if message.hasAttachments, let webURL {
-                    Link(destination: webURL) {
-                        Label(tr("In WebUntis öffnen", "Open in WebUntis"), systemImage: "arrow.up.right.square")
-                            .font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.accent).frame(maxWidth: .infinity).schulpultCard(padding: 14)
-                    }
-                }
-            }
-            .padding(Theme.pageInsets)
-            .frame(maxWidth: 900)
-            .frame(maxWidth: .infinity)
-        }
-        .canvasBackground(margin: true)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { message = await data.openMessage(message) }
-    }
-
-    /// Nur https-Adressen werden zu Links.
-    static func linked(_ text: String) -> AttributedString {
-        var result = AttributedString(text)
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return result }
-        for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            guard let url = match.url, url.scheme?.lowercased() == "https",
-                  let range = Range(match.range, in: text), let target = Range<AttributedString.Index>(range, in: result) else { continue }
-            result[target].link = url
-        }
-        return result
     }
 }

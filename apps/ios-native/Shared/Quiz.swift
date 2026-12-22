@@ -162,6 +162,15 @@ enum QuizModels {
         }
     }
 
+    /// Zeit des Servers aus der Kopfzeile `Date`.
+    static func serverTime(_ header: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        return formatter.date(from: header)
+    }
+
     /// Ende laut Server; `nil` ohne Limit.
     static func endTime(_ data: Data) throws -> Date? { Loose.time(try Loose.moodle(data)["endtime"]) }
 

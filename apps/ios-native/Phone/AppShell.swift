@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Ziele der App. Handy: Start, Plan, Aufgaben, Noten, Mehr. Breit: Seitenleiste.
 enum AppDest: Hashable {
-    case home, plan, tasks, grades, more, absences, filter, planner, messages, courses, settings
+    case home, plan, tasks, grades, more, absences, filter, planner, messages, courses, officeHours, services, settings
 
     /// Alte Reiternummern (Startkarten, Suche): 0 Plan, 1 Kurse, 2/6 Aufgaben, 3 Planer, 4 Einstellungen, 5 Start, 7 Noten, 9 Fehlzeiten, 10 Suche & Räume, 11 Nachrichten.
     init(tag: Int) {
@@ -55,6 +55,8 @@ enum AppDest: Hashable {
         case .planner: return en ? "Planner" : "Planer"
         case .messages: return en ? "Messages" : "Nachrichten"
         case .courses: return en ? "Courses" : "Kurse"
+        case .officeHours: return en ? "Office hours" : "Sprechstunden"
+        case .services: return en ? "Services" : "Dienste"
         case .settings: return en ? "Settings" : "Einstellungen"
         }
     }
@@ -71,17 +73,28 @@ enum AppDest: Hashable {
         case .planner: return "list.clipboard"
         case .messages: return "envelope"
         case .courses: return "books.vertical"
+        case .officeHours: return "person.crop.circle.badge.clock"
+        case .services: return "person.2.badge.gearshape"
         case .settings: return "gearshape"
         }
     }
 
     /// Reihenfolge der Seitenleiste auf Tablet und Desktop.
-    static let sidebar: [AppDest] = [.home, .plan, .tasks, .grades, .absences, .filter, .planner, .messages, .courses]
+    static let sidebar: [AppDest] = [.home, .plan, .tasks, .grades, .absences, .filter, .planner, .messages, .courses, .officeHours, .services]
     /// Einträge unter „Mehr“ auf dem Handy.
-    static let moreItems: [AppDest] = [.absences, .messages, .filter, .planner, .courses, .settings]
+    static let moreItems: [AppDest] = [.absences, .messages, .filter, .planner, .courses, .officeHours, .services, .settings]
+
+    /// Was nicht jede Schule freigibt, erscheint erst nach einer erfolgreichen Antwort.
+    @MainActor func isOffered(_ data: SchoolData) -> Bool {
+        switch self {
+        case .officeHours: return data.hasOfficeHours
+        case .services: return data.hasServices
+        default: return true
+        }
+    }
 }
 
-/// Mehr-Reiter: Karten mit Fehlzeiten, Nachrichten, Suche & Räume, Planer, Kurse, Einstellungen und Profil.
+/// Mehr-Reiter: Fehlzeiten, Nachrichten, Suche & Räume, Planer, Kurse, Sprechstunden, Dienste, Einstellungen und Profil.
 struct MoreTab<Content: View>: View {
     @Binding var target: AppDest
     let language: String
@@ -89,6 +102,7 @@ struct MoreTab<Content: View>: View {
     let school: String
     let unread: Int
     @ViewBuilder let content: (AppDest) -> Content
+    @Environment(SchoolData.self) private var data
     @State private var path: [AppDest] = []
 
     private func tileColor(_ item: AppDest) -> Color {
@@ -98,6 +112,8 @@ struct MoreTab<Content: View>: View {
         case .filter: return Theme.homework
         case .planner: return Theme.homework
         case .courses: return Theme.success
+        case .officeHours: return Theme.roomChange
+        case .services: return Theme.success
         case .settings: return Theme.textSecondary
         default: return Theme.accent
         }
@@ -120,7 +136,8 @@ struct MoreTab<Content: View>: View {
     }
 
     private var list: some View {
-        ScrollView {
+        let items = AppDest.moreItems.filter { $0.isOffered(data) }
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 NavigationLink(value: AppDest.settings) {
                     HStack(spacing: 14) {
@@ -134,7 +151,7 @@ struct MoreTab<Content: View>: View {
                     }.frame(maxWidth: .infinity).schulpultCard().contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 VStack(spacing: 0) {
-                    ForEach(Array(AppDest.moreItems.enumerated()), id: \.element) { index, item in
+                    ForEach(Array(items.enumerated()), id: \.element) { index, item in
                         NavigationLink(value: item) {
                             HStack(spacing: 14) {
                                 IconTile(symbol: item.symbol, color: tileColor(item))
@@ -144,7 +161,7 @@ struct MoreTab<Content: View>: View {
                                 Image(systemName: "chevron.right").font(Theme.font(.footnote, .semibold)).foregroundStyle(Theme.textSecondary)
                             }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
                         }.buttonStyle(.plain)
-                        if index < AppDest.moreItems.count - 1 { Divider().overlay(Theme.border).padding(.leading, 66) }
+                        if index < items.count - 1 { Divider().overlay(Theme.border).padding(.leading, 66) }
                     }
                 }.background(Theme.card.fill(Theme.surface))
                     .overlay(Theme.card.strokeBorder(Theme.border, lineWidth: 1))
@@ -164,6 +181,7 @@ struct SidebarView: View {
     let username: String
     let unread: Int
     let onSearch: () -> Void
+    @Environment(SchoolData.self) private var data
 
     var body: some View {
         VStack(spacing: 0) {
@@ -191,7 +209,7 @@ struct SidebarView: View {
             .padding(.horizontal, 12).padding(.vertical, 14)
             ScrollView {
                 VStack(spacing: 4) {
-                    ForEach(AppDest.sidebar, id: \.self) { item in row(item) }
+                    ForEach(AppDest.sidebar.filter { $0.isOffered(data) }, id: \.self) { item in row(item) }
                 }.padding(.horizontal, 12)
             }
             Divider().overlay(Theme.border)

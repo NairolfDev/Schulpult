@@ -64,8 +64,8 @@ extension SchoolCourseActivity {
         switch tracking { case 1: return .manual; case 2: return .auto; default: return .none }
     }
 
-    /// Nur bei Aktivitäten mit Abschlussverfolgung.
-    var done: Bool? { tick == .none ? nil : state == 1 || state == 2 }
+    /// Nur bei Aktivitäten mit Abschlussverfolgung. Wie `CourseProgress`: erledigt, bestanden und nicht bestanden sind abgeschlossen.
+    var done: Bool? { tick == .none ? nil : (1...3).contains(state ?? 0) }
 
     var browserURL: URL { EduvidualSite.activity(module, id: id) }
 }

@@ -19,6 +19,8 @@ extension SchoolStore {
 extension Entry {
     /// Die Schule bietet den Bereich nicht an: gesperrt oder gar nicht vorhanden.
     var notOffered: Bool { failure == .forbidden || (snapshot == nil && (error as? SchoolClient.UntisModuleError) == .unavailable) }
+    /// Die letzte Antwort war „gesperrt“ oder „gibt es hier nicht“. Ein Netzfehler zählt nie dazu.
+    var denied: Bool { failure == .forbidden || (error as? SchoolClient.UntisModuleError) == .unavailable }
     /// Geladen oder nicht angeboten; „noch nie geladen“ darf nie als „nichts da“ gelten.
     var isKnown: Bool { snapshot != nil || notOffered }
 }
@@ -64,12 +66,29 @@ final class SchoolData {
     private(set) var subjectNames = Entry<[String: String]>()
     private(set) var courses = Entry<[SchoolCourse]>()
     private(set) var deadlines = Entry<[EduvidualDeadline]>()
+    // Bereiche, die nicht jede Schule freigibt: Ihr Eintrag erscheint erst nach einer erfolgreichen Antwort.
+    /// Ungelesene Nachrichten laut WebUntis.
+    private(set) var messageStatus = Entry<Int>()
+    private(set) var messageRules = Entry<UntisMessagePermissions>()
+    private(set) var sentMessages = Entry<[UntisMessage]>()
+    private(set) var officeClasses = Entry<[UntisClass]>()
+    private(set) var classServices = Entry<[SchoolRecord]>()
+    private(set) var exemptions = Entry<[SchoolRecord]>()
+    private(set) var register = Entry<[SchoolRecord]>()
+    /// Funktionen, die Eduvidual laut Website-Info anbietet. Eigener Datensatz, damit Einträge auch offline und sofort da sind.
+    private(set) var functions = Entry<[String]>()
+    private(set) var events = Entry<[EduvidualEvent]>()
+    private(set) var conversations = Entry<[EduvidualConversation]>()
+    private(set) var directUnread = Entry<Int>()
     /// Stundenpläne nach Schlüssel: `week-<Montag>`, `plan-<Art>-<Id>-<Montag>`.
     private var lessonSets: [String: Entry<[SchoolLesson]>] = [:]
     private var entitySets: [Int: Entry<[UntisEntity]>] = [:]
 
     @ObservationIgnored private var epoch = 0
-    @ObservationIgnored private var keepFiles = false
+    /// Eduvidual-Anmeldung merken: Nur dann bleiben Dateien und Entwürfe dazu auf dem Gerät.
+    @ObservationIgnored private(set) var keepFiles = false
+    /// „Anmeldung merken“ ist an: Nur dann bleiben Entwürfe auf dem Gerät.
+    @ObservationIgnored private(set) var persistent = false
     @ObservationIgnored private var prefetchTask: Task<Void, Never>?
     nonisolated private static let network: NWPathMonitor = {
         let monitor = NWPathMonitor()
@@ -84,7 +103,20 @@ final class SchoolData {
 
     var school: SchoolCalendar { calendar.value ?? SchoolCalendar() }
     var names: [String: String] { subjectNames.value ?? [:] }
-    var unread: Int { UntisMessages.unreadCount(messages.value ?? []) }
+    /// Ungelesen laut WebUntis; ohne diese Auskunft zählt die geladene Liste.
+    var schoolUnread: Int {
+        let known = messageStatus.denied ? nil : messageStatus.value
+        return known ?? UntisMessages.unreadCount(messages.value ?? [])
+    }
+    var unread: Int { schoolUnread + (hasDirectMessages ? directUnread.value ?? 0 : 0) }
+
+    /// Was Eduvidual anbietet; unbekannt heißt „nicht anbieten“.
+    var offered: Set<String> { functions.failure == .forbidden ? [] : Set(functions.value ?? []) }
+    func offers(_ names: String...) -> Bool { names.allSatisfy(offered.contains) }
+    var hasDirectMessages: Bool { !eduScope.isEmpty && offers("core_message_get_conversations", "core_message_get_conversation_messages") }
+    var hasOfficeHours: Bool { !officeClasses.denied && !(officeClasses.value ?? []).isEmpty }
+    /// Dienste, Befreiungen und Klassenbuch: sichtbar, sobald ein Bereich etwas enthält, das die App erkennt.
+    var hasServices: Bool { [classServices, exemptions, register].contains { !$0.denied && !($0.value ?? []).isEmpty } }
     var year: ClosedRange<Int> { school.schoolYear(containing: Date()) }
 
     func week(_ monday: Date) -> Entry<[SchoolLesson]> { self[lessons: Self.weekKey(monday)] }
@@ -130,6 +162,7 @@ final class SchoolData {
         let current = epoch
         let profile = EduvidualCache.profileKey(server: server, school: school, username: username)
         let monday = Self.monday(Date())
+        self.persistent = persistent
         await store.setPersistent(persistent, scope: profile)
         if persistent {
             let weeks = (-CachePolicy.weeksBefore...CachePolicy.weeksAfter).map { Self.number(Self.adding($0 * 7, to: monday)) }
@@ -148,6 +181,9 @@ final class SchoolData {
         exams = Entry(); homework = Entry(); absences = Entry(); grades = Entry(); messages = Entry()
         news = Entry(); newsDay = 0; calendar = Entry(); subjectNames = Entry()
         lessonSets = [:]; entitySets = [:]
+        messageStatus = Entry(); messageRules = Entry(); sentMessages = Entry()
+        officeClasses = Entry(); classServices = Entry(); exemptions = Entry(); register = Entry()
+        persistent = false
         closeEduvidual()
     }
 
@@ -163,6 +199,7 @@ final class SchoolData {
         eduScope = target
         await loadCourses(.saved)
         await loadDeadlines(.saved)
+        await loadEduvidualExtras(.saved)
     }
 
     func closeEduvidual() {
@@ -170,6 +207,7 @@ final class SchoolData {
         eduScope = ""
         keepFiles = false
         courses = Entry(); deadlines = Entry()
+        functions = Entry(); events = Entry(); conversations = Entry(); directUnread = Entry()
     }
 
     // MARK: Laden
@@ -325,6 +363,76 @@ final class SchoolData {
         return await eduvidual([MoodleNotification].self, "notifications", mode) { try await client.moodleNotifications() }
     }
 
+    // MARK: Nicht überall freigegeben
+
+    func loadMessageStatus(_ mode: LoadMode = .normal) async {
+        let client = self.client
+        await load(\SchoolData.messageStatus, key: "message-status", policy: .school, mode: mode) { try await client.untisUnread() }
+    }
+
+    func loadMessageRules(_ mode: LoadMode = .normal) async {
+        let client = self.client
+        await load(\SchoolData.messageRules, key: "message-rules", policy: .school, mode: mode) { try await client.untisPermissions() }
+    }
+
+    func loadSentMessages(_ mode: LoadMode = .normal) async {
+        guard messageRules.value?.showSent == true else { return }
+        let client = self.client
+        await load(\SchoolData.sentMessages, key: "messages-sent", policy: .school, mode: mode) { try await client.untisSent() }
+    }
+
+    func loadOfficeClasses(_ mode: LoadMode = .normal) async {
+        let client = self.client
+        await load(\SchoolData.officeClasses, key: "office-classes", policy: .master, mode: mode) { try await client.officeClasses() }
+    }
+
+    /// Dienste, Befreiungen und Klassenbucheinträge des Schuljahrs.
+    func loadServices(_ mode: LoadMode = .normal) async {
+        let from = year.lowerBound, through = year.upperBound, client = self.client
+        await load(\SchoolData.classServices, key: "class-services", policy: .school, mode: mode) { try await client.classServices(from: from, through: through) }
+        await load(\SchoolData.exemptions, key: "exemptions", policy: .school, mode: mode) { try await client.exemptions(from: from, through: through) }
+        await load(\SchoolData.register, key: "register", policy: .school, mode: mode) { try await client.registerEntries(from: from, through: through) }
+    }
+
+    func loadFunctions(_ mode: LoadMode = .normal) async {
+        let client = self.client
+        await load(\SchoolData.functions, key: "functions", policy: .eduvidual, mode: mode, eduvidual: true) { try await client.eduvidualFunctions() }
+    }
+
+    func loadEvents(_ mode: LoadMode = .normal) async {
+        guard offers("core_calendar_get_calendar_upcoming_view") else { return }
+        let client = self.client
+        await load(\SchoolData.events, key: "events", policy: .eduvidual, mode: mode, eduvidual: true) { try await client.upcomingEvents() }
+    }
+
+    func loadConversations(_ mode: LoadMode = .normal) async {
+        guard hasDirectMessages else { return }
+        let client = self.client
+        await load(\SchoolData.conversations, key: "conversations", policy: .eduvidual, mode: mode, eduvidual: true) { try await client.conversations() }
+    }
+
+    func loadDirectUnread(_ mode: LoadMode = .normal) async {
+        guard hasDirectMessages, offers("core_message_get_unread_conversations_count") else { return }
+        let client = self.client
+        await load(\SchoolData.directUnread, key: "direct-unread", policy: .eduvidual, mode: mode, eduvidual: true) { try await client.unreadConversations() }
+    }
+
+    /// Zuerst, was Eduvidual anbietet, dann nur das.
+    func loadEduvidualExtras(_ mode: LoadMode) async {
+        await loadFunctions(mode)
+        await loadEvents(mode)
+        await loadDirectUnread(mode)
+        if mode == .saved { await loadConversations(mode) }
+    }
+
+    /// Beliebiger WebUntis-Datensatz einer Detailansicht.
+    func untis<T: Codable & Sendable>(_ type: T.Type, _ resource: String, policy: CachePolicy, _ mode: LoadMode,
+                                      fetch: @escaping @Sendable () async throws -> T) async -> Entry<T> {
+        guard !scope.isEmpty else { return Entry() }
+        if mode == .saved { return Entry(snapshot: await store.peek(type, scope: scope, key: resource)) }
+        return await refresh(type, scope: scope, key: resource, policy: policy, mode: mode, fetch: fetch)
+    }
+
     // MARK: Schreiben
 
     func reportAbsence(_ report: AbsenceReport) async throws {
@@ -338,12 +446,69 @@ final class SchoolData {
         let target = scope
         var next = message
         if let opened = try? await client.untisMessageDetail(message) { next = opened } else { next.isRead = true }
-        guard target == scope, let snapshot = messages.snapshot, let index = snapshot.value.firstIndex(where: { $0.id == message.id }) else { return next }
+        guard target == scope else { return next }
+        if !message.isRead, let status = messageStatus.snapshot, status.value > 0 {
+            messageStatus.snapshot = Snapshot(value: status.value - 1, savedAt: status.savedAt)
+            await store.put(status.value - 1, scope: target, key: "message-status", savedAt: status.savedAt)
+        }
+        await replace(next, in: target)
+        return next
+    }
+
+    private func replace(_ message: UntisMessage, in target: String) async {
+        guard target == scope, let snapshot = messages.snapshot, let index = snapshot.value.firstIndex(where: { $0.id == message.id }) else { return }
         var list = snapshot.value
-        list[index] = next
+        list[index] = message
         messages.snapshot = Snapshot(value: list, savedAt: snapshot.savedAt)
         await store.put(list, scope: target, key: "messages", savedAt: snapshot.savedAt)
-        return next
+    }
+
+    /// Lesebestätigung, nur nach Antippen. Bei unklarem Ausgang zählt, was WebUntis danach meldet.
+    func confirmMessage(_ message: UntisMessage) async -> (message: UntisMessage, outcome: UntisWrite.Outcome) {
+        let target = scope
+        var next = message, outcome = UntisWrite.Outcome.done
+        do { try await client.untisConfirm(message.id) } catch { outcome = error as? UntisWrite.Outcome ?? .notSent }
+        if outcome == .unknown {
+            await loadMessages(.afterWrite)
+            if target == scope, messages.failure == nil, let found = messages.value?.first(where: { $0.id == message.id }), found.needsConfirmation == false { outcome = .done }
+        }
+        guard outcome == .done else { return (message, outcome) }
+        next.needsConfirmation = false
+        await replace(next, in: target)
+        return (next, .done)
+    }
+
+    /// Sendet genau einmal. Kommt keine Antwort, entscheidet der Gesendet-Ordner; steht die Nachricht dort nicht, bleibt der Ausgang unklar.
+    func sendMessage(_ draft: UntisMessageDraft, reply: UntisMessage?) async -> UntisWrite.Outcome {
+        let client = self.client, since = Date().addingTimeInterval(-60), known = Set((sentMessages.value ?? []).map(\.id))
+        let readable = messageRules.value?.showSent == true
+        var outcome = UntisWrite.Outcome.done
+        do { try await client.untisSend(draft, reply: reply) } catch { outcome = error as? UntisWrite.Outcome ?? .notSent }
+        if outcome == .unknown, readable, let sent = try? await client.untisSent() {
+            let subject = reply.map { UntisWrite.replySubject($0.subject) } ?? draft.subject
+            if UntisMessages.contains(sent.filter { !known.contains($0.id) }, subject: subject, since: since) { outcome = .done }
+        }
+        if outcome == .done { await loadSentMessages(.afterWrite) }
+        return outcome
+    }
+
+    /// Wie `sendMessage`, für eine Unterhaltung in Eduvidual.
+    func sendDirectMessage(_ conversation: Int, text: String) async -> UntisWrite.Outcome {
+        let client = self.client
+        let since = Date().addingTimeInterval(await client.eduvidualClock - 60)
+        do { try await client.sendDirectMessage(conversation: conversation, text: text) } catch {
+            guard let outcome = error as? UntisWrite.Outcome, outcome == .unknown else { return error as? UntisWrite.Outcome ?? .notSent }
+            guard let list = try? await client.directMessages(conversation), EduvidualDirectMessage.contains(list, text: text, since: since) else { return .unknown }
+        }
+        await loadConversations(.afterWrite)
+        return .done
+    }
+
+    /// Häkchen im gespeicherten Kursinhalt nachziehen, damit es auch offline stimmt.
+    func saveTick(_ activity: Int, done: Bool, courseID: Int) async {
+        let target = eduScope, key = "contents-\(courseID)"
+        guard !target.isEmpty, let saved = await store.peek([SchoolCourseSection].self, scope: target, key: key) else { return }
+        await store.put(saved.value.ticking(activity, done: done), scope: target, key: key, savedAt: saved.savedAt)
     }
 
     // MARK: Alles aktualisieren
@@ -372,6 +537,16 @@ final class SchoolData {
             group.addTask { await self.loadNews(mode) }
             group.addTask { await self.loadCourses(mode) }
             group.addTask { await self.loadGrades(mode) }
+            group.addTask { await self.loadMessageStatus(mode) }
+            group.addTask {
+                await self.loadMessageRules(mode)
+                if mode == .saved { await self.loadSentMessages(mode) }
+            }
+            group.addTask { await self.loadEduvidualExtras(mode) }
+            if mode == .saved {
+                group.addTask { await self.loadOfficeClasses(mode) }
+                group.addTask { await self.loadServices(mode) }
+            }
             // Stammdaten ändern sich fast nie: auch beim Ziehen zum Aktualisieren gilt ihre eigene Frist.
             group.addTask { await self.loadCalendar(mode == .saved ? .saved : .normal) }
             group.addTask { await self.loadSubjectNames(mode == .saved ? .saved : .normal) }
@@ -389,18 +564,25 @@ final class SchoolData {
             guard !Task.isCancelled, target == scope else { return }
             await loadEntities(kind, .prefetch)
         }
+        await loadSentMessages(.prefetch)
+        await loadOfficeClasses(.prefetch)
+        guard !Task.isCancelled, target == scope else { return }
+        await loadServices(.prefetch)
         await store.prune(scope: target, prefix: "week-", keep: CachePolicy.keepWeeks)
         await store.prune(scope: target, prefix: "past-", keep: CachePolicy.keepWeeks)
         await store.prune(scope: target, prefix: "news-", keep: 1)
         // ponytail: feste Obergrenzen für fremde Pläne; nach Alter löschen, falls das je zu viel Platz braucht.
         await store.prune(scope: target, prefix: "plan-", keep: 100)
         await store.prune(scope: target, prefix: "room-", keep: 2 * MasterData.limit)
+        await store.prune(scope: target, prefix: "hours-", keep: 20)
+        await store.prune(scope: target, prefix: "lesson-", keep: 100)
         await prefetchCourses()
     }
 
     private func prefetchCourses() async {
         let target = eduScope
         _ = await notifications(.prefetch)
+        await loadConversations(.prefetch)
         var files: [SchoolCourseFile] = []
         for course in courses.value ?? [] where !CourseNames.isPast(course.title, now: Date()) {
             guard !Task.isCancelled, !target.isEmpty, target == eduScope else { return }

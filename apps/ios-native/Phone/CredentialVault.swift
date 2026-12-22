@@ -53,7 +53,10 @@ enum CredentialVault {
 
 struct EduvidualCredentials: Codable {
     let username: String
+    /// Leer bei einer Anmeldung im Browser.
     let password: String
+    /// Zugang aus der Anmeldung im Browser; liegt nur hier im Schlüsselbund.
+    var token: String? = nil
 }
 
 enum EduvidualVault {

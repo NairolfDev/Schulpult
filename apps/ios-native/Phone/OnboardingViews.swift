@@ -233,6 +233,7 @@ struct EduvidualStep: View {
     let busy: Bool
     let error: String?
     let onConnect: () -> Void
+    let onBrowser: () -> Void
     let onSkip: () -> Void
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
@@ -244,6 +245,10 @@ struct EduvidualStep: View {
             OnboardingField { TextField(tr("Benutzername", "Username"), text: $username).textInputAutocapitalization(.never).autocorrectionDisabled() }
             OnboardingField { SecureField(tr("Passwort", "Password"), text: $password) }
             Toggle(tr("Auf diesem Gerät speichern", "Remember on this device"), isOn: $remember).tint(Theme.accent).padding(.horizontal, 4)
+            Button(action: onBrowser) {
+                Text(tr("Im Browser anmelden", "Sign in with browser")).font(Theme.font(.body, .semibold)).foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(busy)
             if let error { Text(error).font(Theme.font(.subheadline)).foregroundStyle(Theme.cancelled).multilineTextAlignment(.center) }
         }
     }
