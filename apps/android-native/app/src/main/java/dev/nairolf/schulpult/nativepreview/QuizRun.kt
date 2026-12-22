@@ -331,8 +331,16 @@ internal class QuizRun(private val port: QuizPort, private val scope: CoroutineS
     private suspend fun finish(timeUp: Boolean) {
         val onPage = phase == Phase.PAGE
         if (stale) refresh()
-        val result = write("mod_quiz_process_attempt", (if (onPage) QuizField.params(fields) else emptyMap()) + mapOf("finishattempt" to "1", "timeup" to if (timeUp) "1" else "0"))
-        if (onPage) settled()
+        val end = mapOf("finishattempt" to "1", "timeup" to if (timeUp) "1" else "0")
+        val result = try {
+            write("mod_quiz_process_attempt", (if (onPage) QuizField.params(fields) else emptyMap()) + end).also { if (onPage) settled() }
+        } catch (e: MoodleError) {
+            // Anderswo beantwortet und die Zeit ist um: ohne die eigenen Eingaben abgeben, der Stand am Server zählt.
+            if (!onPage || e.code != "submissionoutofsequencefriendlymessage") throw e
+            dirty = touched
+            if (touched) port.keep(key(), QuizField.json(fields).toString())
+            write("mod_quiz_process_attempt", end)
+        }
         if (result.str("state") == "overdue") showOverview(Notice.OVERDUE) else close()
     }
 

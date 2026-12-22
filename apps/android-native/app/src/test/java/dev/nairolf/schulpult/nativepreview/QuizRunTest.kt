@@ -220,6 +220,16 @@ class QuizRunTest {
         assertEquals("mod_quiz_get_attempt_access_information", fake.calls[seen].first); assertEquals(QuizRun.Phase.CLOSED, run.phase)
     }
 
+    /** Anderswo beantwortet und dann lief die Zeit ab: Moodle lehnt die alte Zählung ab, abgegeben wird trotzdem. */
+    @Test fun timeEndsAfterTheBrowserAnswered() = quiz { scope ->
+        fake.endtime = fake.time / 1000 + 60
+        val run = begin(scope); run.input(typed(run, 0, "hier getippt"))
+        fake.answers[0] = "aus dem Browser"; fake.sequence[0]++
+        fake.time += 60_000; run.tick(); settle()
+        assertEquals(QuizRun.Phase.CLOSED to "finished", run.phase to fake.state); assertEquals("aus dem Browser", fake.answers[0])
+        assertTrue(run.lost); assertTrue(fake.store.toString().contains("hier getippt"))
+    }
+
     @Test fun theClockOfTheServerCounts() = quiz { scope ->
         fake.ahead = 300_000; fake.endtime = fake.time / 1000 + 60
         assertEquals(60_000L, begin(scope).left())
