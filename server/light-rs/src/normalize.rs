@@ -237,7 +237,11 @@ pub fn normalize(data: &Value, today: &str) -> Vec<Value> {
         } else {
             text(item, "subject")
         };
-        let ident = id(&item["id"]);
+        // WebUntis liefert Prüfungen oft mit id 0 (gleicher Schlüssel wie in Python).
+        let mut ident = id(&item["id"]);
+        if (ident.is_empty() || ident == "0") && !date.is_empty() && !subject.is_empty() {
+            ident = format!("{date}-{}-{subject}", integer(&item["startTime"]));
+        }
         add(
             &mut items,
             "untis-exam",
@@ -385,6 +389,22 @@ mod tests {
                 900
             ),
             "ü &lt; © ≂̸ € � true &kenntni"
+        );
+    }
+    #[test]
+    fn exams_without_webuntis_id_are_kept_apart() {
+        let data = json!({"webuntis":{"exams":[{"id":0,"subject":"POS1","date":20270111,"startTime":800,"endTime":850},{"id":0,"subject":"D","date":20270111,"startTime":955,"endTime":1045}]}});
+        let result = normalize(&data, "2027-01-01");
+        assert_eq!(
+            result.iter().filter(|x| x["category"] == "Prüfung").count(),
+            2
+        );
+        assert_eq!(
+            result
+                .iter()
+                .filter(|x| x["category"] == "Lernplan")
+                .count(),
+            10
         );
     }
     #[test]

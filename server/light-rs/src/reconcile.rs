@@ -117,6 +117,14 @@ fn python_json(value: &Value) -> String {
 fn fingerprint(item: &Value) -> String {
     format!("{:x}", Sha256::digest(python_json(item).as_bytes()))
 }
+/// "Lernen: E1 (noch 3 Tage)" -> "e1" (Eingabe in Kleinbuchstaben).
+fn subject_of(title: &str) -> &str {
+    let title = title
+        .rsplit_once(" (noch ")
+        .filter(|(_, rest)| rest.ends_with("tag)") || rest.ends_with("tage)"))
+        .map_or(title, |(head, _)| head);
+    title.split_once(": ").map_or(title, |(_, subject)| subject)
+}
 fn remote_date<'a>(row: &'a Value, target: &str) -> &'a str {
     let date = if target == "task" {
         text(row, "due")
@@ -187,6 +195,8 @@ pub fn reconcile(items: &[Value], inventory: &Value, state: &Value) -> Vec<Value
             action = "adopt";
         } else {
             let label = text(item, "label").to_lowercase();
+            // Prüfungen und Lerntermine: gleiches Datum und Fach, nicht ähnlicher Titel.
+            let by_subject = key.starts_with("untis-exam:") || key.starts_with("untis-study:");
             let similar: Vec<_> = rows
                 .iter()
                 .filter(|row| {
@@ -199,7 +209,12 @@ pub fn reconcile(items: &[Value], inventory: &Value, state: &Value) -> Vec<Value
                     remote_date(row, target) == text(item, "date")
                         && owned(row).is_empty()
                         && !text(row, "notes").contains("Schulpult-ID:")
-                        && similarity(&label, &other) >= 0.65
+                        && if by_subject {
+                            other.starts_with("lernen:") == label.starts_with("lernen:")
+                                && subject_of(&other) == subject_of(&label)
+                        } else {
+                            similarity(&label, &other) >= 0.65
+                        }
                 })
                 .collect();
             if similar.len() == 1 {
@@ -209,7 +224,7 @@ pub fn reconcile(items: &[Value], inventory: &Value, state: &Value) -> Vec<Value
                 } else {
                     text(row, "summary")
                 };
-                if label == other.to_lowercase() {
+                if by_subject || label == other.to_lowercase() {
                     id = Some(text(row, "id").to_owned());
                     action = "adopt";
                 } else {
@@ -254,6 +269,19 @@ mod tests {
         assert_eq!(
             fingerprint(&item("15")),
             "6e1385fff06bc3b8e03bc13922fe7f6abfa87f7249bec90aef9f70d21719464e"
+        );
+    }
+    #[test]
+    fn old_study_entries_match_by_date_and_subject() {
+        let study = |label: &str| json!({"key":"untis-study:x:1","target":"task","label":label,"date":"2026-12-12"});
+        let old = json!({"task":[{"id":"t","title":"Lernen: E1 (noch 3 Tage)","due":"2026-12-12T00:00:00Z"}]});
+        assert_eq!(
+            reconcile(&[study("Lernen: E1")], &old, &json!({}))[0]["action"],
+            "adopt"
+        );
+        assert_eq!(
+            reconcile(&[study("Lernen: D")], &old, &json!({}))[0]["action"],
+            "create"
         );
     }
     #[test]

@@ -213,7 +213,13 @@ def worker():
 
 def oauth():
     file = STATE / "credentials.json"
-    cfg = json.loads(file.read_text())["installed"]
+    if file.exists():
+        cfg = json.loads(file.read_text())["installed"]
+    else:
+        with db() as conn:
+            cfg = setting(conn, "google_client")
+        if not cfg:
+            raise SystemExit(f"{file} fehlt.")
     state = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -265,14 +271,160 @@ def oauth():
     print("Google verbunden.")
 
 
+CSS = """
+:root{color-scheme:light;--bg:#f2f5f7;--card:#fff;--soft:#eef2f5;--ink:#14212b;--muted:#566773;--line:#d8e0e6;--accent:#0b66a8;--on:#fff;--ok:#1d7a46;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f151a;--card:#182129;--soft:#222e38;--ink:#eef3f7;--muted:#a3b3bf;--line:#2e3c47;--accent:#5cbdf0;--on:#06202f;--ok:#63d093;--bad:#ff9b93}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.7rem;margin:0 0 12px}
+h2{font-size:1.1rem;margin:0 0 8px}
+h3{font-size:1rem;margin:16px 0 4px}
+p{margin:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:4px 12px;font-size:.9rem}
+.chip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--ok)}
+.chip.bad::before{background:var(--bad)}
+.alert{border:1px solid var(--bad);color:var(--bad);border-radius:12px;padding:12px 16px;margin-bottom:16px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start}
+section,details.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+details.card{margin-top:16px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.lead{font-size:1.05rem;font-weight:600}
+.muted{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+button,input,select{font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px}
+input,select{display:block;width:100%;margin-top:4px}
+input[type=checkbox]{display:inline;width:auto;min-height:0;margin-right:8px}
+button{cursor:pointer;font-weight:600}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+button:hover{border-color:var(--accent)}
+label{display:block;margin:10px 0;color:var(--muted)}
+ul{list-style:none;margin:8px 0 0;padding:0}
+li{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+li time{flex:0 0 92px;color:var(--muted);font-size:.9rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;padding:8px;border-top:1px solid var(--line)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+"""
+
+
 def page(title, body):
-    return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>{escape(title)}</title><style>body{{margin:0;background:#101922;color:#eaf1f6;font:16px system-ui}}main{{max-width:920px;margin:35px auto;padding:0 20px}}h1{{font-size:clamp(2rem,4vw,3rem)}}section{{margin:16px 0;padding:16px;border:1px solid #354858;border-radius:12px;background:#182532}}button,input{{font:inherit;padding:8px;margin:4px;color:#eaf1f6;background:#223344;border:1px solid #657886;border-radius:6px}}button{{cursor:pointer;background:#24584e}}label{{display:block}}table{{border-collapse:collapse;width:100%}}td,th{{text-align:left;padding:8px;border-bottom:1px solid #354858}}.muted{{color:#adc0ce}}code{{overflow-wrap:anywhere}}form.inline{{display:inline}}</style>
-<main><h1>{escape(title)}</h1>{body}</main>"""
+    return (f'<!doctype html><html lang=de><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">'
+            f'<title>{escape(title)}</title><style>{CSS}</style><main><h1>{escape(title)}</h1>{body}</main>')
+
+
+def short_time(stamp):
+    """2026-12-21T23:11:45+01:00 -> 21.12. 23:11"""
+    return f"{stamp[8:10]}.{stamp[5:7]}. {stamp[11:16]}"
+
+
+def dashboard(conn, csrf):
+    hidden = f'<input type=hidden name=csrf value="{csrf}">'
+    cfg = setting(conn, "sources", {})
+    active = setting(conn, "enabled", False)
+    google = bool(setting(conn, "google_refresh"))
+    preview = setting(conn, "preview", {})
+    logs = conn.execute("SELECT stamp,message FROM log ORDER BY id DESC LIMIT 12").fetchall()
+    job = conn.execute("SELECT status FROM jobs ORDER BY id DESC LIMIT 1").fetchone()
+    status = job["status"] if job else ""
+    failed = status == "failed"
+    chips = [(google, "Google verbunden" if google else "Google nicht verbunden"),
+             (active, "Abgleich läuft automatisch" if active else "Wartet auf Freigabe"),
+             (not failed, {"failed": "Letzter Lauf fehlgeschlagen", "success": "Letzter Lauf erfolgreich",
+                           "queued": "Lauf wartet", "running": "Lauf läuft"}.get(status, "Noch kein Lauf"))]
+    head = "".join(f'<span class="chip{"" if ok else " bad"}">{text}</span>' for ok, text in chips)
+    alert = f'<div class=alert role=alert>{escape(logs[0]["message"])}</div>' if failed and logs else ""
+
+    def button(path, label, primary=False):
+        kind = " class=primary" if primary else ""
+        return f'<form method=post action="/{path}">{hidden}<button{kind}>{label}</button></form>'
+
+    actions = [button("sync", "Jetzt abgleichen", True), button("preview", "Vorschau erstellen")] if active else \
+        [button("preview", "Vorschau erstellen", not preview)]
+    if preview and not active and not preview.get("errors"):
+        actions.append(button("approve", "Vorschau freigeben und starten", True))
+    last = (f'<p class=lead>{escape(logs[0]["message"])}</p><p class=muted>{short_time(logs[0]["stamp"])}</p>'
+            if logs and not failed else "<p class=muted>Kalender und Aufgabenliste „Schule“</p>")
+    if not google:
+        last += "<p class=muted>Google wird am Pi per SSH verbunden (oauth).</p>"
+    sync = f'<section><h2>Abgleich mit Google</h2>{last}<div class=actions>{"".join(actions)}</div></section>'
+
+    verbs = {"create": "Neu", "update": "Ändern", "adopt": "Übernehmen", "review": "Prüfen"}
+    rows = "".join(f'<tr><td>{verbs.get(r["action"], escape(r["action"]))}</td><td>{escape(r["item"]["label"])}</td>'
+                   f'<td>{escape(r["item"]["date"])}</td></tr>' for r in preview.get("entries", []))
+    errors = "".join(f"<p class=alert>{escape(message)}</p>" for message in preview.get("errors", []))
+    plan = ""
+    if rows or errors:
+        counts = preview.get("counts", {})
+        summary = f'{counts.get("create", 0)} neu · {counts.get("adopt", 0)} zu übernehmen · {counts.get("review", 0)} zu prüfen'
+        plan = (f'<details class=card open><summary>Vorschau: {summary}</summary>{errors}<div class=scroll><table>'
+                f'<thead><tr><th>Aktion</th><th>Eintrag</th><th>Datum</th></tr></thead><tbody>{rows}</tbody></table></div></details>')
+    history = "".join(f'<li><time>{short_time(r["stamp"])}</time><span>{escape(r["message"])}</span></li>'
+                      for r in logs) or "<li>Noch keine Läufe</li>"
+    w, e = cfg.get("webuntis", {}), cfg.get("eduvidual", {})
+    configured = w.get("username") or e.get("username")
+    sources = f"""<details class=card{"" if configured else " open"}><summary>Schulzugänge (WebUntis, Eduvidual)</summary>
+<form method=post action="/sources">{hidden}<div class=grid><div><h3>WebUntis</h3>
+{input_field('server', 'Server, z. B. htbla-grieskirchen.webuntis.com', w.get('server', ''))}
+{input_field('school', 'Schulkennung', w.get('school', ''))}{input_field('untis_user', 'Benutzername', w.get('username', ''))}
+{input_field('untis_pass', 'Passwort (leer behält vorhandenes)', '', 'password')}
+{input_field('untis_secret', 'Optionaler TOTP-Schlüssel (leer behält vorhandenen)', '', 'password')}</div><div><h3>Eduvidual</h3>
+{input_field('edu_user', 'Benutzername', e.get('username', ''))}
+{input_field('edu_pass', 'Passwort (leer behält vorhandenes)', '', 'password')}</div></div>
+<div class=actions><button>Zugänge speichern</button></div></form></details>"""
+    return (f'<div class=chips>{head}</div>{alert}<div class=grid>{print_section(conn, hidden)}{sync}</div>{plan}'
+            f'<details class=card><summary>Verlauf</summary><ul>{history}</ul></details>{sources}')
 
 
 def input_field(name, label, value="", field_type="text"):
     return f'<label>{escape(label)} <input name="{name}" type="{field_type}" value="{escape(value, quote=True)}"></label>'
+
+
+WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+def print_plan(form, now):
+    """Zeitplan aus dem Formular; None bei ungültigen Werten."""
+    try:
+        weekday = int(form.get("weekday", ""))
+        pause = form.get("pause_until", "")
+        if pause:
+            datetime.strptime(pause, "%Y-%m-%d")
+    except ValueError:
+        return None
+    clock = form.get("time", "")[:5]
+    if not -1 <= weekday <= 6 or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", clock):
+        return None
+    return {"weekday": weekday, "time": clock, "pause_until": pause, "holidays": form.get("holidays") == "on"}
+
+
+def print_section(conn, hidden):
+    """Druckbereich; nur sichtbar, wenn ein Druckdienst am Host die Einstellung angelegt hat."""
+    plan = setting(conn, "print")
+    if not plan:
+        return ""
+    status = setting(conn, "print_status", {})
+    if plan["weekday"] < 0:
+        summary = "Automatisches Drucken ist ausgeschaltet."
+    else:
+        summary = f"Automatisch jeden {WEEKDAYS[plan['weekday']]} um {plan['time']} Uhr."
+        if plan["pause_until"] >= datetime.now(VIENNA).date().isoformat():
+            summary += f" Pausiert bis einschließlich {datetime.strptime(plan['pause_until'], '%Y-%m-%d'):%d.%m.%Y}."
+    options = "".join(f'<option value="{n}"{" selected" if n == plan["weekday"] else ""}>{name}</option>'
+                      for n, name in [(-1, "Aus"), *enumerate(WEEKDAYS)])
+    waiting = "<p>Druckauftrag wird innerhalb einer Minute gestartet.</p>" if setting(conn, "print_request") else ""
+    last = f"<p class=muted>{short_time(status['time'])} · {escape(status['message'])}</p>" if status else ""
+    return f"""<section><h2>Entschuldigungsliste</h2><p class=lead>{escape(summary)}</p>{waiting}{last}
+<div class=actions><form method=post action="/print-now">{hidden}<button class=primary>Jetzt drucken</button></form></div>
+<details><summary>Zeitplan ändern</summary><form method=post action="/print-settings">{hidden}
+<label>Wochentag <select name=weekday>{options}</select></label>
+{input_field('time', 'Uhrzeit', plan['time'], 'time')}
+{input_field('pause_until', 'Pausieren bis (leer = keine Pause)', plan['pause_until'], 'date')}
+<label><input type=checkbox name=holidays{" checked" if plan["holidays"] else ""}>In den Ferien nicht drucken</label>
+<div class=actions><button>Zeitplan speichern</button></div></form></details></section>"""
 
 
 class Panel(BaseHTTPRequestHandler):
@@ -319,42 +471,14 @@ class Panel(BaseHTTPRequestHandler):
             return
         csrf = self.session()
         if not csrf:
-            self.send_page('<section><form method=post action="/login"><label>Admin-Passwort <input required name=password type=password autocomplete=current-password></label><button>Anmelden</button></form></section>')
+            self.send_page('<section><form method=post action="/login"><label>Admin-Passwort <input required name=password type=password autocomplete=current-password></label><button class=primary>Anmelden</button></form></section>')
             return
-        hidden = f'<input type=hidden name=csrf value="{csrf}">'
         with db() as conn:
-            cfg = setting(conn, "sources", {})
-            active = setting(conn, "enabled", False)
-            google = bool(setting(conn, "google_refresh"))
-            preview = setting(conn, "preview", {})
-            logs = conn.execute("SELECT stamp,message FROM log ORDER BY id DESC LIMIT 25").fetchall()
-            last = conn.execute("SELECT mode,status FROM jobs ORDER BY id DESC LIMIT 8").fetchall()
-        w, e = cfg.get("webuntis", {}), cfg.get("eduvidual", {})
-        state = "Automatischer Abgleich aktiv" if active else "Erster Schreibzugriff wartet auf Freigabe"
-        gstate = "Verbunden" if google else "Einrichtung per SSH-OAuth erforderlich"
-        buttons = [("preview","Vorschau erstellen"), ("sync","Jetzt synchronisieren")] if active else [("preview","Vorschau erstellen")]
-        if preview and not active and not preview.get("errors"):
-            buttons.append(("approve","Vorschau freigeben und starten"))
-        actions = " ".join(f'<form class=inline method=post action="/{key}">{hidden}<button>{label}</button></form>' for key,label in buttons)
-        rows = "".join(f"<tr><td>{escape(row['action'])}</td><td>{escape(row['item']['label'])}</td><td>{escape(row['item']['date'])}</td></tr>" for row in preview.get("entries", []))
-        errs = " ".join(escape(msg) for msg in preview.get("errors", []))
-        counts = preview.get("counts", {})
-        history = "".join(f"<li>{escape(r['stamp'][:19])} · {escape(r['message'])}</li>" for r in logs) or "<li>Keine Läufe</li>"
-        jobs = ", ".join(escape(f"{r['mode']} · {r['status']}") for r in last)
-        self.send_page(f"""<p class=muted>{state}</p><section><strong>Google</strong> · {gstate}<p>Kalender und Aufgabenliste: Schule</p>{actions}
-<p class=muted>{jobs}</p></section><section><h2>Schulzugänge</h2><form method=post action="/sources">{hidden}
-<h3>WebUntis</h3>{input_field('server','Server, z. B. htbla-grieskirchen.webuntis.com',w.get('server',''))}
-{input_field('school','Schulkennung',w.get('school',''))}{input_field('untis_user','Benutzername',w.get('username',''))}
-{input_field('untis_pass','Passwort (leer behält vorhandenes)','', 'password')}
-{input_field('untis_secret','Optionaler TOTP-Schlüssel (leer behält vorhandenen)','', 'password')}
-<h3>Eduvidual</h3>{input_field('edu_user','Benutzername',e.get('username',''))}
-{input_field('edu_pass','Passwort (leer behält vorhandenes)','', 'password')}
-<button>Speichern</button></form></section><section><h2>Vorschau</h2><p>{counts.get('adopt',0)} Übereinstimmungen · {counts.get('review',0)} unklare Fälle</p><p>{errs}</p>
-<table><thead><tr><th>Aktion</th><th>Eintrag</th><th>Datum</th></tr></thead><tbody>{rows}</tbody></table></section>
-<section><h2>Letzte Läufe</h2><ul>{history}</ul></section>""")
+            body = dashboard(conn, csrf)
+        self.send_page(body)
 
     def do_POST(self):
-        if self.path not in {"/login","/sources","/preview","/approve","/sync"}:
+        if self.path not in {"/login","/sources","/preview","/approve","/sync","/print-now","/print-settings"}:
             self.send_error(404)
             return
         try:
@@ -381,7 +505,21 @@ class Panel(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         with db() as conn:
-            if self.path == "/sources":
+            if self.path == "/print-now":
+                save(conn, "print_request", time.time())
+            elif self.path == "/print-settings":
+                now = datetime.now(VIENNA)
+                plan = print_plan(form, now)
+                if not plan:
+                    self.send_page("<p>Bitte Wochentag und Uhrzeit prüfen.</p><a href='/'>Zurück</a>", 400)
+                    return
+                save(conn, "print", plan)
+                # Liegt der heutige Termin schon zurück, erst nächste Woche drucken.
+                if plan["time"] <= now.strftime("%H:%M"):
+                    save(conn, "print_last_run", now.date().isoformat())
+                else:
+                    conn.execute("DELETE FROM settings WHERE key='print_last_run'")
+            elif self.path == "/sources":
                 server = form.get("server", "").lower().strip()
                 if server and not re.fullmatch(r"[a-z0-9][a-z0-9.-]*\.webuntis\.com", server):
                     self.send_page("<p>Bitte einen offiziellen WebUntis-Hostnamen angeben.</p><a href='/'>Zurück</a>",400)
