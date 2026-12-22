@@ -25,7 +25,7 @@ import java.util.Locale
 private fun clock(value: Int) = "%02d:%02d".format(Locale.ROOT, value / 100, value % 100)
 private fun shortDate(date: LocalDate?) = date?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")).orEmpty()
 private fun prettyDueDate(date: LocalDate?, english: Boolean): String = date?.format(
-    DateTimeFormatter.ofPattern(if (english) "EEE, d MMM" else "EE., d. MMM", if (english) Locale.UK else Locale.GERMANY),
+    DateTimeFormatter.ofPattern(if (english) "EEE, d MMM" else "EEE, d. MMM", if (english) Locale.UK else Locale.GERMANY),
 ).orEmpty()
 
 internal fun countdown(days: Long, english: Boolean) = when {

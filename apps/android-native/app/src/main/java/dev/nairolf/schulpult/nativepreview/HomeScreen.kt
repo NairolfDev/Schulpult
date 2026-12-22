@@ -129,7 +129,7 @@ internal fun NativeHomeScreen(
                         color = on, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        now.toLocalDate().format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", text.locale)) + if (stand.isNotBlank()) " · $stand" else "",
+                        now.toLocalDate().format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", text.locale)) + if (stand.isNotBlank()) "\n$stand" else "",
                         style = MaterialTheme.typography.bodyMedium, color = if (sp.look == Look.HEFT) sp.text2 else on, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                 }

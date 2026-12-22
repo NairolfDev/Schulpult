@@ -43,7 +43,7 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
     val text = Copy(english)
     fun t(de: String, en: String) = text(de, en)
     val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(text.locale)
-    val dayHeaderFmt = DateTimeFormatter.ofPattern(if (english) "EEE, d MMM" else "EE., d. MMM", text.locale)
+    val dayHeaderFmt = DateTimeFormatter.ofPattern(if (english) "EEE, d MMM" else "EEE, d. MMM", text.locale)
     val entry = rememberEntry(session.store, session.scope, SchoolPart.ABSENCES.key)
     val rows = remember(entry.snapshot) { session.items(SchoolPart.ABSENCES) }.takeIf { entry.state != LoadState.FORBIDDEN }
     val basisEntries = listOf(SchoolPart.YEAR, SchoolPart.GRID, SchoolPart.HOLIDAYS, SchoolPart.APP_DATA, SchoolPart.PAGE_CONFIG).map { rememberEntry(session.store, session.scope, it.key).snapshot }
