@@ -72,7 +72,7 @@ impl Transport for Http {
             .send()
             .map_err(|_| Error::Message("Google ist nicht erreichbar."))?;
         if !response.status().is_success() {
-            return Err(Error::Message("Google hat den Aufruf abgelehnt."));
+            return Err(rejected(url, &response.text().unwrap_or_default()));
         }
         let bytes = response
             .bytes()
@@ -82,6 +82,13 @@ impl Transport for Http {
         }
         serde_json::from_slice(&bytes).map_err(|_| Error::Message("Ungültige Google-Antwort."))
     }
+}
+fn rejected(url: &str, body: &str) -> Error {
+    Error::Message(if url == TOKEN_URL && body.contains("invalid_grant") {
+        "Google-Anmeldung abgelaufen. Bitte den Dienst neu mit Google verbinden (oauth)."
+    } else {
+        "Google hat den Aufruf abgelehnt."
+    })
 }
 fn field<'a>(v: &'a Value, name: &str) -> Result<&'a str> {
     v.get(name)
@@ -388,6 +395,14 @@ mod tests {
         collections::VecDeque,
         sync::{Arc, Mutex},
     };
+    #[test]
+    fn expired_login_says_how_to_reconnect() {
+        let expired = rejected(TOKEN_URL, r#"{"error": "invalid_grant"}"#);
+        assert!(expired.to_string().contains("neu mit Google verbinden"));
+        assert!(!rejected(CALENDAR, "invalid_grant")
+            .to_string()
+            .contains("neu"));
+    }
     #[derive(Default, Clone)]
     struct Mock {
         replies: Arc<Mutex<VecDeque<Value>>>,

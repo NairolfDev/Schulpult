@@ -36,6 +36,9 @@ def request(url, data=None, token=None, method=None, form=False, timeout=30):
             payload = response.read()
             return json.loads(payload) if payload else {}
     except HTTPError as error:
+        if url == TOKEN_URL and b"invalid_grant" in error.read():
+            raise SyncError("Google-Anmeldung abgelaufen. Am Pi neu verbinden: "
+                            "docker compose run --rm --no-deps light oauth") from None
         raise SyncError(f"HTTP {error.code} bei {url.split('/')[2]}") from None
 
 
@@ -81,15 +84,17 @@ def normalize(data, today=None):
     for item in untis.get("exams", []):
         date = day(item["date"])
         subject = item["subject"] or item["name"]
-        add("untis-exam", item["id"], "Prüfung", "Prüfung: " + subject,
+        # WebUntis liefert Prüfungen oft mit id 0.
+        ident = item["id"] or (f"{date}-{item['startTime']}-{subject}" if date and subject else "")
+        add("untis-exam", ident, "Prüfung", "Prüfung: " + subject,
             date, item.get("text"), start=item["startTime"], end=item["endTime"])
-        if not (date and item["id"] and subject):
+        if not (date and ident and subject):
             continue
         exam_day = datetime.fromisoformat(date).date()
         for lead in range(5, 0, -1):
             study_day = exam_day - timedelta(days=lead)
             if study_day >= today:
-                add("untis-study", f"{item['id']}:{lead}", "Lernplan",
+                add("untis-study", f"{ident}:{lead}", "Lernplan",
                     f"Lernen: {subject}", study_day.isoformat(),
                     f"Prüfung am {exam_day:%d.%m.%Y}. {lead} Tage vorher.")
     for item in untis.get("changes", []):
@@ -218,6 +223,10 @@ def legacy_id(key):
     return None
 
 
+def subject_of(title):
+    return re.sub(r" \(noch \d+ tage?\)$", "", title.casefold()).split(": ", 1)[-1]
+
+
 def reconcile(items, inventory, state):
     plan = []
     for item in items:
@@ -245,13 +254,21 @@ def reconcile(items, inventory, state):
         elif not identifier:
             similar = []
             label = item["label"].casefold()
+            # Prüfungen und Lerntermine: gleiches Datum und Fach, nicht ähnlicher Titel.
+            by_subject = key.startswith(("untis-exam:", "untis-study:"))
             for row in possible:
                 if remote_date(target, row) != item["date"]:
                     continue
                 other = (row.get("summary") or row.get("title") or "").casefold()
                 own = row.get("extendedProperties", {}).get("private", {}).get("schulpult")
                 foreign_owned = own or "Schulpult-ID:" in (row.get("notes") or "")
-                if not foreign_owned and SequenceMatcher(None, label, other).ratio() >= .65:
+                if foreign_owned:
+                    continue
+                if by_subject:
+                    if (other.startswith("lernen:") == label.startswith("lernen:")
+                            and subject_of(other) == subject_of(label)):
+                        similar.append((True, row["id"]))
+                elif SequenceMatcher(None, label, other).ratio() >= .65:
                     similar.append((label == other, row["id"]))
             if len(similar) == 1 and similar[0][0]:
                 identifier, action = similar[0][1], "adopt"
