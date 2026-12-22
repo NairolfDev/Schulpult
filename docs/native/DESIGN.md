@@ -1,49 +1,88 @@
-# Schulpult-Design für alle nativen Apps
+# Schulpult-Design für alle Apps
 
-Vorbild ist die Flutter-App. Jede native App (Android, Wear OS, iOS/watchOS, Web, Desktop) soll genauso aussehen und sich genauso bedienen lassen.
+Gemeinsame Quelle für Android, Wear OS, iOS, watchOS, Web und Desktop. Es gibt drei Looks. Man wählt beim ersten Start und kann jederzeit in den Einstellungen wechseln.
 
-**Quellen der Wahrheit:**
-- **Code:** `lib/core/theme/app_theme.dart` für Farben, Radien und Typografie.
-- **Screens:**
-  - `lib/features/shell/app_shell.dart` (Navigation)
-  - `lib/features/home/home_screen.dart`
-  - `lib/features/timetable/` (`week_grid.dart`, `day_list.dart`, `legend.dart`, `lesson_style.dart`, `lesson_details.dart`)
-  - `lib/features/tasks/`, `grades/`, `absences/`, `messages/`, `search/`, `settings/`, `onboarding/`, `auth/`
-- **Bilder:**
-  - `docs/screenshots/store/de-*.png` (Handy)
-  - `docs/screenshots/store/de-wear-*.png` (Uhr)
-  - `docs/screenshots/laptop-*.png` (Desktop-Layout). Die Akzentfarbe dort ist veraltet: Akzent ist **Blau**, nie Lila oder Violett.
+- **Werte:** `spec/fixtures/looks.json`. Jede App hält ihre Farben im eigenen Code und prüft sie in einem Test gegen diese Datei. `python tool/check_looks.py` prüft Kontrast (mindestens 4,5:1) und das Lila-Verbot.
+- **Entwürfe:** https://claude.ai/artifact/Kiq74n15EsrPt9ErciK6Wf (Start und Plan je Look). Wo Entwurf und `looks.json` abweichen, gilt `looks.json`: Dort sind die Farben für Lesbarkeit nachgezogen.
+- **Funktionen und Bedienung:** Die Flutter-App (`lib/features/`) bleibt Referenz dafür, was ein Screen können muss, nicht dafür, wie er aussieht.
 
-## Farben (hell / dunkel)
+## Die drei Looks
 
-| Token | Hell | Dunkel |
+| Schlüssel | Name | Idee |
 |---|---|---|
-| canvas | #F5F6FA | #0B0D14 (AMOLED #000000) |
-| surface | #FFFFFF | #141722 |
-| surfaceNested | #EEF0F6 | #1C2030 |
-| border | #E3E6EE | #272C3D |
-| textPrimary | #0F1222 | #F2F3F8 |
-| textSecondary | #545B6E | #A2A8BA |
-| textTertiary | #8A90A2 | #6E7488 |
-| Akzent (Standard Blau) | #2563EB | #60A5FA |
-| Entfall | #DC2626 | #F87171 |
-| Vertretung | #EA580C | #FB923C |
-| Raumänderung | #D97706 | #FBBF24 |
-| Prüfung | #DB2777 | #F472B6 |
-| Sonderstunde | #CA8A04 | #FACC15 |
-| Hausübung | #0284C7 | #38BDF8 |
+| `linie` (Standard) | Linienplan | Der Tag ist eine Linie, jede Stunde eine Station. Gelber Kopf, große schwarze Zahl. |
+| `heft` | Schulheft | Kariertes Papier, die aktuelle Stunde ist ein Heft mit Etikett, die Zeit ein Lineal. |
+| `block` | Farbblöcke | Die Fachfarbe der aktuellen Stunde füllt den oberen Bildschirm, der Rest sind volle Farbbänder. |
 
-- **Fachfarben:** Jedes Fach bekommt eine stabile Farbe aus der Palette in `app_theme.dart` (ab Zeile ~220). Sie erscheint als linker Balken plus heller Hintergrund-Ton der Stunde.
-- **Jetzt-Karte:** Verlauf von Blau #2563EB nach Teal #0D9488, weißer Text, Fortschrittsbalken.
-- **Akzentfarben wählbar:** Blau, Teal, Grün, Orange, Pink. Kein Lila.
+Ein Look ändert nur: Farben, Schrift, Radien und die Bausteine unten. Aufbau, Reihenfolge, Texte, Navigation und Funktionen sind in allen Looks gleich. Kein Screen wird dreifach gebaut.
+
+## Rollen
+
+| Rolle | Verwendung |
+|---|---|
+| `canvas`, `surface`, `nested`, `border` | Grund, Karte, Fläche in der Karte und Eingabefeld, dünner Rand |
+| `text1`, `text2` | Haupttext, Nebentext. Eine dritte, blassere Textfarbe gibt es nicht mehr, sie war zu schwach lesbar. |
+| `accent` / `onAccent` | Knöpfe, Links, Auswahl |
+| `header` / `onHeader` | Kopf des Screens samt Statusleiste |
+| `nav` / `onNav`, `navActive` / `onNavActive` | untere Leiste bzw. Seitenleiste, aktives Ziel |
+| `now` / `onNow` | die laufende Stunde. In `block` tritt die Fachfarbe an ihre Stelle, `now` gilt nur ohne Fach. |
+| `past` | vergangene Stunden (Linie, Kachel), Text darauf wie unten |
+| `cancelled`, `substitution`, `roomChange`, `exam`, `homework`, `success` | Status als Text oder Symbol. Nie nur Farbe: immer auch Wort oder Symbol. |
+| `gridLine`, `margin`, `note`, `ruler` … | nur `heft` |
+
+- **AMOLED** = `dark` mit den Werten aus `amoled` darüber.
+- **Fachfarbe:** Index = FNV-1a des großgeschriebenen Kürzels modulo 9, wie bisher. Paare aus `subjects`: Füllung und Text darauf. Eine von WebUntis gelieferte oder selbst gewählte Fachfarbe hat Vorrang. Dann ist der Text darauf Schwarz oder Weiß, je nachdem, was mehr Kontrast hat. Liegt der Farbton zwischen 240° und 325°, wird stattdessen die eigene Palette benutzt (kein Lila).
+- **Akzentfarbe:** Die alte Auswahl (Blau, Teal, Grün, Orange, Pink) entfällt. Der Look bringt seinen Akzent mit. Der gespeicherte Wert wird nicht mehr gelesen, aber auch nicht gelöscht.
+
+## Schrift
+
+| Look | Überschrift | Text |
+|---|---|---|
+| `linie` | Overpass 900 | Overpass 400, 600, 800 |
+| `heft` | Playpen Sans 700 | Atkinson Hyperlegible 400, 700 |
+| `block` | Archivo 900, Breite 125 % | Archivo 400 bis 800 |
+
+- Dateien: `assets/fonts` (`.ttf` für Android und Apple, `.woff` für Web und Desktop), gebaut mit `tool/build_fonts.py`. Feste Schnitte, keine variablen Achsen. `archivo_wide_black` ist der breite Titelschnitt. Fehlt ein seltenes Zeichen, zeichnet es das System; Playpen Sans hat keine gleich breiten Ziffern und wird nicht für Uhrzeiten benutzt.
+- Schriften liegen in der App, nie von einem fremden Server. Alle vier stehen unter der SIL Open Font License, der Lizenztext kommt in die Lizenzliste der App.
+- Größen: Titel 28 bis 32, Zwischentitel 18 bis 20, Text 15 bis 17, kleinste Schrift 13. Uhrzeiten mit Ziffern gleicher Breite.
+- Die Schriftgröße des Systems gilt. Bei großer Schrift bricht Text um oder wird gekürzt, er überlappt nie.
+
+## Bausteine je Look
+
+**Jetzt** (oben auf Start, in Widgets und auf der Uhr)
+
+- `linie`: gelber Kopf. Riesige Zahl „25 Minuten“, darunter „bis Mathematik in Raum 112“. Vor Schulbeginn zählt sie bis zur ersten Stunde, nach Schulschluss steht dort „Frei“ und die erste Stunde des nächsten Schultags.
+- `heft`: Heft in Fachfarbe mit dunklerem Rücken und versetzter Kante, weißes Etikett mit Fach, Raum, Lehrkraft, darunter „noch 25 Minuten“ und das Lineal: 0 bis Stundenlänge, vergangener Teil dunkler, rote Marke bei jetzt.
+- `block`: Fläche in Fachfarbe über die volle Breite bis unter die Statusleiste. Kürzel riesig, darunter Name, Raum, Lehrkraft, „noch 25 min“ und „bis 10:45“. Der vergangene Anteil ist von links leicht abgedunkelt.
+
+**Tagesliste**
+
+- `linie`: senkrechte Linie, Abschnitt je Stunde in Fachfarbe (14 breit), weiße Stationen mit dunklem Ring, Marke „Du bist hier, 10:20“, am Ende gefüllte Station „15:25 Schulschluss“. Vergangenes in `text2`. Entfall: Linie gestrichelt, Name durchgestrichen, Wort „entfällt“.
+- `heft`: Zeilen auf dem Karo mit Zeit, kleinem Heftrücken in Fachfarbe, Name, Raum.
+- `block`: volle Bänder in Fachfarbe ohne Abstand, Höhe mindestens 64. Vergangenes auf `past` mit `text2`, Entfall ohne Füllung mit Rand in `cancelled`.
+
+**Stundenkachel im Wochenplan**
+
+- `linie`: Linie je Tag, Station am Stundenbeginn, Kürzel und Raum rechts daneben. Status als gelbe Station plus Wort, Entfall als rote Station und gestrichelte Linie.
+- `heft`: gefüllte Kachel mit dunklerem linkem Rücken, Status als gelber Zettel unten.
+- `block`: gefüllte Kachel ohne Radius, Status als dunkle Pille, jetzt mit 4 breitem Innenrand.
+
+Gleichzeitige Stunden stehen in jedem Look nebeneinander. Reicht die Breite nicht, zeigt der Plan die Tagesansicht.
+
+**Alles andere** (Noten, Fehlzeiten, Nachrichten, Eduvidual, Einstellungen) benutzt dieselben Karten, Zeilen, Knöpfe und Felder mit den Rollen oben. `heft` zeigt das Karo auf dem Grund, `linie` den gelben Kopf, `block` flächige Karten ohne Rand.
 
 ## Form
 
-- Karten mit Radius 20–24 auf `surface` und dünnem `border`, keine harten Schatten.
-- Großzügiges Padding (16–24).
-- Fette, große Überschriften: Bildschirmtitel ca. 28–32 sp bold, darunter Untertitel in `textSecondary`.
-- Chips und Pillen voll gerundet. Der ausgewählte Tag ist eine blaue Pille.
-- Icons im Stil von Material Symbols Outlined (iOS: SF Symbols in entsprechender Form).
+- Radien aus `radius`. Keine Schatten außer den zwei versetzten Kanten in `heft` (Heft und Zettel).
+- Abstände 4, 8, 12, 16, 20, 24. Seitenrand 16 bis 20, in `heft` links 42 (rechts vom Rand des Papiers).
+- Antippbares ist mindestens 44 × 44 (Android 48 × 48).
+- Symbole: Material Symbols Outlined, auf Apple SF Symbols.
+
+## Bewegung
+
+- Neue Inhalte tauschen sich an Ort und Stelle, ohne Sprung und ohne Ausblenden des alten Stands.
+- Erlaubt: Tab- und Wochenwechsel (höchstens 200 ms), Fortschritt der laufenden Stunde, Häkchen beim Abhaken.
+- „Bewegung reduzieren“ schaltet alles davon ab.
 
 ## Navigation
 
@@ -53,7 +92,7 @@ Vorbild ist die Flutter-App. Jede native App (Android, Wear OS, iOS/watchOS, Web
   3. Aufgaben
   4. Noten
   5. Mehr (mit Badge). „Mehr“ öffnet Fehlzeiten, Nachrichten, Suche & Räume, Einstellungen und Profil.
-  - Die aktive Leiste hat einen hellblauen Pillen-Indikator.
+  - Das aktive Ziel steht auf `navActive`.
 - **Desktop/Tablet (breit):** linke Seitenleiste:
   - oben Logo und „Schulpult“, darunter das Suchfeld „Suche  Strg K“
   - dann Start, Plan, Noten, Fehlzeiten, Suche & Räume, Planer, Nachrichten (mit Badge)
@@ -63,28 +102,12 @@ Vorbild ist die Flutter-App. Jede native App (Android, Wear OS, iOS/watchOS, Web
 
 ## Screens (Mindestumfang)
 
-- **Start:**
-  - „Guten Morgen, <Vorname>“, darunter Datum und „Stand …“
-  - rechts Suche, Aktualisieren und ein Avatar-Kreis mit Initialen
-  - Karten:
-    - Prüfungsfragen
-    - JETZT-Karte (Verlauf) mit Fach, Raum, Lehrer, Zeit, Fortschritt, „noch X min“ und „Danach: …“
-    - Heute: Liste der Stunden mit Zeit, farbigem Balken, Fach-Langname und Raum·Lehrer; die aktuelle Stunde ist umrandet
-    - Hausübungen/Abgaben
-    - Prüfungen
-- **Plan:**
-  - Titel „Stundenplan“, darunter „KW n · Datumsbereich“, dazu ‹ › und ein Umschalter Woche/Tag
-  - Wochenraster mit Zeitspalte und Tageskopf, der heutige Tag als blaue Pille
-  - Stunden-Kacheln mit Fachkürzel fett, Raum und Lehrer, linkem Farbbalken und hellem Fachton
-  - vorbei: blass; Entfall: rot umrandet, durchgestrichen, mit ⊘-Badge; Vertretung, Prüfung und Hausübung: Badge rechts oben
-  - die aktuelle Uhrzeit als rote Linie mit Punkt
-  - Doppelstunden verbunden
-  - Legende (Handy: aufklappbar unten; Desktop: rechts)
-  - Tag-Ansicht als Liste
-  - Antippen öffnet die Stunden-Details als Bottom-Sheet bzw. Dialog
-- **Aufgaben:** Tabs Hausübungen / Prüfungen / Planer mit Zählern, Listen-Karten, Abhaken.
-- **Noten:** Fächerliste mit Schnitt-Badge, Detail mit Noten und Diagramm.
-- **Fehlzeiten, Nachrichten, Suche & Räume, Einstellungen:** im gleichen Kartenstil.
+- **Start:** Gruß, Datum, „Stand …“, Suche, Aktualisieren. Dann Jetzt, der Rest des Tages, Abgaben und Hausübungen, Prüfungen. Reihenfolge und Sichtbarkeit bleiben einstellbar.
+- **Plan:** „Stundenplan“, „KW n, Datumsbereich“, vor und zurück, Woche oder Tag, Legende. Antippen öffnet die Details.
+- **Aufgaben:** Hausübungen, Prüfungen, Planer mit Zählern, Abhaken.
+- **Noten:** Fächerliste mit Schnitt, Detail mit Noten und Diagramm.
+- **Fehlzeiten, Nachrichten, Suche & Räume, Eduvidual, Einstellungen.**
+- **Look wählen:** drei große Vorschauen mit echten Bausteinen und Beispieldaten (nicht als Bild), Name und ein Satz, ein Knopf „Diesen nehmen“. Kommt beim ersten Start vor der Schulsuche. Bestehende Nutzer sehen die Auswahl einmal nach dem Update und können sie schließen, dann gilt `linie`. In den Einstellungen unter „Aussehen“.
 - **Anmeldung (Onboarding):**
   1. Willkommen mit Logo
   2. Schule suchen (Liste mit Name und Ort)
@@ -93,11 +116,13 @@ Vorbild ist die Flutter-App. Jede native App (Android, Wear OS, iOS/watchOS, Web
   5. Schulpult-Konto (optional, „Überspringen“)
   6. fertig
   - Jeder Schritt ist ein eigener, zentrierter Screen mit großer Überschrift.
-- **Uhr (Wear OS / watchOS):** schwarz, JETZT-Karte (abgerundet, dunkel, blaues Label, großes Fachkürzel, Raum·Lehrer, Fortschritt, „noch X min“), darunter „Heute“ mit Stunden-Chips; dazu Tile und Komplikation im selben Stil.
+- **Uhr:** immer dunkel. Jetzt als Zahl und Fach im gewählten Look, darunter „Heute“. Kachel, Komplikation und Handy-Widgets benutzen dieselben Farben.
 
 ## Regeln
 
-- Hell/Dunkel folgt dem System, die Einstellung erlaubt Hell, Dunkel, AMOLED und System.
-- Alle Texte auf Deutsch und Englisch wie bisher.
-- Keine Funktion darf beim Umbau verloren gehen. Bestehende Tests bleiben grün und werden nicht abgeschwächt.
+- Hell und Dunkel folgen dem System. Einstellbar: Hell, Dunkel, AMOLED, System. Gilt für jeden Look.
+- `look` wird als `linie`, `heft` oder `block` gespeichert und mit dem Schulpult-Konto abgeglichen. Unbekannte Werte ergeben `linie`.
+- Zustände wie in `spec/fixtures/cache_policy.json`: Vorschau, Inhalt, leer, nicht freigegeben, Fehler. Nie ein Ladebildschirm.
+- Alle Texte auf Deutsch und Englisch.
+- Keine Funktion geht beim Umbau verloren. Bestehende Tests bleiben grün und werden nicht abgeschwächt.
 - **Kein Lila oder Violett, nirgends.**

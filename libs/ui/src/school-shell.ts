@@ -8,32 +8,48 @@ import {
   GAUGE_COLORS,
   type AbsenceCalendar,
 } from "./absence-calendar";
+import { ActivityView } from "./activity-view";
+import { CourseView } from "./course-view";
+import { forumPage, type CourseItem } from "./edu-course";
 import { EduDraftStore } from "./edu-drafts";
+import { EduSsoView } from "./edu-sso-view";
+import { LocalDrafts } from "./local-drafts";
+import { MessagesView } from "./messages-view";
+import { openLink, saveFile } from "./open-link";
+import { QuizView } from "./quiz-view";
+import { SchoolExtrasView } from "./school-extras-view";
+import { eduExtras, opensHere, untisExtras, type Area } from "./super-resources";
+import type { UntisMessage } from "./untis-extras";
+import type { EduEvent, EduPostFile } from "./edu-extras";
 import {
-  calendarEvents,
-  postFiles,
-  quizAttempts,
-  quizzes,
-  submissionFeedback,
-  type EduAttempt,
-  type EduEvent,
-  type EduFeedback,
-  type EduPostFile,
-} from "./edu-extras";
+  FORUM_PAGE,
+  eduResources,
+  migrateEdu,
+  type EduCourse,
+  type EduCourses,
+  type EduGroupKind,
+  type EduNotifications,
+} from "./edu-resources";
+import { LiveData, schoolResources, shiftDay, weeksAround, type Live } from "./cached-gateway";
+import { failureOf, filePrefetchAllowed, FILE_PREFETCH_DEFAULT, type Failure, type FilePrefetch, type LoadState } from "./cache-policy";
+import { SchoolCache, browserStore, type RefreshOptions } from "./school-cache";
 import { buildIcs } from "./ics";
-import { eduErrorCode, eduSessionLost, browserStorageInfo, effectiveLimit, requestPersistence } from "./edu-session";
-import { EduvidualCache, cacheEduText, type EduNotification } from "./eduvidual-cache";
+import { eduErrorCode, browserStorageInfo, effectiveLimit, requestPersistence } from "./edu-session";
+import { EduvidualCache, type EduDetailRow, type EduGroupRow, type EduNotification } from "./eduvidual-cache";
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
 import { shellWords } from "./shell-words";
+import { DayList } from "./day-list";
+import { LookPicker } from "./look-picker";
+import { LOOK_KEYS, lookColors, lookOf, lookVars, subjectPair, subjectVars, type Look, type LookMode } from "./looks";
+import { NowBlock } from "./now-block";
+import { nowState } from "./now-state";
+import { WeekGrid, weekFits } from "./week-grid";
 import {
   greetingKey,
   initials,
   isoWeek,
   layoutWeek,
-  lessonProgress,
-  minutesLeft,
-  subjectColors,
   type GridLayout,
 } from "./shell-model";
 import { ExamPlanner } from "./exam-planner";
@@ -45,6 +61,7 @@ import { PersonalWorkspace } from "./personal-workspace";
 import { ProfileRegistry, type KnownProfile } from "./profile-registry";
 import {
   EduFileStore,
+  MAX_MATERIAL_BYTES,
   MAX_TOTAL_BYTES,
   indexedDbKv,
   type FileKv,
@@ -74,7 +91,7 @@ import {
   type FlagKey,
   type NumberKey,
 } from "./settings-ui";
-import { LOOKAHEAD_DAYS, REMIND_INTERVAL_MS, dueReminders, mergeSummaries, unseen, type Reminder } from "./reminders";
+import { LOOKAHEAD_DAYS, REMIND_INTERVAL_MS, dueDeadlines, dueReminders, mergeSummaries, unseen, type Reminder } from "./reminders";
 import { NATIVE_RELEASES_API, newerNativeRelease, type ReleaseNotice } from "./update-check";
 import { validAbsenceReport } from "./absence-validation";
 import {
@@ -88,13 +105,18 @@ import {
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  type DoCheck,
   inject,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import {
   SCHOOL_GATEWAY,
+  AbsenceContext,
   AbsenceReport,
   EduMaterial,
+  EduSite,
+  MessageDetail,
+  SavedLogin,
   SchoolGateway,
   SchoolItem,
   CourseSection,
@@ -104,6 +126,7 @@ import {
   SchoolSummary,
   Lesson,
   LessonInfo,
+  MasterData,
   UntisLogin,
   PlannerData,
   DocumentSettings,
@@ -132,8 +155,25 @@ type View =
   | "absences"
   | "messages"
   | "eduvidual"
+  | "officehours"
+  | "services"
   | "settings";
 type Lang = "de" | "en";
+type ObStep = "welcome" | "look" | "school" | "login" | "edu" | "account" | "done";
+const noSummary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
+const noItems: SchoolItem[] = [];
+const noRows: never[] = [];
+const onlyEdu: View[] = ["eduvidual"];
+/** Zuletzt benutztes Profil dieses Geräts; „Abmelden“ löscht den Eintrag. */
+const openProfileKey = "schulpult.open.v1";
+
+/** Was eine Seite oder Karte über ihre Daten sagt. */
+interface Shown {
+  state: LoadState;
+  at?: number;
+  failure: Failure | null;
+  retry: () => void;
+}
 const preferencesKey = "schulpult-native.settings.v1";
 const words = {
   de: {
@@ -154,6 +194,8 @@ const words = {
     closeLessonNote: "Schließen",
     absences: "Fehlzeiten",
     messages: "Nachrichten",
+    officehours: "Sprechstunden",
+    services: "Dienste",
     eduvidual: "Eduvidual",
     settings: "Einstellungen",
     welcome: "Willkommen bei Schulpult",
@@ -328,7 +370,6 @@ const words = {
     materialNeedsOnline: "Zum Laden ist eine Verbindung nötig.",
     eduButton: "Eduvidual verbinden",
     preferences: "Darstellung und Sprache",
-    accentColor: "Akzentfarbe",
     compactDensity: "Kompakte Darstellung",
     reduceMotion: "Bewegungen reduzieren",
     amoledDark: "AMOLED-Schwarz",
@@ -480,6 +521,9 @@ const words = {
     searchKeywords: {
       planner: "Noten Aufgaben Notizen Zeugnis",
       absences: "Entschuldigung Fehlstunden Krankheit",
+      messages: "Direktnachrichten Post schreiben",
+      officehours: "Lehrkräfte Termine Elternsprechtag",
+      services: "Klassendienste Befreiungen Tafeldienst",
       settings: "Einstellungen Darstellung Sprache Erinnerungen",
     } as Record<string, string>,
     timetableSettings: "Stundenplan",
@@ -518,11 +562,6 @@ const words = {
     } as Record<string, string>,
     dayView: "Tag",
     weekView: "Woche",
-    blue: "Blau",
-    teal: "Türkis",
-    green: "Grün",
-    orange: "Orange",
-    pink: "Pink",
     language: "Sprache",
     system: "System",
     deviceSync: "Gerätesynchronisierung",
@@ -588,6 +627,8 @@ const words = {
     closeLessonNote: "Close",
     absences: "Absences",
     messages: "Messages",
+    officehours: "Office hours",
+    services: "Duties",
     eduvidual: "Eduvidual",
     settings: "Settings",
     welcome: "Welcome to Schulpult",
@@ -762,7 +803,6 @@ const words = {
     materialNeedsOnline: "A connection is needed to download it.",
     eduButton: "Connect Eduvidual",
     preferences: "Appearance and language",
-    accentColor: "Accent color",
     compactDensity: "Compact layout",
     reduceMotion: "Reduce motion",
     amoledDark: "AMOLED black",
@@ -914,6 +954,9 @@ const words = {
     searchKeywords: {
       planner: "grades tasks notes report card",
       absences: "excuse absences sick leave",
+      messages: "direct messages mail write",
+      officehours: "teachers appointments",
+      services: "class duties exemptions",
       settings: "settings appearance language reminders",
     } as Record<string, string>,
     timetableSettings: "Timetable",
@@ -952,11 +995,6 @@ const words = {
     } as Record<string, string>,
     dayView: "Day",
     weekView: "Week",
-    blue: "Blue",
-    teal: "Teal",
-    green: "Green",
-    orange: "Orange",
-    pink: "Pink",
     language: "Language",
     system: "System",
     deviceSync: "Device sync",
@@ -1008,21 +1046,54 @@ const words = {
 @Component({
   selector: "school-shell",
   standalone: true,
-  imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel, ExamPlanner, GradesView, SearchRoomsView],
+  imports: [CommonModule, FormsModule, ActivityView, CourseView, EduSsoView, MessagesView, QuizView, SchoolExtrasView, EduSubmissionEditor, PersonalPanel, ExamPlanner, GradesView, SearchRoomsView, NowBlock, DayList, WeekGrid, LookPicker],
   host: {
     "(document:keydown)": "onKey($event)",
     "(window:schulpult-command)": "onCommand($any($event).detail)",
     "(window:schulpult-remind)": "remindTick()",
+    "(window:focus)": "wake()",
+    "(window:online)": "wake()",
+    "(document:visibilitychange)": "wake()",
+    // Der Plan rechnet mit der Fensterbreite.
+    "(window:resize)": "0",
   },
   templateUrl: "./school-shell.html",
-  styleUrl: "./school-shell.css",
+  styleUrls: ["./parts.css", "./school-shell.css"],
 })
-export class SchoolShell {
+export class SchoolShell implements DoCheck {
   readonly gateway: SchoolGateway = inject(SCHOOL_GATEWAY);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly document = inject(DOCUMENT);
   private readonly syncClient = inject(SETTINGS_SYNC);
   private readonly destroy = inject(DestroyRef);
+  private readonly cache = new SchoolCache(this.gateway.cacheStore ?? browserStore(this.document.defaultView));
+  /** WebUntis und Eduvidual des offenen Profils: Gespeichertes zuerst, danach frisch. */
+  readonly data = new LiveData(this.cache, () => this.dataChanged());
+  readonly edu = new LiveData(this.cache, () => this.dataChanged());
+  readonly school = schoolResources(this.gateway);
+  private readonly eduData = eduResources(
+    this.gateway,
+    (value) => this.eduText(value),
+    () => this.t,
+    (ms) => this.eduNotificationDate(ms),
+  );
+  /** Nachrichten, Sprechstunden, Dienste und die neuen Eduvidual-Bereiche. */
+  readonly extras = untisExtras(this.gateway);
+  readonly eduMore = eduExtras(this.gateway);
+  private dataRevision = 0;
+  private dataChanged() {
+    this.dataRevision++;
+    this.changeDetector.markForCheck();
+  }
+  private readonly memos = new Map<string, { deps: unknown[]; value: unknown }>();
+  /** Berechnet nur neu, wenn sich eine Grundlage geändert hat. */
+  private memo<T>(name: string, deps: unknown[], compute: () => T): T {
+    const known = this.memos.get(name);
+    if (known && known.deps.length === deps.length && known.deps.every((dep, i) => dep === deps[i])) return known.value as T;
+    const value = compute();
+    this.memos.set(name, { deps, value });
+    return value;
+  }
   private readonly darkPreference = this.document.defaultView?.matchMedia(
     "(prefers-color-scheme: dark)",
   );
@@ -1058,90 +1129,175 @@ export class SchoolShell {
     search: "⌕",
     absences: "◴",
     messages: "✉",
+    officehours: "◷",
+    services: "▤",
     eduvidual: "▤",
     settings: "⚙",
   };
   active: View = "home";
   rememberLogin = false;
   connected = false;
+  /** Profil offen ohne Anmeldung: Gespeichertes ist da, Neues braucht eine Anmeldung. */
+  offline = false;
+  /** Desktop: die gespeicherte Anmeldung läuft im Hintergrund. */
+  restoring = false;
+  /** Die Schule nimmt die Anmeldung nicht mehr an (oder es gibt keine gespeicherte). */
+  loginRejected = false;
+  signInOpen = false;
+  /** Desktop: noch unklar, ob es eine gespeicherte Anmeldung gibt. */
+  private starting = false;
+  private sessionRun = 0;
+  /** Nur Anmelden, Abmelden und Trennen; nie das Laden von Daten. */
   busy = false;
   error = "";
   mobileNav = false;
   login: UntisLogin = { server: "", school: "", username: "", password: "" };
   eduUser = "";
   eduPassword = "";
-  eduLoaded = false;
   eduRemember = false;
-  eduRestoreAttempted = false;
-  eduLastSync: Date | null = null;
-  private eduCache?: EduvidualCache;
+  eduRestoring = false;
   private eduProfile = "";
   private fileKv?: FileKv | null;
-  courseFiles: EduMaterial[] = [];
   savedFiles = new Set<string>();
   fileBusy = "";
   fileError = false;
   eduDrafts?: EduDraftStore;
+  /** Entwürfe für Nachrichten und Testantworten; „Zwischenspeicher leeren“ lässt sie stehen. */
+  drafts?: LocalDrafts;
   /** Saved Eduvidual data is open without a WebUntis session. */
   eduOnly = false;
   savedEdu = this.findSavedEdu();
-  eduAccount = "";
-  eduOffline = false;
-  courseSaved?: number;
-  eduDetailSaved?: number;
-  eduNotificationsSaved?: number;
   documentsBusy = false;
   documentsReport: DocumentSyncReport | null = null;
-  summary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
-  absences: SchoolItem[] = [];
   absenceFilter: "all" | "open" | "excused" = "open";
-  absenceCalendar?: AbsenceCalendar;
-  absenceTotals: { open: number; excused: number; unknown: number; minutes: number } | null =
-    null;
-  private async loadAbsences() {
-    const previous = this.absenceCalendar;
-    if (
-      !previous ||
-      previous.yearFallback ||
-      previous.gridFallback ||
-      previous.holidaysUnavailable
-    ) {
-      const next = absenceCalendar(await this.gateway.absenceContext());
-      if (previous) {
-        if (next.yearFallback && !previous.yearFallback) {
-          next.year = previous.year;
-          next.yearFallback = false;
-        }
-        if (next.gridFallback && !previous.gridFallback) {
-          next.slots = previous.slots;
-          next.gridFallback = false;
-        }
-        if (next.holidaysUnavailable && !previous.holidaysUnavailable) {
-          next.holidays = previous.holidays;
-          next.holidaysUnavailable = false;
-        }
-      }
-      this.absenceCalendar = next;
+  // --- Datensätze der offenen Seite; jede Woche und jede Nachricht hat ihren eigenen.
+  get weekStart(): number {
+    return this.thisWeek;
+  }
+  /** Zuletzt gezeigte Sprechstunden, für „Aktualisieren“. */
+  officeKey = "";
+  private get thisWeek(): number {
+    return this.stamp(this.monday(this.nowDate));
+  }
+  get weekLive(): Live<SchoolSummary> {
+    return this.data.live(`week:${this.stamp(this.start)}`);
+  }
+  get summary(): SchoolSummary {
+    return this.weekLive.value ?? noSummary;
+  }
+  get homeLive(): Live<SchoolSummary> {
+    return this.data.live(`week:${this.thisWeek}`);
+  }
+  /** Diese und nächste Woche ab heute. */
+  get homeSummary(): SchoolSummary {
+    const weeks = [this.homeLive.value, this.data.live<SchoolSummary>(`week:${shiftDay(this.thisWeek, 7)}`).value];
+    const today = this.todayNumber;
+    return this.memo("home", [...weeks, today], () => {
+      const [a = noSummary, b = noSummary] = weeks;
+      const ahead = <T extends { date?: unknown }>(items: T[]) => items.filter((item) => Number(item.date) >= today);
+      const { exams, homeworks } = mergeSummaries(a, b);
+      return {
+        lessons: ahead([...a.lessons, ...b.lessons]).filter((lesson) => lesson.date <= shiftDay(today, 7)),
+        exams: ahead(exams),
+        homeworks: ahead(homeworks),
+      };
+    });
+  }
+  get messagesLive(): Live<SchoolItem[]> {
+    return this.data.live("messages");
+  }
+  get messages(): SchoolItem[] {
+    return this.messagesLive.value ?? noItems;
+  }
+  get plannerLive(): Live<PlannerData> {
+    return this.data.live("planner-data");
+  }
+  get plannerData(): PlannerData | null {
+    return this.plannerLive.value ?? null;
+  }
+  /** Prüfungen oder Hausübungen einer Woche: ein Fehler ist nie „leer“, und jeder Teil hat seinen eigenen Stand. */
+  part(part: "exams" | "homeworks", live: Live<SchoolSummary>): Shown {
+    return this.memo(`part:${part}:${live === this.weekLive}`, [live, live.saved, live.failure, live.loading], () => {
+      const week = live.value;
+      const at = week?.savedAt?.[part] ?? live.at;
+      const { failure, retry } = live;
+      if (week?.unavailable?.includes(part)) return { state: "forbidden", at, failure, retry };
+      if (week?.failed?.includes(part))
+        return { state: week.savedAt?.[part] ? "contentStale" : "failed", at, failure: failure ?? "network", retry };
+      return { state: live.state, at, failure, retry };
+    });
+  }
+  /** Ladezustand der offenen Seite. */
+  get page(): Shown {
+    switch (this.active) {
+      case "exams":
+      case "homeworks":
+        return this.part(this.active, this.weekLive);
+      case "absences":
+        return this.absencesLive;
+      case "messages":
+        return this.messagesLive;
+      case "grades":
+      case "planner":
+        return this.plannerLive;
+      case "home":
+        return this.homeLive;
+      default:
+        return this.weekLive;
     }
-    const calendar = this.absenceCalendar!;
-    this.absenceTotals = null;
-    this.absences = await this.gateway.absences(
-      absenceStamp(calendar.year.start),
-      absenceStamp(calendar.year.end),
-    );
-    const totals = { open: 0, excused: 0, unknown: 0, minutes: 0 };
-    for (const item of this.absences) {
-      const date = Number(item.date);
-      if (
-        date >= absenceStamp(calendar.year.start) &&
-        date <= absenceStamp(calendar.year.end)
-      ) {
+  }
+  /** Speicherzeit der gezeigten Daten, heute nur die Uhrzeit. */
+  asOf(at: number | undefined): string {
+    if (!at) return "";
+    const date = new Date(at);
+    const clock = this.time(date.getHours() * 100 + date.getMinutes());
+    return this.isToday(date) ? clock : `${this.displayDate(date)}, ${clock}`;
+  }
+  hasContent(shown: Shown): boolean {
+    return shown.state === "content" || shown.state === "contentStale";
+  }
+
+  /** Schuljahr, Raster und Ferien; undefined, solange noch nichts davon geladen wurde. */
+  get absenceCalendar(): AbsenceCalendar | undefined {
+    const context = this.data.live<AbsenceContext>("context").value;
+    return context && this.memo("calendar", [context, this.todayNumber], () => absenceCalendar(context));
+  }
+  private get absenceYear(): AbsenceCalendar["year"] {
+    return (this.absenceCalendar ?? absenceCalendar({ schoolYear: null, timegrid: null, holidays: null })).year;
+  }
+  get absencesLive(): Live<SchoolItem[]> {
+    return this.data.live(`absences:${absenceStamp(this.absenceYear.start)}`);
+  }
+  get absences(): SchoolItem[] {
+    return this.absencesLive.value ?? noItems;
+  }
+  get absenceTotals(): { open: number; excused: number; unknown: number; minutes: number } | null {
+    const calendar = this.absenceCalendar;
+    if (!this.absencesLive.value || !calendar) return null;
+    return this.memo("totals", [this.absences, calendar], () => {
+      const totals = { open: 0, excused: 0, unknown: 0, minutes: 0 };
+      for (const item of this.absences) {
+        const date = Number(item.date);
+        if (date < absenceStamp(calendar.year.start) || date > absenceStamp(calendar.year.end)) continue;
         const state = this.absenceState(item);
         totals[state] += absenceUnits(item, calendar);
         if (state !== "excused") totals.minutes += absenceMinutes(item);
       }
-    }
-    this.absenceTotals = totals;
+      return totals;
+    });
+  }
+  private async loadAbsences(options: RefreshOptions<any> = {}): Promise<void> {
+    const show = () => {
+      const { start, end } = this.absenceYear;
+      return this.data.show(this.school.absences(absenceStamp(start), absenceStamp(end)), options);
+    };
+    const known = (await this.data.peek("context")).value;
+    const context = this.data.show(this.school.context(), { background: options.background });
+    if (!known) await context;
+    const start = this.absenceYear.start;
+    await show();
+    await context;
+    if (this.absenceYear.start !== start) await show();
   }
   get absenceYearStart() {
     const now = new Date();
@@ -1361,52 +1517,16 @@ export class SchoolShell {
   reportBusy = false;
   reportStatus?:
     "reportSuccess" | "reportPermission" | "reportFailure" | "reportInvalid";
-  messages: SchoolItem[] = [];
-  eduItems: SchoolItem[] = [];
   selectedCourse: SchoolItem | null = null;
-  courseSections: CourseSection[] = [];
-  eduGroups: {
-    kind: EduDetail;
-    title: string;
-    rows: { id: number; title: string; detail: string; lines?: string[]; canStart?: boolean }[];
-    error: boolean;
-    loading: boolean;
-    saved?: number;
-  }[] = [];
-  eduDetailRows: {
-    id: number;
-    title: string;
-    detail: string;
-    lines?: string[];
-    files?: EduPostFile[];
-    pinned: boolean;
-    canReply: boolean;
-  }[] = [];
-  eduCalendar: EduEvent[] = [];
-  eduCalendarBusy = false;
-  eduCalendarError = false;
-  eduCalendarSaved?: number;
-  private eduCalendarRequest = 0;
   eduPostFileBusy = false;
   eduPostFileError = false;
   eduForumId = 0;
   eduForumPost?: EduForumPost;
   eduForumBusy = false;
   eduForumStatus?: "eduPostSent" | "eduWritePermission" | "eduPostUnconfirmed";
-  eduNotifications: EduNotification[] = [];
-  eduUnread = 0;
-  eduNotificationsBusy = false;
   eduNotificationBusy = 0;
-  eduNotificationsError?: "eduUnavailable" | "eduReadUnconfirmed";
-  private eduNotificationsRequest = 0;
-  eduDetailError = false;
-  eduDetailBusy = false;
+  eduReadUnconfirmed = false;
   eduDetailOpened = false;
-  private eduDetailRequest = 0;
-
-  courseBusy = false;
-  courseError = false;
-  private courseRequest = 0;
   autoStart: boolean | undefined;
   showShortcuts = false;
   appVersion = "";
@@ -1445,7 +1565,7 @@ export class SchoolShell {
       const ics = buildIcs({
         exams: summary.exams,
         homeworks: summary.homeworks,
-        eduEvents: this.eduCalendar,
+        eduEvents: [...new Map([...this.eduCalendar, ...this.eduDeadlines].map((event) => [event.id, event])).values()],
         language: this.language,
       });
       this.icsCount = (ics.match(/BEGIN:VEVENT/g) ?? []).length;
@@ -1480,7 +1600,8 @@ export class SchoolShell {
   async loadStorage() {
     const kv = indexedDbKv(this.document.defaultView?.indexedDB);
     const files = kv ? await new EduFileStore(kv, "", "").usage().catch(() => ({ files: 0, bytes: 0 })) : { files: 0, bytes: 0 };
-    this.storage = { ...files, cache: EduvidualCache.size(this.localStorage()) };
+    const cached = await this.cache.size();
+    this.storage = { ...files, cache: cached + EduvidualCache.size(this.localStorage()) };
     this.browserStorage = await browserStorageInfo(this.document.defaultView?.navigator?.storage);
     this.changeDetector.markForCheck();
   }
@@ -1493,10 +1614,66 @@ export class SchoolShell {
     const kv = indexedDbKv(this.document.defaultView?.indexedDB);
     await (kv ? new EduFileStore(kv, "", "").clearAll() : Promise.resolve()).catch(() => undefined);
     EduvidualCache.clearAll(this.localStorage());
+    const ids = new Set([this.activeProfileId, this.eduProfile, ...this.knownProfiles.map((profile) => profile.id)]);
+    for (const id of ids) if (id) await this.clearSaved(id);
+    if (this.connected) void this.load();
     this.savedFiles = new Set();
     this.storageConfirm = false;
     this.storageCleared = true;
     await this.loadStorage();
+  }
+  /** Löscht den gespeicherten Stand eines Profils; Noten, Planer, Notizen und Entwürfe liegen woanders und bleiben. */
+  private async clearSaved(id: string): Promise<void> {
+    new EduvidualCache(id, this.localStorage()).clear(); // Stand aus 5.0.1
+    for (const [live, scope] of [[this.data, id], [this.edu, `edu:${id}`]] as const)
+      await (live.scope === scope ? live.clear() : this.cache.clear(scope));
+  }
+
+  /** Nur auf diesem Gerät, nicht im Abgleich. Im Browser und am Desktop gibt es nur Ein und Aus. */
+  get filePrefetch(): FilePrefetch {
+    return this.localStorage()?.getItem("schulpult.filePrefetch") === "always" ? "always" : FILE_PREFETCH_DEFAULT;
+  }
+  toggleFilePrefetch(): void {
+    try {
+      this.localStorage()?.setItem("schulpult.filePrefetch", this.filePrefetch === "off" ? "always" : "off");
+    } catch {
+      /* The choice only applies to this run. */
+    }
+    void this.prefetchFiles();
+  }
+  private filesRunning = false;
+  /** Lädt Kursdateien nacheinander voraus, ohne dafür schon gespeicherte zu verdrängen. */
+  private async prefetchFiles(): Promise<void> {
+    const store = this.fileStore();
+    const load = this.gateway.eduFile?.bind(this.gateway);
+    const allowed = () => filePrefetchAllowed(this.filePrefetch, false) && !this.eduOffline;
+    if (!store || !load || this.filesRunning || !allowed()) return;
+    const scope = this.edu.scope;
+    this.filesRunning = true;
+    try {
+      let used = (await store.usage()).bytes;
+      for (const course of this.eduItems) {
+        const id = Number(course.id);
+        const saved = await store.saved(id);
+        for (const file of this.edu.live<EduCourse>(`course:${id}`).value?.files ?? noRows as EduMaterial[]) {
+          if (saved.has(`${file.moduleId}:${file.index}`) || !file.size || file.size > MAX_MATERIAL_BYTES || used + file.size > this.storageLimit) continue;
+          if (scope !== this.edu.scope || !allowed()) return;
+          try {
+            const bytes = await load(id, file.moduleId, file.index);
+            if (scope !== this.edu.scope || !allowed()) return;
+            await store.put(id, file, bytes);
+            used += bytes.length;
+          } catch (error) {
+            if (failureOf(error) !== "forbidden") return; // nächster Versuch beim nächsten Auffrischen
+          }
+        }
+      }
+    } catch {
+      /* Gesperrter Speicher: Dateien werden weiter beim Öffnen geladen. */
+    } finally {
+      this.filesRunning = false;
+      if (scope === this.edu.scope && this.selectedCourse) void this.loadSavedFiles();
+    }
   }
   notifyDenied = false;
   get notifyOn(): boolean {
@@ -1540,8 +1717,9 @@ export class SchoolShell {
       examDays: this.numberSetting("remindExamDays"),
     };
     const today = new Date();
-    const summary = mergeSummaries(this.summary, await this.reminderLookahead(today, options.examDays));
-    const fresh = unseen(dueReminders(summary, options, this.stamp(today)), new Set(shown));
+    const summary = await this.reminderSummary(options.examDays);
+    const due = [...dueReminders(summary, options, this.stamp(today)), ...(options.homework ? dueDeadlines(this.eduDeadlines, today) : [])];
+    const fresh = unseen(due, new Set(shown));
     for (const r of fresh) {
       const text = this.reminderText(r);
       try {
@@ -1558,21 +1736,15 @@ export class SchoolShell {
       /* Quota: reminders may repeat. */
     }
   }
-  private lookahead?: { at: number; day: number; summary: SchoolSummary };
-  /** Exams and homework of the next days, so reminders do not stop at the end of the shown week. Fetched at most every 15 minutes. */
-  private async reminderLookahead(today: Date, examDays: number): Promise<SchoolSummary | undefined> {
-    const day = this.stamp(today);
-    const cached = this.lookahead;
-    if (cached && cached.day === day && Date.now() - cached.at < 15 * 60_000) return cached.summary;
-    const days = Math.max(LOOKAHEAD_DAYS, examDays);
-    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
-    try {
-      const summary = await this.gateway.week(day, this.stamp(end));
-      this.lookahead = { at: Date.now(), day, summary };
-      return summary;
-    } catch {
-      return cached?.summary; // Offline: the shown week still counts.
-    }
+  /** Die nächsten Wochen über das Wochenende hinaus; ohne Netz zählt der gespeicherte Stand. */
+  private async reminderSummary(examDays: number): Promise<SchoolSummary> {
+    const last = Math.ceil(Math.max(LOOKAHEAD_DAYS, examDays) / 7);
+    const weeks = await Promise.all(
+      Array.from({ length: last + 1 }, (_, i) =>
+        this.data.show(this.school.week(shiftDay(this.thisWeek, i * 7)), { background: i > 1 }),
+      ),
+    );
+    return weeks.reduce((all, week) => mergeSummaries(all, week.value), noSummary);
   }
   private reminderText(r: Reminder): string {
     return r.kind === "exam"
@@ -1619,13 +1791,16 @@ export class SchoolShell {
       (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
         target.isContentEditable);
     if (event.key === "Escape") {
+      if (this.lookAsk) { this.closeLookAsk(); event.preventDefault(); return; }
       if (this.lessonNoteEditor) { this.lessonNoteEditor = undefined; event.preventDefault(); return; }
       if (this.lessonDetail) { this.lessonDetail = undefined; event.preventDefault(); return; }
-      if (this.messageDetail) { this.messageDetail = undefined; event.preventDefault(); return; }
       if (this.searchOpen) { this.closeSearch(); event.preventDefault(); return; }
       if (this.moreOpen) { this.moreOpen = false; event.preventDefault(); return; }
     }
-    const command = shortcutFor({ ...event, typing }, this.visibleViews);
+    const command = shortcutFor(
+      { key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey, typing },
+      this.visibleViews,
+    );
     if (command && this.runCommand(command)) event.preventDefault();
   }
   onCommand(id: unknown) {
@@ -1643,6 +1818,8 @@ export class SchoolShell {
         void this.refresh();
         return true;
       case "print-excuse":
+        this.excuseFormOpen = true;
+        this.reportFormOpen = false;
         void this.navigate("absences");
         return true;
       case "today":
@@ -1670,7 +1847,9 @@ export class SchoolShell {
   timetableDay = Math.min((new Date().getDay() + 6) % 7, 4);
 
   constructor() {
-    if (this.gateway.connectSaved) void this.restoreLogin();
+    this.data.onAuthLost = () => this.sessionLost();
+    this.edu.onAuthLost = () => this.eduSessionLost();
+    void this.boot();
     const applySystemTheme = () => {
       this.syncDocumentTheme();
       this.changeDetector.markForCheck();
@@ -1720,10 +1899,14 @@ export class SchoolShell {
     return words[this.language];
   }
   get inApp(): boolean {
-    return this.connected || this.eduOnly;
+    return this.connected || this.offline || this.eduOnly;
   }
   get visibleViews(): View[] {
-    return this.eduOnly ? ["eduvidual"] : this.views;
+    if (this.eduOnly) return onlyEdu;
+    const hours = !!this.data.live<Area<unknown>>("office-classes").value?.released;
+    // Das Format der Dienste ist nicht bestätigt: ohne erkannte Zeile kein Eintrag.
+    const services = ["class-services", "class-exemptions"].some((key) => this.data.live<Area<unknown[]>>(key).value?.data?.length);
+    return this.memo("views", [hours, services], () => [...this.views, ...(hours ? (["officehours"] as const) : []), ...(services ? (["services"] as const) : [])]);
   }
   private localStorage(): Storage | undefined {
     try {
@@ -1737,28 +1920,20 @@ export class SchoolShell {
   }
   async openSavedEdu() {
     const saved = this.savedEdu;
-    if (!saved || this.busy || this.connected) return;
-    const storage = this.localStorage();
-    this.eduProfile = saved.profile;
-    this.eduCache = new EduvidualCache(saved.profile, storage);
-    this.eduDrafts = new EduDraftStore(saved.profile, storage);
+    if (!saved || this.busy || this.inApp) return;
     this.eduOnly = true;
     this.error = "";
-    await this.navigate("eduvidual");
+    this.active = "eduvidual";
+    await this.openEduProfile(saved.profile);
+    void this.restoreEdu();
   }
   leaveEduOnly() {
     if (this.busy || this.eduForumBusy || this.eduNotificationBusy || this.documentsBusy) return;
     this.eduOnly = false;
-    this.eduLoaded = false;
-    this.eduRestoreAttempted = false;
-    this.eduItems = [];
-    this.eduAccount = "";
     this.eduUser = "";
-    this.eduLastSync = null;
-    this.eduOffline = false;
-    this.eduCache = undefined;
-    this.eduDrafts = undefined;
-    this.resetEduReads();
+    this.closeCourse();
+    this.edu.open("");
+    this.eduDrafts = this.drafts = undefined;
     this.active = "home";
     this.savedEdu = this.findSavedEdu();
     this.changeDetector.markForCheck();
@@ -1789,17 +1964,9 @@ export class SchoolShell {
     );
   }
   get timetableDays(): Date[] {
-    return this.preferences.defaultTimetableView === "day"
+    return this.dayView
       ? [this.days[Math.min(this.timetableDay, this.days.length - 1)]]
       : this.days;
-  }
-  isPastLesson(lesson: Lesson): boolean {
-    const today = this.stamp(this.nowDate);
-    return (
-      lesson.date < today ||
-      (lesson.date === today &&
-        lesson.endTime <= this.nowDate.getHours() * 100 + this.nowDate.getMinutes())
-    );
   }
   get currentItems(): SchoolItem[] {
     return this.active === "exams"
@@ -1854,13 +2021,6 @@ export class SchoolShell {
       .sort((a, b) => a.startTime - b.startTime);
     return flagValue(this.preferences, "mergeDoubleLessons") ? mergeDoubles(day) : day;
   }
-  teacherLabel(lesson: Lesson): string {
-    return lesson.teachers[0]
-      ? flagValue(this.preferences, "preferLongTeacherNames")
-        ? lesson.teachers[0].longName || lesson.teachers[0].name
-        : lesson.teachers[0].name
-      : "";
-  }
   time(value: number) {
     return `${Math.floor(value / 100)
       .toString()
@@ -1891,6 +2051,7 @@ export class SchoolShell {
 
   setAppearance<K extends keyof SyncSettings>(key: K, value: SyncSettings[K]) {
     this.applyPreferences({ ...this.preferences, [key]: value });
+    if (key === "subjectColorSource") this.loadSubjectColors();
     void this.syncSettings();
   }
 
@@ -1915,83 +2076,66 @@ export class SchoolShell {
       hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id],
     );
   }
-  // --- Home cards that need more than the week: loaded quietly, never an error banner.
-  homeLessons: Lesson[] = [];
-  /** Plain-text news of today; empty when the school publishes none. */
-  homeNews: { title: string; text: string }[] = [];
-  private homeExtrasLoaded = false;
-  async loadHomeExtras(force = false) {
-    if (!this.connected || (this.homeExtrasLoaded && !force)) return;
-    this.homeExtrasLoaded = true;
-    const today = new Date();
-    const stamp = (d: Date) => this.stamp(d);
-    const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7);
-    await Promise.all([
-      this.gateway
-        .week(stamp(today), stamp(next))
-        .then((week) => (this.homeLessons = week.lessons))
-        .catch(() => undefined),
-      this.loadAbsences().catch(() => undefined),
-      this.gateway
-        .news?.(stamp(today))
-        .then((items) => (this.homeNews = items.map((item) => ({
-          title: this.eduText(item.title),
-          text: this.eduText(item.description),
-        })).filter((item) => item.title || item.text)))
-        .catch(() => undefined),
-      this.gateway
-        .messages()
-        .then((items) => (this.messages = items))
-        .catch(() => undefined),
-    ]);
-    this.changeDetector.markForCheck();
+  get homeLessons(): Lesson[] {
+    return this.homeSummary.lessons;
   }
-  plannerData: PlannerData | null = null;
-  plannerLessons: PromptLesson[] = [];
-  plannerLoading = false;
+  /** Plain-text news of today; empty when the school publishes none. */
+  get homeNews(): { title: string; text: string }[] {
+    const items = this.data.live<SchoolItem[]>(`news:${this.todayNumber}`).value;
+    return this.memo("news", [items], () =>
+      (items ?? noItems)
+        .map((item) => ({ title: this.eduText(item.title), text: this.eduText(item.description) }))
+        .filter((item) => item.title || item.text),
+    );
+  }
+  get plannerLessons(): PromptLesson[] {
+    const weeks = [-14, -7, 0].map((days) => this.data.live<SchoolSummary>(`week:${shiftDay(this.thisWeek, days)}`).value);
+    const today = this.todayNumber;
+    return this.memo("planner-lessons", [...weeks, today], () =>
+      weeks
+        .flatMap((week) => week?.lessons ?? [])
+        .filter((lesson) => lesson.date >= shiftDay(today, -14) && lesson.date <= today)
+        .map((lesson) => ({
+          date: lesson.date,
+          startTime: lesson.startTime,
+          subject: lesson.subjects[0]?.name ?? "",
+          cancelled: lessonKind(lesson) === "cancelled",
+        })),
+    );
+  }
   plannerImported = 0;
   /** Exams, class book and released grades; grades are written to the grade book like Flutter does on sync. */
-  async loadPlanner(): Promise<void> {
-    const load = this.gateway.plannerData?.bind(this.gateway);
+  private async loadPlanner(options: RefreshOptions<any> = {}): Promise<void> {
     const book = this.workspace;
-    if (!load || !book || !this.connected || this.plannerLoading) return;
-    this.plannerLoading = true;
+    if (!this.gateway.plannerData || !book) return;
     this.plannerImported = 0;
-    const today = new Date();
-    const day = (offset: number) =>
-      this.stamp(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset));
-    try {
-      const [data, recent] = await Promise.all([
-        load(day(-365), day(90)),
-        this.gateway.week(day(-14), day(0)).catch(() => undefined),
-      ]);
-      if (book !== this.workspace) return;
-      this.plannerLessons = (recent?.lessons ?? []).map((lesson) => ({
-        date: lesson.date,
-        startTime: lesson.startTime,
-        subject: lesson.subjects[0]?.name ?? "",
-        cancelled: lessonKind(lesson) === "cancelled",
-      }));
-      const changes = importChanges(book.grades(), new Set(book.dismissedExams()), data.exams, data.grades, today);
-      for (const entry of changes) book.saveGrade(entry);
-      this.plannerImported = changes.length;
-      this.plannerData = data;
-      if (changes.length) this.workspaceChanged();
-    } catch {
-      this.plannerData = null;
-    } finally {
-      this.plannerLoading = false;
-      this.changeDetector.markForCheck();
-    }
+    const [live] = await Promise.all([
+      this.data.show(this.school.planner(this.todayNumber), options),
+      ...[-14, -7, 0].map((days) => this.data.show(this.school.week(shiftDay(this.thisWeek, days)), options)),
+    ]);
+    const data = live.value as PlannerData | undefined;
+    if (!data || live.failure || book !== this.workspace) return;
+    const changes = importChanges(book.grades(), new Set(book.dismissedExams()), data.exams, data.grades, new Date());
+    for (const entry of changes) book.saveGrade(entry);
+    this.plannerImported = changes.length;
+    if (changes.length) this.workspaceChanged();
+    this.changeDetector.markForCheck();
   }
   get homeChanges(): Lesson[] {
-    return upcomingChanges(this.homeLessons, new Date());
+    return this.memo("changes", [this.homeLessons, this.nowDate], () => upcomingChanges(this.homeLessons, this.nowDate));
   }
   get homeHoliday(): HolidayInfo | null {
     return nextHoliday(this.absenceCalendar?.holidays ?? [], new Date());
   }
+  /** Die Schule zählt genauer als die geladene Liste; ohne diese Auskunft zählt die Liste. */
+  get schoolUnread(): number {
+    return this.data.live<Area<number>>("message-status").value?.data ?? unreadCount(this.messages);
+  }
+  get chatUnread(): number {
+    return this.edu.live<Area<number>>("conversations-unread").value?.data ?? 0;
+  }
   get unreadMessages(): number {
-    return unreadCount(this.messages);
+    return this.schoolUnread + this.chatUnread;
   }
   kindLabel(lesson: Lesson): string {
     return this.t.lessonKinds[lessonKind(lesson)];
@@ -2006,17 +2150,69 @@ export class SchoolShell {
     return shellWords[this.language];
   }
   /** Sidebar (wide screens). */
-  readonly sidebarViews: View[] = ["home", "timetable", "homeworks", "grades", "absences", "search", "planner", "messages", "eduvidual"];
+  readonly sidebarViews: View[] = ["home", "timetable", "homeworks", "grades", "absences", "search", "planner", "messages", "eduvidual", "officehours", "services"];
   /** What the "More" sheet of the bottom bar lists. */
-  readonly moreViews: View[] = ["search", "absences", "messages", "planner", "eduvidual", "settings"];
-  readonly accentSwatches: { key: SyncSettings["accentColor"]; color: string; labelKey: "system" | "blue" | "teal" | "green" | "orange" | "pink" }[] = [
-    { key: "blue", color: "#2563EB", labelKey: "blue" },
-    { key: "teal", color: "#0D9488", labelKey: "teal" },
-    { key: "green", color: "#16A34A", labelKey: "green" },
-    { key: "orange", color: "#EA580C", labelKey: "orange" },
-    { key: "pink", color: "#DB2777", labelKey: "pink" },
-    { key: "system", color: "#64748B", labelKey: "system" },
-  ];
+  private readonly moreOrder: View[] = ["search", "absences", "messages", "planner", "eduvidual", "officehours", "services", "settings"];
+  get moreViews(): View[] {
+    const visible = this.visibleViews;
+    return this.memo("more", [visible], () => this.moreOrder.filter((view) => visible.includes(view)));
+  }
+  // --- Look
+  get look(): Look {
+    return lookOf(this.preferences.look);
+  }
+  get lookMode(): LookMode {
+    return this.dark ? (this.preferences.amoledDark ? "amoled" : "dark") : "light";
+  }
+  private readonly lookKey = "schulpult.lookChosen";
+  private lookSeen = this.localStorage()?.getItem(this.lookKey) === "1";
+  /** Noch nie gewählt, auch nicht auf einem abgeglichenen Gerät. */
+  private get lookPending(): boolean {
+    return !this.lookSeen && this.preferences.look === undefined;
+  }
+  /** Wer schon ein Profil hat, wird nach dem Update genau einmal gefragt; dahinter lädt alles weiter. */
+  get lookAsk(): boolean {
+    return this.inApp && !this.obStep && this.lookPending;
+  }
+  /** Schließen heißt Linienplan; hochgeladen wird erst eine echte Auswahl. */
+  closeLookAsk(): void {
+    this.lookSeen = true;
+    try {
+      this.localStorage()?.setItem(this.lookKey, "1");
+    } catch {
+      // Gesperrter Speicher: gilt nur bis zum nächsten Start.
+    }
+  }
+  takeLook(look: Look): void {
+    this.closeLookAsk();
+    this.setAppearance("look", look);
+  }
+  /** Farbe der Browser- und Statusleiste: dieselbe wie ganz oben auf der Seite. */
+  private get chromeColor(): string {
+    const colors = lookColors(this.look, this.lookMode);
+    if (this.look !== "block" || !this.inApp || this.obStep || this.active !== "home" || !this.nowJoined) return colors["header"];
+    const state = nowState(this.nowLessons, this.nowDate);
+    const subject = state.kind === "lesson" ? (state.lesson.subjects[0]?.name ?? "") : "";
+    return subject ? subjectPair(this.look, this.dark, subject, this.subjectColorMap[subject.toUpperCase()])[0] : colors["now"];
+  }
+  private shownChrome = "";
+  ngDoCheck(): void {
+    const color = this.chromeColor;
+    const shown = `${this.look} ${this.lookMode} ${color}`;
+    if (shown === this.shownChrome) return;
+    this.shownChrome = shown;
+    this.syncDocumentTheme();
+    this.document.querySelector?.('meta[name="theme-color"]')?.setAttribute("content", color);
+  }
+  fontLicenses: string[] = [];
+  async toggleFontLicenses(): Promise<void> {
+    if (this.fontLicenses.length) this.fontLicenses = [];
+    else {
+      const { fontLicenses } = await import("./font-licenses");
+      this.fontLicenses = fontLicenses;
+    }
+    this.changeDetector.markForCheck();
+  }
   get themeChoice(): "system" | "light" | "dark" | "amoled" {
     if (this.preferences.themeMode === "dark" && this.preferences.amoledDark) return "amoled";
     return this.preferences.themeMode;
@@ -2033,13 +2229,14 @@ export class SchoolShell {
   }
   reportFormOpen = false;
   excuseFormOpen = false;
-  messageDetail?: SchoolItem;
-  openMessage(item: SchoolItem): void {
-    this.messageDetail = item;
+  /** Vom Server als gelesen markiert, weil der volle Text geladen wurde. */
+  messageRead(item: SchoolItem): void {
+    this.data.update<UntisMessage[]>("messages", (items) => items.map((other) => (other.id === item.id ? { ...other, isRead: true } : other)));
+    this.data.update<Area<number>>("message-status", (area) => ({ ...area, data: Math.max(0, (area.data ?? 0) - 1) }));
   }
-  messagePreview(item: SchoolItem): string {
-    return this.eduText(item.description);
-  }
+  readonly plainText = (html: unknown, lines = false) => this.descriptionText(typeof html === "string" ? html : "", lines);
+  readonly dateText = (value: unknown) => this.itemDate(value as string);
+  readonly sizeText = (bytes: number) => this.fileSize(bytes);
   get openTodosCount(): number {
     return this.workspace?.todos().filter((t) => !t.done).length ?? 0;
   }
@@ -2052,7 +2249,7 @@ export class SchoolShell {
   moreOpen = false;
   legendOpen = false;
   nowDate = new Date();
-  onboardStep: "welcome" | "school" | "login" | "edu" | "account" | "done" | null = "welcome";
+  onboardStep: ObStep | null = "welcome";
   manualSchool = false;
   schoolQuery = "";
   schoolHits: SchoolHit[] = [];
@@ -2063,18 +2260,26 @@ export class SchoolShell {
   private readonly onboardedKey = "schulpult-native.onboarded.v1";
 
   /** Normalised step: before sign-in only welcome/school/login exist, afterwards edu/account/done. */
-  get obStep(): "welcome" | "school" | "login" | "edu" | "account" | "done" | null {
+  get obStep(): ObStep | null {
     const step = this.onboardStep;
+    if (this.starting) return null;
+    if (this.signInOpen && !this.connected) return "login";
     if (this.inApp) return step === "edu" || step === "account" || step === "done" ? step : null;
-    return step === "school" || step === "login" ? step : "welcome";
+    return step === "look" || step === "school" || step === "login" ? step : "welcome";
   }
   get obNumber(): number {
-    return { welcome: 1, school: 2, login: 3, edu: 4, account: 5, done: 6 }[this.obStep ?? "welcome"];
+    return this.obSteps.indexOf(this.obStep ?? "welcome") + 1;
+  }
+  /** Der Look kommt vor der Schulsuche; wer schon gewählt hat, überspringt den Schritt. */
+  private readonly allSteps: ObStep[] = ["welcome", "look", "school", "login", "edu", "account", "done"];
+  private askLookFirst = this.lookPending;
+  get obSteps(): ObStep[] {
+    return this.memo("steps", [this.askLookFirst], () => this.allSteps.filter((step) => step !== "look" || this.askLookFirst));
   }
   get canSearchSchools(): boolean {
     return !!this.gateway.searchSchools;
   }
-  startOnboarding(step: "welcome" | "school" | "login"): void {
+  startOnboarding(step: ObStep): void {
     this.onboardStep = step;
     this.error = "";
   }
@@ -2132,6 +2337,7 @@ export class SchoolShell {
       // storage is blocked: the steps simply show again next time
     }
     this.onboardStep = null;
+    this.askLookFirst = false;
     this.error = "";
   }
   async onboardEdu(): Promise<void> {
@@ -2166,51 +2372,64 @@ export class SchoolShell {
   }
   get todayLessons(): Lesson[] {
     const key = this.todayNumber;
-    const pool = this.homeLessons.length ? this.homeLessons : this.summary.lessons;
-    const day = pool.filter((l) => l.date === key).sort((a, b) => a.startTime - b.startTime);
-    return flagValue(this.preferences, "mergeDoubleLessons") ? mergeDoubles(day) : day;
+    const lessons = this.homeLessons;
+    const merge = flagValue(this.preferences, "mergeDoubleLessons");
+    return this.memo("today", [lessons, key, merge], () => {
+      const day = lessons.filter((l) => l.date === key).sort((a, b) => a.startTime - b.startTime);
+      return merge ? mergeDoubles(day) : day;
+    });
   }
-  private clock(): number {
-    return this.nowDate.getHours() * 100 + this.nowDate.getMinutes();
+  /** Eigene Fachfarben der Schule nach Kürzel; leer, solange die Palette des Looks gilt. */
+  get subjectColorMap(): Record<string, string> {
+    const master = this.preferences.subjectColorSource === "webuntis" ? this.data.live<MasterData>("master").value : undefined;
+    return this.memo("colors", [master], () =>
+      Object.fromEntries((master?.subjects ?? []).filter((s) => s.color).map((s) => [s.name.toUpperCase(), s.color!])),
+    );
   }
-  get currentLesson(): Lesson | undefined {
-    const clock = this.clock();
-    return this.todayLessons.find((l) => l.code !== "cancelled" && l.startTime <= clock && clock < l.endTime);
+  /** Bei „Farben der Schule“ werden die Stammdaten gebraucht. */
+  private loadSubjectColors(): void {
+    if (this.preferences.subjectColorSource === "webuntis" && this.gateway.masterData) void this.data.show(this.school.master(), { background: true });
   }
-  get nextLesson(): Lesson | undefined {
-    const clock = this.clock();
-    const current = this.currentLesson;
-    return this.todayLessons.find((l) => l.code !== "cancelled" && l !== current && l.startTime > clock);
+  /** Heute und die Tage bis zur nächsten Stunde; in den Ferien liegt sie einige Wochen weiter. */
+  get nowLessons(): Lesson[] {
+    const later = this.weeksAhead.map((monday) => this.data.live<SchoolSummary>(`week:${monday}`).value?.lessons);
+    const { todayLessons: today, todayNumber } = this;
+    const home = this.homeLessons;
+    return this.memo("now", [today, home, todayNumber, ...later], () => [
+      ...today,
+      ...home.filter((l) => l.date > todayNumber),
+      ...later.flatMap((lessons) => lessons ?? []).filter((l) => l.date > shiftDay(todayNumber, 7)),
+    ]);
   }
-  progressOf(lesson: Lesson): number | null {
-    return lessonProgress(lesson, this.todayNumber, this.nowDate);
+  private get weeksAhead(): number[] {
+    return this.memo("ahead", [this.thisWeek], () => [1, 2, 3, 4].map((week) => shiftDay(this.thisWeek, week * 7)));
   }
-  minutesLeftOf(lesson: Lesson): number {
-    return minutesLeft(lesson, this.nowDate);
-  }
-  subjectName(lesson: Lesson): string {
-    return lesson.subjects[0]?.name || "—";
-  }
-  subjectLong(lesson: Lesson): string {
-    return lesson.subjects[0]?.longName || lesson.subjects[0]?.name || "—";
-  }
-  roomTeacher(lesson: Lesson): string {
-    return [lesson.rooms[0]?.name, this.teacherLabel(lesson)].filter(Boolean).join(" · ");
+  /** „Jetzt“ bildet mit dem Kopf eine Fläche, wenn es in der eigenen Reihenfolge vor dem Tag kommt. */
+  get nowJoined(): boolean {
+    return this.homeShown("now") && (!this.homeShown("day") || this.homeIndex("now") < this.homeIndex("day"));
   }
   tint(lesson: Lesson): Record<string, string> {
-    const { stripe, text } = subjectColors(lesson.subjects[0]?.name ?? "", this.dark);
-    return { "--stripe": stripe, "--ink-subject": text };
+    return this.tintOf(lesson.subjects[0]?.name ?? "");
   }
   tintOf(subject: string): Record<string, string> {
-    const { stripe, text } = subjectColors(subject, this.dark);
-    return { "--stripe": stripe, "--ink-subject": text };
+    return subjectVars(this.look, this.dark, subject, this.subjectColorMap[subject.toUpperCase()]);
+  }
+  private get weekWide(): GridLayout {
+    return layoutWeek(this.days.map((day) => this.lessonsFor(day)));
+  }
+  /** Gleichzeitige Stunden stehen immer nebeneinander; reicht die Breite nicht, gilt die Tagesansicht. */
+  get weekTooNarrow(): boolean {
+    return this.preferences.defaultTimetableView !== "day" && !weekFits(this.weekWide, this.flag("showLegend"));
+  }
+  get dayView(): boolean {
+    return this.preferences.defaultTimetableView === "day" || this.weekTooNarrow;
+  }
+  get shownDay(): Lesson[] {
+    return this.lessonsFor(this.timetableDays[0]);
   }
   /** One row per distinct start time of the visible days. */
   get grid(): GridLayout {
     return layoutWeek(this.timetableDays.map((day) => this.lessonsFor(day)));
-  }
-  gridStyle(item: { row: number; span: number }): Record<string, string> {
-    return { "grid-row": `${item.row} / span ${item.span}` };
   }
   /** Subjects of the shown week with their long names, for the legend. */
   get weekSubjects(): { name: string; longName: string }[] {
@@ -2252,6 +2471,8 @@ export class SchoolShell {
     search: "search",
     absences: "absences",
     messages: "mail",
+    officehours: "clock",
+    services: "list",
     eduvidual: "book",
     settings: "gear",
   };
@@ -2285,24 +2506,6 @@ export class SchoolShell {
       active: view === "homeworks" ? this.isTaskView : this.active === view,
     }));
   }
-  /** Red current-time indicator in today's column when between lessons (when no tile contains now). */
-  nowLineSlot(day: Date, slots: number[]): { row: number; pct: number } | null {
-    if (!this.isToday(day) || !slots.length) return null;
-    if (this.currentLesson) return null;
-    const nowMin = this.nowDate.getHours() * 60 + this.nowDate.getMinutes();
-    const toMin = (hhmm: number) => Math.floor(hhmm / 100) * 60 + (hhmm % 100);
-    const firstMin = toMin(slots[0]);
-    const lastMin = toMin(slots[slots.length - 1]) + 50;
-    if (nowMin < firstMin || nowMin > lastMin) return null;
-    for (let i = 0; i < slots.length; i++) {
-      const start = toMin(slots[i]);
-      const nextStart = i + 1 < slots.length ? toMin(slots[i + 1]) : start + 50;
-      if (nowMin >= start && nowMin < nextStart) {
-        return { row: i + 1, pct: ((nowMin - start) / Math.max(1, nextStart - start)) * 100 };
-      }
-    }
-    return null;
-  }
   holidayDate(ms: number): string {
     return this.displayDate(new Date(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate()), true);
   }
@@ -2327,44 +2530,37 @@ export class SchoolShell {
     };
   }
   async switchProfile(profile?: KnownProfile) {
-    if (this.connected) await this.signOut(!!profile && !!this.gateway.connectProfile);
-    if (!this.connected && !(profile && (await this.connectSavedProfile(profile)))) this.useProfile(profile);
-  }
-  /** Desktop: signs in with the login the system keychain holds for this profile, no password. */
-  private async connectSavedProfile(profile: KnownProfile): Promise<boolean> {
+    if (this.busy) return;
+    if (this.inApp) await this.signOut(!!profile && !!this.gateway.connectProfile, true);
+    if (this.inApp) return;
+    this.useProfile(profile);
+    if (!profile) return;
+    // Gespeichertes sofort zeigen; ohne gespeicherten Stand und ohne gespeicherte Anmeldung direkt zum Passwort.
     const connect = this.gateway.connectProfile?.bind(this.gateway);
-    if (!connect || this.busy) return false;
-    this.busy = true;
-    this.error = "";
-    try {
-      if (!(await connect(profile.id))) return false;
-      this.connected = true;
-      this.eduOnly = false;
-      this.rememberLogin = true;
-      await this.openWorkspace();
-      this.applyStartTab();
-      await this.loadWeek();
-      return true;
-    } catch (error) {
-      this.error = error === "vault_unavailable" ? this.t.vaultError : this.t.loginError;
-      return this.connected;
-    } finally {
-      this.finish();
-    }
+    if (connect || (await this.cache.peek(profile.id, "index:week"))) {
+      void this.openSaved(profile);
+      if (!connect) this.loginRejected = true;
+      else if (!(await this.reconnect(() => connect(profile.id))) && this.loginRejected) this.signInOpen = true;
+    } else this.startOnboarding("login");
+    this.changeDetector.markForCheck();
   }
   async removeProfile(id: string) {
     if (this.workspace?.id === id) {
       await this.signOut();
-      if (this.connected) return;
+      if (this.inApp) return;
     }
     await this.gateway.forgetProfile?.(id).catch(() => undefined);
     this.profiles.remove(id);
-    const kv = indexedDbKv(this.document.defaultView?.indexedDB);
-    await (kv ? new EduFileStore(kv, id, "").clearProfile() : Promise.resolve()).catch(() => undefined);
+    await this.clearSaved(id);
+    await this.clearFiles(id);
     this.knownProfiles = this.profiles.list();
     this.savedEdu = this.findSavedEdu();
     this.profileRemoving = "";
     this.changeDetector.markForCheck();
+  }
+  private async clearFiles(id: string): Promise<void> {
+    const kv = indexedDbKv(this.document.defaultView?.indexedDB);
+    await (kv ? new EduFileStore(kv, id, "").clearProfile() : Promise.resolve()).catch(() => undefined);
   }
 
   readonly localFlags = LOCAL_FLAGS;
@@ -2431,6 +2627,7 @@ export class SchoolShell {
           ].includes(values.accentColor)
             ? values.accentColor
             : "blue",
+          look: LOOK_KEYS.includes(values.look) ? values.look : undefined,
           compactDensity: values.compactDensity === true,
           reduceMotion: values.reduceMotion === true,
           amoledDark: values.amoledDark === true,
@@ -2481,6 +2678,8 @@ export class SchoolShell {
     root.classList.toggle("dark", isDark);
     root.classList.toggle("light", !isDark);
     root.classList.toggle("amoled", isDark && this.preferences.amoledDark);
+    root.setAttribute?.("data-look", this.look);
+    for (const [name, value] of Object.entries(lookVars(this.look, this.lookMode))) root.style?.setProperty(name, value);
   }
 
   private applyPreferences(settings: SyncSettings) {
@@ -2503,6 +2702,7 @@ export class SchoolShell {
     for (const key of [
       "themeMode",
       "languageCode",
+      "look",
       "accentColor",
       "compactDensity",
       "reduceMotion",
@@ -2585,25 +2785,28 @@ export class SchoolShell {
     this.syncPassword = "";
   }
 
-  private async openWorkspace(): Promise<void> {
-    const id = await this.gateway.profileId();
+  /** Öffnet Notizen und gespeicherte Daten eines Profils; dasselbe Profil bleibt, wie es ist. */
+  private async openWorkspace(known?: string): Promise<void> {
+    const id = known ?? (await this.gateway.profileId());
     if (!id) return;
-    let storage: Storage | undefined;
-    try {
-      storage = this.document.defaultView?.localStorage;
-    } catch {
-      /* Local memory remains available. */
+    if (this.workspace?.id !== id) {
+      this.workspace = new PersonalWorkspace(id, this.localStorage());
+      this.data.open(id);
+      // Welche Bereiche die Schule freigibt, steht schon im Speicher; so springt das Menü nicht.
+      for (const key of ["message-permissions", "message-status", "office-classes", "class-services", "class-exemptions"]) void this.data.peek(key);
     }
-    this.workspace = new PersonalWorkspace(id, storage);
-    this.plannerData = null;
     if (this.login.server && this.login.school && this.login.username) {
       this.profiles.remember({ id, server: this.login.server, school: this.login.school, username: this.login.username });
       this.knownProfiles = this.profiles.list();
     }
-    this.eduProfile = id;
-    this.eduCache = new EduvidualCache(id, storage);
-    this.eduDrafts = new EduDraftStore(id, storage);
+    try {
+      this.localStorage()?.setItem(openProfileKey, id);
+    } catch {
+      /* Beim nächsten Start ist eine Anmeldung nötig. */
+    }
+    const edu = this.openEduProfile(id);
     if (this.syncConnected) void this.syncSettings();
+    await edu;
   }
 
   private async syncWorkspace(): Promise<void> {
@@ -2626,39 +2829,25 @@ export class SchoolShell {
   }
 
   lessonDetail?: Lesson;
+  private get lessonLive(): Live<LessonInfo> | undefined {
+    return this.lessonDetail && this.data.live(this.school.lesson(this.lessonDetail).key);
+  }
   /** Topic, homework and attachments from WebUntis; undefined while loading or when not offered. */
-  lessonExtra?: { topic: string; homework: string[]; notes: string; attachments: { name: string; url: string }[] };
-  lessonExtraLoading = false;
-  private lessonExtraCache = new Map<string, LessonInfo | null>();
+  get lessonExtra(): LessonInfo | undefined {
+    const info = this.lessonLive?.value;
+    return info && this.memo("lesson", [info], () => ({
+      topic: this.eduText(info.topic),
+      homework: info.homework.map((h) => this.eduText(h)),
+      notes: this.eduText(info.notes),
+      attachments: info.attachments.filter((a) => /^https:\/\//i.test(a.url) || a.name),
+    }));
+  }
+  get lessonExtraLoading(): boolean {
+    return !!this.lessonLive?.loading && !this.lessonLive.value;
+  }
   openLesson(lesson: Lesson): void {
     this.lessonDetail = lesson;
-    this.lessonExtra = undefined;
-    const load = this.gateway.lessonInfo?.bind(this.gateway);
-    if (!load) return;
-    const key = `${lesson.date}:${lesson.startTime}:${lesson.endTime}`;
-    const show = (info: LessonInfo | null) => {
-      if (this.lessonDetail !== lesson) return;
-      this.lessonExtra = info
-        ? {
-            topic: this.eduText(info.topic),
-            homework: info.homework.map((h) => this.eduText(h)),
-            notes: this.eduText(info.notes),
-            attachments: info.attachments.filter((a) => /^https:\/\//i.test(a.url) || a.name),
-          }
-        : undefined;
-    };
-    if (this.lessonExtraCache.has(key)) return show(this.lessonExtraCache.get(key) ?? null);
-    this.lessonExtraLoading = true;
-    void load(lesson)
-      .then((info) => {
-        this.lessonExtraCache.set(key, info);
-        show(info);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        this.lessonExtraLoading = false;
-        this.changeDetector.markForCheck();
-      });
+    if (this.gateway.lessonInfo) void this.data.show(this.school.lesson(lesson));
   }
   get lessonExtraEmpty(): boolean {
     const x = this.lessonExtra;
@@ -2699,7 +2888,7 @@ export class SchoolShell {
     this.searchOpen = false;
   }
   get searchHits(): SearchHit[] {
-    const key = `${this.searchQuery}|${this.workspaceRevision}|${this.summary.lessons.length}|${this.homeLessons.length}|${this.messages.length}|${this.eduItems.length}`;
+    const key = `${this.searchQuery}|${this.workspaceRevision}|${this.dataRevision}|${this.stamp(this.start)}|${this.language}`;
     if (this.searchCache?.query !== key) {
       this.searchCache = {
         query: key,
@@ -2712,10 +2901,17 @@ export class SchoolShell {
     return grouped(this.searchHits);
   }
   searchSources(): SearchSources {
+    return this.memo(
+      "sources",
+      [this.dataRevision, this.workspaceRevision, this.workspace, this.stamp(this.start), this.language, this.eduOnly],
+      () => this.buildSearchSources(),
+    );
+  }
+  private buildSearchSources(): SearchSources {
     const t = this.t;
     const workspace = this.workspace;
     const courses = this.eduItems;
-    const account = this.eduAccount;
+    const week = mergeSummaries(this.summary, this.homeSummary);
     return {
       ...emptySources,
       pages: [...(this.visibleViews as View[])].map((view) => ({
@@ -2724,15 +2920,15 @@ export class SchoolShell {
         view,
       })),
       lessons: [...this.summary.lessons, ...this.homeLessons],
-      exams: this.summary.exams,
-      homeworks: this.summary.homeworks,
+      exams: week.exams,
+      homeworks: week.homeworks,
       messages: this.messages,
       todos: workspace?.todos() ?? [],
       notes: workspace?.notes() ?? new Map(),
       grades: workspace?.grades() ?? [],
       courses,
       files: courses.flatMap((course) =>
-        (this.eduCache?.load(account, "files", String(course.id))?.value ?? []).map((file) => ({
+        (this.edu.live<EduCourse>(`course:${course.id}`).value?.files ?? []).map((file) => ({
           courseId: Number(course.id),
           courseTitle: course.title,
           moduleId: file.moduleId,
@@ -2740,7 +2936,7 @@ export class SchoolShell {
         })),
       ),
       assignments: courses.flatMap((course) => {
-        const rows = this.eduCache?.load(account, "group", `assignments:${course.id}`)?.value ?? [];
+        const rows = this.edu.live<EduGroupRow[]>(`group:assignments:${course.id}`).value ?? [];
         return rows.map((row) => ({
           courseId: Number(course.id),
           courseTitle: course.title,
@@ -2754,15 +2950,10 @@ export class SchoolShell {
   async openHit(hit: SearchHit) {
     this.searchOpen = false;
     const view = hit.target.view as View;
-    if (this.busy || !(this.visibleViews as View[]).includes(view)) return;
+    if (!(this.visibleViews as View[]).includes(view)) return;
     if (hit.target.date) {
       const d = String(hit.target.date);
       this.start = this.monday(new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)));
-    }
-    if (view === "timetable" && hit.target.date) {
-      this.active = view;
-      await this.refresh();
-      return;
     }
     await this.navigate(view);
     const course = hit.target.courseId
@@ -2805,100 +2996,234 @@ export class SchoolShell {
     this.workspace?.setHomeworkDone(Number(item.id), checked);
     this.workspaceChanged();
   }
-  async restoreLogin() {
-    const connect = this.gateway.connectSaved?.bind(this.gateway);
-    if (!connect) return;
-    this.busy = true;
-    try {
-      this.connected = await connect();
-      if (this.connected) {
-        this.rememberLogin = true;
-        await this.openWorkspace();
-        this.applyStartTab();
-        await this.loadWeek();
-      }
-    } catch (error) {
-      this.error =
-        error === "vault_unavailable"
-          ? this.t.vaultError
-          : this.connected
-            ? this.t.loadError
-            : this.t.loginError;
-    } finally {
-      this.finish();
+  /** Beim Start: zuletzt benutztes Profil sofort aus dem Speicher, die Schule antwortet später. */
+  private async boot(): Promise<void> {
+    const id = this.localStorage()?.getItem(openProfileKey);
+    const last = this.knownProfiles.find((profile) => profile.id === id);
+    if (last) void this.openSaved(last);
+    if (!this.gateway.connectSaved) {
+      this.loginRejected = !!last;
+      return;
     }
+    this.starting = !last;
+    const saved = await this.gateway.savedLogin?.().catch(() => null);
+    this.starting = false;
+    if (saved && saved.id !== last?.id && !this.busy && !this.connected) void this.openSaved(saved);
+    this.changeDetector.markForCheck();
+    await this.restoreLogin();
+  }
+  private async openSaved(profile: SavedLogin): Promise<void> {
+    this.useProfile(profile);
+    this.offline = true;
+    this.eduOnly = false;
+    this.onboardStep = null;
+    this.applyStartTab();
+    const opened = this.openWorkspace(profile.id);
+    if (this.gateway.connectSaved) this.data.mode = "connecting";
+    await opened;
+    await this.load();
+  }
+  async restoreLogin(): Promise<void> {
+    const connect = this.gateway.connectSaved?.bind(this.gateway);
+    if (connect && !this.connected && !this.restoring && !this.busy) await this.reconnect(connect);
+  }
+  /** Desktop: meldet im Hintergrund an; das Gespeicherte bleibt dabei bedienbar. */
+  private async reconnect(connect: () => Promise<boolean>): Promise<boolean> {
+    const run = ++this.sessionRun;
+    this.restoring = true;
+    this.data.mode = "connecting";
+    this.error = "";
+    try {
+      const connected = await connect();
+      if (run !== this.sessionRun) return false;
+      if (connected) {
+        this.rememberLogin = true;
+        await this.goOnline();
+      } else this.loginRejected = true;
+    } catch (error) {
+      if (run !== this.sessionRun) return false;
+      this.loginRejected = failureOf(error) === "auth";
+      if (error === "vault_unavailable" || !this.inApp || this.loginRejected) this.error = this.signInError(error);
+    } finally {
+      if (run === this.sessionRun) {
+        this.restoring = false;
+        if (!this.connected) {
+          this.data.mode = "offline";
+          void this.load();
+        }
+        this.changeDetector.markForCheck();
+      }
+    }
+    return this.connected;
+  }
+  /** Angemeldet: dasselbe Profil bleibt offen, ein anderes ersetzt es; danach wird im Hintergrund geladen. */
+  private async goOnline(): Promise<void> {
+    const wasOpen = this.offline;
+    this.connected = true;
+    this.offline = this.eduOnly = this.signInOpen = this.loginRejected = false;
+    this.error = "";
+    await this.openWorkspace();
+    if (!this.connected) return;
+    this.data.mode = "online";
+    if (!wasOpen) this.applyStartTab();
+    void this.load().then(() => this.prefetch());
+    void this.restoreEdu();
+  }
+  /** Die Schule lehnt die Sitzung ab: Gespeichertes bleibt offen, zum Auffrischen neu anmelden. */
+  private sessionLost(): void {
+    if (!this.connected) return;
+    this.connected = false;
+    this.offline = this.loginRejected = true;
+    this.data.mode = "offline";
+    this.changeDetector.markForCheck();
+  }
+  openSignIn(): void {
+    this.signInOpen = true;
+    this.error = "";
+  }
+  closeSignIn(): void {
+    this.signInOpen = false;
+    this.error = "";
+    this.useProfile(this.knownProfiles.find((profile) => profile.id === this.activeProfileId));
+  }
+  private signInError(error: unknown): string {
+    if (error === "vault_unavailable") return this.t.vaultError;
+    // Nur ein erkannter Netzfehler; alles andere (auch falscher Server) sind die Angaben.
+    const offline = error === "network" || (error as { kind?: string } | null)?.kind === "network";
+    return offline ? this.u.loginOffline : this.t.loginError;
   }
   async signIn() {
     if (this.busy) return;
     this.busy = true;
     this.error = "";
+    ++this.sessionRun;
+    this.restoring = false;
     try {
       await this.gateway.connect({ ...this.login }, this.rememberLogin);
-      this.connected = true;
-      this.eduOnly = false;
-      await this.openWorkspace();
-      this.applyStartTab();
+      await this.goOnline();
       this.afterSignIn();
-      await this.loadWeek();
     } catch (error) {
-      this.error =
-        error === "vault_unavailable" ? this.t.vaultError : this.t.loginError;
+      this.error = this.signInError(error);
     } finally {
       this.login.password = "";
       this.finish();
     }
   }
-  async loadWeek() {
-    this.summary = { lessons: [], exams: [], homeworks: [] };
-    try {
-      this.summary = await this.gateway.week(
-        this.stamp(this.start),
-        this.stamp(this.end),
-      );
-      if (this.active === "absences") await this.loadAbsences();
-      void this.remind();
-    } catch {
-      this.error = this.t.loadError;
+  /** Lädt die offene Seite: Gespeichertes sofort, Neues nach Frist oder mit `force`. */
+  async load(force = false): Promise<void> {
+    const { data, school, gateway } = this;
+    this.loadSubjectColors();
+    const options = { force };
+    const week = (monday: number) => data.show(school.week(monday), options);
+    switch (this.active) {
+      case "home":
+        await Promise.all([
+          week(this.thisWeek),
+          week(shiftDay(this.thisWeek, 7)),
+          this.loadAbsences(options),
+          this.loadMessages(options),
+          gateway.news && data.show(school.news(this.todayNumber), options),
+          this.loadEdu(force),
+        ]);
+        void this.remind();
+        // Ferien: die nächste Stunde liegt hinter den zwei geladenen Wochen.
+        for (const monday of this.weeksAhead.slice(1)) {
+          const state = nowState(this.nowLessons, this.nowDate);
+          if (this.active !== "home" || state.kind !== "free" || state.next) break;
+          await data.show(school.week(monday), { background: true });
+        }
+        break;
+      case "timetable":
+      case "exams":
+      case "homeworks":
+        await week(this.stamp(this.start));
+        void this.remind();
+        break;
+      case "absences":
+        await this.loadAbsences(options);
+        break;
+      case "messages":
+        await this.loadMessages(options);
+        if (force) data.live("messages-sent").retry();
+        break;
+      case "grades":
+      case "planner":
+        await this.loadPlanner(options);
+        break;
+      case "eduvidual":
+        await this.loadEdu(force);
+        break;
+      case "officehours":
+        await data.show(this.extras.officeClasses(), options);
+        if (force) data.live<unknown>(this.officeKey).retry();
+        break;
+      case "services":
+        await Promise.all(
+          [this.extras.services, this.extras.exemptions].map((area) => data.show(area(shiftDay(this.thisWeek, -7), shiftDay(this.thisWeek, 34)), options)),
+        );
+        break;
     }
   }
+  private async loadMessages(options: { force?: boolean }): Promise<void> {
+    const { data, extras } = this;
+    await Promise.all([
+      data.show(this.school.messages(), options),
+      ...(this.gateway.untisRead ? [data.show(extras.permissions(), options), data.show(extras.unread(), options)] : []),
+      ...(this.eduCan("core_message_get_conversations") ? [this.edu.show(this.eduMore.conversations(), options), this.edu.show(this.eduMore.unread(), options)] : []),
+    ]);
+  }
+  /** Was als Nächstes gebraucht wird, ohne sichtbare Anfragen zu bremsen. */
+  private prefetch(): void {
+    const { data, school, gateway } = this;
+    const weeks = new Set([...weeksAround(this.stamp(this.start)), ...weeksAround(this.thisWeek)]);
+    void data.prefetch([
+      ...[...weeks].map((monday) => school.week(monday)),
+      school.messages(),
+      ...(gateway.plannerData ? [school.planner(this.todayNumber)] : []),
+      ...(gateway.news ? [school.news(this.todayNumber)] : []),
+      ...(gateway.masterData ? [school.master()] : []),
+      ...(gateway.untisRead
+        ? [
+            this.extras.permissions(),
+            this.extras.officeClasses(),
+            this.extras.services(shiftDay(this.thisWeek, -7), shiftDay(this.thisWeek, 34)),
+            this.extras.exemptions(shiftDay(this.thisWeek, -7), shiftDay(this.thisWeek, 34)),
+          ]
+        : []),
+    ]);
+    if (this.connected) void this.loadAbsences({ background: true });
+  }
+  /** Fenster wieder vorn oder Netz wieder da: nach Frist auffrischen. */
+  wake(): void {
+    if (!this.inApp || this.document.visibilityState === "hidden") return;
+    this.nowDate = new Date();
+    if (this.connected) void this.load().then(() => this.prefetch());
+    else if (this.offline && !this.loginRejected) void this.restoreLogin();
+    if (this.eduOffline) void this.restoreEdu();
+  }
   async changeWeek(offset: number) {
-    if (this.busy) return;
     this.start = this.addDays(this.start, offset * 7);
-    await this.refresh();
+    const shown = this.load();
+    void this.data.prefetch([this.school.week(this.stamp(this.addDays(this.start, offset * 7)))]);
+    await shown;
   }
   async goToday() {
-    if (this.busy) return;
     this.start = this.monday(new Date());
-    await this.refresh();
+    await this.load();
   }
   async navigate(view: View) {
-    if (this.busy) return;
     this.active = view;
     this.mobileNav = false;
     this.error = "";
-    if (view === "home") void this.loadHomeExtras();
-    if (view === "planner" || view === "grades") void this.loadPlanner();
     if (view === "settings") {
       this.storageConfirm = this.storageCleared = false;
       void this.loadStorage();
+      this.autoStart ??= await this.gateway.getAutoStart?.().catch(() => undefined);
+      this.changeDetector.markForCheck();
+      return;
     }
-    if (
-      view === "eduvidual" &&
-      !this.eduLoaded &&
-      !this.eduRestoreAttempted
-    )
-      await this.restoreEdu();
-    else if (view === "absences" || view === "messages") await this.refresh();
-    else if (view === "settings" && this.gateway.getAutoStart) {
-      this.busy = true;
-      try {
-        this.autoStart = await this.gateway.getAutoStart();
-      } catch {
-        this.error = this.t.loadError;
-      } finally {
-        this.finish();
-      }
-    }
+    if (view === "eduvidual" && this.eduOffline) void this.restoreEdu();
+    await this.load();
   }
   async toggleAutoStart() {
     if (this.busy || this.autoStart === undefined || !this.gateway.setAutoStart)
@@ -2915,25 +3240,9 @@ export class SchoolShell {
     }
   }
   async refresh() {
-    if (this.busy) return;
-    if (this.active === "home") this.homeExtrasLoaded = false;
-    this.busy = true;
     this.error = "";
-    try {
-      if (this.active === "messages")
-        this.messages = await this.gateway.messages();
-      else if (this.active === "absences") {
-        this.absences = [];
-        await this.loadAbsences();
-      } else if (this.active === "grades" || this.active === "planner")
-        await this.loadPlanner();
-      else if (this.active !== "eduvidual" && this.active !== "settings" && this.active !== "search")
-        await this.loadWeek();
-    } catch {
-      this.error = this.t.loadError;
-    } finally {
-      this.finish();
-    }
+    if (this.offline && !this.loginRejected) await this.restoreLogin();
+    else await this.load(true);
   }
   async submitAbsence() {
     if (this.reportBusy) return;
@@ -2958,6 +3267,7 @@ export class SchoolShell {
     try {
       await this.gateway.reportAbsence(report);
       this.reportStatus = "reportSuccess";
+      void this.loadAbsences({ afterWrite: true });
     } catch (error) {
       this.reportStatus =
         error === "permission" ||
@@ -2980,7 +3290,7 @@ export class SchoolShell {
         this.eduPassword,
         this.eduRemember,
       );
-      this.acceptEduCourses(this.eduUser.trim(), courses);
+      await this.acceptEduCourses(this.eduUser.trim(), courses);
     } catch (error) {
       this.error = this.eduError(error);
     } finally {
@@ -2989,72 +3299,143 @@ export class SchoolShell {
     }
   }
 
-  private acceptEduCourses(account: string, courses: SchoolItem[]): void {
-    this.resetEduReads();
-    this.eduAccount = account;
+  private get coursesLive(): Live<EduCourses> {
+    return this.edu.live("courses");
+  }
+  get eduLoaded(): boolean {
+    return !!this.coursesLive.value;
+  }
+  get eduAccount(): string {
+    return this.coursesLive.value?.account ?? "";
+  }
+  get eduItems(): SchoolItem[] {
+    return this.coursesLive.value?.courses ?? noItems;
+  }
+  get eduLastSync(): number | undefined {
+    return this.coursesLive.at;
+  }
+  get eduOffline(): boolean {
+    return this.edu.mode !== "online";
+  }
+  get calendarLive(): Live<EduEvent[]> {
+    return this.edu.live("calendar");
+  }
+  get eduCalendar(): EduEvent[] {
+    return this.calendarLive.value ?? noRows;
+  }
+  /** Funktionen, die Eduvidual für dieses Konto freigibt. */
+  get eduFunctions(): string[] | undefined {
+    return this.edu.live<EduSite>("site").value?.functions;
+  }
+  private eduCan(name: string): boolean {
+    return !!this.gateway.eduRead && !!this.eduFunctions?.includes(name);
+  }
+  get deadlinesLive(): Live<EduEvent[]> {
+    return this.edu.live("deadlines");
+  }
+  /** Offene Fristen ab jetzt; gespeicherte können inzwischen vorbei sein. */
+  get eduDeadlines(): EduEvent[] {
+    const rows = this.deadlinesLive.value ?? noRows;
+    const now = this.nowDate.getTime();
+    return this.memo("deadlines", [rows, Math.floor(now / 60_000)], () => rows.filter((row) => row.at > now));
+  }
+  courseFilter: "now" | "past" | "future" = "now";
+  get canFilterCourses(): boolean {
+    return this.eduCan("core_course_get_enrolled_courses_by_timeline_classification");
+  }
+  get filteredCoursesLive(): Live<SchoolItem[]> {
+    return this.edu.live(`courses:${this.courseFilter}`);
+  }
+  get shownCourses(): SchoolItem[] {
+    return this.courseFilter === "now" ? this.eduItems : (this.filteredCoursesLive.value ?? noItems);
+  }
+  filterCourses(filter: "now" | "past" | "future"): void {
+    this.courseFilter = filter;
+    if (filter !== "now") void this.edu.show(this.eduMore.courses(filter));
+  }
+  courseGrade(course: SchoolItem): string {
+    return this.edu.live<{ courseId: number; grade: string }[]>("grade-overview").value?.find((row) => row.courseId === Number(course.id))?.grade ?? "";
+  }
+  get notificationsLive(): Live<EduNotifications> {
+    return this.edu.live("notifications");
+  }
+  get eduNotifications(): EduNotification[] {
+    return this.notificationsLive.value?.rows ?? noRows;
+  }
+  get eduUnread(): number {
+    return this.notificationsLive.value?.unread ?? 0;
+  }
+  eduSessionExpired = false;
+
+  /** Gespeicherter Eduvidual-Stand des Profils, beim ersten Mal aus 5.0.1 übernommen. */
+  private async openEduProfile(profile: string): Promise<void> {
+    const scope = `edu:${profile}`;
+    if (this.edu.scope === scope) return;
+    const storage = this.localStorage();
+    this.closeCourse();
+    this.eduSessionExpired = this.eduReadUnconfirmed = false;
+    this.eduProfile = profile;
+    this.eduDrafts = new EduDraftStore(profile, storage);
+    this.drafts = new LocalDrafts(profile, storage);
+    this.edu.open(scope);
+    await migrateEdu(this.cache, scope, new EduvidualCache(profile, storage));
+    await this.edu.peek("courses");
+    if (this.edu.scope !== scope) return;
+    this.eduUser ||= this.eduAccount;
+    await Promise.all([
+      this.edu.peek("calendar"),
+      this.edu.peek("notifications"),
+      ...["site", "deadlines", "grade-overview", "conversations", "conversations-unread"].map((key) => this.edu.peek(key)),
+      // Für die Suche; liest nur den Speicher.
+      ...this.eduItems.flatMap((course) => [this.edu.peek(`course:${course.id}`), this.edu.peek(`group:assignments:${course.id}`)]),
+    ]);
+  }
+
+  private async acceptEduCourses(account: string, courses: SchoolItem[]): Promise<void> {
+    if (this.eduLoaded && this.eduAccount !== account) {
+      this.closeCourse();
+      await this.edu.clear();
+    }
+    this.edu.put("courses", this.eduData.courses(account, courses));
     this.eduUser = account;
-    this.eduItems = courses.map((course) => ({
-      id: course.id,
-      title: this.eduText(course.title),
-      description: this.eduText(course.description),
-      ...(course.progress !== undefined && { progress: course.progress }),
-    }));
-    this.eduLoaded = true;
-    this.eduOffline = false;
+    this.edu.mode = "online";
     this.eduSessionExpired = false;
-    this.eduLastSync = new Date();
-    this.eduCache?.save(account, "courses", this.eduItems.map((course) => ({
-      id: course.id,
-      title: cacheEduText(course.title),
-      description: cacheEduText(course.description ?? ""),
-      ...(course.progress !== undefined && { progress: course.progress }),
-    })));
-    void this.loadEduNotifications();
-    void this.loadEduCalendar();
+    void this.loadEdu().then(async () => {
+      await this.edu.prefetch(this.eduItems.map((course) => this.eduData.course(Number(course.id))));
+      await this.prefetchFiles();
+    });
     if (this.canSyncDocuments) void this.loadDocumentSettings();
   }
 
-  private showSavedEdu(): void {
-    const account = this.eduCache?.account;
-    if (!account) return;
-    const saved = this.eduCache?.load(account, "courses");
-    if (!saved) return;
-    this.eduAccount = account;
-    this.eduUser = account;
-    this.eduItems = saved.value;
-    this.eduLoaded = true;
-    this.eduOffline = true;
-    this.eduLastSync = new Date(saved.savedAt);
-    void this.loadEduNotifications();
-    void this.loadEduCalendar();
-  }
-
-  private resetEduReads(): void {
-    ++this.eduCalendarRequest;
-    this.eduCalendar = [];
-    this.eduCalendarBusy = false;
-    this.eduCalendarError = false;
-    this.eduCalendarSaved = undefined;
-    ++this.eduNotificationsRequest;
-    this.eduNotifications = [];
-    this.eduNotificationsBusy = false;
-    this.eduNotificationBusy = 0;
-    this.eduNotificationsSaved = undefined;
-    this.eduNotificationsError = undefined;
-    this.eduUnread = 0;
-    this.closeCourse();
+  /** Fristen, Mitteilungen und der offene Kurs; ohne Verbindung nur der gespeicherte Stand. */
+  async loadEdu(force = false): Promise<void> {
+    if (!this.eduLoaded) return;
+    const more = this.eduMore;
+    if (this.gateway.eduSite) await this.edu.show(more.site(), { force });
+    await Promise.all([
+      this.eduCan("core_calendar_get_action_events_by_timesort") && this.edu.show(more.deadlines(Date.now()), { force }),
+      this.eduCan("gradereport_overview_get_course_grades") && this.edu.show(more.grades(), { force, background: true }),
+      this.eduCan("core_message_get_conversations") && this.edu.show(more.conversations(), { background: true }),
+      this.eduCan("core_message_get_unread_conversations_count") && this.edu.show(more.unread(), { background: true }),
+      this.courseFilter !== "now" && this.edu.show(more.courses(this.courseFilter), { force }),
+      this.edu.show(this.eduData.calendar(), { force }),
+      this.edu.show(this.eduData.notifications(), { force }),
+      this.selectedCourse && this.loadCourse(force),
+    ]);
   }
 
   /** A rejected token ends the online session: keep the saved overview and ask for a new sign-in. */
-  private noteEduFailure(error: unknown): void {
-    if (!this.eduLoaded || this.eduOffline || !eduSessionLost(error)) return;
-    this.eduOffline = true;
+  private eduSessionLost(): void {
+    if (this.eduOffline) return;
+    this.edu.mode = "offline";
     this.eduSessionExpired = true;
     this.eduPassword = "";
     void this.gateway.eduSessionEnded?.();
     this.changeDetector.markForCheck();
   }
-  eduSessionExpired = false;
+  private noteEduFailure(error: unknown): void {
+    if (failureOf(error) === "auth") this.eduSessionLost();
+  }
 
   private eduError(error: unknown): string {
     switch (eduErrorCode(error)) {
@@ -3072,28 +3453,24 @@ export class SchoolShell {
         return this.t.loadError;
     }
   }
-  private async restoreEdu() {
-    const restore = this.gateway.restoreEduvidual;
-    if (this.busy) return;
-    this.eduRestoreAttempted = true;
-    this.busy = true;
-    const workspace = this.workspace;
+  /** Desktop: verbindet mit der gespeicherten Anmeldung im Hintergrund, ohne die Bedienung zu sperren. */
+  private async restoreEdu(): Promise<void> {
+    const restore = this.gateway.restoreEduvidual?.bind(this.gateway);
+    const scope = this.edu.scope;
+    if (!restore || !scope || this.eduRestoring || this.eduSessionExpired) return;
+    this.eduRestoring = true;
     try {
-      const restored = await restore?.();
-      if (this.workspace !== workspace || !(this.connected || this.eduOnly)) return;
-      if (restored) {
-        this.eduRemember = true;
-        this.acceptEduCourses(restored.username, restored.courses);
-      } else {
-        this.showSavedEdu();
-      }
+      const restored = await restore();
+      if (scope !== this.edu.scope || !restored) return;
+      this.eduRemember = true;
+      await this.acceptEduCourses(restored.username, restored.courses);
     } catch (error) {
-      if (this.workspace === workspace) {
-        this.error = this.eduError(error);
-        this.showSavedEdu();
-      }
+      if (scope !== this.edu.scope) return;
+      if (failureOf(error) === "auth") this.eduSessionExpired = true;
+      if (this.active === "eduvidual" && !this.eduLoaded) this.error = this.eduError(error);
     } finally {
-      this.finish();
+      this.eduRestoring = false;
+      this.changeDetector.markForCheck();
     }
   }
   async disconnectEdu() {
@@ -3110,185 +3487,40 @@ export class SchoolShell {
     this.error = "";
     try {
       try {
-        this.eduCache?.clear();
-        await this.fileStore()?.clearProfile().catch(() => undefined);
+        new EduvidualCache(this.eduProfile, this.localStorage()).clear();
+        await this.edu.clear();
+        await this.clearFiles(this.eduProfile);
       } finally {
         await this.gateway.disconnectEduvidual();
       }
     } catch (error) {
       this.error = this.eduError(error);
     } finally {
-      this.eduLoaded = false;
-      this.eduItems = [];
+      this.edu.mode = "offline";
       this.eduUser = "";
       this.eduPassword = "";
       this.eduRemember = false;
-      this.eduLastSync = null;
-      this.eduAccount = "";
-      this.eduOffline = false;
       this.eduSessionExpired = false;
-      this.resetEduReads();
+      this.closeCourse();
       this.finish();
     }
   }
 
-  async loadEduCalendar(): Promise<void> {
-    if (!this.eduLoaded || this.eduCalendarBusy) return;
-    const request = ++this.eduCalendarRequest;
-    this.eduCalendarBusy = true;
-    this.eduCalendarError = false;
-    this.eduCalendarSaved = undefined;
-    try {
-      if (this.eduOffline) throw new Error("offline");
-      const data = await this.gateway.eduDetail("calendar", 1);
-      if (request !== this.eduCalendarRequest) return;
-      if (!Array.isArray(this.eduRecord(data)["events"])) throw new Error("response");
-      this.eduCalendar = calendarEvents(data).map((e) => ({
-        ...e,
-        title: this.eduText(e.title),
-        course: this.eduText(e.course),
-      }));
-      this.eduCache?.save(this.eduAccount, "calendar", this.eduCalendar.map((e) => ({
-        ...e,
-        title: cacheEduText(e.title),
-        course: cacheEduText(e.course),
-      })));
-    } catch (error) {
-      this.noteEduFailure(error);
-      if (request === this.eduCalendarRequest) {
-        const saved = this.eduCache?.load(this.eduAccount, "calendar");
-        this.eduCalendar = saved?.value ?? [];
-        this.eduCalendarSaved = saved?.savedAt;
-        this.eduCalendarError = !saved;
-      }
-    } finally {
-      if (request === this.eduCalendarRequest) {
-        this.eduCalendarBusy = false;
-        this.changeDetector.markForCheck();
-      }
-    }
-  }
-
-  /** Quiz facts as short lines, in the interface language. */
-  private quizLines(q: ReturnType<typeof quizzes>[number]): string[] {
-    const t = this.t;
-    return [
-      ...(q.opens !== undefined ? [t.eduQuizOpens(this.eduNotificationDate(q.opens))] : []),
-      ...(q.closes !== undefined ? [t.eduQuizCloses(this.eduNotificationDate(q.closes))] : []),
-      ...(q.timeLimitMinutes ? [t.eduQuizLimit(q.timeLimitMinutes)] : []),
-      t.eduQuizAllowed(q.maxAttempts),
-      ...(q.maxGrade ? [t.eduQuizMaxGrade(q.maxGrade)] : []),
-    ];
-  }
-  private attemptLines(a: EduAttempt): string[] {
-    const t = this.t as Record<string, unknown>;
-    const state = t["eduAttempt" + a.state.charAt(0).toUpperCase() + a.state.slice(1)];
-    return [
-      ...(typeof state === "string" ? [state] : []),
-      ...(a.started !== undefined ? [this.eduNotificationDate(a.started)] : []),
-      ...(a.finished !== undefined ? [this.eduNotificationDate(a.finished)] : []),
-      ...(a.points !== undefined ? [this.t.eduQuizPoints(a.points)] : []),
-    ];
-  }
-  private feedbackLines(f: EduFeedback): string[] {
-    const t = this.t;
-    return [
-      ...(f.grade ? [t.eduFeedbackGrade(f.grade)] : []),
-      ...(f.comment ? [t.eduFeedbackComment(f.comment)] : []),
-      ...(f.attempt !== undefined && f.attempt > 0 ? [t.eduAttemptNo(f.attempt + 1)] : []),
-      ...(f.submittedAt !== undefined ? [t.eduSubmittedAt(this.eduNotificationDate(f.submittedAt))] : []),
-    ];
-  }
-
   async downloadPostFile(postId: number, file: EduPostFile): Promise<void> {
     const get = this.gateway.eduPostFile;
-    if (!get || this.eduOffline || this.eduDetailSaved || this.eduPostFileBusy) return;
-    const request = this.eduDetailRequest;
+    if (!get || !this.eduWritable || this.eduPostFileBusy) return;
+    const shown = this.detailKey;
     this.eduPostFileBusy = true;
     this.eduPostFileError = false;
     try {
       const bytes = await get.call(this.gateway, this.eduDetailId, postId, file.index);
-      if (request !== this.eduDetailRequest) return;
+      if (shown !== this.detailKey) return;
       this.showMaterial({ moduleId: 0, index: file.index, name: file.name, size: file.size, mime: "" }, bytes);
     } catch {
-      if (request === this.eduDetailRequest) this.eduPostFileError = true;
+      if (shown === this.detailKey) this.eduPostFileError = true;
     } finally {
       this.eduPostFileBusy = false;
       this.changeDetector.markForCheck();
-    }
-  }
-
-  async loadEduNotifications(): Promise<void> {
-    if (
-      !this.eduLoaded ||
-      this.eduNotificationsBusy ||
-      this.eduNotificationBusy
-    )
-      return;
-    const request = ++this.eduNotificationsRequest;
-    this.eduNotificationsBusy = true;
-    this.eduNotificationsError = undefined;
-    this.eduNotificationsSaved = undefined;
-    try {
-      if (this.eduOffline) throw new Error("offline");
-      const data = this.eduRecord(await this.gateway.eduNotifications());
-      if (request !== this.eduNotificationsRequest) return;
-      if (!Array.isArray(data["notifications"])) throw new Error("response");
-      this.eduNotifications = this.eduList(data["notifications"]).flatMap(
-        (raw) => {
-          const id = Number(raw["id"]);
-          if (!Number.isSafeInteger(id) || id <= 0) return [];
-          const seconds = Number(raw["timecreated"]);
-          return [
-            {
-              id,
-              title: this.eduText(raw["subject"]),
-              text: this.eduText(raw["smallmessage"] || raw["fullmessage"]),
-              read: raw["read"] === true,
-              date:
-                Number.isSafeInteger(seconds) &&
-                seconds > 0 &&
-                seconds <= 8_640_000_000_000
-                  ? seconds * 1000
-                  : undefined,
-            },
-          ];
-        },
-      );
-      const unread = Number(data["unreadcount"]);
-      this.eduUnread =
-        data["unreadcount"] != null &&
-        Number.isSafeInteger(unread) &&
-        unread >= 0
-          ? unread
-          : this.eduNotifications.filter((item) => !item.read).length;
-      this.eduCache?.save(this.eduAccount, "notifications", {
-        rows: this.eduNotifications.map((row) => ({
-          ...row,
-          title: cacheEduText(row.title),
-          text: cacheEduText(row.text),
-        })),
-        unread: this.eduUnread,
-      });
-    } catch (error) {
-      this.noteEduFailure(error);
-      if (request === this.eduNotificationsRequest) {
-        const saved = this.eduCache?.load(this.eduAccount, "notifications");
-        if (saved) {
-          this.eduNotifications = saved.value.rows;
-          this.eduUnread = saved.value.unread;
-          this.eduNotificationsSaved = saved.savedAt;
-        } else {
-          this.eduNotifications = [];
-          this.eduUnread = 0;
-          this.eduNotificationsError = "eduUnavailable";
-        }
-      }
-    } finally {
-      if (request === this.eduNotificationsRequest) {
-        this.eduNotificationsBusy = false;
-        this.changeDetector.markForCheck();
-      }
     }
   }
 
@@ -3301,85 +3533,63 @@ export class SchoolShell {
 
   async markEduNotification(id: number): Promise<void> {
     if (
-      this.busy ||
       this.eduOffline ||
-      this.eduNotificationsSaved ||
       this.eduNotificationBusy ||
-      this.eduNotificationsBusy ||
       !this.eduNotifications.some((item) => item.id === id && !item.read)
     )
       return;
-    const request = this.eduNotificationsRequest;
+    const scope = this.edu.scope;
     this.eduNotificationBusy = id;
-    this.eduNotificationsError = undefined;
+    this.eduReadUnconfirmed = false;
     try {
       await this.gateway.eduMarkRead(id);
-      if (request !== this.eduNotificationsRequest) return;
-      this.eduNotifications = this.eduNotifications.map((item) =>
-        item.id === id ? { ...item, read: true } : item,
-      );
-      this.eduUnread = Math.max(0, this.eduUnread - 1);
+      if (scope !== this.edu.scope) return;
+      this.edu.update<EduNotifications>("notifications", ({ rows, unread }) => ({
+        rows: rows.map((item) => (item.id === id ? { ...item, read: true } : item)),
+        unread: Math.max(0, unread - 1),
+      }));
     } catch (error) {
+      if (scope !== this.edu.scope) return;
       this.noteEduFailure(error);
-      if (request === this.eduNotificationsRequest)
-        this.eduNotificationsError = "eduReadUnconfirmed";
+      this.eduReadUnconfirmed = true;
     } finally {
-      if (request === this.eduNotificationsRequest) {
-        this.eduNotificationBusy = 0;
-        this.changeDetector.markForCheck();
-      }
+      this.eduNotificationBusy = 0;
+      void this.edu.show(this.eduData.notifications(), { afterWrite: true });
+      this.changeDetector.markForCheck();
     }
   }
 
-  async openCourse(course: SchoolItem) {
+  readonly eduGroupKinds: EduGroupKind[] = ["assignments", "forums", "quizzes", "grades"];
+  groupTitle(kind: EduGroupKind): string {
+    const { t } = this;
+    return { assignments: t.eduAssignments, forums: t.eduForums, quizzes: t.eduQuizzes, grades: t.eduGrades }[kind];
+  }
+  group(kind: EduGroupKind): Live<EduGroupRow[]> {
+    return this.edu.live(`group:${kind}:${this.eduCourseId}`);
+  }
+  get courseLive(): Live<EduCourse> {
+    return this.edu.live(`course:${this.eduCourseId}`);
+  }
+  get courseSections(): CourseSection[] {
+    return this.courseLive.value?.sections ?? noRows;
+  }
+  get courseFiles(): EduMaterial[] {
+    return this.courseLive.value?.files ?? noRows;
+  }
+  async openCourse(course: SchoolItem): Promise<void> {
     if (this.eduForumBusy) return;
-    const request = ++this.courseRequest;
+    if (this.selectedCourse?.id !== course.id) this.closeCourse();
     this.selectedCourse = course;
-    this.courseSections = [];
-    this.courseError = false;
-    this.courseSaved = undefined;
-    this.courseBusy = true;
-    this.loadEduGroups(Number(course.id), request);
-    void this.loadCourseFiles(course, request);
-    try {
-      if (this.eduOffline) throw new Error("offline");
-      const sections = await this.gateway.courseContents(Number(course.id));
-      if (request === this.courseRequest) {
-        this.courseSections = sections.map((section) => ({
-          id: section.id,
-          title: this.eduText(section.title),
-          description: this.eduText(section.description),
-          modules: section.modules.map((module) => ({
-            id: module.id,
-            title: this.eduText(module.title),
-            description: this.eduText(module.description),
-            type: module.type,
-          })),
-        }));
-        this.eduCache?.save(this.eduAccount, "contents", this.courseSections.map((section) => ({
-          ...section,
-          title: cacheEduText(section.title),
-          description: cacheEduText(section.description),
-          modules: section.modules.map((module) => ({
-            ...module,
-            title: cacheEduText(module.title),
-            description: cacheEduText(module.description),
-            type: cacheEduText(module.type),
-          })),
-        })), String(course.id));
-      }
-    } catch (error) {
-      this.noteEduFailure(error);
-      if (request === this.courseRequest) {
-        const saved = this.eduCache?.load(this.eduAccount, "contents", String(course.id));
-        this.courseSections = saved?.value ?? [];
-        this.courseSaved = saved?.savedAt;
-        this.courseError = !saved;
-      }
-    } finally {
-      if (request === this.courseRequest) this.courseBusy = false;
-      this.changeDetector.markForCheck();
-    }
+    await this.loadCourse();
+  }
+  private async loadCourse(force = false): Promise<void> {
+    const id = this.eduCourseId;
+    void this.loadSavedFiles();
+    await Promise.all([
+      this.edu.show(this.eduData.course(id), { force }),
+      ...this.eduGroupKinds.map((kind) => this.edu.show(this.eduData.group(kind, id), { force })),
+      this.eduDetailOpened && this.edu.show(this.eduData.detail(this.eduDetailKind, this.eduDetailId), { force }),
+    ]);
   }
   private fileStore(): EduFileStore | undefined {
     if (this.fileKv === undefined)
@@ -3388,28 +3598,10 @@ export class SchoolShell {
       ? new EduFileStore(this.fileKv, this.eduProfile, this.eduAccount, this.storageLimit)
       : undefined;
   }
-  private async loadCourseFiles(course: SchoolItem, request: number) {
-    const id = Number(course.id);
-    this.courseFiles = [];
-    this.savedFiles = new Set();
-    this.fileError = false;
-    let files: EduMaterial[] | undefined;
-    try {
-      if (this.eduOffline || !this.gateway.eduCourseFiles) throw new Error("offline");
-      files = await this.gateway.eduCourseFiles(id);
-      this.eduCache?.save(
-        this.eduAccount,
-        "files",
-        files.map((f) => ({ ...f, name: cacheEduText(f.name), mime: cacheEduText(f.mime) })),
-        String(id),
-      );
-    } catch (error) {
-      this.noteEduFailure(error);
-      files = this.eduCache?.load(this.eduAccount, "files", String(id))?.value;
-    }
-    const saved = await this.fileStore()?.saved(id).catch(() => new Set<string>());
-    if (request !== this.courseRequest) return;
-    this.courseFiles = (files ?? []).map((f) => ({ ...f, name: this.eduText(f.name) }));
+  private async loadSavedFiles(): Promise<void> {
+    const id = this.eduCourseId;
+    const saved = await this.fileStore()?.saved(id).catch(() => undefined);
+    if (id !== this.eduCourseId) return;
     this.savedFiles = saved ?? new Set();
     this.changeDetector.markForCheck();
   }
@@ -3439,16 +3631,17 @@ export class SchoolShell {
     const course = this.selectedCourse;
     if (!course || this.fileBusy) return;
     const courseId = Number(course.id);
-    const request = this.courseRequest;
     this.fileBusy = `${file.moduleId}:${file.index}`;
     this.fileError = false;
     try {
       const store = this.fileStore();
       let bytes = (await store?.get(courseId, file).catch(() => undefined))?.bytes;
+      // An der Schule geändert: die alte Kopie dient nur noch ohne Verbindung.
+      if (bytes && file.size > 0 && bytes.length !== file.size && !this.eduOffline) bytes = undefined;
       if (!bytes) {
         if (this.eduOffline || !this.gateway.eduFile) throw new Error("offline");
         bytes = await this.gateway.eduFile(courseId, file.moduleId, file.index);
-        if (request !== this.courseRequest) return;
+        if (courseId !== this.eduCourseId) return;
         if (action === "save") {
           await store?.put(courseId, file, bytes);
           void requestPersistence(this.document.defaultView?.navigator?.storage);
@@ -3466,43 +3659,76 @@ export class SchoolShell {
     }
   }
   private showMaterial(file: EduMaterial, bytes: Uint8Array) {
-    const doc = this.document;
-    const url = URL.createObjectURL(
-      new Blob([bytes as BlobPart], { type: file.mime || "application/octet-stream" }),
-    );
-    const link = doc.createElement("a");
-    link.href = url;
-    link.download = file.name;
-    link.rel = "noopener";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    saveFile(this.document, file.name, file.mime, bytes);
   }
   closeCourse() {
-    ++this.courseRequest;
     this.selectedCourse = null;
-    this.courseSections = [];
-    this.courseFiles = [];
     this.savedFiles = new Set();
-    this.eduGroups = [];
-    ++this.eduDetailRequest;
-    this.eduDetailRows = [];
+    this.fileError = false;
     this.eduForumId = 0;
     this.eduForumPost = undefined;
     this.eduForumStatus = undefined;
-    this.eduDetailBusy = false;
     this.eduDetailOpened = false;
-    this.courseBusy = false;
-    this.courseError = false;
+    this.courseItem = undefined;
+  }
+  /** Offene Aktivität mit eigener Ansicht: Seite, Buch, Umfrage, Test … */
+  courseItem?: CourseItem;
+  readonly reloadCourse = () => void this.edu.show(this.eduData.course(this.eduCourseId), { afterWrite: true });
+  openItem(item: CourseItem): void {
+    const opens = opensHere(item, this.eduFunctions);
+    if (opens === "assign") void this.openEduDetail("submission", item.instance);
+    else if (opens === "forum") void this.openEduDetail("discussions", item.instance);
+    else if (opens === "web" || opens === "link") {
+      if (item.link) openLink(this.gateway, this.document, item.link);
+      return;
+    } else this.courseItem = item;
+    this.document.defaultView?.scrollTo({ top: 0 });
+  }
+  /** Zurück zum Kurs; nach einem Test zählt der neue Stand. */
+  closeItem(): void {
+    if (this.eduForumBusy) return;
+    const quiz = this.courseItem?.opens === "quiz";
+    this.courseItem = undefined;
+    this.eduDetailOpened = false;
+    this.eduForumPost = undefined;
+    if (!quiz || this.eduOffline) return;
+    this.reloadCourse();
+    void this.edu.show(this.eduData.group("quizzes", this.eduCourseId), { afterWrite: true });
+  }
+  /** Weitere Themen eines Forums, solange die letzte Seite voll war. */
+  olderBusy = false;
+  olderFailed = false;
+  get canLoadOlder(): boolean {
+    return this.eduDetailKind === "discussions" && !this.eduOffline && !!this.gateway.eduRead && this.forumEnd !== this.detailKey && this.eduDetailRows.length >= FORUM_PAGE;
+  }
+  async loadOlder(): Promise<void> {
+    if (this.olderBusy) return;
+    const key = this.detailKey, id = this.eduDetailId, scope = this.edu.scope;
+    this.olderBusy = true;
+    this.olderFailed = false;
+    try {
+      const older = await this.eduData.olderDiscussions(id, Math.floor(this.eduDetailRows.length / FORUM_PAGE));
+      if (scope !== this.edu.scope) return;
+      const before = this.edu.live<EduDetailRow[]>(key).value ?? noRows, rows = forumPage(before, older);
+      this.edu.update<EduDetailRow[]>(key, () => rows);
+      // Weniger als eine Seite oder nichts Neues: das war das Ende.
+      if (older.length < FORUM_PAGE || rows.length === before.length) this.forumEnd = key;
+    } catch (error) {
+      this.noteEduFailure(error);
+      this.olderFailed = true;
+    } finally {
+      this.olderBusy = false;
+      this.changeDetector.markForCheck();
+    }
+  }
+  forumEnd = "";
+  async acceptSso(result: { username: string; courses: SchoolItem[] }): Promise<void> {
+    this.error = "";
+    await this.acceptEduCourses(result.username, result.courses);
+    if (this.obStep === "edu") this.nextOnboarding();
+    this.changeDetector.markForCheck();
   }
 
-  private eduRecord(value: unknown): Record<string, unknown> {
-    return value !== null && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
-  }
-  private eduList(value: unknown): Record<string, unknown>[] {
-    return Array.isArray(value) ? value.map((x) => this.eduRecord(x)) : [];
-  }
   private eduText(value: unknown): string {
     return this.descriptionText(
       typeof value === "string" || typeof value === "number"
@@ -3510,232 +3736,35 @@ export class SchoolShell {
         : "",
     );
   }
-  private async loadEduGroups(id: number, request: number) {
-    ++this.eduDetailRequest;
-    this.eduDetailRows = [];
-    this.eduForumId = 0;
-    this.eduForumPost = undefined;
-    this.eduForumStatus = undefined;
-    this.eduDetailOpened = false;
-    this.eduDetailError = false;
-    const groups: {
-      kind: EduDetail;
-      title: string;
-      rows: { id: number; title: string; detail: string; lines?: string[]; canStart?: boolean }[];
-      error: boolean;
-      loading: boolean;
-      saved?: number;
-    }[] = [
-      {
-        kind: "assignments",
-        title: this.t.eduAssignments,
-        rows: [],
-        error: false,
-        loading: true,
-      },
-      {
-        kind: "forums",
-        title: this.t.eduForums,
-        rows: [],
-        error: false,
-        loading: true,
-      },
-      {
-        kind: "quizzes",
-        title: this.t.eduQuizzes,
-        rows: [],
-        error: false,
-        loading: true,
-      },
-      {
-        kind: "grades",
-        title: this.t.eduGrades,
-        rows: [],
-        error: false,
-        loading: true,
-      },
-    ];
-    this.eduGroups = groups;
-    await Promise.all(
-      groups.map(async (group) => {
-        const key = `${group.kind}:${id}`;
-        try {
-          if (this.eduOffline) throw new Error("offline");
-          const data = await this.gateway.eduDetail(group.kind, id);
-          if (request !== this.courseRequest) return;
-          const obj = this.eduRecord(data);
-          const valid =
-            group.kind === "forums"
-              ? Array.isArray(data)
-              : group.kind === "assignments"
-                ? Array.isArray(obj["courses"])
-                : group.kind === "quizzes"
-                  ? Array.isArray(obj["quizzes"])
-                  : Array.isArray(obj["usergrades"]);
-          if (!valid) throw new Error("response");
-          let rows: Record<string, unknown>[] = [];
-          if (group.kind === "assignments")
-            rows = this.eduList(obj["courses"]).flatMap((c) =>
-              this.eduList(c["assignments"]),
-            );
-          if (group.kind === "forums") rows = this.eduList(data);
-          if (group.kind === "quizzes") rows = this.eduList(obj["quizzes"]);
-          if (group.kind === "grades")
-            rows = this.eduList(
-              this.eduList(obj["usergrades"])[0]?.["gradeitems"],
-            );
-          group.rows = rows.map((row) => ({
-            id: Number(row["id"]) || 0,
-            title: this.eduText(row["name"] ?? row["itemname"]),
-            detail: this.eduText(row["intro"] ?? row["gradeformatted"]),
-            canStart: row["cancreatediscussions"] === true,
-          }));
-          if (group.kind === "quizzes")
-            group.rows = quizzes(data).map((q) => ({
-              id: q.id,
-              title: this.eduText(q.title),
-              detail: this.eduText(q.intro),
-              lines: this.quizLines(q),
-            }));
-          this.eduCache?.save(this.eduAccount, "group", group.rows.map((row) => ({
-            id: row.id,
-            title: cacheEduText(row.title),
-            detail: cacheEduText(row.detail),
-            ...(row.lines && { lines: row.lines.map(cacheEduText) }),
-          })), key);
-        } catch (error) {
-          this.noteEduFailure(error);
-          if (request !== this.courseRequest) return;
-          const saved = this.eduCache?.load(this.eduAccount, "group", key);
-          group.rows = saved?.value ?? [];
-          group.saved = saved?.savedAt;
-          group.error = !saved;
-        } finally {
-          group.loading = false;
-          if (request === this.courseRequest)
-            this.changeDetector.markForCheck();
-        }
-      }),
-    );
+  private get detailKey(): string {
+    return this.eduDetailOpened ? `detail:${this.eduDetailKind}:${this.eduDetailId}` : "";
   }
-  async openEduDetail(kind: EduDetail, id: number, keepStatus = false) {
+  get detailLive(): Live<EduDetailRow[]> {
+    return this.edu.live(this.detailKey);
+  }
+  get eduDetailRows(): EduDetailRow[] {
+    return this.detailLive.value ?? noRows;
+  }
+  /** Schreiben nur mit Verbindung und frischem Stand; der Server prüft die Rechte zusätzlich. */
+  get eduWritable(): boolean {
+    return !this.eduOffline && !!this.detailLive.value && !this.detailLive.failure;
+  }
+  async openEduDetail(kind: EduDetail, id: number, keepStatus = false, afterWrite = false): Promise<void> {
     if (this.eduForumBusy) return;
     if (kind === "discussions") this.eduForumId = id;
     else if (kind !== "posts") this.eduForumId = 0;
     this.eduForumPost = undefined;
     if (!keepStatus) this.eduForumStatus = undefined;
-    const request = ++this.eduDetailRequest;
-    this.eduDetailRows = [];
     this.eduPostFileError = false;
-    this.eduDetailError = false;
-    this.eduDetailSaved = undefined;
-    this.eduDetailBusy = true;
     this.eduDetailOpened = true;
+    this.forumEnd = "";
     this.eduDetailKind = kind;
     this.eduDetailId = id;
-    const key = `${kind}:${id}`;
-    try {
-      if (this.eduOffline) throw new Error("offline");
-      const data = await this.gateway.eduDetail(kind, id);
-      if (request !== this.eduDetailRequest) return;
-      const obj = this.eduRecord(data);
-      let rows: Record<string, unknown>[] = [];
-      if (kind !== "submission" && !Array.isArray(obj[kind])) throw new Error("response");
-      if (kind === "submission" && (data === null || typeof data !== "object" || Array.isArray(data)))
-        throw new Error("response");
-      if (kind === "discussions")
-        rows = this.eduList(obj["discussions"]).sort(
-          (a, b) => Number(b["pinned"] === true) - Number(a["pinned"] === true),
-        );
-      if (kind === "posts")
-        rows = this.eduList(obj["posts"])
-          .filter((p) => p["isdeleted"] !== true)
-          .sort(
-            (a, b) =>
-              (Number(a["timecreated"]) || 0) - (Number(b["timecreated"]) || 0),
-          );
-      if (kind === "attempts") rows = this.eduList(obj["attempts"]);
-      if (kind === "submission") {
-        const last = this.eduRecord(obj["lastattempt"]);
-        const submission = this.eduRecord(
-          last["submission"] ?? last["teamsubmission"],
-        );
-        rows = [
-          {
-            subject: submission["status"] ?? "-",
-            message: this.eduRecord(obj["feedback"])["gradefordisplay"],
-          },
-        ];
-      }
-      this.eduDetailRows = rows.map((row) => ({
-        id: Number(kind === "posts" ? row["id"] : row["discussion"]) || 0,
-        pinned: row["pinned"] === true,
-        canReply:
-          kind === "posts" &&
-          this.eduRecord(row["capabilities"])["reply"] === true,
-        title: this.eduText(row["subject"] ?? row["name"] ?? row["state"]),
-        detail: [
-          this.eduText(
-            this.eduRecord(row["author"])["fullname"] ?? row["userfullname"],
-          ),
-          this.eduText(row["message"] ?? row["sumgrades"]),
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      }));
-      if (kind === "posts")
-        this.eduDetailRows.forEach((row, i) => {
-          const files = postFiles(rows[i]);
-          if (files.length) row.files = files;
-        });
-      if (kind === "submission") {
-        const feedback = submissionFeedback(data);
-        const state = this.t as Record<string, unknown>;
-        const label = state["eduState" + feedback.state.charAt(0).toUpperCase() + feedback.state.slice(1)];
-        this.eduDetailRows = [{
-          id: 0,
-          pinned: false,
-          canReply: false,
-          title: typeof label === "string" ? label : "-",
-          detail: "",
-          lines: this.feedbackLines(feedback).map((line) => this.eduText(line)),
-        }];
-      }
-      if (kind === "attempts")
-        this.eduDetailRows = quizAttempts(data).map((a) => ({
-          id: a.number,
-          pinned: false,
-          canReply: false,
-          title: this.t.eduAttemptNo(a.number),
-          detail: "",
-          lines: this.attemptLines(a),
-        }));
-      this.eduCache?.save(this.eduAccount, "detail", this.eduDetailRows.map((row) => ({
-        ...row,
-        canReply: false,
-        title: cacheEduText(row.title),
-        detail: cacheEduText(row.detail),
-        ...(row.lines && { lines: row.lines.map(cacheEduText) }),
-      })), key);
-    } catch (error) {
-      this.noteEduFailure(error);
-      if (request === this.eduDetailRequest) {
-        const saved = this.eduCache?.load(this.eduAccount, "detail", key);
-        this.eduDetailRows = saved?.value ?? [];
-        this.eduDetailSaved = saved?.savedAt;
-        this.eduDetailError = !saved;
-      }
-    } finally {
-      if (request === this.eduDetailRequest) {
-        this.eduDetailBusy = false;
-        this.changeDetector.markForCheck();
-      }
-    }
+    await this.edu.show(this.eduData.detail(kind, id), { afterWrite });
   }
 
   startEduPost(id: number, replyTo?: string): void {
-    if (this.busy || this.eduOffline || this.eduDetailSaved || this.eduForumBusy || !id)
-      return;
+    if (!this.eduWritable || this.eduForumBusy || !id) return;
     this.eduForumStatus = undefined;
     this.eduForumPost =
       replyTo === undefined
@@ -3760,19 +3789,18 @@ export class SchoolShell {
   async sendEduPost(): Promise<void> {
     const post = this.eduForumPost;
     if (
-      this.busy || this.eduOffline || this.eduDetailSaved || !post ||
-      this.eduForumBusy || !post.subject.trim() || !post.text.trim()
+      !this.eduWritable || !post || this.eduForumBusy || !post.subject.trim() || !post.text.trim()
     ) return;
     this.eduForumBusy = true;
     this.eduForumStatus = undefined;
-    const request = this.eduDetailRequest;
+    const shown = this.detailKey;
     try {
       await this.gateway.eduPostForum({ ...post });
-      if (request !== this.eduDetailRequest) return;
+      if (shown !== this.detailKey) return;
       this.eduForumPost = undefined;
       this.eduForumStatus = "eduPostSent";
     } catch (error) {
-      if (request !== this.eduDetailRequest) return;
+      if (shown !== this.detailKey) return;
       this.eduForumStatus =
         error === "permission" ||
         (error instanceof Error && error.message === "permission")
@@ -3781,7 +3809,7 @@ export class SchoolShell {
     } finally {
       this.eduForumBusy = false;
       if (this.eduForumStatus === "eduPostSent")
-        await this.openEduDetail(this.eduDetailKind, this.eduDetailId, true);
+        await this.openEduDetail(this.eduDetailKind, this.eduDetailId, true, true);
       this.changeDetector.markForCheck();
     }
   }
@@ -3791,7 +3819,8 @@ export class SchoolShell {
     return Number(this.selectedCourse?.id) || 0;
   }
 
-  private descriptionText(html: string): string {
+  /** Reiner Text; mit `lines` bleiben die Absätze einer Nachricht erhalten. */
+  private descriptionText(html: string, lines = false): string {
     if (!html) return "";
     const template = document.createElement("template");
     template.innerHTML = html;
@@ -3800,12 +3829,15 @@ export class SchoolShell {
     ))
       element.remove();
     for (const element of template.content.querySelectorAll("br,p,li,div"))
-      element.after(" ");
-    return (template.content.textContent ?? "").replace(/\s+/g, " ").trim();
+      element.after(lines ? "\n" : " ");
+    const text = template.content.textContent ?? "";
+    return lines
+      ? text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+      : text.replace(/\s+/g, " ").trim();
   }
 
   async syncDocuments(timer = false) {
-    if (!this.gateway.syncDocuments || this.documentsBusy || this.busy) return;
+    if (!this.gateway.syncDocuments || this.documentsBusy) return;
     this.documentsBusy = true;
     if (!timer) {
       this.error = "";
@@ -3855,7 +3887,8 @@ export class SchoolShell {
   documentsWhen(seconds: number): string {
     return new Date(seconds * 1000).toLocaleString(this.language);
   }
-  async signOut(keepSaved = false) {
+  /** `keepSaved`: Anmeldung am Desktop behalten; `keepData`: nur Profil wechseln, Gespeichertes bleibt. */
+  async signOut(keepSaved = false, keepData = false) {
     if (
       this.busy ||
       this.documentsBusy ||
@@ -3872,38 +3905,33 @@ export class SchoolShell {
       this.error =
         error === "vault_unavailable" ? this.t.vaultError : this.t.loadError;
     } finally {
-      this.connected = false;
+      const id = this.activeProfileId;
+      ++this.sessionRun;
+      this.connected = this.offline = this.restoring = this.signInOpen = this.loginRejected = false;
+      this.localStorage()?.removeItem(openProfileKey);
+      if (id && !keepData) {
+        await this.clearSaved(id);
+        await this.clearFiles(id);
+      }
+      this.data.open("");
+      this.edu.open("");
+      this.memos.clear();
+      this.dataRevision++;
       this.workspace = null;
-      this.plannerData = null;
       this.lessonNoteEditor = undefined;
       this.rememberLogin = false;
-      this.eduLoaded = false;
-      this.eduRestoreAttempted = false;
       this.eduRemember = false;
-      this.eduLastSync = null;
-      this.eduItems = [];
-      this.eduAccount = "";
-      this.eduCache = undefined;
-      this.eduDrafts = undefined;
-      this.eduOffline = false;
-      this.resetEduReads();
+      this.eduSessionExpired = false;
+      this.eduDrafts = this.drafts = undefined;
+      this.closeCourse();
       this.documentsReport = null;
       this.eduUser = "";
-      this.summary = { lessons: [], exams: [], homeworks: [] };
-      this.absences = [];
-      this.absenceCalendar = undefined;
-      this.absenceTotals = null;
-      this.homeLessons = [];
-      this.homeNews = [];
-      this.messages = [];
-      this.homeExtrasLoaded = false;
+      this.onboardStep = "welcome";
+      this.savedEdu = this.findSavedEdu();
       this.lessonDetail = undefined;
-      this.messageDetail = undefined;
       this.reportFormOpen = false;
       this.excuseFormOpen = false;
       this.workspaceRevision++;
-      this.lessonExtra = undefined;
-      this.lessonExtraCache.clear();
       this.searchOpen = false;
       this.reportStart = "";
       this.reportEnd = "";
@@ -3913,7 +3941,6 @@ export class SchoolShell {
       this.reportReason = "Krankheit";
       this.reportNote = "";
       this.reportStatus = undefined;
-      this.messages = [];
       this.active = "home";
       this.finish();
     }
@@ -3921,7 +3948,6 @@ export class SchoolShell {
 
   private finish() {
     this.busy = false;
-    if (this.active === "home") void this.loadHomeExtras();
     this.changeDetector.markForCheck();
   }
 }

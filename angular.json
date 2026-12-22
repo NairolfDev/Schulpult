@@ -15,8 +15,13 @@
             "index": "apps/web/src/index.html",
             "tsConfig": "apps/web/tsconfig.app.json",
             "outputPath": "apps/web/dist",
-            "styles": ["libs/ui/src/global.css"],
-            "assets": [{ "glob": "app_icon.png", "input": "assets/brand", "output": "." }]
+            "styles": ["libs/ui/src/global.css", "libs/ui/src/looks.css"],
+            "loader": { ".txt": "text" },
+            "assets": [
+              { "glob": "app_icon.png", "input": "assets/brand", "output": "." },
+              { "glob": "Icon-*.png", "input": "web/icons", "output": "icons" },
+              { "glob": "**/*", "input": "apps/web/src/pwa", "output": "." }
+            ]
           },
           "configurations": {
             "development": { "optimization": false, "sourceMap": true },
@@ -49,7 +54,8 @@
             "index": "apps/desktop/src/index.html",
             "tsConfig": "apps/desktop/tsconfig.app.json",
             "outputPath": "apps/desktop/dist",
-            "styles": ["libs/ui/src/global.css"],
+            "styles": ["libs/ui/src/global.css", "libs/ui/src/looks.css"],
+            "loader": { ".txt": "text" },
             "assets": [{ "glob": "app_icon.png", "input": "assets/brand", "output": "." }]
           },
           "configurations": {

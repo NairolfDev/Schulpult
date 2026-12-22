@@ -48,23 +48,30 @@ class WeeklyWidget : AppWidgetProvider() {
             return lines.joinToString("\n").ifBlank { noLessons }
         }
 
-        fun views(context: Context): RemoteViews {
-            val view = RemoteViews(context.packageName, R.layout.weekly_widget)
-            val payload = PlatformHooks.cachedWeeklyTimetable(context)
-            val language = context.getSharedPreferences("native_settings", Context.MODE_PRIVATE).getString("language", "de")
-            val locale = when (language) {
+        private fun strings(context: Context): Context {
+            val locale = when (context.getSharedPreferences("native_settings", Context.MODE_PRIVATE).getString("language", "de")) {
                 "en" -> Locale.UK
                 "system" -> context.resources.configuration.locales[0] ?: Locale.GERMANY
                 else -> Locale.GERMANY
             }
-            val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(locale) }
-            val strings = context.createConfigurationContext(config)
+            return context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply { setLocale(locale) })
+        }
+
+        internal fun lines(context: Context): List<String> {
+            val strings = strings(context)
+            return (formatWeek(PlatformHooks.cachedWeeklyTimetable(context), LocalDate.now(), strings.resources.configuration.locales[0],
+                strings.getString(R.string.widget_week_empty), strings.getString(R.string.widget_cancelled)) ?: strings.getString(R.string.widget_no_data)).lines()
+        }
+
+        fun views(context: Context): RemoteViews {
+            val view = RemoteViews(context.packageName, R.layout.weekly_widget)
+            val strings = strings(context)
             val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale)
+            val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(strings.resources.configuration.locales[0])
             view.setTextViewText(R.id.weekly_title, strings.getString(R.string.widget_week_title, monday.format(date), monday.plusDays(6).format(date)))
-            view.setTextViewText(R.id.weekly_content, formatWeek(payload, LocalDate.now(), locale, strings.getString(R.string.widget_week_empty), strings.getString(R.string.widget_cancelled)) ?: strings.getString(R.string.widget_no_data))
-            val at = payload?.optString("at").orEmpty()
-            view.setTextViewText(R.id.weekly_updated, if (at.isBlank()) strings.getString(R.string.widget_no_data) else strings.getString(R.string.widget_updated, at.replace('T', ' ').take(16)))
+            WidgetLook(context).paintList(view, R.id.weekly_root, R.id.weekly_title, R.id.weekly_updated)
+            WidgetListService.attach(context, view, WidgetListService.WEEK)
+            view.setTextViewText(R.id.weekly_updated, updated(PlatformHooks.cachedWeeklyTimetable(context)?.optString("at"), strings))
             val launch = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             view.setOnClickPendingIntent(R.id.weekly_root, PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             return view

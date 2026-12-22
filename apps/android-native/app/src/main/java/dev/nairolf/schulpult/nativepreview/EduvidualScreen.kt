@@ -23,13 +23,15 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-private data class EduvidualPage(
+internal data class EduvidualPage(
     val title: String,
     val id: Long,
     val list: EduvidualList? = null,
     val assignment: EduvidualItem? = null,
     val courseId: Long = 0,
     val quizModule: Long = 0,
+    /** Seite mit eigener Ansicht, siehe [EduViewScreen]. */
+    val view: EduView? = null,
 )
 
 private data class EduForumDraft(
@@ -41,39 +43,43 @@ private data class EduForumDraft(
 
 @Composable
 internal fun EduvidualScreen(
-    repository: SchoolRepository,
-    courses: List<SchoolEntry>?,
-    cache: EduvidualCache.Scope?,
-    coursesSavedAt: Instant?,
-    coursesLoading: Boolean,
-    coursesFailed: Boolean,
-    storageFailed: Boolean,
+    hub: SchoolHub,
+    session: SchoolSession,
+    edu: EduvidualCache.Scope,
     english: Boolean,
-    onRefresh: () -> Unit,
+    /** Steigt mit jedem Herunterziehen. */
+    refreshKey: Int,
     onDisconnect: () -> Unit,
-    onDeadlinesChanged: () -> Unit = {},
+    /** Neu anmelden, ohne Entwürfe und Gespeichertes zu verlieren. */
+    onSignIn: () -> Unit,
     /** (course id, assignment id) from a deadline reminder. */
     openAssignment: Pair<Long, Long>? = null,
     onAssignmentOpened: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    fun publishDeadline() {
-        val saved = cache ?: return
-        val due = WearExtras.nextDeadline(courses.orEmpty(), Instant.now(), { saved.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { saved.submission(it)?.value })
-        onDeadlinesChanged()
-        scope.launch { PlatformHooks.updateWearExtras(context, "due", due?.let(WearExtras::dueJson)) }
-    }
-    var history by remember { mutableStateOf(emptyList<EduvidualPage>()) }
+    val repository = session.repository
+    val store = session.store
+    // Entwürfe werden nur abgelegt, wenn die Anmeldung gemerkt ist.
+    val cache = edu.takeIf { it.persistent }
+    val coursesEntry = rememberEntry(store, edu.scope, edu.coursesKey)
+    val courses = remember(edu, coursesEntry.snapshot) { edu.courses()?.value }
+    var history by remember(edu) { mutableStateOf(emptyList<EduvidualPage>()) }
     val page = history.lastOrNull()
-    var unknownActions by remember(cache) { mutableStateOf(emptySet<Pair<EduvidualPage, Long>>()) }
-    fun t(de: String, en: String) = if (english) en else de
+    var unknownActions by remember(edu) { mutableStateOf(emptySet<Pair<EduvidualPage, Long>>()) }
+    val text = Copy(english)
+    fun t(de: String, en: String) = text(de, en)
+    var viewing by remember(edu) { mutableStateOf<java.io.File?>(null) }
+    var askDisconnect by remember { mutableStateOf(false) }
     fun push(next: EduvidualPage) { history = history + next }
-    fun back() { history = history.dropLast(1) }
-    LaunchedEffect(openAssignment, courses, cache) {
+    // Jede Seite im Verlauf behält ihre Stelle, solange darüber eine andere offen ist.
+    val places = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    fun place(depth: Int) = "$depth:${edu.scope}:${history.getOrNull(depth - 1)?.let { "${it.id}/${it.list}/${it.assignment?.id}/${it.view?.javaClass?.simpleName}" }}"
+    fun back() { places.removeState(place(history.size)); history = history.dropLast(1) }
+    LaunchedEffect(openAssignment, courses, edu) {
         val (courseId, assignmentId) = openAssignment ?: return@LaunchedEffect
         val course = courses?.firstOrNull { it.id == courseId } ?: return@LaunchedEffect
-        val row = cache?.activities(EduvidualList.ASSIGNMENTS, courseId)?.value?.firstOrNull { it.id == assignmentId }
+        val row = edu.activities(EduvidualList.ASSIGNMENTS, courseId)?.value?.firstOrNull { it.id == assignmentId }
         // Without a saved copy the course list stays; the reminder never triggers a hand-in.
         if (row != null) history = listOf(
             EduvidualPage(course.title, course.id),
@@ -83,15 +89,29 @@ internal fun EduvidualScreen(
         onAssignmentOpened()
     }
 
-    key(page) {
-        val savedRows = remember(page, cache) { page?.list?.let { cache?.activities(it, page.id) } }
-        val savedSubmission = remember(page, cache) { page?.assignment?.let { cache?.submission(page.id) } }
-        var rows by remember(page, cache) { mutableStateOf(savedRows?.value) }
-        var submission by remember(page, cache) { mutableStateOf(savedSubmission?.value) }
-        var loadedAt by remember(page, cache) { mutableStateOf(savedRows?.at ?: savedSubmission?.at) }
-        var stale by remember(page, cache) { mutableStateOf(loadedAt != null) }
-        var loading by remember { mutableStateOf(false) }
-        var failure by remember { mutableStateOf<DetailFailure?>(null) }
+    viewing?.let { file -> FileViewer(file, text) { viewing = null }; return }
+    if (askDisconnect) ConfirmDialog(
+        text, t("Eduvidual trennen?", "Disconnect Eduvidual?"),
+        t("Anmeldung, gespeicherte Kurse, Dateien und nicht gesendete Texte werden von diesem Gerät gelöscht. Auf Eduvidual ändert sich nichts.", "Sign-in, saved courses, files and unsent texts will be deleted from this device. Nothing changes on Eduvidual."),
+        t("Trennen", "Disconnect"), { askDisconnect = false },
+    ) { askDisconnect = false; onDisconnect() }
+
+    val view = page?.view
+    if (view != null) { places.SaveableStateProvider(place(history.size)) { key(page, edu) { EduViewScreen(hub, session, edu, page, view, courses.orEmpty(), text, ::push, ::back) } }; return }
+    if (page != null && page.list == null && page.assignment == null) { places.SaveableStateProvider(place(history.size)) { key(page, edu) { CourseScreen(hub, session, edu, page, text, refreshKey, ::push, ::back) } }; return }
+    places.SaveableStateProvider(place(history.size)) { key(page, edu) {
+        val entryKey = page?.let { p -> p.list?.let { edu.listKey(it, p.id) } ?: p.assignment?.let { edu.submissionKey(p.id) } }
+        val entry = if (entryKey == null) SchoolStore.Entry() else rememberEntry(store, edu.scope, entryKey)
+        val forbidden = entry.failure == LoadFailure.FORBIDDEN
+        val savedPage = remember(entry.snapshot) { page?.list?.let { edu.page(it, page.id)?.value } }
+        val rows = savedPage?.items.takeUnless { forbidden }
+        val actionIds = savedPage?.actionIds.orEmpty()
+        val submission = remember(entry.snapshot) { page?.assignment?.let { edu.submission(page.id)?.value } }
+        val loading = entry.loading
+        // Schreiben geht erst, wenn diese Seite seit dem Öffnen einmal aktuell war, nie aus dem gespeicherten Stand allein.
+        var live by remember { mutableStateOf(false) }
+        val stale = !live
+        val failure = entry.failure
         var refresh by remember { mutableIntStateOf(0) }
         var editState by remember { mutableStateOf<EduWriteState?>(null) }
         val localDraft = remember(page, cache) { page?.assignment?.let { cache?.localDraft(page.id)?.value } }
@@ -102,7 +122,6 @@ internal fun EduvidualScreen(
         var message by remember { mutableStateOf("") }
         var confirm by remember { mutableStateOf(false) }
         var accepted by remember { mutableStateOf(false) }
-        var actionIds by remember { mutableStateOf(emptySet<Long>()) }
         val unknownIds = unknownActions.filter { it.first == page }.map { it.second }.toSet()
         var forumDraft by remember { mutableStateOf<EduForumDraft?>(null) }
         var socialMessage by remember { mutableStateOf("") }
@@ -120,6 +139,7 @@ internal fun EduvidualScreen(
             }
         }
         var replaceName by remember { mutableStateOf<String?>(null) }
+        var confirmText by remember { mutableStateOf(false) }
         var confirmFiles by remember { mutableStateOf(false) }
         var filesNote by remember { mutableStateOf("") }
         val filesDirty = removed.isNotEmpty() || pending.isNotEmpty()
@@ -142,11 +162,24 @@ internal fun EduvidualScreen(
             scope.launch {
                 saveNote = try {
                     withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        (context.contentResolver.openOutputStream(uri) ?: error("no stream")).use { repository.eduSaveMaterial(item, it) }
+                        val file = hub.file(session, item)
+                        (context.contentResolver.openOutputStream(uri) ?: error("no stream")).use { out -> file.inputStream().use { it.copyTo(out) } }
                     }
                     t("Gespeichert.", "Saved.")
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { t("Download nicht möglich.", "Download failed.") }
+            }
+        }
+
+        fun openMaterial(item: EduvidualItem) {
+            saveNote = ""
+            scope.launch {
+                try {
+                    val file = withContext(kotlinx.coroutines.Dispatchers.IO) { hub.file(session, item) }
+                    if (FileKind.of(file.name) != FileKind.OTHER) viewing = file
+                    else if (!openWithOtherApp(context, file)) saveNote = t("Keine passende App gefunden.", "No matching app found.")
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { saveNote = t("Die Datei ist noch nicht auf dem Gerät und konnte nicht geladen werden.", "The file is not on this device yet and could not be loaded.") }
             }
         }
 
@@ -158,21 +191,17 @@ internal fun EduvidualScreen(
             socialMessage = ""
             scope.launch {
                 try {
-                    repository.eduSocialWrite(action, scopeId, id, subject, text)
+                    store.request { repository.eduSocialWrite(action, scopeId, id, subject, text) }
                     socialFailed = false
                     socialMessage = when (action) {
                         EduSocialAction.TOPIC -> t("Diskussion auf Eduvidual erstellt.", "Discussion started on Eduvidual.")
                         EduSocialAction.REPLY -> t("Antwort auf Eduvidual veröffentlicht.", "Reply posted on Eduvidual.")
                         EduSocialAction.READ -> t("Benachrichtigung als gelesen markiert.", "Notification marked as read.")
                     }
-                    if (action == EduSocialAction.READ) {
-                        actionIds = actionIds - id
-                        rows = rows?.map { if (it.id == id) it.copy(state = "read") else it }
-                        rows?.let { cache?.saveActivities(EduvidualList.NOTIFICATIONS, current.id, it) }
-                    } else {
-                        forumDraft = null
-                        refresh++
-                    }
+                    if (action == EduSocialAction.READ) store.edit(edu.scope, edu.listKey(EduvidualList.NOTIFICATIONS, current.id)) { json ->
+                        EduvidualCodec.page(EduvidualCodec.page(json).let { p -> EduActivityPage(p.items.map { if (it.id == id) it.copy(state = "read") else it }, p.actionIds - id) }) { it }
+                    } else forumDraft = null
+                    refresh++
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: EduWriteUncertain) {
@@ -183,7 +212,7 @@ internal fun EduvidualScreen(
                         "Outcome unknown. Check the entry on Eduvidual before trying again.",
                     )
                 } catch (_: EduvidualUnavailable) {
-                    actionIds = actionIds - id
+                    refresh++
                     socialFailed = true
                     socialMessage = t("Diese Aktion ist derzeit nicht verfügbar.", "This action is currently unavailable.")
                 } catch (_: Exception) {
@@ -194,93 +223,94 @@ internal fun EduvidualScreen(
                 }
             }
         }
-        LaunchedEffect(page, cache, refresh) {
-            if (page == null || page.list == null && page.assignment == null) return@LaunchedEffect
-            failure = null
-            loading = true
-            actionIds = emptySet()
-            try {
-                if (page.list != null) {
-                    val loaded = repository.eduActivities(page.list, page.id, page.courseId)
-                    cache?.saveActivities(page.list, page.id, loaded.items)
-                    if (page.list == EduvidualList.ASSIGNMENTS) publishDeadline()
-                    rows = loaded.items
-                    actionIds = loaded.actionIds
-                }
-                if (page.assignment != null) {
-                    val loaded = repository.eduSubmission(page.id)
-                    cache?.saveSubmission(page.id, loaded)
-                    publishDeadline()
-                    submission = loaded
-                    try {
-                        val edit = repository.eduEditState(page.courseId, page.id)
-                        editState = edit
-                        if (!initialized) { draftText = EduWrite.initialDraft(draftText, plain(edit.html)); initialized = true }
-                        if (uncertain) { uncertain = false; message = "" }
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { editState = null }
-                }
-                loadedAt = Instant.now()
-                stale = false
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: EduvidualUnavailable) {
-                stale = loadedAt != null
-                failure = DetailFailure.UNAVAILABLE
-            } catch (_: Exception) {
-                stale = loadedAt != null
-                failure = DetailFailure.LOADING
-            } finally {
-                loading = false
+        // Ältere Diskussionen bleiben nur, solange die Seite offen ist; gespeichert sind die neuesten.
+        var olderRows by remember { mutableStateOf(emptyList<EduvidualItem>()) }
+        var olderPage by remember { mutableIntStateOf(0) }
+        var olderDone by remember { mutableStateOf(false) }
+        var olderBusy by remember { mutableStateOf(false) }
+        var olderNote by remember { mutableStateOf("") }
+        val firstRefresh = remember { refreshKey }
+        LaunchedEffect(refresh, refreshKey) {
+            if (page == null || entryKey == null) return@LaunchedEffect
+            // Antworten, Diskussionen und „gelesen“ nie nur aus dem gespeicherten Stand freischalten.
+            val writable = setOf(EduvidualList.DISCUSSIONS, EduvidualList.POSTS, EduvidualList.NOTIFICATIONS)
+            val again = refresh > 0 || refreshKey != firstRefresh
+            val result = if (page.list != null) session.eduList(edu, page.list, page.id, page.courseId, force = page.list in writable, afterWrite = again)
+                else session.eduSubmission(edu, page.id, afterWrite = again)
+            live = result.failure == null
+            if (page.assignment != null && live) {
+                try {
+                    val edit = store.request { repository.eduEditState(page.courseId, page.id) }
+                    editState = edit
+                    if (!initialized) { draftText = EduWrite.initialDraft(draftText, plain(edit.html)); initialized = true }
+                    if (uncertain) { uncertain = false; message = "" }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { editState = null }
+            }
+            if (page.assignment != null || page.list == EduvidualList.ASSIGNMENTS) hub.publish(session)
+        }
+        fun loadOlder() {
+            val current = page ?: return
+            olderBusy = true; olderNote = ""
+            scope.launch {
+                try {
+                    val more = store.request { repository.eduOlderDiscussions(current.id, olderPage + 1) }
+                    olderPage++
+                    olderRows = EduCourse.older(olderRows, more)
+                    if (more.size < SchoolRepository.DISCUSSIONS_PER_PAGE) olderDone = true
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: SchoolForbidden) { olderNote = t("Von deiner Schule nicht freigegeben.", "Not enabled by your school.") }
+                catch (_: Exception) { olderNote = t("Ältere Diskussionen konnten nicht geladen werden.", "Could not load older discussions.") }
+                finally { olderBusy = false }
             }
         }
+        /** Nach dem Senden: Abgabestatus und Fristen neu laden. */
+        fun afterWrite() { refresh++; scope.launch { session.eduDeadlines(edu, force = true) } }
 
         Column(Modifier.fillMaxSize()) {
             if (page == null) {
-                ScreenHeader("Eduvidual", coursesSavedAt?.let { t("Stand ", "Saved ") + eduvidualDate(it, english) } ?: t("Kurse, Abgaben und Unterlagen", "Courses, assignments and materials")) {
+                ScreenHeader("Eduvidual", standText(coursesEntry.snapshot?.at, text) ?: t("Kurse, Abgaben und Unterlagen", "Courses, assignments and materials")) {
                     IconButton(onClick = { push(EduvidualPage(t("Benachrichtigungen", "Notifications"), 0, EduvidualList.NOTIFICATIONS)) }) {
-                        Icon(Ico.notifications, t("Benachrichtigungen", "Notifications"), tint = sp.text1)
+                        Icon(Ico.notifications, t("Benachrichtigungen", "Notifications"), tint = sp.onHeader)
                     }
-                    if (coursesLoading) CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp, color = sp.accent)
-                    else IconButton(onClick = onRefresh) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.text1) }
-                    IconButton(onClick = onDisconnect) { Icon(Ico.logout, t("Eduvidual trennen", "Disconnect Eduvidual"), tint = sp.text2) }
+                    IconButton(onClick = { scope.launch { session.eduUpdate(force = true) } }) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.onHeader) }
+                    IconButton(onClick = { askDisconnect = true }) { Icon(Ico.logout, t("Eduvidual trennen", "Disconnect Eduvidual"), tint = sp.onHeader) }
                 }
             } else {
-                ScreenHeader(plain(page.title)) {
-                    IconButton(onClick = ::back, enabled = !writing) { Icon(Ico.back, t("Zurück", "Back"), tint = sp.text1) }
+                ScreenHeader(plain(page.title), standText(entry.snapshot?.at, text)) {
+                    IconButton(onClick = ::back, enabled = !writing) { Icon(Ico.back, t("Zurück", "Back"), tint = sp.onHeader) }
                     if (page.list != null || page.assignment != null) {
-                        if (loading) CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp, color = sp.accent)
-                        else IconButton(onClick = { refresh++ }, enabled = !writing) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.text1) }
+                        IconButton(onClick = { refresh++ }, enabled = !writing) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.onHeader) }
                     }
                 }
             }
 
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = sp.page(top = 12.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (page == null) {
-                    if (storageFailed || coursesFailed || (courses == null && !coursesLoading)) item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (storageFailed) Banner(t("Die Eduvidual-Anmeldung konnte nicht gespeichert werden.", "Could not save your Eduvidual sign-in."), error = true)
-                            if (coursesFailed) Banner(t("Kurse konnten nicht aktualisiert werden.", "Could not refresh courses."), error = true)
-                            if (courses == null && !coursesLoading) EmptyStateCard(Ico.edu, t("Noch nicht geladen", "Not loaded yet"), t("Kurse wurden noch nie geladen.", "Courses have never been loaded."), action = { SoftButton(t("Laden", "Load"), onRefresh) })
-                        }
+                    val hint = loadHint(coursesEntry.state, text)
+                    if (repository.eduRejected) item {
+                        Banner(t("Eduvidual hat die Anmeldung abgelehnt. Du siehst den gespeicherten Stand.", "Eduvidual rejected the sign-in. You are seeing saved data."), error = true) { TextButton(onSignIn) { Text(t("Neu anmelden", "Sign in again"), color = sp.accent) } }
                     }
+                    if (hub.eduSaveFailed) item { Banner(t("Die Eduvidual-Anmeldung konnte nicht gespeichert werden.", "Could not save your Eduvidual sign-in."), error = true) }
+                    if (coursesEntry.state == LoadState.CONTENT_STALE) item { Banner(t("Kurse konnten nicht aktualisiert werden.", "Could not refresh courses."), error = true) }
+                    if (hint != null) item { Text(hint, Modifier.padding(vertical = 12.dp), color = sp.text2) }
                     if (courses?.isEmpty() == true) item { EmptyStateCard(Ico.edu, t("Keine Kurse gefunden", "No courses found")) }
-                    items(courses.orEmpty(), key = { it.id }) { course ->
-                        SpCard(Modifier.fillMaxWidth(), onClick = { push(EduvidualPage(course.title, course.id)) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                IconBadge(Ico.edu, sp.accent, 42.dp)
-                                Column(Modifier.weight(1f)) {
-                                    Text(course.title, style = MaterialTheme.typography.titleMedium, color = sp.text1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    if (course.detail.isNotBlank()) Text(course.detail, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Icon(Ico.next, null, tint = sp.text3)
+                    item {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            fun offered(what: EduResource) = session.eduAllows(edu, what.function) && store.state(edu.scope, edu.key(what.key)).value.failure != LoadFailure.FORBIDDEN
+                            if (offered(EduResource.upcoming)) SoftButton(t("Termine", "Events"), { push(EduvidualPage(t("Termine", "Events"), 0, view = EduView.Upcoming)) }, icon = Ico.calendar)
+                            if (offered(EduResource.grades)) SoftButton(t("Noten", "Grades"), { push(EduvidualPage(t("Noten", "Grades"), 0, view = EduView.Grades)) }, icon = Ico.grades)
+                            listOf("past" to t("Vergangene Kurse", "Past courses"), "future" to t("Künftige Kurse", "Future courses")).forEach { (kind, title) ->
+                                if (offered(EduResource.courses(kind))) SoftButton(title, { push(EduvidualPage(title, 0, view = EduView.Courses(kind))) })
                             }
                         }
                     }
+                    item { SectionLabel(t("Laufende Kurse", "Current courses")) }
+                    items(courses.orEmpty(), key = { it.id }) { course -> CourseCard(course) { push(EduvidualPage(course.title, course.id)) } }
                 } else {
                     if (page.assignment != null) {
                         item {
@@ -306,17 +336,23 @@ internal fun EduvidualScreen(
                                             if (status.gradingState == "graded") StatusPill(t("Bewertet", "Graded"), sp.accent)
                                         }
                                         if (status.grade.isNotEmpty()) Text(t("Bewertung · ${plain(status.grade)}", "Grade · ${plain(status.grade)}"), fontWeight = FontWeight.SemiBold, color = sp.text1)
+                                        if (status.attempt > 0) Text(t("Versuch ${status.attempt + 1}", "Attempt ${status.attempt + 1}"), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                                        if (status.comment.isNotBlank()) {
+                                            Text(t("Rückmeldung", "Feedback"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                            Text(status.comment, color = sp.text1)
+                                        }
                                     }
                                 }
                             }
                         }
+                        items(submission?.files.orEmpty()) { file -> FileRow(hub, session, file, text) { viewing = it } }
                         item {
                             val edit = editState
-                            if (cache != null && (edit == null || stale || failure != null)) {
+                            if (cache != null && (edit == null || failure != null)) {
                                 SpCard(Modifier.fillMaxWidth()) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(t("Dateien vormerken", "Queue files"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
-                                        Text(t("Ohne Verbindung nur auf diesem Gerät vorgemerkt. Sie werden erst nach deiner Bestätigung als Entwurf gespeichert und nie automatisch abgegeben.", "Without a connection they are only queued on this device. They are saved as a draft only after you confirm, and never handed in automatically."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                                        Text(t("Ohne Verbindung nur auf diesem Gerät vorgemerkt. Sie werden erst nach deiner Bestätigung gesendet und nie automatisch abgegeben.", "Without a connection they are only queued on this device. They are sent only after you confirm, and never handed in automatically."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                         pending.forEach { file ->
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text("${file.name} (${file.bytes.size} B)", Modifier.weight(1f), color = sp.text1)
@@ -328,9 +364,9 @@ internal fun EduvidualScreen(
                                     }
                                 }
                             }
-                            if (edit != null && !stale && failure == null) {
+                            if (edit != null && failure == null) {
                                 val changed = edit.textEnabled && draftText.trim() != plain(edit.html).trim()
-                                if (edit.drafts && edit.textEnabled && edit.canEdit) {
+                                if (edit.textEnabled && edit.writable) {
                                     SpCard(Modifier.fillMaxWidth()) {
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             OutlinedTextField(
@@ -340,19 +376,23 @@ internal fun EduvidualScreen(
                                                 label = { Text(t("Online-Text", "Online text")) },
                                                 minLines = 4,
                                                 enabled = !writing && !uncertain,
-                                                shape = RoundedCornerShape(14.dp),
+                                                shape = sp.controlShape,
                                                 colors = spFieldColors(),
                                             )
-                                            PrimaryButton(t("Entwurf speichern", "Save draft"), enabled = changed && !writing && !loading && !uncertain, onClick = {
+                                            if (edit.direct) Text(t("Diese Aufgabe kennt keine Entwürfe: Speichern ist schon die Abgabe.", "This assignment has no drafts: saving hands it in."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                                            fun saveText() {
                                                 writing = true; message = ""
                                                 scope.launch {
-                                                    try { repository.eduWrite(page.courseId, page.id, draftText, null); message = t("Entwurf auf Eduvidual gespeichert.", "Draft saved on Eduvidual."); cache?.saveLocalDraft(page.id, ""); refresh++ }
+                                                    try { store.request { repository.eduWrite(page.courseId, page.id, draftText, null) }; message = if (edit.direct) t("Abgabe auf Eduvidual bestätigt.", "Submission confirmed on Eduvidual.") else t("Entwurf auf Eduvidual gespeichert.", "Draft saved on Eduvidual."); cache?.saveLocalDraft(page.id, ""); afterWrite() }
                                                     catch (cancelled: CancellationException) { throw cancelled }
                                                     catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
                                                     catch (_: Exception) { message = t("Speichern nicht möglich. Bitte aktualisieren.", "Cannot save. Please refresh.") }
                                                     finally { writing = false }
                                                 }
-                                            })
+                                            }
+                                            PrimaryButton(if (edit.direct) t("Abgeben", "Hand in") else t("Entwurf speichern", "Save draft"), { if (edit.direct) confirmText = true else saveText() }, enabled = changed && !writing && !loading && !uncertain)
+                                            if (confirmText) SendDialog(text, t("„${plain(page.title)}“ abgeben?", "Hand in “${plain(page.title)}”?"),
+                                                t("Der Text geht an Eduvidual und gilt damit als abgegeben.", "The text is sent to Eduvidual and counts as handed in."), t("Abgeben", "Hand in"), { confirmText = false }) { confirmText = false; saveText() }
                                         }
                                     }
                                 }
@@ -371,7 +411,7 @@ internal fun EduvidualScreen(
                                                 fileState.files.forEach { file ->
                                                     val gone = file.name in removed || file.name in pending.map { it.name }
                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                        Text("${file.name} (${file.size} B)" + if (gone) t(" · wird entfernt", " · will be removed") else "", Modifier.weight(1f), color = if (gone) sp.text3 else sp.text1)
+                                                        Text("${file.name} (${file.size} B)" + if (gone) t(" · wird entfernt", " · will be removed") else "", Modifier.weight(1f), color = if (gone) sp.text2 else sp.text1)
                                                         TextButton(enabled = !blocked, onClick = { removed = if (file.name in removed) removed - file.name else removed + file.name }) {
                                                             Text(if (file.name in removed) t("Behalten", "Keep") else t("Entfernen", "Remove"), color = if (file.name in removed) sp.accent else sp.cancelled)
                                                         }
@@ -400,11 +440,12 @@ internal fun EduvidualScreen(
                                                     SoftButton(t("Dateien hinzufügen", "Add files"), { replaceName = null; addPicker.launch(arrayOf("*/*")) }, enabled = !blocked, icon = Ico.upload)
                                                     if (dirty) SoftButton(t("Verwerfen", "Discard"), { removed = emptySet(); pending = emptyList(); filesNote = "" }, enabled = !writing, contentColor = sp.cancelled)
                                                 }
-                                                if (dirty) PrimaryButton(t("Dateien speichern", "Save files"), { confirmFiles = true }, enabled = problem == null && !blocked)
+                                                if (dirty) PrimaryButton(if (edit.direct) t("Dateien abgeben", "Hand in files") else t("Dateien speichern", "Save files"), { confirmFiles = true }, enabled = problem == null && !blocked)
                                                 if (confirmFiles) SpDialog(
-                                                    onDismissRequest = { confirmFiles = false }, title = { Text(t("Dateien speichern", "Save files")) },
+                                                    onDismissRequest = { confirmFiles = false }, title = { Text(if (edit.direct) t("„${plain(page.title)}“ abgeben?", "Hand in “${plain(page.title)}”?") else t("Dateien speichern", "Save files")) },
                                                     text = { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                        Text(t("Diese Dateien werden als Entwurf auf Eduvidual gespeichert. Es wird noch nichts abgegeben:", "These files are saved as a draft on Eduvidual. Nothing is handed in yet:"))
+                                                        Text(if (edit.direct) t("Diese Aufgabe kennt keine Entwürfe. Mit dem Speichern sind diese Dateien abgegeben:", "This assignment has no drafts. Saving hands in these files:")
+                                                            else t("Diese Dateien werden als Entwurf auf Eduvidual gespeichert. Es wird noch nichts abgegeben:", "These files are saved as a draft on Eduvidual. Nothing is handed in yet:"))
                                                         (keep + pending.map { it.name }).forEach { Text("• $it", fontWeight = FontWeight.Medium) }
                                                     } },
                                                     confirmButton = { TextButton(onClick = {
@@ -412,17 +453,17 @@ internal fun EduvidualScreen(
                                                         val send = pending
                                                         scope.launch {
                                                             try {
-                                                                repository.eduSetFiles(page.courseId, page.id, keep, send)
+                                                                store.request { repository.eduSetFiles(page.courseId, page.id, keep, send) }
                                                                 pending = emptyList(); removed = emptySet(); filesNote = ""
-                                                                message = t("Dateien als Entwurf auf Eduvidual gespeichert. Noch nicht abgegeben.", "Files saved as a draft on Eduvidual. Not handed in yet.")
-                                                                refresh++
+                                                                message = if (edit.direct) t("Abgabe auf Eduvidual bestätigt.", "Submission confirmed on Eduvidual.") else t("Dateien als Entwurf auf Eduvidual gespeichert. Noch nicht abgegeben.", "Files saved as a draft on Eduvidual. Not handed in yet.")
+                                                                afterWrite()
                                                             }
                                                             catch (cancelled: CancellationException) { throw cancelled }
                                                             catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
                                                             catch (_: Exception) { message = t("Dateien konnten nicht gespeichert werden. Bitte aktualisieren.", "Could not save the files. Please refresh.") }
                                                             finally { writing = false }
                                                         }
-                                                    }) { Text(t("Speichern", "Save"), color = sp.accent, fontWeight = FontWeight.SemiBold) } },
+                                                    }) { Text(if (edit.direct) t("Abgeben", "Hand in") else t("Speichern", "Save"), color = sp.accent, fontWeight = FontWeight.SemiBold) } },
                                                     dismissButton = { TextButton(onClick = { confirmFiles = false }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } },
                                                 )
                                             }
@@ -446,7 +487,7 @@ internal fun EduvidualScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             label = { Text(t("Lokaler Entwurf", "Local draft")) },
                                             minLines = 4,
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = sp.controlShape,
                                             colors = spFieldColors(),
                                         )
                                         Text(t("Nur auf diesem Gerät gespeichert. Er wird nie automatisch abgegeben.", "Saved on this device only. It is never submitted automatically."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
@@ -468,7 +509,7 @@ internal fun EduvidualScreen(
                                             Checkbox(
                                                 checked = accepted,
                                                 onCheckedChange = { accepted = it },
-                                                colors = CheckboxDefaults.colors(checkedColor = sp.accent, checkmarkColor = sp.onAccent, uncheckedColor = sp.text3),
+                                                colors = CheckboxDefaults.colors(checkedColor = sp.accent, checkmarkColor = sp.onAccent, uncheckedColor = sp.text2),
                                             )
                                             Text(t("Ich akzeptiere diese Erklärung.", "I accept this statement."))
                                         }
@@ -477,47 +518,23 @@ internal fun EduvidualScreen(
                                 confirmButton = { TextButton(enabled = !edit.statement || accepted, onClick = {
                                     confirm = false; writing = true; message = ""
                                     scope.launch {
-                                        try { repository.eduWrite(page.courseId, page.id, null, edit.statementText.takeIf { accepted }); message = t("Abgabe auf Eduvidual bestätigt.", "Submission confirmed on Eduvidual."); refresh++ }
+                                        try { store.request { repository.eduWrite(page.courseId, page.id, null, edit.statementText.takeIf { accepted }) }; message = t("Abgabe auf Eduvidual bestätigt.", "Submission confirmed on Eduvidual."); afterWrite() }
                                         catch (cancelled: CancellationException) { throw cancelled }
                                         catch (_: EduWriteUncertain) { uncertain = true; message = t("Ergebnis unklar. Prüfe den Abgabestatus auf Eduvidual, bevor du es erneut versuchst.", "Outcome unknown. Check the submission on Eduvidual before trying again.") }
                                         catch (_: Exception) { message = t("Einreichen nicht möglich. Bitte aktualisieren.", "Cannot submit. Please refresh.") }
                                         finally { writing = false }
                                     }
-                                }) { Text(t("Einreichen", "Submit"), color = if (!edit.statement || accepted) sp.accent else sp.text3, fontWeight = FontWeight.SemiBold) } },
+                                }) { Text(t("Einreichen", "Submit"), color = if (!edit.statement || accepted) sp.accent else sp.text2, fontWeight = FontWeight.SemiBold) } },
                                 dismissButton = { TextButton(onClick = { confirm = false }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } },
                             )
-                        }
-                    } else if (page.list == null) {
-                        val categories = listOf(EduvidualList.ASSIGNMENTS, EduvidualList.FORUMS, EduvidualList.QUIZZES, EduvidualList.GRADES, EduvidualList.MATERIALS)
-                        items(categories) { category ->
-                            val title = category.label(english)
-                            val icon = when (category) {
-                                EduvidualList.ASSIGNMENTS -> Ico.homework
-                                EduvidualList.FORUMS -> Ico.forum
-                                EduvidualList.QUIZZES -> Ico.quiz
-                                EduvidualList.GRADES -> Ico.grades
-                                EduvidualList.MATERIALS -> Ico.file
-                                else -> Ico.edu
-                            }
-                            SpCard(Modifier.fillMaxWidth(), onClick = { push(EduvidualPage(title, page.id, category)) }) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    IconBadge(icon, sp.accent, 42.dp)
-                                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = sp.text1)
-                                    Icon(Ico.next, null, tint = sp.text3)
-                                }
-                            }
                         }
                     }
                     if (page.list != null || page.assignment != null) {
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (stale) loadedAt?.let { SavedAt(it, english) }
-                                when (failure) {
-                                    DetailFailure.UNAVAILABLE -> Banner(t("Diese Funktion ist für dein Eduvidual-Konto nicht verfügbar.", "This feature is unavailable for your Eduvidual account."), error = true)
-                                    DetailFailure.LOADING -> Banner(t("Eduvidual-Daten konnten nicht geladen werden.", "Could not load Eduvidual data."), error = true)
-                                    null -> Unit
-                                }
-                                if (failure != null && loadedAt == null) Text(t("Diese Daten wurden noch nie geladen.", "This data has never been loaded."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                            when {
+                                failure == LoadFailure.FORBIDDEN -> Banner(t("Diese Funktion ist für dein Eduvidual-Konto nicht verfügbar.", "This feature is unavailable for your Eduvidual account."), error = true)
+                                failure == LoadFailure.NETWORK && entry.snapshot != null -> Banner(t("Aktualisierung fehlgeschlagen.", "Refresh failed."), error = true)
+                                else -> loadHint(entry.state, text)?.let { Text(it, Modifier.padding(vertical = 8.dp), color = sp.text2) }
                             }
                         }
                     }
@@ -531,7 +548,7 @@ internal fun EduvidualScreen(
                                         unavailable = try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); false }
                                         catch (_: android.content.ActivityNotFoundException) { true }
                                     })
-                                    Text(t("Tests werden auf Eduvidual im Browser bearbeitet.", "Quizzes are taken in the browser on Eduvidual."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                                    Text(t("Oder geh zurück und starte den Test in der App.", "Or go back and start the quiz in the app."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                     if (unavailable) Banner(t("Kein Browser gefunden.", "No browser found."), error = true)
                                 }
                             }
@@ -546,7 +563,7 @@ internal fun EduvidualScreen(
                             )
                         }
                     }
-                    val data = rows
+                    val data = if (page.list == EduvidualList.DISCUSSIONS) rows?.let { EduCourse.older(it, olderRows) } else rows
                     val list = page.list
                     if (data != null && list != null) {
                         if (data.isEmpty()) item { EmptyStateCard(Ico.edu, t("Keine Einträge gefunden", "No entries found")) }
@@ -555,19 +572,20 @@ internal fun EduvidualScreen(
                                 EduvidualList.ASSIGNMENTS -> EduvidualPage(row.title, row.id, assignment = row, courseId = page.id)
                                 EduvidualList.FORUMS -> EduvidualPage(row.title, row.id, EduvidualList.DISCUSSIONS, courseId = page.id)
                                 EduvidualList.DISCUSSIONS -> EduvidualPage(row.title, row.id, EduvidualList.POSTS)
-                                EduvidualList.QUIZZES -> EduvidualPage(row.title, row.id, EduvidualList.ATTEMPTS, quizModule = row.module)
+                                EduvidualList.QUIZZES -> EduvidualPage(row.title, row.id, view = EduView.Quiz(row.id, row.module, page.id))
                                 else -> null
                             }
                             if (target == null) {
                                 SpCard(Modifier.fillMaxWidth()) {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Details(row, list, english)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             if (list == EduvidualList.MATERIALS) EduvidualActivities.moduleUrl(row.state, row.module)?.let { url ->
-                                                SoftButton(t("Öffnen", "Open"), { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } })
+                                                SoftButton(t("Im Browser öffnen", "Open in browser"), { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } })
                                             }
-                                            if (list == EduvidualList.MATERIALS && !loading && !stale && EduFiles.canDownload(row.fileUrl, row.size)) {
-                                                SoftButton(t("Herunterladen", "Download"), { saveNote = ""; saving = row; savePicker.launch(EduFiles.saveName(row.fileName)) })
+                                            if (list == EduvidualList.MATERIALS && EduFiles.canDownload(row.fileUrl, row.size)) {
+                                                SoftButton(t("Öffnen", "Open"), { openMaterial(row) }, icon = if (hub.offline(session.credentials).saved(row)) Ico.checkCircle else null)
+                                                SoftButton(t("Speichern unter", "Save as"), { saveNote = ""; saving = row; savePicker.launch(EduFiles.saveName(row.fileName)) })
                                             }
                                             if (!loading && !stale && row.id in actionIds) {
                                                 when (list) {
@@ -589,11 +607,15 @@ internal fun EduvidualScreen(
                                 SpCard(Modifier.fillMaxWidth(), onClick = { push(target) }) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { Details(row, list, english) }
-                                        Icon(Ico.next, null, tint = sp.text3)
+                                        Icon(Ico.next, null, tint = sp.text2)
                                     }
                                 }
                             }
                         }
+                        if (list == EduvidualList.DISCUSSIONS && !olderDone && (rows?.size ?: 0) >= SchoolRepository.DISCUSSIONS_PER_PAGE) item {
+                            SoftButton(if (olderBusy) t("Wird geladen …", "Loading …") else t("Ältere laden", "Load older"), ::loadOlder, enabled = !olderBusy)
+                        }
+                        if (olderNote.isNotEmpty()) item { Banner(olderNote, error = true) }
                     }
                 }
             }
@@ -612,7 +634,7 @@ internal fun EduvidualScreen(
                             label = { Text(t("Nachricht", "Message")) },
                             minLines = 4,
                             enabled = !writing,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = sp.controlShape,
                             colors = spFieldColors(),
                         )
                         if (socialFailed && socialMessage.isNotEmpty()) Banner(socialMessage, error = true)
@@ -627,7 +649,7 @@ internal fun EduvidualScreen(
                     ) {
                         Text(
                             if (draft.action == EduSocialAction.TOPIC) t("Diskussion starten", "Start discussion") else t("Antwort veröffentlichen", "Post reply"),
-                            color = if (canPost) sp.accent else sp.text3,
+                            color = if (canPost) sp.accent else sp.text2,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -635,15 +657,7 @@ internal fun EduvidualScreen(
                 dismissButton = { TextButton(onClick = { forumDraft = null }, enabled = !writing) { Text(t("Schließen", "Close"), color = sp.text2) } },
             )
         }
-    }
-}
-
-private enum class DetailFailure { UNAVAILABLE, LOADING }
-
-@Composable
-private fun SavedAt(at: Instant, english: Boolean) {
-    val date = eduvidualDate(at, english)
-    Banner(if (english) "Saved data · $date" else "Gespeicherte Daten · $date")
+    } }
 }
 
 @Composable
@@ -665,7 +679,7 @@ private fun Details(row: EduvidualItem, list: EduvidualList, english: Boolean, t
     }
     if (row.state.isNotBlank() && list != EduvidualList.MATERIALS) {
         val (label, color) = when (row.state) {
-            "read" -> t("Gelesen", "Read") to sp.text3
+            "read" -> t("Gelesen", "Read") to sp.text2
             "unread" -> t("Ungelesen", "Unread") to sp.accent
             "finished" -> t("Abgeschlossen", "Finished") to sp.success
             "inprogress" -> t("In Bearbeitung", "In progress") to sp.roomChange
@@ -677,28 +691,19 @@ private fun Details(row: EduvidualItem, list: EduvidualList, english: Boolean, t
     }
     if (row.grade.isNotBlank()) Text(plain(row.grade), fontWeight = FontWeight.SemiBold, color = sp.accent)
     if (row.description.isNotBlank()) Text(plain(row.description), style = MaterialTheme.typography.bodySmall, color = sp.text2)
-    for (file in row.files) Text(file, style = MaterialTheme.typography.bodySmall, color = sp.text3)
-}
-
-private fun EduvidualList.label(english: Boolean) = when (this) {
-    EduvidualList.ASSIGNMENTS -> if (english) "Assignments" else "Aufgaben"
-    EduvidualList.FORUMS -> if (english) "Forums" else "Foren"
-    EduvidualList.QUIZZES -> if (english) "Quizzes" else "Tests"
-    EduvidualList.GRADES -> if (english) "Grades" else "Noten"
-    EduvidualList.MATERIALS -> if (english) "Materials" else "Unterlagen"
-    else -> error("Not a course category")
+    for (file in row.files) Text(file, style = MaterialTheme.typography.bodySmall, color = sp.text2)
 }
 
 private fun plain(html: String) = HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim()
 
-private fun eduvidualDate(at: Instant, english: Boolean) =
+internal fun eduvidualDate(at: Instant, english: Boolean) =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
         .withLocale(if (english) Locale.UK else Locale.GERMANY)
         .withZone(ZoneId.systemDefault())
         .format(at)
 
 /** Reads a picked document (at most [maxBytes]); null when empty, too large or unreadable. A replacement keeps the old file's name. */
-private fun readPicked(context: android.content.Context, uri: android.net.Uri, rename: String?, maxBytes: Int): EduFileAdd? = runCatching {
+internal fun readPicked(context: android.content.Context, uri: android.net.Uri, rename: String?, maxBytes: Int): EduFileAdd? = runCatching {
     val resolver = context.contentResolver
     val shown = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
     val name = rename ?: EduFiles.cleanName(shown ?: uri.lastPathSegment.orEmpty())

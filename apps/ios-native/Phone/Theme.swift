@@ -1,86 +1,107 @@
+import Observation
 import SwiftUI
 import UIKit
 
-/// Reaktive Erscheinungseinstellungen (AMOLED und Akzentfarbe), damit Änderungen sofort ohne Neustart wirken.
-struct SchulpultAppearance: Equatable {
-    var amoled = false
-    var accentKey = "blue"
-}
+/// Der gewählte Look. Jede Ansicht, die über `Theme` Farben oder Schriften liest, zeichnet sich bei einem Wechsel selbst neu.
+@Observable
+final class LookState {
+    static let shared = LookState()
+    private(set) var paint: LookPaint
 
-private struct SchulpultAppearanceKey: EnvironmentKey {
-    static let defaultValue = SchulpultAppearance()
-}
+    private init() {
+        let defaults = UserDefaults.standard
+        paint = Theme.makePaint(Look.of(defaults.string(forKey: "look")), amoled: defaults.bool(forKey: "amoledDark"))
+    }
 
-extension EnvironmentValues {
-    var schulpultAppearance: SchulpultAppearance {
-        get { self[SchulpultAppearanceKey.self] }
-        set { self[SchulpultAppearanceKey.self] = newValue }
+    func apply(_ look: Look, amoled: Bool) {
+        guard paint.look != look || paint.amoled != amoled else { return }
+        paint = Theme.makePaint(look, amoled: amoled)
     }
 }
 
-/// Schulpult-Design wie `lib/core/theme/app_theme.dart` (siehe docs/native/DESIGN.md). Kein Lila, Akzent Blau.
+/// Zugriff auf den gewählten Look (Werte in `Looks`, Regeln in docs/native/DESIGN.md). Kein Lila.
 enum Theme {
-    private static func rgb(_ value: UInt32, alpha: CGFloat = 1) -> UIColor {
-        UIColor(red: CGFloat(value >> 16 & 255) / 255, green: CGFloat(value >> 8 & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: alpha)
+    static func uiColor(_ value: UInt32) -> UIColor {
+        UIColor(red: CGFloat(value >> 16 & 255) / 255, green: CGFloat(value >> 8 & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
     }
 
-    private static func color(_ value: UInt32, alpha: Double = 1) -> Color {
-        Color(red: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255, opacity: alpha)
+    /// Alle Farben eines Looks; sie folgen Hell und Dunkel von selbst.
+    static func makePaint(_ look: Look, amoled: Bool) -> LookPaint {
+        LookPaint(look: look, amoled: amoled) { light, dark in
+            Color(uiColor: UIColor { traits in uiColor(traits.userInterfaceStyle == .dark ? dark : light) })
+        }
     }
 
-    /// Dynamische Farbe für Hell und Dunkel; `amoled` ersetzt den dunklen Wert bei reinem Schwarz.
-    static func dynamic(_ light: UInt32, _ dark: UInt32, amoled: UInt32? = nil, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
-        Color(UIColor { traits in
-            if traits.userInterfaceStyle == .dark {
-                let useBlack = amoled != nil && UserDefaults.standard.bool(forKey: "amoledDark")
-                return rgb(useBlack ? amoled! : dark, alpha: darkAlpha)
+    static var paint: LookPaint { LookState.shared.paint }
+
+    static var canvas: Color { paint.canvas }
+    static var surface: Color { paint.surface }
+    static var nested: Color { paint.nested }
+    static var border: Color { paint.border }
+    static var textPrimary: Color { paint.text1 }
+    static var textSecondary: Color { paint.text2 }
+    static var accent: Color { paint.accent }
+    static var onAccent: Color { paint.onAccent }
+    static var header: Color { paint.header }
+    static var onHeader: Color { paint.onHeader }
+    static var cancelled: Color { paint.cancelled }
+    static var substitution: Color { paint.substitution }
+    static var roomChange: Color { paint.roomChange }
+    static var exam: Color { paint.exam }
+    static var homework: Color { paint.homework }
+    static var success: Color { paint.success }
+
+    static var radius: CGFloat { paint.card }
+    /// Form von Knöpfen, Feldern und Pillen.
+    static var control: RoundedRectangle { RoundedRectangle(cornerRadius: paint.control, style: .continuous) }
+    static var card: RoundedRectangle { RoundedRectangle(cornerRadius: paint.card, style: .continuous) }
+
+    /// Seitenrand. Im Schulheft beginnt der Inhalt rechts vom Rand des Papiers.
+    static var pageInsets: EdgeInsets { insets(vertical: 16) }
+    static func insets(vertical: CGFloat = 0) -> EdgeInsets {
+        EdgeInsets(top: vertical, leading: paint.look == .heft ? 42 : 20, bottom: vertical, trailing: paint.look == .heft ? 16 : 20)
+    }
+
+    // MARK: Schrift
+
+    private static func size(_ style: Font.TextStyle) -> CGFloat {
+        switch style {
+        case .largeTitle: return 32
+        case .title: return 28
+        case .title2: return 22
+        case .title3: return 19
+        case .headline, .body: return 17
+        case .callout: return 16
+        case .subheadline: return 15
+        default: return 13
+        }
+    }
+
+    private static func cut(_ weight: Font.Weight) -> Int {
+        switch weight {
+        case .semibold: return 600
+        case .bold: return 700
+        case .heavy: return 800
+        case .black: return 900
+        default: return 400
+        }
+    }
+
+    /// Schrift des Looks in den Größen von iOS (mindestens 13), wächst mit der Systemeinstellung.
+    static func font(_ style: Font.TextStyle, _ weight: Font.Weight = .regular) -> Font {
+        let points = size(style), number = style == .headline && weight == .regular ? 600 : cut(weight)
+        if number >= 700 {
+            switch style {
+            case .largeTitle, .title: return paint.title(points, relativeTo: style)
+            case .title2, .title3: return paint.section(points, relativeTo: style)
+            default: break
             }
-            return rgb(light, alpha: lightAlpha)
-        })
+        }
+        return paint.text(points, number, relativeTo: style)
     }
 
-    // Reaktive Farb-Funktionen für sofortige Umschaltung (Hell / Dunkel / AMOLED / Akzentfarbe)
-    static func canvas(dark: Bool, amoled: Bool) -> Color { color(dark ? (amoled ? 0x000000 : 0x0B0D14) : 0xF5F6FA) }
-    static func surface(dark: Bool, amoled: Bool) -> Color { color(dark ? (amoled ? 0x0A0B10 : 0x141722) : 0xFFFFFF) }
-    static func nested(dark: Bool, amoled: Bool) -> Color { color(dark ? (amoled ? 0x15171F : 0x1C2030) : 0xEEF0F6) }
-    static func border(dark: Bool, amoled: Bool) -> Color { color(dark ? (amoled ? 0x22252F : 0x272C3D) : 0xE3E6EE) }
-    static func accent(key: String, dark: Bool) -> Color {
-        color(DisplayOptions.accent(key, dark: dark) ?? (dark ? 0x60A5FA : 0x2563EB))
-    }
-    static func onAccent(dark: Bool, amoled: Bool) -> Color { color(dark ? (amoled ? 0x000000 : 0x0B0D14) : 0xFFFFFF) }
-
-    static var canvas: Color { dynamic(0xF5F6FA, 0x0B0D14, amoled: 0x000000) }
-    static var surface: Color { dynamic(0xFFFFFF, 0x141722, amoled: 0x0A0B10) }
-    static var nested: Color { dynamic(0xEEF0F6, 0x1C2030, amoled: 0x15171F) }
-    static var border: Color { dynamic(0xE3E6EE, 0x272C3D, amoled: 0x22252F) }
-    static let textPrimary = dynamic(0x0F1222, 0xF2F3F8)
-    static let textSecondary = dynamic(0x545B6E, 0xA2A8BA)
-    static let textTertiary = dynamic(0x8A90A2, 0x6E7488)
-    static let cancelled = dynamic(0xDC2626, 0xF87171)
-    static let substitution = dynamic(0xEA580C, 0xFB923C)
-    static let roomChange = dynamic(0xD97706, 0xFBBF24)
-    static let exam = dynamic(0xDB2777, 0xF472B6)
-    static let special = dynamic(0xCA8A04, 0xFACC15)
-    static let homework = dynamic(0x0284C7, 0x38BDF8)
-    static let success = dynamic(0x16A34A, 0x4ADE80)
-    static let blue = Color(red: 37 / 255, green: 99 / 255, blue: 235 / 255)
-    static let teal = Color(red: 13 / 255, green: 148 / 255, blue: 136 / 255)
-    /// Gewählte Akzentfarbe (Standard Blau); `system` und Unbekanntes fallen auf Blau zurück. Nie Lila.
-    static var accent: Color {
-        Color(UIColor { traits in
-            let dark = traits.userInterfaceStyle == .dark
-            let key = UserDefaults.standard.string(forKey: "accentColor") ?? "blue"
-            let value = DisplayOptions.accent(key, dark: dark) ?? (dark ? 0x60A5FA : 0x2563EB)
-            return rgb(value)
-        })
-    }
-    /// Text-/Symbolfarbe auf `accent` (Weiß im Hellen, Dunkel im Dunkel-/AMOLED-Modus).
-    static var onAccent: Color { dynamic(0xFFFFFF, 0x0B0D14, amoled: 0x000000) }
-    /// Jetzt-Karte: Blau nach Teal.
-    static let nowGradient = LinearGradient(colors: [blue, teal], startPoint: .topLeading, endPoint: .bottomTrailing)
-
-    static let radius: CGFloat = 22
-    static let pagePadding: CGFloat = 20
+    /// Feste Ausgangsgröße für Zahlen und Kürzel, die zu keiner Textart passen.
+    static func font(size: CGFloat, _ weight: Font.Weight = .regular) -> Font { paint.text(size, cut(weight)) }
 
     /// Farbe einer Stunde nach WebUntis-Code.
     static func status(_ code: String?) -> Color? {
@@ -91,10 +112,9 @@ enum Theme {
         }
     }
 
-    /// Farbe für Noten-Badges (Grün, Oliv, Bernstein, Orange, Rot — kein Lila).
+    /// Farbe für Noten; die Zahl steht immer daneben.
     static func gradeColor(_ value: Double) -> Color {
-        if value <= 1.75 { return success }
-        if value <= 2.5 { return dynamic(0x65A30D, 0xA3E635) }
+        if value <= 2.5 { return success }
         if value <= 3.5 { return roomChange }
         if value <= 4.25 { return substitution }
         return cancelled
@@ -103,95 +123,131 @@ enum Theme {
     static func clock(_ time: Int) -> String { String(format: "%02d:%02d", time / 100, time % 100) }
 }
 
-/// Streifen, heller Hintergrund und Textfarbe eines Fachs.
-struct SubjectTint {
-    let stripe: Color
-    let surface: Color
-    let text: Color
-
-    init(_ subject: String) {
-        let hue = SubjectPalette.hues[SubjectPalette.index(for: subject)]
-        stripe = Theme.dynamic(hue.0, hue.2)
-        surface = Theme.dynamic(hue.0, hue.2, lightAlpha: 0.10, darkAlpha: 0.16)
-        text = Theme.dynamic(hue.1, hue.3)
-    }
-}
-
 private struct SchulpultCardModifier: ViewModifier {
     let padding: CGFloat
     let customFill: Color?
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
 
     func body(content: Content) -> some View {
-        let dark = colorScheme == .dark
-        let fill = customFill ?? Theme.surface(dark: dark, amoled: appearance.amoled)
-        let stroke = Theme.border(dark: dark, amoled: appearance.amoled)
         content
             .padding(padding)
-            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(stroke, lineWidth: 1))
+            .background(Theme.card.fill(customFill ?? Theme.surface))
+            .overlay {
+                if Theme.paint.look != .block { Theme.card.strokeBorder(Theme.border, lineWidth: 1) }
+            }
+    }
+}
+
+/// Grund des Screens; im Schulheft kariertes Papier, auf Wunsch mit rotem Rand.
+struct CanvasView: View {
+    let paint: LookPaint
+    var margin = false
+
+    var body: some View {
+        if paint.look == .heft {
+            Canvas { context, size in
+                var lines = Path()
+                for x in stride(from: 0, through: size.width, by: 20) { lines.addRect(CGRect(x: x, y: 0, width: 1, height: size.height)) }
+                for y in stride(from: 0, through: size.height, by: 20) { lines.addRect(CGRect(x: 0, y: y, width: size.width, height: 1)) }
+                context.fill(lines, with: .color(paint.gridLine))
+                if margin { context.fill(Path(CGRect(x: 30, y: 0, width: 2, height: size.height)), with: .color(paint.margin)) }
+            }
+            .background(paint.canvas)
+            .accessibilityHidden(true)
+        } else {
+            paint.canvas
+        }
     }
 }
 
 private struct CanvasBackgroundModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
+    let margin: Bool
 
     func body(content: Content) -> some View {
-        content.background(Theme.canvas(dark: colorScheme == .dark, amoled: appearance.amoled).ignoresSafeArea())
+        content.background { CanvasView(paint: Theme.paint, margin: margin).ignoresSafeArea() }
     }
 }
 
 extension View {
-    /// Karte: Fläche, dünner Rand, Radius 22, keine Schatten. Reagiert sofort auf Hell/Dunkel/AMOLED.
+    /// Karte: Fläche und dünner Rand (Farbblöcke ohne Rand), keine Schatten.
     func schulpultCard(padding: CGFloat = 16, fill: Color? = nil) -> some View {
         modifier(SchulpultCardModifier(padding: padding, customFill: fill))
     }
 
-    func canvasBackground() -> some View {
-        modifier(CanvasBackgroundModifier())
+    func canvasBackground(margin: Bool = false) -> some View {
+        modifier(CanvasBackgroundModifier(margin: margin))
+    }
+
+    /// Färbt den Streifen unter der Statusleiste, auch wenn darunter gescrollt wird.
+    func statusStrip(_ color: Color) -> some View {
+        overlay(alignment: .top) { Color.clear.frame(height: 0).background(color, ignoresSafeAreaEdges: .top) }
     }
 }
 
-/// Sauberer, abgerundeter Fortschrittsbalken ohne verzerrtes ScaleEffect.
-struct CapsuleProgressBar: View {
-    let value: Double
-    var trackColor: Color = Color.white.opacity(0.28)
-    var fillColor: Color = .white
-    var height: CGFloat = 6
+extension View {
+    /// Beschriftung eines Auswahlknopfs (Reiter, Filter): gefüllt, wenn gewählt; mindestens 44 hoch.
+    func choice(_ selected: Bool) -> some View {
+        font(Theme.font(.subheadline, .semibold))
+            .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
+            .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 44)
+            .background(Theme.control.fill(selected ? Theme.accent : Theme.surface))
+            .overlay(Theme.control.strokeBorder(selected ? Color.clear : Theme.border, lineWidth: 1))
+            .contentShape(Rectangle())
+    }
+
+    /// Breiter Hauptknopf.
+    func mainButton(enabled: Bool = true) -> some View {
+        font(Theme.font(.headline, .bold)).foregroundStyle(Theme.onAccent)
+            .frame(maxWidth: .infinity).padding(.vertical, 14).padding(.horizontal, 16)
+            .background(Theme.control.fill(Theme.accent.opacity(enabled ? 1 : 0.45)))
+            .contentShape(Rectangle())
+    }
+}
+
+/// Formular im Look: Zeilen auf `surface`, Grund wie überall.
+struct LookForm<Content: View>: View {
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let clamped = min(max(value, 0), 1)
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(trackColor)
-                Capsule().fill(fillColor).frame(width: max(clamped > 0 ? height : 0, geo.size.width * clamped))
-            }
-        }
-        .frame(height: height)
-        .accessibilityHidden(true)
+        Form { Group { content() }.listRowBackground(Theme.surface) }
+            .scrollContentBackground(.hidden).canvasBackground()
     }
 }
 
-/// Große Überschrift mit Untertitel und Aktionen rechts.
+/// Liste im Look, sonst wie `LookForm`.
+struct LookList<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        List { Group { content() }.listRowBackground(Theme.surface) }
+            .scrollContentBackground(.hidden).canvasBackground()
+    }
+}
+
+/// Kopf des Screens bis unter die Statusleiste: gelb im Linienplan, Papier im Heft, breite Schrift bei den Farbblöcken.
 struct ScreenHeader<Trailing: View>: View {
     let title: String
     var subtitle: String?
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.textPrimary)
-                    .lineLimit(2).minimumScaleFactor(0.7)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(1)
-                }
+        let paint = Theme.paint
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text(title).font(paint.title(paint.look == .block ? 27 : 30, relativeTo: .largeTitle)).foregroundStyle(paint.onHeader)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                trailing()
+            }.frame(minHeight: 44)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle).font(paint.text(15, paint.look == .linie ? 600 : 400, relativeTo: .subheadline))
+                    .foregroundStyle(paint.onHeaderSoft).lineLimit(2).padding(.trailing, 12)
             }
-            Spacer(minLength: 8)
-            trailing()
         }
+        .padding(.leading, Theme.pageInsets.leading).padding(.trailing, 8).padding(.top, 12).padding(.bottom, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(paint.look == .heft ? Color.clear : paint.header)
+        .background(paint.look == .heft ? Color.clear : paint.bar, ignoresSafeAreaEdges: .top)
     }
 }
 
@@ -201,65 +257,46 @@ extension ScreenHeader where Trailing == EmptyView {
     }
 }
 
-/// Runder Knopf mit Symbol (Suche, Aktualisieren, Pfeile).
+/// Knopf mit Symbol (Suche, Aktualisieren, Pfeile), mindestens 44 mal 44.
 struct IconButton: View {
     let symbol: String
     let label: String
+    var color: Color? = nil
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.textPrimary).frame(width: 40, height: 40).contentShape(Circle())
+                .foregroundStyle(color ?? Theme.textPrimary).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(label)
     }
 }
 
-/// Avatar-Kreis mit Initialen.
+/// Avatar mit Initialen.
 struct AvatarCircle: View {
     let name: String
     var size: CGFloat = 40
-    private var initials: String {
+
+    static func initials(_ name: String) -> String {
         let parts = name.split(whereSeparator: { ".- _".contains($0) }).prefix(2)
         let text = parts.compactMap { $0.first.map { String($0).uppercased() } }.joined()
         return text.isEmpty ? "S" : text
     }
     var body: some View {
-        Text(initials).font(.system(size: size * 0.4, weight: .bold)).foregroundStyle(.white)
+        Text(Self.initials(name)).font(.custom(Looks.textFace(Theme.paint.look, weight: 800), fixedSize: size * 0.4)).foregroundStyle(Theme.onAccent)
             .frame(width: size, height: size)
-            .background(Circle().fill(Theme.nowGradient))
+            .background(Circle().fill(Theme.accent))
     }
 }
 
-/// Pille für Auswahl (Wochentag, Filter). Reagiert sofort auf Akzentfarbe und AMOLED.
-struct PillLabel: View {
-    let text: String
-    var selected = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
-
-    var body: some View {
-        let dark = colorScheme == .dark
-        let accent = Theme.accent(key: appearance.accentKey, dark: dark)
-        let onAccent = Theme.onAccent(dark: dark, amoled: appearance.amoled)
-        Text(text).font(.subheadline.weight(.semibold))
-            .foregroundStyle(selected ? onAccent : Theme.textPrimary)
-            .padding(.horizontal, 14).padding(.vertical, 7)
-            .background(Capsule().fill(selected ? accent : Color.clear))
-    }
-}
-
-/// Zeile für Karten mit Symbol (Mehr-Menü, Seitenleiste). Reagiert sofort auf Akzentfarbe.
+/// Symbol einer Zeile oder Karte (Mehr-Menü, Einstellungen).
 struct IconTile: View {
     let symbol: String
     var color: Color? = nil
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
 
     var body: some View {
-        let resolved = color ?? Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark)
-        Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(resolved)
+        Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(color ?? Theme.accent)
             .frame(width: 36, height: 36)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(resolved.opacity(0.12)))
+            .background(Theme.control.fill(Theme.nested))
     }
 }

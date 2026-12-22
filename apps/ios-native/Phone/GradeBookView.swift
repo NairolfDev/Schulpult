@@ -11,7 +11,7 @@ private func gradeNumber(_ text: String, bounds: ClosedRange<Double>) -> Double?
     return value
 }
 
-/// Abgerundetes Schnitt- oder Noten-Badge in klaren Farben (Grün, Türkis, Orange, Rot — kein Lila).
+/// Abgerundetes Schnitt- oder Noten-Badge in klaren Farben (die Rollen des Looks, kein Lila).
 struct GradeBadge: View {
     let value: Double
     let language: String
@@ -20,18 +20,16 @@ struct GradeBadge: View {
     var body: some View {
         let color = Theme.gradeColor(value)
         Text(gradeText(value, language: language))
-            .font(.system(size: large ? 24 : 16, weight: .bold).monospacedDigit())
+            .font(Theme.font(size: large ? 24 : 16, .bold).monospacedDigit())
             .foregroundStyle(color)
             .padding(.horizontal, large ? 16 : 12)
             .padding(.vertical, large ? 8 : 5)
-            .background(Capsule().fill(color.opacity(0.14)))
-            .overlay(Capsule().stroke(color.opacity(0.35), lineWidth: 1))
+            .background(Theme.control.fill(Theme.nested))
+            .overlay(Theme.control.strokeBorder(color.opacity(0.35), lineWidth: 1))
     }
 }
 
 struct GradeBookView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     let server: String
     let school: String
     let username: String
@@ -51,12 +49,6 @@ struct GradeBookView: View {
     @State private var targetCategory = GradeCategory.test
     @State private var tab = 0
 
-    private var dark: Bool { colorScheme == .dark }
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
-    private var onAccent: Color { Theme.onAccent(dark: dark, amoled: appearance.amoled) }
-    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
-    private var nested: Color { Theme.nested(dark: dark, amoled: appearance.amoled) }
-    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
 
     private struct ScaleTarget: Identifiable {
         let subject: String?
@@ -96,20 +88,32 @@ struct GradeBookView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            ScreenHeader(title: tr("Noten", "Grades"), subtitle: subtitleText) {
+                IconButton(symbol: "slider.horizontal.3", label: tr("Standardwerte", "Defaults"), color: Theme.onHeader) {
+                    scale = ScaleTarget(subject: nil)
+                }
+            }
+            page
+        }
+        .canvasBackground(margin: true)
+        .toolbar(hideNavBar ? .hidden : .automatic, for: .navigationBar)
+        .navigationTitle(tr("Noten", "Grades"))
+        .task(id: "\(server)|\(school)|\(username)") { load() }
+        .onChange(of: profileRevision) { _, _ in load() }
+        .sheet(item: $editing) { entry in editor(entry) }
+        .sheet(item: $scale) { scope in scaleEditor(scope) }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                ScreenHeader(title: tr("Noten", "Grades"), subtitle: subtitleText) {
-                    IconButton(symbol: "slider.horizontal.3", label: tr("Standardwerte", "Defaults")) {
-                        scale = ScaleTarget(subject: nil)
-                    }
-                }
-
                 if failed {
                     Text(tr("Das Notenbuch konnte nicht gelesen oder gespeichert werden.", "The gradebook could not be loaded or saved."))
-                        .font(.subheadline).foregroundStyle(Theme.cancelled).schulpultCard()
+                        .font(Theme.font(.subheadline)).foregroundStyle(Theme.cancelled).schulpultCard()
                     if !ready {
                         Button(tr("Erneut versuchen", "Try again"), action: load)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
+                            .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.accent)
                     }
                 }
 
@@ -121,11 +125,11 @@ struct GradeBookView: View {
                     default: statsContent
                     }
                 } else if !failed {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 32)
+                    PlaceholderRows(language: language)
                 }
             }
-            .padding(.horizontal, Theme.pagePadding)
-            .padding(.top, Theme.pagePadding)
+            .padding(Theme.insets())
+            .padding(.top, 16)
             .padding(.bottom, 92)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
@@ -134,54 +138,42 @@ struct GradeBookView: View {
             if ready {
                 Button { Haptics.tap(); editing = GradeEntry() } label: {
                     Label(tr("Note eintragen", "Add grade"), systemImage: "plus")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(dark ? onAccent : Theme.accent(key: appearance.accentKey, dark: false))
+                        .font(Theme.font(.subheadline, .bold))
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 18).padding(.vertical, 14)
-                        .background {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(dark ? accent : surface)
-                            if !dark {
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .fill(accent.opacity(0.16))
-                            }
-                        }
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(accent.opacity(dark ? 0 : 0.25), lineWidth: 1))
-                        .shadow(color: Color.black.opacity(dark ? 0.35 : 0.12), radius: 10, x: 0, y: 4)
+                        .background(Theme.control.fill(Theme.accent))
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, 20).padding(.bottom, 16)
                 .accessibilityLabel(tr("Note eintragen", "Add grade"))
             }
         }
-        .canvasBackground()
-        .toolbar(hideNavBar ? .hidden : .automatic, for: .navigationBar)
-        .navigationTitle(tr("Noten", "Grades"))
-        .task(id: "\(server)|\(school)|\(username)") { load() }
-        .onChange(of: profileRevision) { _, _ in load() }
-        .sheet(item: $editing) { entry in
-            GradeEntryEditor(entry: entry, language: language) { updated in
-                var next = book
-                if let index = next.entries.firstIndex(where: { $0.id == updated.id }) {
-                    next.entries[index] = updated
-                } else {
-                    next.entries.append(updated)
-                }
-                return save(next)
+    }
+
+    private func editor(_ entry: GradeEntry) -> some View {
+        GradeEntryEditor(entry: entry, language: language) { updated in
+            var next = book
+            if let index = next.entries.firstIndex(where: { $0.id == updated.id }) {
+                next.entries[index] = updated
+            } else {
+                next.entries.append(updated)
             }
+            return save(next)
         }
-        .sheet(item: $scale) { scope in
-            GradeScaleEditor(subject: scope.subject, key: book.key(for: scope.subject ?? ""),
-                             weights: scope.subject.flatMap { book.subjectWeights[$0] } ?? book.defaultWeights, language: language) { key, weights in
-                var next = book
-                if let subject = scope.subject {
-                    next.subjectGradeKeys[subject] = key
-                    next.subjectWeights[subject] = weights
-                } else {
-                    next.gradeKey = key
-                    next.defaultWeights = weights
-                }
-                return save(next)
+    }
+
+    private func scaleEditor(_ scope: ScaleTarget) -> some View {
+        GradeScaleEditor(subject: scope.subject, key: book.key(for: scope.subject ?? ""),
+                         weights: scope.subject.flatMap { book.subjectWeights[$0] } ?? book.defaultWeights, language: language) { key, weights in
+            var next = book
+            if let subject = scope.subject {
+                next.subjectGradeKeys[subject] = key
+                next.subjectWeights[subject] = weights
+            } else {
+                next.gradeKey = key
+                next.defaultWeights = weights
             }
+            return save(next)
         }
     }
 
@@ -191,11 +183,7 @@ struct GradeBookView: View {
             ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
                 let selected = tab == index
                 Button { Haptics.tap(); tab = index } label: {
-                    Text(title).font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selected ? onAccent : Theme.textPrimary)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Capsule().fill(selected ? accent : surface))
-                        .overlay(Capsule().stroke(selected ? Color.clear : border, lineWidth: 1))
+                    Text(title).lineLimit(1).minimumScaleFactor(0.7).choice(selected)
                 }.buttonStyle(.plain)
             }
             Spacer()
@@ -206,15 +194,15 @@ struct GradeBookView: View {
         questionsCard
         if subjects.isEmpty {
             VStack(spacing: 12) {
-                Image(systemName: "graduationcap").font(.system(size: 36)).foregroundStyle(Theme.textTertiary)
-                Text(tr("Noch keine Noten vorhanden.", "No grades yet.")).font(.headline).foregroundStyle(Theme.textPrimary)
+                Image(systemName: "graduationcap").font(.system(size: 36)).foregroundStyle(Theme.textSecondary)
+                Text(tr("Noch keine Noten vorhanden.", "No grades yet.")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                 Text(tr("Tippe auf „Note eintragen“, um deine erste Note hinzuzufügen.", "Tap “Add grade” to record your first grade."))
-                    .font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
+                    .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 Button { Haptics.tap(); editing = GradeEntry() } label: {
                     Label(tr("Note eintragen", "Add grade"), systemImage: "plus")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(onAccent)
-                        .padding(.horizontal, 18).padding(.vertical, 10)
-                        .background(Capsule().fill(accent))
+                        .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 18).frame(minHeight: 44)
+                        .background(Theme.control.fill(Theme.accent))
                 }.buttonStyle(.plain)
             }.frame(maxWidth: .infinity).padding(.vertical, 24).schulpultCard()
         } else {
@@ -249,29 +237,29 @@ struct GradeBookView: View {
                             HStack(spacing: 14) {
                                 // Links: quadratisch-gerundete, farbig hinterlegte Schnitt-Kachel (wie de-4-grades.png)
                                 Text(avg.map { number($0) } ?? "–")
-                                    .font(.system(size: 17, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(avg == nil ? Theme.textTertiary : gradeColor)
+                                    .font(Theme.font(size: 17, .bold).monospacedDigit())
+                                    .foregroundStyle(avg == nil ? Theme.textSecondary : gradeColor)
                                     .lineLimit(1).minimumScaleFactor(0.7)
                                     .frame(width: 58, height: 58)
-                                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(avg == nil ? nested : gradeColor.opacity(0.14)))
-                                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(avg == nil ? border : gradeColor.opacity(0.55), lineWidth: 1.2))
+                                    .background(Theme.control.fill(Theme.nested))
+                                    .overlay(Theme.control.strokeBorder(avg == nil ? Theme.border : gradeColor.opacity(0.55), lineWidth: 1.2))
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(displayName(for: subject)).font(.headline.weight(.bold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                                    Text(displayName(for: subject)).font(Theme.font(.headline, .bold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
                                     Text("\(subject) · " + tr(count == 1 ? "1 Note" : "\(count) Noten", count == 1 ? "1 grade" : "\(count) grades"))
-                                        .font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                                        .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 6)
                                 if let avg {
                                     VStack(alignment: .trailing, spacing: 0) {
                                         Text("\(min(5, max(1, Int(avg.rounded()))))")
-                                            .font(.system(size: 26, weight: .bold).monospacedDigit())
+                                            .font(Theme.font(size: 26, .bold).monospacedDigit())
                                             .foregroundStyle(Theme.textPrimary)
-                                        Text(tr("Note", "Grade")).font(.caption2).foregroundStyle(Theme.textTertiary)
+                                        Text(tr("Note", "Grade")).font(Theme.font(.caption2)).foregroundStyle(Theme.textSecondary)
                                     }
                                 } else {
-                                    Text(tr("Offen", "Open")).font(.caption.weight(.semibold)).foregroundStyle(Theme.textSecondary)
+                                    Text(tr("Offen", "Open")).font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.textSecondary)
                                         .padding(.horizontal, 10).padding(.vertical, 4)
-                                        .background(Capsule().fill(nested))
+                                        .background(Theme.control.fill(Theme.nested))
                                 }
                             }
                             if !breakdown.isEmpty {
@@ -283,11 +271,11 @@ struct GradeBookView: View {
                                             HStack(spacing: 6) {
                                                 Circle().fill(pillColor).frame(width: 8, height: 8)
                                                 Text("\(category.label(language)) \(rounded)")
-                                                    .font(.caption.weight(.medium))
+                                                    .font(Theme.font(.caption, .medium))
                                                     .foregroundStyle(Theme.textPrimary)
                                             }
                                             .padding(.horizontal, 10).padding(.vertical, 5)
-                                            .background(Capsule().fill(nested))
+                                            .background(Theme.control.fill(Theme.nested))
                                         }
                                     }
                                 }
@@ -303,9 +291,9 @@ struct GradeBookView: View {
         Button { scale = ScaleTarget(subject: nil) } label: {
             HStack(spacing: 12) {
                 IconTile(symbol: "slider.horizontal.3", color: Theme.textSecondary)
-                Text(tr("Notenschlüssel und Gewichtung", "Grade scale and weights")).font(.headline).foregroundStyle(Theme.textPrimary)
+                Text(tr("Notenschlüssel und Gewichtung", "Grade scale and weights")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                 Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                Image(systemName: "chevron.right").font(Theme.font(.footnote, .semibold)).foregroundStyle(Theme.textSecondary)
             }.frame(maxWidth: .infinity).schulpultCard(padding: 14)
         }.buttonStyle(.plain)
     }
@@ -315,8 +303,8 @@ struct GradeBookView: View {
         if !open.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    IconTile(symbol: "questionmark.bubble", color: accent)
-                    Text(tr("Offene Fragen", "Open questions")).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                    IconTile(symbol: "questionmark.bubble", color: Theme.accent)
+                    Text(tr("Offene Fragen", "Open questions")).font(Theme.font(.title3, .bold)).foregroundStyle(Theme.textPrimary)
                 }
                 ForEach(open) { prompt in
                     let name = [prompt.entry.subject, prompt.entry.title].filter { !$0.isEmpty }.joined(separator: " ")
@@ -324,25 +312,25 @@ struct GradeBookView: View {
                         Text(prompt.kind == .estimate
                              ? tr("Wie ist \(name) gelaufen?", "How did \(name) go?")
                              : tr("Hast du das Ergebnis von \(name) schon?", "Do you have the result of \(name) yet?"))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                            .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.textPrimary)
                         HStack(spacing: 8) {
                             Button(tr("Eintragen", "Enter")) { editing = prompt.entry }
-                                .font(.caption.weight(.semibold)).foregroundStyle(onAccent)
-                                .padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(Capsule().fill(accent))
+                                .font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.onAccent)
+                                .padding(.horizontal, 12).frame(minHeight: 44)
+                                .background(Theme.control.fill(Theme.accent))
                             if prompt.kind == .result {
                                 Button(tr("Noch nicht zurück", "Not returned yet")) { update(prompt.entry) { $0.lastResultPromptDate = Self.dayNumber() } }
-                                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.textPrimary)
-                                    .padding(.horizontal, 12).padding(.vertical, 6)
-                                    .background(Capsule().fill(nested))
+                                    .font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.textPrimary)
+                                    .padding(.horizontal, 12).frame(minHeight: 44)
+                                    .background(Theme.control.fill(Theme.nested))
                             }
                             Button(tr("Überspringen", "Skip")) { update(prompt.entry) { $0.status = "skipped" } }
-                                .font(.caption.weight(.semibold)).foregroundStyle(Theme.cancelled)
+                                .font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.cancelled).frame(minHeight: 44)
                         }.buttonStyle(.plain)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(nested))
+                    .background(Theme.control.fill(Theme.nested))
                 }
             }
             .schulpultCard()
@@ -370,13 +358,13 @@ struct GradeBookView: View {
         let points = book.trend()
         if points.count >= 2 {
             VStack(alignment: .leading, spacing: 10) {
-                Text(tr("Notenverlauf", "Grade trend")).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                Text(tr("Notenverlauf", "Grade trend")).font(Theme.font(.title3, .bold)).foregroundStyle(Theme.textPrimary)
                 GradeTrendChart(points: points, language: language)
             }.schulpultCard()
         }
         if !subjects.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text(tr("Zielnotenrechner", "Target grade calculator")).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                Text(tr("Zielnotenrechner", "Target grade calculator")).font(Theme.font(.title3, .bold)).foregroundStyle(Theme.textPrimary)
                 HStack {
                     Text(tr("Fach", "Subject")).foregroundStyle(Theme.textSecondary)
                     Spacer()
@@ -401,7 +389,7 @@ struct GradeBookView: View {
                 if let requirement = book.requiredGrade(subject: targetSubject, target: target, category: targetCategory) {
                     if requirement.alreadySafe {
                         Text(tr("Die Zielnote ist auch mit einer 5 erreichbar.", "The target is reachable even with a 5."))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
+                            .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.success)
                     } else {
                         HStack {
                             Text(tr("Höchstens diese Note", "Worst acceptable grade")).foregroundStyle(Theme.textSecondary)
@@ -411,12 +399,12 @@ struct GradeBookView: View {
                         HStack {
                             Text(tr("Mindestens Prozent", "Minimum percentage")).foregroundStyle(Theme.textSecondary)
                             Spacer()
-                            Text(number(requirement.percent) + " %").font(.headline.monospacedDigit()).foregroundStyle(Theme.textPrimary)
+                            Text(number(requirement.percent) + " %").font(Theme.font(.headline, .semibold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
                         }
                     }
                 } else {
                     Text(tr("Die Zielnote ist mit der nächsten Note allein nicht erreichbar.", "The next grade alone cannot reach this target."))
-                        .font(.subheadline).foregroundStyle(Theme.cancelled)
+                        .font(Theme.font(.subheadline)).foregroundStyle(Theme.cancelled)
                 }
             }.schulpultCard()
         }
@@ -425,7 +413,7 @@ struct GradeBookView: View {
             return abs(estimate - result)
         }
         VStack(alignment: .leading, spacing: 10) {
-            Text(tr("Statistik", "Statistics")).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+            Text(tr("Statistik", "Statistics")).font(Theme.font(.title3, .bold)).foregroundStyle(Theme.textPrimary)
             ForEach(GradeCategory.allCases) { category in
                 let values = book.entries.filter { $0.category == category && $0.status != "skipped" }.compactMap(book.result)
                 if !values.isEmpty {
@@ -438,18 +426,18 @@ struct GradeBookView: View {
                 }
             }
             if !differences.isEmpty {
-                Divider().overlay(border)
+                Divider().overlay(Theme.border)
                 HStack {
                     Text(tr("Trefferquote bei Einschätzungen", "Estimate hit rate")).foregroundStyle(Theme.textSecondary)
                     Spacer()
                     Text(number(100 * Double(differences.filter { $0 <= 0.5 }.count) / Double(differences.count)) + " %")
-                        .font(.headline.monospacedDigit()).foregroundStyle(Theme.textPrimary)
+                        .font(Theme.font(.headline, .semibold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
                 }
                 HStack {
                     Text(tr("Mittlere Abweichung", "Mean absolute error")).foregroundStyle(Theme.textSecondary)
                     Spacer()
                     Text(number(differences.reduce(0, +) / Double(differences.count)))
-                        .font(.headline.monospacedDigit()).foregroundStyle(Theme.textPrimary)
+                        .font(Theme.font(.headline, .semibold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
                 }
             }
             if averages.isEmpty {
@@ -460,8 +448,8 @@ struct GradeBookView: View {
         if !book.entries.isEmpty, let file = csvFile() {
             ShareLink(item: file) {
                 Label(tr("Noten als CSV exportieren", "Export grades as CSV"), systemImage: "tablecells")
-                    .font(.headline).frame(maxWidth: .infinity)
-                    .foregroundStyle(accent)
+                    .font(Theme.font(.headline, .semibold)).frame(maxWidth: .infinity)
+                    .foregroundStyle(Theme.accent)
                     .schulpultCard(padding: 14)
             }
         }
@@ -517,18 +505,18 @@ struct GradeBookView: View {
 }
 
 private func gradeEntryCard(_ entry: GradeEntry, book: GradeBook, language: String, onTap: @escaping () -> Void, onDelete: @escaping () -> Void) -> some View {
-    let tint = SubjectTint(entry.subject)
+    let stripe = Theme.paint.subject(entry.subject).fill
     let result = book.result(entry)
     let estimate = book.estimate(entry)
     return Button(action: onTap) {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2).fill(tint.stripe).frame(width: 4, height: 46)
+            RoundedRectangle(cornerRadius: 2).fill(stripe).frame(width: 8, height: 46)
             VStack(alignment: .leading, spacing: 3) {
-                Text(entry.title.isEmpty ? entry.subject : entry.title).font(.headline).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                Text(entry.title.isEmpty ? entry.subject : entry.title).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
                 Text([entry.subject, entry.category.label(language)].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(Theme.textSecondary)
+                    .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                 if let date = PlannerDates.date(entry.date) {
-                    Text(date, style: .date).font(.caption2).foregroundStyle(Theme.textTertiary)
+                    Text(date, style: .date).font(Theme.font(.caption2)).foregroundStyle(Theme.textSecondary)
                 }
             }
             Spacer()
@@ -538,7 +526,7 @@ private func gradeEntryCard(_ entry: GradeEntry, book: GradeBook, language: Stri
                 }
                 if let estimate {
                     Text((language == "en" ? "Est." : "Schätz.") + " " + gradeText(estimate, language: language))
-                        .font(.caption2.monospacedDigit()).foregroundStyle(Theme.textTertiary)
+                        .font(Theme.font(.caption2).monospacedDigit()).foregroundStyle(Theme.textSecondary)
                 }
             }
         }
@@ -555,19 +543,16 @@ private func gradeEntryCard(_ entry: GradeEntry, book: GradeBook, language: Stri
 }
 
 private struct GradeTrendChart: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     let points: [GradeTrendPoint]
     let language: String
 
     var body: some View {
-        let accent = Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark)
         Chart(points) { point in
             LineMark(x: .value("Date", point.date), y: .value("Grade", 6 - point.grade))
-                .foregroundStyle(accent)
+                .foregroundStyle(Theme.accent)
                 .interpolationMethod(.catmullRom)
             PointMark(x: .value("Date", point.date), y: .value("Grade", 6 - point.grade))
-                .foregroundStyle(Theme.teal)
+                .foregroundStyle(Theme.homework)
         }
         .chartYScale(domain: 0.6...5.4)
         .chartYAxis {
@@ -584,8 +569,6 @@ private struct GradeTrendChart: View {
 
 /// Detailansicht eines Fachs mit Schnitt-Badge, Notenverlauf-Diagramm, Zielnotenrechner und Einträgen.
 private struct SubjectGradesDetailView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     let subject: String
     let longName: String
     let language: String
@@ -597,7 +580,6 @@ private struct SubjectGradesDetailView: View {
     let onUpdateTarget: (Int) -> Void
     @State private var targetCategory = GradeCategory.test
 
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     private var entries: [GradeEntry] {
         book.entries.filter { $0.subject == subject }.sorted {
@@ -609,15 +591,15 @@ private struct SubjectGradesDetailView: View {
     private var target: Int { book.targetGrades[subject] ?? 2 }
 
     var body: some View {
-        let tint = SubjectTint(subject)
+        let stripe = Theme.paint.subject(subject).fill
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 14) {
-                    RoundedRectangle(cornerRadius: 3).fill(tint.stripe).frame(width: 5, height: 52)
+                    RoundedRectangle(cornerRadius: 3).fill(stripe).frame(width: 8, height: 52)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(longName).font(.title2.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                        Text(longName).font(Theme.font(.title2, .bold)).foregroundStyle(Theme.textPrimary)
                         Text(subject + " · " + tr("\(entries.count) Einträge", "\(entries.count) entries"))
-                            .font(.subheadline).foregroundStyle(Theme.textSecondary)
+                            .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     if let average { GradeBadge(value: average, language: language, large: true) }
@@ -625,19 +607,19 @@ private struct SubjectGradesDetailView: View {
 
                 if points.count >= 2 {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(tr("Notenverlauf", "Grade trend")).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                        Text(tr("Notenverlauf", "Grade trend")).font(Theme.font(.title3, .bold)).foregroundStyle(Theme.textPrimary)
                         GradeTrendChart(points: points, language: language)
                     }.schulpultCard()
                 } else {
                     HStack(spacing: 10) {
-                        Image(systemName: "chart.xyaxis.line").foregroundStyle(Theme.textTertiary)
+                        Image(systemName: "chart.xyaxis.line").foregroundStyle(Theme.textSecondary)
                         Text(tr("Ab 2 bewerteten Einträgen erscheint hier das Verlaufsdiagramm.", "A trend chart appears here once there are 2 graded entries."))
-                            .font(.caption).foregroundStyle(Theme.textSecondary)
+                            .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                     }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 12)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(tr("Zielnote", "Target grade")).font(.headline).foregroundStyle(Theme.textPrimary)
+                    Text(tr("Zielnote", "Target grade")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                     Picker(tr("Zielnote", "Target grade"), selection: Binding(get: { target }, set: onUpdateTarget)) {
                         ForEach(1...5, id: \.self) { Text(String($0)).tag($0) }
                     }.pickerStyle(.segmented)
@@ -649,28 +631,28 @@ private struct SubjectGradesDetailView: View {
                              ? tr("Auch mit einer 5 erreichbar.", "Reachable even with a 5.")
                              : tr("Mindestens \(gradeText(req.grade, language: language)) (\(gradeText(req.percent, language: language)) %)",
                                   "At least \(gradeText(req.grade, language: language)) (\(gradeText(req.percent, language: language)) %)"))
-                            .font(.subheadline.weight(.semibold))
+                            .font(Theme.font(.subheadline, .semibold))
                             .foregroundStyle(req.alreadySafe ? Theme.success : Theme.textPrimary)
                     } else {
                         Text(tr("Mit der nächsten Note allein nicht erreichbar.", "Not reachable with the next grade alone."))
-                            .font(.subheadline).foregroundStyle(Theme.cancelled)
+                            .font(Theme.font(.subheadline)).foregroundStyle(Theme.cancelled)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
 
                 HStack {
-                    Text(tr("Noten", "Grades")).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                    Text(tr("Noten", "Grades")).font(Theme.font(.title3, .bold)).foregroundStyle(Theme.textPrimary)
                     Spacer()
                     Button(action: onAddEntry) {
-                        Label(tr("Hinzufügen", "Add"), systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(accent)
+                        Label(tr("Hinzufügen", "Add"), systemImage: "plus").font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.accent)
                     }
                 }
                 if entries.isEmpty {
                     VStack(spacing: 10) {
-                        Image(systemName: "graduationcap").font(.title).foregroundStyle(Theme.textTertiary)
+                        Image(systemName: "graduationcap").font(Theme.font(.title)).foregroundStyle(Theme.textSecondary)
                         Text(tr("Keine Noten in diesem Fach.", "No grades in this subject."))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                            .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.textPrimary)
                         Button(tr("Note hinzufügen", "Add grade"), action: onAddEntry)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
+                            .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.accent)
                     }.frame(maxWidth: .infinity).padding(.vertical, 20).schulpultCard()
                 } else {
                     ForEach(entries) { entry in
@@ -680,11 +662,11 @@ private struct SubjectGradesDetailView: View {
                     }
                 }
             }
-            .padding(Theme.pagePadding)
+            .padding(Theme.pageInsets)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
-        .canvasBackground()
+        .canvasBackground(margin: true)
         .navigationTitle(subject)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -723,7 +705,7 @@ private struct GradeEntryEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     TextField(tr("Fach", "Subject"), text: $entry.subject).textInputAutocapitalization(.characters)
                     TextField(tr("Titel", "Title"), text: $entry.title)
@@ -796,12 +778,12 @@ private struct GradeScaleEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section(tr("Mindestprozent je Note", "Minimum percentage for each grade")) {
                     ForEach(key.indices, id: \.self) { index in
                         TextField(tr("Note \(index + 1)", "Grade \(index + 1)"), text: $key[index]).keyboardType(.decimalPad)
                     }
-                    Text(tr("Grenzen müssen von Note 1 bis 4 absteigen.", "Thresholds must descend from grades 1 to 4.")).font(.footnote)
+                    Text(tr("Grenzen müssen von Note 1 bis 4 absteigen.", "Thresholds must descend from grades 1 to 4.")).font(Theme.font(.footnote))
                 }
                 Section(tr("Kategoriegewichtung", "Category weights")) {
                     ForEach(GradeCategory.allCases) { category in

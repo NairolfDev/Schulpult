@@ -6,6 +6,7 @@ import { SCHOOL_GATEWAY, SchoolShell, lessonRange, parseSchools } from "@schulpu
 import type {
   AbsenceReport,
   AbsenceContext,
+  CacheStore,
   SchoolGateway,
   UntisLogin,
   SchoolSummary,
@@ -15,13 +16,30 @@ import type {
   CourseSection,
   EduDetail,
   EduMaterial,
+  EduSite,
   Lesson,
   MasterData,
   PlannerData,
   LessonInfo,
+  MessageDetail,
+  Saved,
+  SavedLogin,
 } from "@schulpult/ui";
 
+/** Lokaler Speicher als Dateien im App-Ordner; Passwörter bleiben im Schlüsselspeicher. */
+const cacheStore: CacheStore = {
+  get: (scope, key) => invoke<Saved | null>("cache_get", { scope, key }),
+  set: (scope, key, entry) => invoke<void>("cache_set", { scope, key, entry }),
+  delete: (scope, key) => invoke<void>("cache_delete", { scope, key }),
+  clear: (scope) => invoke<void>("cache_clear", { scope }),
+  size: () => invoke<number>("cache_size"),
+};
+const eduCourse = (id: number) =>
+  invoke<{ sections: CourseSection[]; files: EduMaterial[]; raw?: unknown }>("edu_course", { id });
+
 const gateway: SchoolGateway = {
+  cacheStore,
+  savedLogin: () => invoke<SavedLogin | null>("saved_login"),
   searchSchools: async (query: string) => parseSchools(await invoke<unknown>("search_schools", { query })),
   connect: (login: UntisLogin, remember = false) =>
     invoke<void>("connect", { login, remember }),
@@ -43,6 +61,7 @@ const gateway: SchoolGateway = {
   reportAbsence: (report: AbsenceReport) =>
     invoke<void>("report_absence", { report }),
   messages: () => invoke<SchoolItem[]>("messages"),
+  messageDetail: (id: number) => invoke<MessageDetail>("message_detail", { id }),
   news: (date: number) => invoke<SchoolItem[]>("news", { date }),
   lessonInfo: (lesson) => {
     const { start, end } = lessonRange(lesson);
@@ -62,10 +81,9 @@ const gateway: SchoolGateway = {
       "restore_eduvidual",
     ),
   disconnectEduvidual: () => invoke<void>("disconnect_eduvidual"),
-  courseContents: (id: number) =>
-    invoke<CourseSection[]>("course_contents", { id }),
-  eduCourseFiles: (id: number) =>
-    invoke<EduMaterial[]>("edu_course_files", { id }),
+  courseContents: async (id: number) => (await eduCourse(id)).sections,
+  eduCourseFiles: async (id: number) => (await eduCourse(id)).files,
+  eduCourse,
   eduFile: async (courseId, moduleId, index) =>
     new Uint8Array(
       await invoke<ArrayBuffer>("edu_file", { courseId, moduleId, index }),
@@ -94,6 +112,17 @@ const gateway: SchoolGateway = {
     invoke<void>("edu_clear_files", { courseId, assignmentId }),
   eduSubmit: (courseId, assignmentId, expectedStatement) =>
     invoke<void>("edu_submit", { courseId, assignmentId, expectedStatement }),
+  eduRead: (fn, params) => invoke<unknown>("edu_read", { function: fn, params }),
+  eduSend: (fn, params) => invoke<unknown>("edu_send", { function: fn, params }),
+  eduSite: () => invoke<EduSite>("edu_site"),
+  eduImage: async (url) => new Uint8Array(await invoke<ArrayBuffer>("edu_image", { url })),
+  connectEduvidualToken: (token, remember = false) =>
+    invoke<{ username: string; courses: SchoolItem[] }>("connect_eduvidual_token", { token, remember }),
+  untisSelf: () => invoke<{ personId: number; classId: number }>("untis_self"),
+  untisRead: (path, query = {}) => invoke<unknown>("untis_read", { path, query }),
+  untisSend: (path, body, files) =>
+    invoke<unknown>("untis_send", { path, body, files: files?.map((file) => [file.name, file.bytes]) ?? null }),
+  untisAttachment: async (id) => new Uint8Array(await invoke<ArrayBuffer>("untis_attachment", { id })),
   syncDocuments: (onlyIfDue = false) =>
     invoke<DocumentSyncReport | null>("sync_documents", { onlyIfDue }),
   documentsSettings: () => invoke<DocumentSettings>("documents_settings"),

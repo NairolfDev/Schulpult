@@ -1,9 +1,13 @@
 import { CommonModule } from "@angular/common";
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
+import type { DayPlan, Live, LiveData, SchoolResources } from "./cached-gateway";
 import type { Lesson, MasterData, MasterEntity, SchoolGateway, TimegridSlot } from "./gateway";
 import { grouped, search, type SearchHit, type SearchKind, type SearchSources } from "./search";
-import { isoWeek, layoutWeek, subjectColors } from "./shell-model";
+import type { Look } from "./looks";
+import { DayList } from "./day-list";
+import { WeekGrid, weekFits } from "./week-grid";
+import { isoWeek, layoutWeek, type GridLayout } from "./shell-model";
 
 const labels = {
   de: {
@@ -25,7 +29,14 @@ const labels = {
     period: "Stunde",
     noRooms: "Keine Räume gefunden.",
     noEntries: "Keine Einträge gefunden.",
-    derivedHint: "Räume und Belegung aus den geladenen Stundenplänen.",
+    derivedHint: "Nur aus deinem eigenen Stundenplan. Ob ein Raum wirklich frei ist, lässt sich so nicht sagen.",
+    missingPlans: (n: number) => (n === 1 ? "Ein Stundenplan fehlt" : `${n} Stundenpläne fehlen`) + ", die Angaben können unvollständig sein.",
+    unknown: "Unbekannt",
+    failed: "Konnte nicht geladen werden.",
+    forbidden: "Von der Schule nicht freigegeben.",
+    offline: "Noch nichts gespeichert. Zum Laden bitte anmelden.",
+    stale: "Nicht aktualisiert",
+    asOf: "Stand",
     weekHint: (kw: number, range: string) => `KW ${kw} · ${range}`,
     backToRooms: "Zurück zu Räumen",
     backToList: "Zurück zur Liste",
@@ -73,7 +84,14 @@ const labels = {
     period: "Period",
     noRooms: "No rooms found.",
     noEntries: "No entries found.",
-    derivedHint: "Rooms and occupancy derived from loaded timetables.",
+    derivedHint: "Only from your own timetable. It cannot tell whether a room is really free.",
+    missingPlans: (n: number) => (n === 1 ? "One timetable is missing" : `${n} timetables are missing`) + ", so this may be incomplete.",
+    unknown: "Unknown",
+    failed: "Could not be loaded.",
+    forbidden: "Not made available by the school.",
+    offline: "Nothing saved yet. Please sign in to load it.",
+    stale: "Not refreshed",
+    asOf: "Updated",
     weekHint: (kw: number, range: string) => `Week ${kw} · ${range}`,
     backToRooms: "Back to rooms",
     backToList: "Back to list",
@@ -137,14 +155,15 @@ function fmtTime(hhmm: number): string {
 
 interface RoomRow {
   entity: MasterEntity;
-  free: boolean;
+  /** null: unbekannt, weil die Pläne der anderen Klassen fehlen. */
+  free: boolean | null;
   lesson?: Lesson;
 }
 
 @Component({
   selector: "search-rooms-view",
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, WeekGrid, DayList],
   template: `
     <div class="sr-page">
       <div class="page-heading">
@@ -168,42 +187,34 @@ interface RoomRow {
         </div>
       </div>
 
+      <ng-content></ng-content>
+
       <!-- ENTITY WEEK PLAN -->
       <ng-container *ngIf="selectedEntity; else tabsContent">
-        <div *ngIf="planLoading" class="card empty-card"><p>{{ text.loading }}</p></div>
-        <div *ngIf="!planLoading && !planGrid.slots.length" class="card empty-card"><p>{{ text.emptyPlan }}</p></div>
-        <div *ngIf="!planLoading && planGrid.slots.length" class="card plan-card">
-          <div class="week-head">
-            <span></span>
-            <div *ngFor="let day of planDays" class="wh" [class.today]="isToday(day)">
-              <small>{{ dayLabel(day) }}</small>
-              <b>{{ day.getDate() }}.{{ day.getMonth() + 1 }}.</b>
-            </div>
-          </div>
-          <div class="week-body" [style.--rows]="planGrid.slots.length">
-            <ng-container *ngFor="let slot of planGrid.slots; let r = index">
-              <span *ngFor="let day of planDays; let d = index" class="empty-slot" [style.grid-row]="r + 1" [style.grid-column]="d + 2" aria-hidden="true"></span>
+        <ng-container *ngTemplateOutlet="loadNote; context: { $implicit: planLive }"></ng-container>
+        <div *ngIf="(!planLive || planLive.value) && !planGrid.slots.length" class="card empty-card"><p>{{ text.emptyPlan }}</p></div>
+        <ng-container *ngIf="planGrid as grid">
+          <week-grid
+            *ngIf="grid.slots.length && fits(grid); else dayByDay"
+            [look]="look"
+            [dark]="dark"
+            [language]="language"
+            [now]="nowDate"
+            [days]="planDays"
+            [grid]="grid"
+            [colors]="colors"
+            [showClass]="selectedEntity.type === 4"
+            (opened)="lessonSelected.emit($event)"
+          />
+          <ng-template #dayByDay>
+            <ng-container *ngFor="let day of planDays; let d = index">
+              <ng-container *ngIf="grid.columns[d]?.length">
+                <h2 class="plan-day">{{ dayLabel(day) }} {{ day.getDate() }}.{{ day.getMonth() + 1 }}.</h2>
+                <day-list detailed [look]="look" [dark]="dark" [language]="language" [now]="nowDate" [lessons]="planDay(d)" [colors]="colors" (opened)="lessonSelected.emit($event)" />
+              </ng-container>
             </ng-container>
-            <span *ngFor="let slot of planGrid.slots; let i = index" class="slot-time" [style.grid-row]="i + 1">{{ fmtTime(slot) }}</span>
-            <ng-container *ngFor="let col of planGrid.columns; let d = index">
-              <button
-                *ngFor="let item of col"
-                type="button"
-                class="tile"
-                [class.cancelled]="item.lesson.code === 'cancelled'"
-                [style]="tintStyle(item.lesson)"
-                [style.grid-row]="item.row + ' / span ' + item.span"
-                [style.grid-column]="d + 2"
-                (click)="lessonSelected.emit(item.lesson)"
-              >
-                <b class="t-sub">{{ item.lesson.subjects[0]?.name || '—' }}</b>
-                <span *ngIf="selectedEntity.type !== 4 && item.lesson.rooms.length">{{ item.lesson.rooms[0].name }}</span>
-                <span *ngIf="selectedEntity.type === 4 && item.lesson.classes?.length">{{ item.lesson.classes![0].name }}</span>
-                <span *ngIf="item.lesson.teachers.length">{{ item.lesson.teachers[0].name }}</span>
-              </button>
-            </ng-container>
-          </div>
-        </div>
+          </ng-template>
+        </ng-container>
       </ng-container>
 
       <!-- TABS CONTENT -->
@@ -267,7 +278,7 @@ interface RoomRow {
             <div class="filter-row">
               <label class="date-label">
                 <span>{{ text.date }}</span>
-                <input type="date" [(ngModel)]="roomDateIso" />
+                <input type="date" [(ngModel)]="roomDateIso" (ngModelChange)="loadDay()" />
               </label>
               <label class="room-search">
                 <span>{{ text.rooms }}</span>
@@ -291,32 +302,33 @@ interface RoomRow {
               </button>
             </div>
             <div class="rooms-summary">
-              <span>{{ text.freeCount(freeRoomCount, allRoomRows.length) }}</span>
-              <small *ngIf="!hasMasterRooms">{{ text.derivedHint }}</small>
+              <span *ngIf="dayLive?.value">{{ text.freeCount(freeRoomCount, allRoomRows.length) }}</span>
+              <small *ngIf="dayLive?.value?.missing as missing">{{ text.missingPlans(missing) }}</small>
+              <small *ngIf="!dayLive || dayLive.failure && !dayLive.value">{{ text.derivedHint }}</small>
             </div>
           </section>
 
-          <p *ngIf="masterLoading" class="card empty-card">{{ text.loading }}</p>
-          <p *ngIf="!masterLoading && !filteredRoomRows.length" class="card empty-card">{{ text.noRooms }}</p>
+          <ng-container *ngTemplateOutlet="loadNote; context: { $implicit: masterLive?.value ? dayLive : masterLive }"></ng-container>
+          <p *ngIf="(!masterLive || masterLive.value) && !filteredRoomRows.length" class="card empty-card">{{ text.noRooms }}</p>
 
-          <div *ngIf="!masterLoading && filteredRoomRows.length" class="room-grid">
+          <div *ngIf="filteredRoomRows.length" class="room-grid">
             <button
               *ngFor="let row of filteredRoomRows"
               type="button"
               class="card room-card"
-              [class.free]="row.free"
-              [class.occupied]="!row.free"
+              [class.free]="row.free === true"
+              [class.occupied]="row.free === false"
               (click)="openEntity(row.entity)"
             >
               <div class="room-head">
-                <div class="room-icon" [class.free]="row.free">
+                <div class="room-icon" [class.free]="row.free === true">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14M3 20h18M6 20V6a2 2 0 0 1 2-2h5v16"/><circle cx="11" cy="12" r="0.8" fill="currentColor"/></svg>
                 </div>
                 <div class="room-title">
                   <strong>{{ row.entity.name }}</strong>
                   <small *ngIf="row.entity.longName">{{ row.entity.longName }}</small>
                 </div>
-                <span class="status-pill" [class.free]="row.free">{{ row.free ? text.free : text.occupied }}</span>
+                <span class="status-pill" [class.free]="row.free === true">{{ row.free === null ? text.unknown : row.free ? text.free : text.occupied }}</span>
               </div>
               <div *ngIf="row.lesson as l" class="room-lesson">
                 <span>{{ l.subjects[0]?.longName || l.subjects[0]?.name || '—' }}</span>
@@ -338,7 +350,8 @@ interface RoomRow {
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
             <input type="search" [(ngModel)]="planQuery" [placeholder]="text.filterPlans" />
           </div>
-          <p *ngIf="!planEntities.length" class="card empty-card" style="margin-top: 14px">{{ text.noEntries }}</p>
+          <ng-container *ngTemplateOutlet="loadNote; context: { $implicit: masterLive }"></ng-container>
+          <p *ngIf="(!masterLive || masterLive.value) && !planEntities.length" class="card empty-card" style="margin-top: 14px">{{ text.noEntries }}</p>
           <section *ngIf="planEntities.length" class="card group-card" style="margin-top: 14px">
             <button *ngFor="let e of planEntities" type="button" class="hit-row" (click)="openEntity(e)">
               <div class="hit-text">
@@ -350,92 +363,89 @@ interface RoomRow {
           </section>
         </ng-container>
       </ng-template>
+      <ng-template #loadNote let-shown>
+        <ng-container *ngIf="shown">
+          <p *ngIf="shown.state === 'firstLoad'" class="muted-hint" role="status">{{ text.loading }}</p>
+          <p *ngIf="shown.state === 'forbidden'" class="muted-hint" role="status">{{ text.forbidden }}</p>
+          <p *ngIf="shown.state === 'failed'" class="muted-hint" role="alert">
+            {{ shown.failure === 'auth' ? text.offline : text.failed }}
+            <button *ngIf="shown.failure !== 'auth'" type="button" class="chip" (click)="shown.retry()">{{ retryLabel }}</button>
+          </p>
+          <p *ngIf="shown.value" class="muted-hint">
+            <ng-container *ngIf="shown.failure">{{ text.stale }} · </ng-container>{{ text.asOf }} {{ shown.at | date: "dd.MM. HH:mm" }}
+            <button *ngIf="shown.failure" type="button" class="chip" (click)="shown.retry()">{{ retryLabel }}</button>
+          </p>
+        </ng-container>
+      </ng-template>
     </div>
   `,
   styles: `
     :host { display: block; color: var(--ink); }
     * { box-sizing: border-box; }
     .sr-page { max-width: 1280px; margin: 0 auto; }
-    .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-    .page-heading h1 { margin: 0; font-size: clamp(26px, 4vw, 32px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 800; }
-    .page-heading p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
-    .back-pill { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 6px 12px 6px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--accent); font-size: 13px; font-weight: 700; cursor: pointer; }
+    .back-pill { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 6px 12px 6px 8px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--panel); color: var(--accent); font-size: 0.8125rem; font-weight: var(--w-strong); cursor: pointer; }
     .week-nav { display: flex; align-items: center; gap: 6px; }
-    .icon-pill { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--ink); cursor: pointer; }
+    .icon-pill { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--panel); color: var(--ink); cursor: pointer; }
     .icon-pill:hover { background: var(--soft); }
 
     .tabs-bar { display: flex; gap: 8px; margin-bottom: 18px; overflow-x: auto; padding-bottom: 2px; }
-    .tabs-bar button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 14px; font-weight: 650; cursor: pointer; white-space: nowrap; }
-    .tabs-bar button b { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--soft); color: var(--ink); font-size: 12px; text-align: center; }
+    .tabs-bar button { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--panel); color: var(--muted); font-size: 0.875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .tabs-bar button b { min-width: 22px; padding: 1px 7px; border-radius: var(--r-control); background: var(--soft); color: var(--ink); font-size: 0.8125rem; text-align: center; }
     .tabs-bar button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-    .tabs-bar button.on b { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: inherit; }
+    .tabs-bar button.on b { background: color-mix(in srgb, var(--on-accent) 8%, transparent); color: inherit; }
 
-    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 20px; }
-    .search-box-wrap { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 0 16px; min-height: 50px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); padding: 20px; }
+    .search-box-wrap { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); padding: 0 16px; min-height: 50px; }
     .search-box-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
     .search-box-wrap svg { color: var(--muted); flex: none; }
-    .search-box-wrap input { flex: 1; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; outline: none; padding: 12px 0; min-width: 0; }
-    .muted-hint { color: var(--muted); font-size: 14px; margin: 14px 4px; }
+    .search-box-wrap input { flex: 1; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 0.9375rem; outline: none; padding: 12px 0; min-width: 0; }
+    .muted-hint { color: var(--muted); font-size: 0.875rem; margin: 14px 4px; }
     .empty-card { text-align: center; color: var(--muted); padding: 32px 20px; margin-top: 14px; }
 
     .hit-groups { display: grid; gap: 14px; margin-top: 14px; }
     .group-card { padding: 14px 16px; }
-    .group-card h2 { margin: 2px 6px 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
-    .hit-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 10px; border: 0; border-radius: 14px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+    .group-card h2 { margin: 2px 6px 8px; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: var(--w-strong); }
+    .hit-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 10px; border: 0; border-radius: var(--r-control); background: transparent; color: inherit; text-align: left; cursor: pointer; }
     .hit-row:hover { background: var(--soft); }
-    .hit-icon { width: 34px; height: 34px; border-radius: 12px; background: var(--soft); color: var(--muted); display: grid; place-items: center; flex: none; }
+    .hit-icon { width: 34px; height: 34px; border-radius: var(--r-control); background: var(--soft); color: var(--muted); display: grid; place-items: center; flex: none; }
     .hit-row:hover .hit-icon { background: var(--accent-soft); color: var(--accent); }
     .hit-row > svg { color: var(--tertiary); flex: none; }
     .hit-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-    .hit-text strong { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .hit-text small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hit-text strong { font-size: 0.9375rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hit-text small { font-size: 0.8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .filter-card { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
     .filter-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
-    .date-label, .room-search { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
-    .date-label input, .room-search input { font: inherit; font-size: 14px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 9px 12px; outline: none; }
+    .date-label, .room-search { display: flex; flex-direction: column; gap: 5px; font-size: 0.8125rem; font-weight: var(--w-strong); color: var(--muted); }
+    .date-label input, .room-search input { font: inherit; font-size: 0.875rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); padding: 9px 12px; outline: none; }
     .date-label input:focus, .room-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
     .room-search { flex: 1; min-width: 180px; }
-    .toggle-chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 650; cursor: pointer; user-select: none; }
+    .toggle-chip { display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--panel); color: var(--muted); font-size: 0.8125rem; font-weight: 600; cursor: pointer; user-select: none; }
     .toggle-chip input { accent-color: var(--accent); margin: 0; }
     .toggle-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
     .period-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+    .chip { padding: 7px 14px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--panel); color: var(--muted); font-size: 0.8125rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-    .rooms-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; }
-    .rooms-summary small { font-weight: 500; color: var(--muted); }
+    .rooms-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); font-size: 0.8125rem; font-weight: var(--w-strong); }
+    .rooms-summary small { font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
 
     .room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; align-items: start; }
     .room-card { display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 16px; cursor: pointer; color: inherit; transition: border-color 0.15s, background 0.15s; }
     .room-card:hover { border-color: var(--accent); }
-    .room-card.free { border-color: color-mix(in srgb, #16a34a 35%, var(--line)); }
+    .room-card.free { border-color: color-mix(in srgb, var(--success) 35%, var(--line)); }
     .room-head { display: flex; align-items: center; gap: 12px; width: 100%; }
-    .room-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: var(--soft); color: var(--muted); flex: none; }
-    .room-icon.free { background: color-mix(in srgb, #16a34a 14%, transparent); color: #16a34a; }
+    .room-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-control); background: var(--soft); color: var(--muted); flex: none; }
+    .room-icon.free { background: color-mix(in srgb, var(--success) 6%, var(--bg)); color: var(--success); }
     .room-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-    .room-title strong { font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .room-title small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .status-pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--soft); color: var(--muted); flex: none; }
-    .status-pill.free { background: color-mix(in srgb, #16a34a 14%, transparent); color: #16a34a; }
-    .room-lesson { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
-    .room-lesson span { font-weight: 650; }
-    .room-lesson small { color: var(--muted); }
+    .room-title strong { font-size: 1rem; font-weight: var(--w-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .room-title small { font-size: 0.8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status-pill { padding: 4px 10px; border-radius: var(--r-control); font-size: 0.8125rem; font-weight: var(--w-strong); background: var(--soft); color: var(--muted); flex: none; }
+    .status-pill.free { background: color-mix(in srgb, var(--success) 6%, var(--bg)); color: var(--success); }
+    .room-lesson { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 0.8125rem; }
+    .room-lesson span { font-weight: 600; }
+    .room-lesson small { font-size: 0.8125rem; color: var(--muted); }
 
-    .plan-card { padding: 16px; overflow-x: auto; }
-    .week-head, .week-body { display: grid; grid-template-columns: 50px repeat(5, minmax(0, 1fr)); column-gap: 6px; min-width: 440px; }
-    .week-head { padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
-    .wh { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-    .wh small { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--tertiary); }
-    .wh b { padding: 4px 9px; border-radius: 999px; font-size: 13px; font-weight: 650; }
-    .wh.today b { background: var(--accent); color: var(--on-accent); }
-    .week-body { grid-template-rows: repeat(var(--rows, 1), minmax(62px, auto)); row-gap: 6px; }
-    .empty-slot { border-radius: 12px; background: color-mix(in srgb, var(--soft) 65%, transparent); pointer-events: none; z-index: 0; }
-    .slot-time { font-size: 12px; color: var(--tertiary); font-variant-numeric: tabular-nums; padding-top: 2px; }
-    .tile { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 0; border-left: 4px solid var(--stripe); border-radius: 12px; background: color-mix(in srgb, var(--stripe) var(--tint, 10%), var(--panel)); color: var(--ink-subject, var(--ink)); text-align: left; cursor: pointer; min-width: 0; }
-    .tile .t-sub { font-size: 14px; font-weight: 800; }
-    .tile span { font-size: 12px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tile.cancelled { border: 2px solid var(--k-cancelled); background: color-mix(in srgb, var(--k-cancelled) 10%, var(--panel)); }
-    .tile.cancelled .t-sub { text-decoration: line-through; }
+    .plan-day { margin: 18px 0 6px; font: var(--w-title) 1.125rem var(--font-title); }
   `,
 })
 export class SearchRoomsView implements OnChanges, OnInit {
@@ -443,7 +453,13 @@ export class SearchRoomsView implements OnChanges, OnInit {
   @Input({ required: true }) sources!: SearchSources;
   @Input({ required: true }) lessons: Lesson[] = [];
   @Input() gateway?: SchoolGateway;
+  /** Gespeichertes zuerst; jeder Plan und jeder Tag hat seinen eigenen Datensatz. */
+  @Input({ required: true }) data!: LiveData;
+  @Input({ required: true }) resources!: SchoolResources;
+  @Input() retryLabel = "";
+  @Input({ required: true }) look!: Look;
   @Input() dark = false;
+  @Input() colors: Record<string, string> = {};
   @Input() nowDate = new Date();
   @Output() readonly hitSelected = new EventEmitter<SearchHit>();
   @Output() readonly lessonSelected = new EventEmitter<Lesson>();
@@ -458,14 +474,8 @@ export class SearchRoomsView implements OnChanges, OnInit {
   planQuery = "";
 
   private readonly cdr = inject(ChangeDetectorRef);
-  master?: MasterData;
-  masterLoading = false;
-  private masterRequested = false;
-
   selectedEntity?: MasterEntity;
   planMonday = mondayOf(new Date());
-  planLessons: Lesson[] = [];
-  planLoading = false;
 
   ngOnInit(): void {
     if (this.tab === "rooms" || this.tab === "plans") void this.loadMaster();
@@ -478,8 +488,27 @@ export class SearchRoomsView implements OnChanges, OnInit {
   get text() {
     return labels[this.language];
   }
-  get hasMasterRooms(): boolean {
-    return (this.master?.rooms.length ?? 0) > 0;
+  get masterLive(): Live<MasterData> | undefined {
+    return this.gateway?.masterData && this.data.live("master");
+  }
+  get master(): MasterData | undefined {
+    return this.masterLive?.value;
+  }
+  /** Alle Stunden der Schule am gewählten Tag. */
+  get dayLive(): Live<DayPlan> | undefined {
+    return this.gateway?.masterData && this.gateway.timetableFor && this.data.live(`day:${this.targetDateStamp}`);
+  }
+  /** Plan der gewählten Lehrkraft, Klasse oder des Raums; undefined heißt: nur aus dem eigenen Plan. */
+  get planLive(): Live<Lesson[]> | undefined {
+    const e = this.selectedEntity;
+    return e && e.id > 0 && this.gateway?.timetableFor
+      ? this.data.live(this.resources.plan(e.type, e.id, stampOf(this.planMonday)).key)
+      : undefined;
+  }
+  get planLessons(): Lesson[] {
+    const e = this.selectedEntity;
+    if (!e) return [];
+    return this.planLive ? (this.planLive.value ?? []) : this.filterLocalLessons(e, stampOf(this.planMonday), stampOf(addDays(this.planMonday, 6)));
   }
   get slots(): TimegridSlot[] {
     if (this.master?.timegrid.length) return this.master.timegrid;
@@ -501,17 +530,15 @@ export class SearchRoomsView implements OnChanges, OnInit {
   }
 
   private async loadMaster(): Promise<void> {
-    if (this.masterRequested || !this.gateway?.masterData) return;
-    this.masterRequested = true;
-    this.masterLoading = true;
-    try {
-      this.master = await this.gateway.masterData();
-    } catch {
-      // Fallback smoothly to timetable-derived entities.
-    } finally {
-      this.masterLoading = false;
-      this.cdr.markForCheck();
-    }
+    if (!this.gateway?.masterData) return;
+    await this.data.show(this.resources.master());
+    this.cdr.markForCheck();
+    if (this.tab === "rooms") await this.loadDay();
+  }
+  async loadDay(): Promise<void> {
+    if (!this.master || !this.dayLive) return;
+    await this.data.show(this.resources.day(this.master, this.targetDateStamp));
+    this.cdr.markForCheck();
   }
 
   get searchHits(): SearchHit[] {
@@ -523,13 +550,13 @@ export class SearchRoomsView implements OnChanges, OnInit {
 
   private derivedEntities(type: 1 | 2 | 3 | 4): MasterEntity[] {
     const seen = new Map<string, MasterEntity>();
-    let seq = 1;
+    let seq = 0; // Negativ: keine Kennung der Schule, also auch keine Anfrage damit.
     for (const l of this.lessons) {
       const list = type === 4 ? l.rooms : type === 2 ? l.teachers : type === 1 ? (l.classes ?? []) : l.subjects;
       for (const item of list) {
         const key = item.name.trim();
         if (!key || seen.has(key)) continue;
-        seen.set(key, { id: seq++, name: key, longName: item.longName && item.longName !== key ? item.longName : undefined, type });
+        seen.set(key, { id: --seq, name: key, longName: item.longName && item.longName !== key ? item.longName : undefined, type });
       }
     }
     return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, this.language));
@@ -550,16 +577,17 @@ export class SearchRoomsView implements OnChanges, OnInit {
   get allRoomRows(): RoomRow[] {
     const date = this.targetDateStamp;
     const at = this.targetClock;
-    const activeLessons = this.lessons.filter(
+    const plan = this.dayLive?.value;
+    const activeLessons = (plan?.lessons ?? this.lessons).filter(
       (l) => l.code !== "cancelled" && l.date === date && l.startTime <= at && at < l.endTime,
     );
     return this.roomsList().map((entity) => {
       const lesson = activeLessons.find((l) => l.rooms.some((r) => r.name === entity.name));
-      return { entity, free: !lesson, lesson };
+      return { entity, free: lesson ? false : plan ? true : null, lesson };
     });
   }
   get freeRoomCount(): number {
-    return this.allRoomRows.filter((r) => r.free).length;
+    return this.allRoomRows.filter((r) => r.free === true).length;
   }
   get filteredRoomRows(): RoomRow[] {
     const q = this.roomQuery.trim().toLowerCase();
@@ -589,7 +617,6 @@ export class SearchRoomsView implements OnChanges, OnInit {
   }
   closePlan(): void {
     this.selectedEntity = undefined;
-    this.planLessons = [];
   }
   async shiftWeek(offset: number): Promise<void> {
     this.planMonday = addDays(this.planMonday, offset * 7);
@@ -601,22 +628,8 @@ export class SearchRoomsView implements OnChanges, OnInit {
   }
   private async loadPlan(): Promise<void> {
     const e = this.selectedEntity;
-    if (!e) return;
-    const start = stampOf(this.planMonday);
-    const end = stampOf(addDays(this.planMonday, 6));
-    this.planLoading = true;
-    try {
-      if (this.gateway?.timetableFor && e.id > 0) {
-        this.planLessons = await this.gateway.timetableFor(e.type, e.id, start, end);
-      } else {
-        this.planLessons = this.filterLocalLessons(e, start, end);
-      }
-    } catch {
-      this.planLessons = this.filterLocalLessons(e, start, end);
-    } finally {
-      this.planLoading = false;
-      this.cdr.markForCheck();
-    }
+    if (e && this.planLive) await this.data.show(this.resources.plan(e.type, e.id, stampOf(this.planMonday)));
+    this.cdr.markForCheck();
   }
   private filterLocalLessons(e: MasterEntity, start: number, end: number): Lesson[] {
     return this.lessons.filter((l) => {
@@ -628,7 +641,9 @@ export class SearchRoomsView implements OnChanges, OnInit {
     });
   }
   get planDays(): Date[] {
-    return Array.from({ length: 5 }, (_, i) => addDays(this.planMonday, i));
+    const saturday = stampOf(addDays(this.planMonday, 5));
+    const last = Math.max(0, ...this.planLessons.map((lesson) => lesson.date));
+    return Array.from({ length: last > saturday ? 7 : last === saturday ? 6 : 5 }, (_, i) => addDays(this.planMonday, i));
   }
   get planGrid() {
     return layoutWeek(
@@ -656,8 +671,8 @@ export class SearchRoomsView implements OnChanges, OnInit {
   fmtTime(hhmm: number): string {
     return fmtTime(hhmm);
   }
-  tintStyle(lesson: Lesson): Record<string, string> {
-    const { stripe, text } = subjectColors(lesson.subjects[0]?.name ?? "", this.dark);
-    return { "--stripe": stripe, "--ink-subject": text };
+  readonly fits = (grid: GridLayout) => weekFits(grid);
+  planDay(index: number): Lesson[] {
+    return this.planGrid.columns[index].map((item) => item.lesson);
   }
 }

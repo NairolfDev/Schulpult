@@ -8,7 +8,11 @@ import android.content.Intent
 import android.widget.RemoteViews
 import dev.nairolf.schulpult.nativepreview.MainActivity
 import dev.nairolf.schulpult.nativepreview.PlatformHooks
+import dev.nairolf.schulpult.nativepreview.Look
 import dev.nairolf.schulpult.nativepreview.R
+import dev.nairolf.schulpult.nativepreview.SpColors
+import dev.nairolf.schulpult.nativepreview.UiPrefs
+import dev.nairolf.schulpult.nativepreview.subjectPair
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -46,9 +50,16 @@ class NowNextWidget : AppWidgetProvider() {
             })
             view.setTextViewText(R.id.nn_next_subject, next?.subject?.ifBlank { context.getString(R.string.widget_name) } ?: "–")
             view.setTextViewText(R.id.nn_next_detail, next?.let(::detail).orEmpty())
-            val at = payload?.optString("at").orEmpty()
-            val updated = runCatching { LocalDateTime.parse(at).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)) }.getOrNull()
-            view.setTextViewText(R.id.nn_updated, if (updated == null) context.getString(R.string.widget_no_data) else context.getString(R.string.widget_updated, updated))
+            val colors = WidgetLook(context)
+            colors.paintLesson(view, R.id.nn_now_area, R.id.nn_now_spine, current?.subject, R.id.nn_now_label, R.id.nn_now_subject, R.id.nn_now_detail)
+            colors.fill(view, R.id.nn_root) { it.canvas }
+            // Nächste Stunde: Farbband im Farbblock, sonst ein Stück Linie oder Heftrücken davor.
+            fun nextFill(c: SpColors) = next?.let { subjectPair(c.look, c.dark, it.subject, UiPrefs.subjectColor(it.subject)) } ?: (c.canvas to c.text1)
+            colors.fill(view, R.id.nn_next_spine) { nextFill(it).first }
+            colors.fill(view, R.id.nn_next_area) { if (it.look == Look.BLOCK) nextFill(it).first else it.canvas }
+            colors.text(view, R.id.nn_next_label, R.id.nn_next_subject, R.id.nn_next_detail) { if (it.look == Look.BLOCK) nextFill(it).second else it.text1 }
+            colors.text(view, R.id.nn_updated) { it.text2 }
+            view.setTextViewText(R.id.nn_updated, updated(payload?.optString("at"), localized(context)))
             val launch = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             view.setOnClickPendingIntent(R.id.nn_root, PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             return view

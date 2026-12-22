@@ -1,8 +1,11 @@
 import { validAbsenceReport } from "../../../libs/ui/src/absence-validation.ts";
 import { MAX_MATERIAL_BYTES } from "../../../libs/ui/src/edu-files.ts";
 import { courseProgress, postAttachment, stripPostUrls } from "../../../libs/ui/src/edu-extras.ts";
+import { allowed, calls, type CallKind, type CallParams } from "../../../libs/ui/src/calls.ts";
+import { attachmentTarget, ATTACHMENT_ID } from "../../../libs/ui/src/untis-extras.ts";
 import { lessonInfoFrom, lessonRange } from "../../../libs/ui/src/lesson-info.ts";
 import { schoolProfileId } from "../../../libs/ui/src/profile-sync.ts";
+import { limiter } from "../../../libs/ui/src/school-cache.ts";
 import { parseSchools } from "../../../libs/ui/src/shell-model.ts";
 import type {
   SchoolHit,
@@ -15,8 +18,10 @@ import type {
   EduFileAdd,
   EduForumPost,
   EduMaterial,
+  EduSite,
   MasterData,
   MasterEntity,
+  MessageDetail,
   PlannerData,
   SchoolGateway,
   SchoolItem,
@@ -27,24 +32,33 @@ import type {
 
 type Fields = Record<string, unknown>;
 type Request = typeof fetch;
-type ErrorKind = "input" | "auth" | "permission" | "network" | "response";
+type ErrorKind = CallKind;
 
 interface Session {
   base: string;
   school: string;
   personId: number;
   personType: number;
+  classId: number;
   cookie: string;
   bearer?: string;
+  /** Laufende Erneuerung, damit gleichzeitige Anfragen nur einen neuen Token holen. */
+  renewal?: Promise<void>;
   profileId: string;
 }
 
 export class SchoolRequestError extends Error {
   readonly kind: ErrorKind;
 
-  constructor(kind: ErrorKind) {
+  /** Fehlercode und Hinweis von Moodle. */
+  readonly code: string;
+  readonly detail: string;
+
+  constructor(kind: ErrorKind, code = "", detail = "") {
     super(kind);
     this.kind = kind;
+    this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -55,6 +69,12 @@ export class BrowserSchoolGateway implements SchoolGateway {
   private session?: Session;
   private eduToken?: string;
   private eduUserId = 0;
+  private eduFunctions: string[] = [];
+  private eduProfile?: string;
+  /** Rohe Kursinhalte dieses Laufs: nur für Dateiadressen, nie gespeichert. */
+  private readonly eduRaw = new Map<number, unknown>();
+  /** Höchstens vier Anfragen gleichzeitig, egal wer sie stellt. */
+  private readonly limit = limiter();
   private eduWriting = false;
   private operations = new AbortController();
   private requestId = 0;
@@ -79,7 +99,8 @@ export class BrowserSchoolGateway implements SchoolGateway {
   }
 
   async connect(login: UntisLogin): Promise<void> {
-    this.clear();
+    this.session = undefined;
+    this.renewOperations();
     const operation = this.operations.signal;
     const base = `/untis/${schoolHost(login.server)}/WebUntis`;
     const school = login.school.trim();
@@ -116,6 +137,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
       school,
       personId: integer(result["personId"]),
       personType: integer(result["personType"]) || 5,
+      classId: integer(result["klasseId"]),
       cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join("; "),
       profileId: await schoolProfileId(
         login.server,
@@ -139,6 +161,8 @@ export class BrowserSchoolGateway implements SchoolGateway {
     }
     if (operation.aborted) throw new SchoolRequestError("auth");
     this.session = { ...session, bearer };
+    // Neu angemeldet mit demselben Profil: Eduvidual bleibt verbunden, sonst nie.
+    if (this.eduProfile !== session.profileId) this.clearEdu();
   }
 
   async disconnect(): Promise<void> {
@@ -157,6 +181,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
     const session = this.active();
     const dates = { startDate: start, endDate: end };
     const unavailable: NonNullable<SchoolSummary["unavailable"]> = [];
+    const failed: NonNullable<SchoolSummary["failed"]> = [];
     const optional = async (
       module: "exams" | "homeworks",
       request: Promise<unknown>,
@@ -164,12 +189,9 @@ export class BrowserSchoolGateway implements SchoolGateway {
       try {
         return await request;
       } catch (error) {
-        if (
-          !(error instanceof SchoolRequestError) ||
-          error.kind !== "permission"
-        )
-          throw error;
-        unavailable.push(module);
+        // Eine abgelaufene Sitzung betrifft alles; jeder andere Fehler nur diesen Teil, nie den Stundenplan.
+        if (!(error instanceof SchoolRequestError) || error.kind === "auth") throw error;
+        (error.kind === "permission" ? unavailable : failed).push(module);
         return [];
       }
     };
@@ -205,6 +227,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
       exams: exams(summary[1]),
       homeworks: homeworks(summary[2]),
       unavailable,
+      ...(failed.length && { failed }),
     };
   }
 
@@ -361,17 +384,20 @@ export class BrowserSchoolGateway implements SchoolGateway {
   async messages(): Promise<SchoolItem[]> {
     const session = this.active();
     const result = await this.rest(session, "rest/view/v1/messages");
-    return records(result, "incomingMessages", "messages", "items", "rows").map(
-      (item) => ({
-        id: integer(item["id"]),
-        title: string(item["subject"]),
-        date: string(item["sentDateTime"]),
-        description: string(
-          item["content"] ?? item["body"] ?? item["contentPreview"],
-        ),
-        ...readFlag(item["isMessageRead"] ?? item["isRead"]),
-      }),
-    );
+    return messageItems(result);
+  }
+
+  /** Voller Text; der Server markiert die Nachricht dabei als gelesen. */
+  async messageDetail(id: number): Promise<MessageDetail> {
+    if (!Number.isSafeInteger(id) || id <= 0) throw new SchoolRequestError("input");
+    const item = record(await this.rest(this.active(), `rest/view/v1/messages/${id}`));
+    return {
+      text: string(item["content"] ?? item["body"]),
+      sender: senderName(item["sender"]),
+      attachments: records(item["attachments"] ?? item["storageAttachments"])
+        .map((file) => string(file["name"] ?? file["fileName"] ?? file["displayName"]))
+        .filter(Boolean),
+    };
   }
 
   async news(date: number): Promise<SchoolItem[]> {
@@ -398,7 +424,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
     username: string,
     password: string,
   ): Promise<SchoolItem[]> {
-    this.eduToken = undefined;
+    this.clearEdu();
     const operation = this.operations.signal;
     const tokenBody = new URLSearchParams({
       username: username.trim(),
@@ -413,7 +439,17 @@ export class BrowserSchoolGateway implements SchoolGateway {
     );
     const token = string(record(await this.json(login))["token"]);
     if (!token) throw new SchoolRequestError("auth");
+    return (await this.openEdu(token, operation)).courses;
+  }
 
+  /** Der Zugang gilt nur für diese Sitzung und wird nirgends gespeichert. */
+  async connectEduvidualToken(token: string): Promise<{ username: string; courses: SchoolItem[] }> {
+    this.clearEdu();
+    if (!/^\w+$/.test(token)) throw new SchoolRequestError("input");
+    return this.openEdu(token, this.operations.signal);
+  }
+
+  private async openEdu(token: string, operation: AbortSignal): Promise<{ username: string; courses: SchoolItem[] }> {
     const info = await this.moodle(
       token,
       "core_webservice_get_site_info",
@@ -461,8 +497,87 @@ export class BrowserSchoolGateway implements SchoolGateway {
     }
     if (operation.aborted) throw new SchoolRequestError("auth");
     this.eduUserId = integer(record(info)["userid"]);
+    this.eduFunctions = records(functions).map((item) => string(item["name"]));
     this.eduToken = token;
-    return [...courses.values()];
+    this.eduProfile = this.session?.profileId;
+    return { username: string(record(info)["username"]), courses: [...courses.values()] };
+  }
+
+  async eduSite(): Promise<EduSite> {
+    if (!this.eduToken) throw new SchoolRequestError("auth");
+    return { userId: this.eduUserId, functions: this.eduFunctions };
+  }
+
+  async eduRead(fn: string, params: CallParams): Promise<unknown> {
+    if (!calls.eduRead.includes(fn)) throw new SchoolRequestError("input");
+    const result = await this.eduCall(fn, params);
+    if (fn === "core_course_get_contents" && Array.isArray(result)) this.eduRaw.set(Number(params["courseid"]), result);
+    return result;
+  }
+
+  async eduSend(fn: string, params: CallParams): Promise<unknown> {
+    if (!calls.eduWrite.includes(fn)) throw new SchoolRequestError("input");
+    return lostAnswer(this.eduCall(fn, params));
+  }
+
+  private async eduCall(fn: string, params: CallParams): Promise<unknown> {
+    if (!this.eduToken) throw new SchoolRequestError("auth");
+    try {
+      return await this.moodle(this.eduToken, fn, params, this.operations.signal);
+    } catch (error) {
+      if (!(error instanceof SchoolRequestError) || error.kind !== "response" || !error.code || ["json", "http"].includes(error.code)) throw error;
+      throw new SchoolRequestError(calls.eduDenied.includes(error.code) ? "permission" : "moodle", error.code, error.detail);
+    }
+  }
+
+  async eduImage(url: string): Promise<Uint8Array> {
+    if (!this.eduToken) throw new SchoolRequestError("auth");
+    const response = await this.send(tokenFileUrl(url, this.eduToken), { method: "GET" });
+    if (/json|html/i.test(response.headers.get("content-type") ?? "") || Number(response.headers.get("content-length")) > MAX_FILE_BYTES)
+      throw new SchoolRequestError("response");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > MAX_FILE_BYTES) throw new SchoolRequestError("response");
+    return bytes;
+  }
+
+  async untisSelf(): Promise<{ personId: number; classId: number }> {
+    const { personId, classId } = this.active();
+    return { personId, classId };
+  }
+
+  /** HTML statt JSON heißt: Die Schule bietet diesen Bereich nicht an. */
+  async untisRead(path: string, query: CallParams = {}): Promise<unknown> {
+    if (!allowed(calls.untisRead, path)) throw new SchoolRequestError("input");
+    try {
+      return await this.rest(this.active(), path, query);
+    } catch (error) {
+      throw error instanceof SchoolRequestError && error.code === "json" ? new SchoolRequestError("permission") : error;
+    }
+  }
+
+  async untisSend(path: string, body: unknown, files?: EduFileAdd[]): Promise<unknown> {
+    if (!allowed(calls.untisWrite, path)) throw new SchoolRequestError("input");
+    const session = this.active();
+    let options: RequestInit = { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) };
+    if (files) {
+      const form = new FormData();
+      form.append("request", new Blob([JSON.stringify(body)], { type: "application/json" }));
+      for (const file of files) form.append("attachments", new Blob([Uint8Array.from(file.bytes)]), file.name);
+      options = { body: form };
+    }
+    const response = await lostAnswer(this.restResponse(session, path, {}, { ...options, method: "POST" }));
+    return response.json().catch(() => null);
+  }
+
+  async untisAttachment(id: string): Promise<Uint8Array> {
+    if (!ATTACHMENT_ID.test(id)) throw new SchoolRequestError("input");
+    const target = attachmentTarget(await this.rest(this.active(), `rest/view/v1/messages/${id}/attachmentstorageurl`));
+    if (!target) throw new SchoolRequestError("permission");
+    // Fremder Speicherdienst: `send` hängt nie Cookie oder Token an.
+    const response = await this.send(target.url, { headers: target.headers });
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > MAX_MATERIAL_BYTES) throw new SchoolRequestError("response");
+    return bytes;
   }
 
   async eduSessionEnded(): Promise<void> {
@@ -470,24 +585,22 @@ export class BrowserSchoolGateway implements SchoolGateway {
   }
 
   async disconnectEduvidual(): Promise<void> {
-    this.eduToken = undefined;
-    this.eduUserId = 0;
+    this.clearEdu();
   }
 
   async courseContents(id: number): Promise<CourseSection[]> {
-    if (!this.eduToken) throw new SchoolRequestError("auth");
-    if (!Number.isSafeInteger(id) || id <= 0)
-      throw new SchoolRequestError("input");
-    const data = await this.moodle(
-      this.eduToken,
-      "core_course_get_contents",
-      { courseid: id },
-      this.operations.signal,
-    );
-    if (!Array.isArray(data)) throw new SchoolRequestError("response");
-    return data.map((raw) => {
-      const section = record(raw);
-      return {
+    return (await this.eduCourse(id)).sections;
+  }
+
+  async eduCourseFiles(courseId: number): Promise<EduMaterial[]> {
+    return (await this.eduCourse(courseId)).files;
+  }
+
+  /** Abschnitte und Dateien aus einem einzigen Aufruf. */
+  async eduCourse(id: number): Promise<{ sections: CourseSection[]; files: EduMaterial[]; raw: unknown }> {
+    const data = await this.rawCourseContents(id);
+    return {
+      sections: records(data).map((section) => ({
         id: integer(section["id"]),
         title: string(section["name"]),
         description: string(section["summary"]),
@@ -497,18 +610,18 @@ export class BrowserSchoolGateway implements SchoolGateway {
           description: string(module["description"]),
           type: string(module["modname"]),
         })),
-      };
-    });
-  }
-
-  async eduCourseFiles(courseId: number): Promise<EduMaterial[]> {
-    return courseFileList(await this.rawCourseContents(courseId));
+      })),
+      files: courseFileList(data),
+      raw: data,
+    };
   }
 
   async eduFile(courseId: number, moduleId: number, index: number): Promise<Uint8Array> {
     const token = this.eduToken;
     if (!token) throw new SchoolRequestError("auth");
-    const file = courseFileUrl(await this.rawCourseContents(courseId), moduleId, index);
+    const file =
+      courseFileUrl(this.eduRaw.get(courseId), moduleId, index) ??
+      courseFileUrl(await this.rawCourseContents(courseId), moduleId, index);
     if (!file || file.size > MAX_MATERIAL_BYTES) throw new SchoolRequestError("input");
     const response = await this.send(tokenFileUrl(file.url, token), { method: "GET" }, this.operations.signal);
     const bytes = new Uint8Array(await response.arrayBuffer());
@@ -523,6 +636,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
     if (!Number.isSafeInteger(id) || id <= 0) throw new SchoolRequestError("input");
     const data = await this.moodle(this.eduToken, "core_course_get_contents", { courseid: id }, this.operations.signal);
     if (!Array.isArray(data)) throw new SchoolRequestError("response");
+    this.eduRaw.set(id, data);
     return data;
   }
 
@@ -961,11 +1075,21 @@ export class BrowserSchoolGateway implements SchoolGateway {
   }
 
   private clear(): void {
-    this.eduToken = undefined;
+    this.clearEdu();
+    this.renewOperations();
+    this.session = undefined;
+  }
+
+  private clearEdu(): void {
+    this.eduToken = this.eduProfile = undefined;
     this.eduUserId = 0;
+    this.eduFunctions = [];
+    this.eduRaw.clear();
+  }
+
+  private renewOperations(): void {
     this.operations.abort();
     this.operations = new AbortController();
-    this.session = undefined;
   }
 
   private active(): Session {
@@ -1018,19 +1142,46 @@ export class BrowserSchoolGateway implements SchoolGateway {
     return this.rpcResult(response);
   }
 
-  private async rest(
-    session: Session,
-    path: string,
-    query: Record<string, string | number> = {},
-  ): Promise<unknown> {
+  private async rest(session: Session, path: string, query: CallParams = {}): Promise<unknown> {
+    return this.json(await this.restResponse(session, path, query));
+  }
+
+  private async restResponse(session: Session, path: string, query: CallParams, options: RequestInit = {}): Promise<Response> {
     const params = new URLSearchParams(
       Object.entries(query).map(([key, value]) => [key, String(value)]),
     );
     const url = `${session.base}/api/${path}${params.size ? `?${params}` : ""}`;
-    const response = await this.send(url, {
-      headers: this.sessionHeaders(session),
-    });
-    return this.json(response);
+    const load = () => this.send(url, { ...options, headers: { ...this.sessionHeaders(session), ...(options.headers as Record<string, string>) } });
+    const used = session.bearer;
+    let response: Response;
+    try {
+      response = await load();
+    } catch (error) {
+      if (!isAuth(error) || this.session !== session) throw error;
+      await this.renewBearer(session, used);
+      response = await load().catch((again) => {
+        // Mit frischem Token abgelehnt: dieser Bereich ist gesperrt, die Sitzung lebt.
+        throw isAuth(again) && this.session === session ? new SchoolRequestError("permission") : again;
+      });
+    }
+    return response;
+  }
+
+  /** Der Token läuft nach einigen Minuten ab, das Cookie lebt länger: einmal für alle wartenden Anfragen erneuern. */
+  private renewBearer(session: Session, used: string | undefined): Promise<void> {
+    if (session.bearer !== used) return Promise.resolve();
+    return (session.renewal ??= (async () => {
+      const token = await this.send(`${session.base}/api/token/new`, { headers: { "X-Untis-Cookie": session.cookie } })
+        .then((response) => response.text())
+        .then(readToken)
+        .catch((error) => {
+          if (isAuth(error) || (error as SchoolRequestError).kind === "permission") return undefined;
+          throw error;
+        });
+      // Ohne Token entscheidet JSON-RPC, ob die Sitzung noch gilt.
+      if (token) session.bearer = token;
+      else await this.rpc(session, "getCurrentSchoolyear", {});
+    })().finally(() => (session.renewal = undefined)));
   }
 
   private async moodle(
@@ -1056,6 +1207,8 @@ export class BrowserSchoolGateway implements SchoolGateway {
     if (error || record(result)["exception"])
       throw new SchoolRequestError(
         error === "invalidtoken" ? "auth" : "response",
+        string(error) || "exception",
+        string(record(result)["message"]),
       );
     return result;
   }
@@ -1064,7 +1217,7 @@ export class BrowserSchoolGateway implements SchoolGateway {
     try {
       return await response.json();
     } catch {
-      throw new SchoolRequestError("response");
+      throw new SchoolRequestError("response", "json");
     }
   }
 
@@ -1078,15 +1231,17 @@ export class BrowserSchoolGateway implements SchoolGateway {
     try {
       const headers = new Headers(options.headers);
       headers.set("Accept", "application/json");
-      response = await this.request(url, {
-        ...options,
-        headers,
-        cache: "no-store",
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(27_000)]),
-      });
+      response = await this.limit(() =>
+        this.request(url, {
+          ...options,
+          headers,
+          cache: "no-store",
+          credentials: "omit",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          signal: AbortSignal.any([signal, AbortSignal.timeout(27_000)]),
+        }),
+      );
     } catch {
       throw new SchoolRequestError(signal.aborted ? "auth" : "network");
     }
@@ -1100,9 +1255,42 @@ export class BrowserSchoolGateway implements SchoolGateway {
     if (!response.ok)
       throw new SchoolRequestError(
         response.status >= 500 ? "network" : "response",
+        "http",
       );
     return response;
   }
+}
+
+/** Schreiben ohne klare Antwort: Es kann angekommen sein, deshalb nie still wiederholen. */
+const lostAnswer = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((error) => {
+    const lost = !(error instanceof SchoolRequestError) || error.kind === "network" || (error.kind === "response" && error.code !== "http");
+    throw lost ? new SchoolRequestError("uncertain") : error.kind === "response" ? new SchoolRequestError("moodle", error.code) : error;
+  });
+const isAuth = (error: unknown): boolean => error instanceof SchoolRequestError && error.kind === "auth";
+
+const senderName = (value: unknown): string => {
+  const sender = record(value);
+  return string(typeof value === "string" ? value : (sender["displayName"] ?? sender["name"])).trim();
+};
+/** Posteingang samt der Nachrichten, die eine Lesebestätigung verlangen; diese stehen in einem eigenen Feld. */
+export function messageItems(result: unknown): SchoolItem[] {
+  const confirm = records(record(record(result)["data"] ?? result)["readConfirmationMessages"]);
+  const all = new Map<number, SchoolItem>();
+  for (const item of [...records(result, "incomingMessages", "messages", "items", "rows"), ...confirm]) {
+    const id = integer(item["id"]), sender = senderName(item["sender"]);
+    if (all.has(id)) continue;
+    all.set(id, {
+      id,
+      title: string(item["subject"]),
+      date: string(item["sentDateTime"]),
+      description: string(item["content"] ?? item["body"] ?? item["contentPreview"]),
+      ...(sender && { sender }),
+      ...readFlag(item["isMessageRead"] ?? item["isRead"]),
+    });
+  }
+  const items = [...all.values()];
+  return confirm.length ? items.sort((a, b) => String(b.date).localeCompare(String(a.date))) : items;
 }
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -1373,7 +1561,8 @@ export function masterEntities(value: unknown, type: 1 | 2 | 3 | 4): MasterEntit
       const name = string(item["name"] ?? item["longName"] ?? item["longname"]).trim();
       if (!id || !name) return [];
       const longName = string(item["longName"] ?? item["longname"]).trim();
-      return [{ id, name, type, ...(longName && longName !== name ? { longName } : {}) }];
+      const color = /^#?([0-9a-f]{6})$/i.exec(string(item["backColor"]).trim())?.[1] ?? "";
+      return [{ id, name, type, ...(longName && longName !== name ? { longName } : {}), ...(type === 3 ? { color } : {}) }];
     })
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }

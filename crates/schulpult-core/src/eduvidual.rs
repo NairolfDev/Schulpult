@@ -19,6 +19,8 @@ pub enum ErrorKind {
 pub struct Error {
     pub kind: ErrorKind,
     pub code: Option<String>,
+    /// Hinweis von Moodle in der Sprache des Kontos, nur zum Anzeigen.
+    pub detail: Option<String>,
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -27,7 +29,11 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 fn err(kind: ErrorKind) -> Error {
-    Error { kind, code: None }
+    Error {
+        kind,
+        code: None,
+        detail: None,
+    }
 }
 fn moodle_error(v: &Value) -> Error {
     let code: String = v
@@ -63,6 +69,10 @@ fn moodle_error(v: &Value) -> Error {
     Error {
         kind,
         code: Some(code),
+        detail: v
+            .get("message")
+            .and_then(Value::as_str)
+            .map(|s| s.chars().take(500).collect()),
     }
 }
 fn session_error(e: &Error) -> bool {
@@ -361,6 +371,11 @@ impl EduvidualClient {
             }
         }
         Ok(value)
+    }
+    /// Ein einzelner Moodle-Aufruf; welche erlaubt sind, entscheidet der Aufrufer. Nur eine
+    /// abgelehnte Sitzung wird einmal erneuert, nie ein Schreibaufruf mit unklarer Antwort wiederholt.
+    pub async fn function(&self, name: &str, params: Value) -> Result<Value, Error> {
+        self.call(name, params, false).await
     }
     pub async fn site_info(&self) -> Result<Value, Error> {
         let v = self
@@ -729,6 +744,24 @@ impl EduvidualClient {
 fn delete_draft_params(item: i64, name: &str) -> Value {
     json!({"draftitemid": item, "files": [{"filepath": "/", "filename": name}]})
 }
+/// Adresse für den Browser: nur http(s), ohne Zugangsdaten und ohne Token.
+pub fn browser_url(input: &str) -> Option<String> {
+    let url = Url::parse(input).ok()?;
+    let safe = matches!(url.scheme(), "https" | "http")
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && !url
+            .query_pairs()
+            .any(|(k, _)| k.to_ascii_lowercase().contains("token"));
+    let text = String::from(url);
+    (safe
+        && text.len() < 2000
+        && text
+            .chars()
+            .all(|c| c.is_ascii_graphic() && !"\"'<>`\\^|".contains(c)))
+    .then_some(text)
+}
 /// Flatten Moodle's nested form parameters using PHP bracket notation.
 pub fn flatten(value: &Value, prefix: &str, out: &mut BTreeMap<String, String>) {
     match value {
@@ -936,6 +969,44 @@ mod tests {
         let f = m.forms.lock().unwrap();
         assert_eq!(f.len(), 2);
         assert_eq!(f[1]["offset"], "1");
+    }
+    #[test]
+    fn browser_urls_are_plain_web_links() {
+        assert!(browser_url("https://www.eduvidual.at/mod/quiz/view.php?id=3&page=1").is_some());
+        for bad in [
+            "file:///c:/windows",
+            "javascript:alert(1)",
+            "moodlemobile://token=abc",
+            "https://user:pass@www.eduvidual.at/",
+            "https://www.eduvidual.at/pluginfile.php/1?token=abc",
+            "https://www.eduvidual.at/pluginfile.php/1?wsToken=abc",
+            "https://a.example/?a=^b",
+            "C:\\Windows\\System32\\calc.exe",
+        ] {
+            assert!(browser_url(bad).is_none(), "{bad}");
+        }
+    }
+    #[tokio::test]
+    async fn function_keeps_code_and_message_and_sends_a_write_once() {
+        let m = mock(vec![
+            json!({"exception":"x","errorcode":"noreview","message":"Erst später"}),
+            json!({"status":true,"warnings":[]}),
+        ]);
+        let c = EduvidualClient::with_transport("https://school.example", m.clone()).unwrap();
+        c.restore("dummy".into(), None).await;
+        let e = c.function("mod_quiz_get_attempt_review", json!({"attemptid":3}));
+        let e = e.await.unwrap_err();
+        assert_eq!(e.code.as_deref(), Some("noreview"));
+        assert_eq!(e.detail.as_deref(), Some("Erst später"));
+        c.function(
+            "mod_quiz_save_attempt",
+            json!({"attemptid":3,"data[0][name]":"q1:1_answer","data[0][value]":"ä&b"}),
+        )
+        .await
+        .unwrap();
+        let f = m.forms.lock().unwrap();
+        assert_eq!(f.len(), 2);
+        assert_eq!(f[1]["data[0][value]"], "ä&b");
     }
     #[tokio::test]
     async fn renew_only_invalid_token() {

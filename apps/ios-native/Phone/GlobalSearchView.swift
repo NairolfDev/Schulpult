@@ -3,35 +3,23 @@ import SwiftUI
 /// Globale Suche über lokal vorhandene Daten (Aufgaben, Prüfungen, Hausaufgaben, Kurse, Fächer, Notizen, Noten, Nachrichten, Materialien).
 struct GlobalSearchView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     let server: String
     let school: String
     let username: String
     let language: String
-    let exams: [UntisModuleItem]
-    let homeworks: [UntisModuleItem]
-    let courses: [SchoolCourse]
     let lessons: [SchoolLesson]
-    let scope: EduvidualCache.Scope?
-    let client: SchoolClient
-    let keepOffline: Bool
+    @Environment(SchoolData.self) private var data
     /// Ziel (`AppDest(tag:)`): 0 Plan, 1 Kurse, 3 Planer, 6 Aufgaben, 7 Noten, 11 Nachrichten.
     let open: (Int) -> Void
     @State private var query = ""
     @State private var planner = PlannerData()
     @State private var book = GradeBook()
     @State private var messages: [MoodleNotification] = []
-    @State private var untisMessages: [UntisMessage] = []
     @State private var materials: [SearchMaterial] = []
-    private var dark: Bool { colorScheme == .dark }
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
-    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
-    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     private var sources: SearchSources {
-        SearchSources(todos: planner.todos, exams: exams, homeworks: homeworks, courses: courses, lessons: lessons, notes: planner.notes, grades: book.entries,
-                      messages: messages, materials: materials, untisMessages: untisMessages)
+        SearchSources(todos: planner.todos, exams: data.exams.value ?? [], homeworks: data.homework.value ?? [], courses: data.courses.value ?? [], lessons: lessons, notes: planner.notes, grades: book.entries,
+                      messages: messages, materials: materials, untisMessages: data.messages.value ?? [])
     }
     private func tab(_ kind: SearchKind) -> Int {
         switch kind {
@@ -62,22 +50,22 @@ struct GlobalSearchView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         HStack(spacing: 12) {
-                            IconTile(symbol: "magnifyingglass", color: accent)
+                            IconTile(symbol: "magnifyingglass", color: Theme.accent)
                             Text(tr("Suche in Aufgaben, Prüfungen, Hausaufgaben, Kursen, Fächern, Notizen, Noten, Nachrichten und Materialien.",
                                     "Search tasks, exams, homework, courses, subjects, notes, grades, messages and materials."))
-                                .font(.subheadline).foregroundStyle(Theme.textSecondary)
+                                .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary)
                         }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
                     } else if groups.isEmpty {
                         VStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(Theme.textTertiary)
-                            Text(tr("Keine Treffer.", "No results.")).font(.headline).foregroundStyle(Theme.textPrimary)
+                            Image(systemName: "magnifyingglass").font(Theme.font(.largeTitle)).foregroundStyle(Theme.textSecondary)
+                            Text(tr("Keine Treffer.", "No results.")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                         }.frame(maxWidth: .infinity).padding(.vertical, 28).schulpultCard()
                     }
                     ForEach(Array(groups.enumerated()), id: \.element.0) { groupIndex, group in
                         let kind = group.0
                         let hits = group.1
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(kind.title(language)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
+                            Text(kind.title(language)).font(Theme.font(.subheadline, .bold)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
                             VStack(spacing: 0) {
                                 ForEach(Array(hits.enumerated()), id: \.element.id) { index, hit in
                                     let isTopHit = groupIndex == 0 && index == 0
@@ -85,53 +73,53 @@ struct GlobalSearchView: View {
                                         HStack(spacing: 12) {
                                             Image(systemName: symbol(kind))
                                                 .font(.system(size: 18, weight: .medium))
-                                                .foregroundStyle(isTopHit ? accent : Theme.textSecondary)
+                                                .foregroundStyle(isTopHit ? Theme.accent : Theme.textSecondary)
                                                 .frame(width: 28)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(hit.title)
-                                                    .font(.subheadline.weight(isTopHit ? .semibold : .medium))
-                                                    .foregroundStyle(isTopHit ? accent : Theme.textPrimary)
+                                                    .font(Theme.font(.subheadline, isTopHit ? .semibold : .medium))
+                                                    .foregroundStyle(isTopHit ? Theme.accent : Theme.textPrimary)
                                                     .lineLimit(1)
                                                 if !hit.subtitle.isEmpty {
-                                                    Text(hit.subtitle).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                                                    Text(hit.subtitle).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                                                 }
                                             }
                                             Spacer()
-                                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                                            Image(systemName: "chevron.right").font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.textSecondary)
                                         }
                                         .padding(.horizontal, 14).padding(.vertical, 12)
-                                        .background(isTopHit ? accent.opacity(dark ? 0.16 : 0.10) : Color.clear)
+                                        .background(isTopHit ? Theme.nested : Color.clear)
                                         .contentShape(Rectangle())
                                     }.buttonStyle(.plain)
-                                    if index < hits.count - 1 { Divider().overlay(border).padding(.leading, 54) }
+                                    if index < hits.count - 1 { Divider().overlay(Theme.border).padding(.leading, 54) }
                                 }
                             }
-                            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(surface))
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(border, lineWidth: 1))
+                            .background(Theme.card.fill(Theme.surface))
+                            .clipShape(Theme.card)
+                            .overlay(Theme.card.strokeBorder(Theme.border, lineWidth: 1))
                         }
                     }
                 }
-                .padding(Theme.pagePadding)
+                .padding(Theme.pageInsets)
             }
-            .canvasBackground()
+            .canvasBackground(margin: true)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("Suchen", "Search"))
             .navigationTitle(tr("Suche", "Search"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Schließen", "Close")) { dismiss() } } }
             .task {
                 planner = (try? PlannerStore().load(server: server, school: school, username: username)) ?? PlannerData()
                 book = (try? GradeBookStore().load(server: server, school: school, username: username)) ?? GradeBook()
-                messages = scope?.load([MoodleNotification].self, resource: "notifications")?.value ?? []
-                materials = courses.flatMap { course in
-                    (scope?.load([SchoolCourseSection].self, resource: "contents-\(course.id)")?.value ?? []).flatMap { section in
-                        section.activities.flatMap { activity in
-                            (activity.files ?? []).map { SearchMaterial(course: course.title, activity: activity.name, file: $0) }
+                // Nur Gespeichertes: gesucht wird sofort und ohne Netz, das Vorausladen hält die Kursinhalte aktuell.
+                messages = await data.notifications(.saved).value ?? []
+                var files: [SearchMaterial] = []
+                for course in data.courses.value ?? [] {
+                    for section in await data.courseContents(course.id, .saved).value ?? [] {
+                        for activity in section.activities {
+                            files += (activity.files ?? []).map { SearchMaterial(course: course.title, activity: activity.name, file: $0) }
                         }
                     }
                 }
-                if keepOffline, let snapshot = TimetableCache().loadMessages(server: server, school: school, username: username) { untisMessages = snapshot.messages }
-                // Nur die Liste des Posteingangs: das Öffnen einer Nachricht würde sie auf dem Server als gelesen markieren.
-                if let fresh = try? await client.untisMessages() { untisMessages = UntisMessages.merge(fresh: fresh, previous: untisMessages) }
+                materials = files
             }
         }
     }

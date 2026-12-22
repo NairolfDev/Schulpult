@@ -5,8 +5,10 @@ use std::{
     collections::BTreeMap,
     future::Future,
     pin::Pin,
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use tokio::sync::Mutex;
 use url::Url;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +39,11 @@ pub struct Request {
     pub url: String,
     pub headers: BTreeMap<String, String>,
     pub body: Option<Value>,
+    /// Gesetzt: `body` geht als Teil `request`, jede Datei als `attachments` (multipart).
+    pub files: Option<Files>,
 }
+/// Name und Inhalt.
+pub type Files = Vec<(String, Vec<u8>)>;
 pub trait Transport: Send + Sync {
     fn send<'a>(
         &'a self,
@@ -71,7 +77,20 @@ impl Transport for HttpTransport {
             for (k, v) in request.headers {
                 r = r.header(k, v);
             }
-            if let Some(b) = request.body {
+            if let Some(files) = request.files {
+                let part = |bytes: Vec<u8>| reqwest::multipart::Part::bytes(bytes);
+                let json = request.body.unwrap_or_default().to_string();
+                let mut form = reqwest::multipart::Form::new().part(
+                    "request",
+                    part(json.into_bytes())
+                        .mime_str("application/json")
+                        .map_err(|_| Error::InvalidResponse)?,
+                );
+                for (name, bytes) in files {
+                    form = form.part("attachments", part(bytes).file_name(name));
+                }
+                r = r.multipart(form).timeout(Duration::from_secs(300));
+            } else if let Some(b) = request.body {
                 r = r.json(&b);
             }
             let r = r.send().await.map_err(|_| Error::Network)?;
@@ -91,7 +110,7 @@ impl Transport for HttpTransport {
         })
     }
 }
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Session {
     pub person_id: i64,
     pub person_type: i64,
@@ -104,6 +123,15 @@ enum Credentials {
     Password(String),
     Secret(String),
 }
+/// Anmeldestand, den sich alle Kopien eines Clients teilen.
+#[derive(Default)]
+struct Login {
+    session: Option<Session>,
+    /// Abgelehnt oder abgemeldet: keine weitere Anmeldung mit denselben Daten versuchen.
+    ended: bool,
+}
+/// Kopien dürfen gleichzeitig laden; läuft die Sitzung ab, meldet sich nur eine neu an.
+#[derive(Clone)]
 pub struct WebUntisClient<T: Transport = HttpTransport> {
     transport: T,
     base: Url,
@@ -112,6 +140,7 @@ pub struct WebUntisClient<T: Transport = HttpTransport> {
     credentials: Option<Credentials>,
     pub session: Option<Session>,
     counter: u64,
+    login: Arc<Mutex<Login>>,
 }
 impl WebUntisClient<HttpTransport> {
     pub fn new(server: &str, school: &str) -> Result<Self, Error> {
@@ -142,6 +171,7 @@ impl<T: Transport> WebUntisClient<T> {
             credentials: None,
             session: None,
             counter: 0,
+            login: Arc::default(),
         })
     }
     fn url(&self, path: &str, query: &[(&str, String)]) -> Result<String, Error> {
@@ -182,12 +212,25 @@ impl<T: Transport> WebUntisClient<T> {
         body: Option<Value>,
         rest: bool,
     ) -> Result<Response, Error> {
+        self.request_with(method, path, query, body, None, rest)
+            .await
+    }
+    async fn request_with(
+        &self,
+        method: &'static str,
+        path: &str,
+        query: &[(&str, String)],
+        body: Option<Value>,
+        files: Option<Files>,
+        rest: bool,
+    ) -> Result<Response, Error> {
         self.transport
             .send(Request {
                 method,
                 url: self.url(path, query)?,
                 headers: self.headers(rest),
                 body,
+                files,
             })
             .await
     }
@@ -218,13 +261,49 @@ impl<T: Transport> WebUntisClient<T> {
     ) -> Result<Session, Error> {
         self.username = username.trim().into();
         self.credentials = Some(Credentials::Password(password.into()));
-        self.authenticate().await
+        self.first_login().await
     }
     pub async fn login_secret(&mut self, username: &str, secret: &str) -> Result<Session, Error> {
         decode_base32(secret)?;
         self.username = username.trim().into();
         self.credentials = Some(Credentials::Secret(secret.trim().into()));
-        self.authenticate().await
+        self.first_login().await
+    }
+    async fn first_login(&mut self) -> Result<Session, Error> {
+        let session = self.authenticate().await?;
+        self.login = Arc::new(Mutex::new(Login {
+            session: Some(session.clone()),
+            ended: false,
+        }));
+        Ok(session)
+    }
+    /// Diese Kopie mit der neuesten Sitzung; wartet auf eine laufende Anmeldung.
+    pub async fn latest(mut self) -> Self {
+        let session = self.login.lock().await.session.clone();
+        self.session = session;
+        self
+    }
+    /// Nach „nicht angemeldet“: Die erste Kopie meldet sich neu an, alle anderen übernehmen deren Sitzung.
+    async fn renew(&mut self) -> Result<(), Error> {
+        let login = self.login.clone();
+        let mut login = login.lock().await;
+        if login.ended {
+            return Err(Error::Authentication);
+        }
+        if login.session.is_some() && login.session != self.session {
+            self.session = login.session.clone();
+            return Ok(());
+        }
+        match self.authenticate().await {
+            Ok(session) => {
+                login.session = Some(session);
+                Ok(())
+            }
+            Err(error) => {
+                login.ended = error == Error::Authentication;
+                Err(error)
+            }
+        }
     }
     pub fn restore_session(
         &mut self,
@@ -237,7 +316,11 @@ impl<T: Transport> WebUntisClient<T> {
         self.credentials = secret
             .map(|s| Credentials::Secret(s.into()))
             .or_else(|| password.map(|p| Credentials::Password(p.into())));
-        self.session = Some(session);
+        self.session = Some(session.clone());
+        self.login = Arc::new(Mutex::new(Login {
+            session: Some(session),
+            ended: false,
+        }));
     }
     async fn authenticate(&mut self) -> Result<Session, Error> {
         self.session = None;
@@ -273,6 +356,9 @@ impl<T: Transport> WebUntisClient<T> {
             }
         };
         let response = self.request("POST",path,&query,Some(json!({"id":self.counter.to_string(),"method":method,"params":params,"jsonrpc":"2.0"})),false).await?;
+        if response.status >= 500 {
+            return Err(Error::Network);
+        }
         if response.status >= 400 {
             return Err(Error::Authentication);
         }
@@ -351,7 +437,7 @@ impl<T: Transport> WebUntisClient<T> {
         self.session = Some(session.clone());
         if secret_login && session.person_id == 0 && session.jwt.is_some() {
             if let Ok(v) = self
-                .rest_once("GET", "rest/view/v1/app/data", &[], None, false)
+                .rest_once("GET", "rest/view/v1/app/data", &[], None, None, false)
                 .await
             {
                 session.person_id = Self::number(&v["user"]["person"]["id"]);
@@ -406,7 +492,7 @@ impl<T: Transport> WebUntisClient<T> {
     pub async fn rpc(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         match self.rpc_once(method, params.clone()).await {
             Err(Error::Authentication) => {
-                self.authenticate().await?;
+                self.renew().await?;
                 self.rpc_once(method, params).await
             }
             r => r,
@@ -418,10 +504,12 @@ impl<T: Transport> WebUntisClient<T> {
         path: &str,
         query: &[(&str, String)],
         body: Option<Value>,
+        files: Option<Files>,
         allow405: bool,
     ) -> Result<Value, Error> {
+        let path = format!("WebUntis/api/{path}");
         let r = self
-            .request(method, &format!("WebUntis/api/{path}"), query, body, true)
+            .request_with(method, &path, query, body, files, true)
             .await?;
         match r.status {
             401 => return Err(Error::Authentication),
@@ -450,13 +538,32 @@ impl<T: Transport> WebUntisClient<T> {
         body: Option<Value>,
         allow405: bool,
     ) -> Result<Value, Error> {
+        self.rest_with(method, path, query, body, None, allow405)
+            .await
+    }
+    async fn rest_with(
+        &mut self,
+        method: &'static str,
+        path: &str,
+        query: &[(&str, String)],
+        body: Option<Value>,
+        files: Option<Files>,
+        allow405: bool,
+    ) -> Result<Value, Error> {
         match self
-            .rest_once(method, path, query, body.clone(), allow405)
+            .rest_once(method, path, query, body.clone(), files.clone(), allow405)
             .await
         {
             Err(Error::Authentication) => {
-                self.authenticate().await?;
-                self.rest_once(method, path, query, body, allow405).await
+                self.renew().await?;
+                match self
+                    .rest_once(method, path, query, body, files, allow405)
+                    .await
+                {
+                    // Frisch angemeldet und trotzdem abgelehnt: dieser Bereich ist gesperrt.
+                    Err(Error::Authentication) => Err(Error::Permission),
+                    r => r,
+                }
             }
             r => r,
         }
@@ -467,6 +574,10 @@ impl<T: Transport> WebUntisClient<T> {
         }
         self.session = None;
         self.credentials = None;
+        *self.login.lock().await = Login {
+            session: None,
+            ended: true,
+        };
     }
     pub async fn timetable(
         &mut self,
@@ -632,6 +743,37 @@ impl<T: Transport> WebUntisClient<T> {
         self.rest("GET", "rest/view/v1/messages", &[], None, false)
             .await
     }
+    /// Lesender Aufruf unter `/WebUntis/api/`; die Liste der erlaubten Pfade hat der Aufrufer.
+    pub async fn read_path(
+        &mut self,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<Value, Error> {
+        self.rest("GET", path, query, None, false).await
+    }
+    /// Schreibender Aufruf. Wiederholt wird nur nach 401, also wenn sicher nichts ankam.
+    pub async fn send_path(
+        &mut self,
+        path: &str,
+        body: Value,
+        files: Option<Files>,
+    ) -> Result<Value, Error> {
+        self.rest_with("POST", path, &[], Some(body), files, false)
+            .await
+    }
+    /// Anhang vom Speicherdienst, den WebUntis nennt.
+    pub async fn attachment(&mut self, id: &str, max_bytes: usize) -> Result<Vec<u8>, Error> {
+        let valid = (1..=80).contains(&id.len())
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
+        if !valid {
+            return Err(Error::InvalidResponse);
+        }
+        let path = format!("rest/view/v1/messages/{id}/attachmentstorageurl");
+        let (url, headers) = storage_target(&self.read_path(&path, &[]).await?)?;
+        fetch_storage(url, headers, max_bytes).await
+    }
     /// Fetching a message may mark it read on the server.
     pub async fn message_detail(&mut self, id: i64) -> Result<Value, Error> {
         self.rest(
@@ -643,6 +785,60 @@ impl<T: Transport> WebUntisClient<T> {
         )
         .await
     }
+}
+/// Nur https und ohne Kopfzeilen, die zur Sitzung gehören.
+fn storage_target(answer: &Value) -> Result<(Url, Vec<(String, String)>), Error> {
+    let answer = answer.get("data").unwrap_or(answer);
+    let url = answer["downloadUrl"]
+        .as_str()
+        .and_then(|s| Url::parse(s).ok())
+        .filter(|u| u.scheme() == "https" && u.username().is_empty() && u.password().is_none())
+        .ok_or(Error::NotAvailable)?;
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let headers: Vec<(String, String)> = match &answer["additionalHeaders"] {
+        Value::Array(list) => list
+            .iter()
+            .map(|h| (text(h.get("key").unwrap_or(&h["name"])), text(&h["value"])))
+            .collect(),
+        Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), text(v))).collect(),
+        _ => vec![],
+    };
+    let own = |k: &str| {
+        let k = k.to_ascii_lowercase();
+        k.is_empty() || k == "host" || k.contains("cookie") || k.contains("untis")
+    };
+    Ok((url, headers.into_iter().filter(|(k, _)| !own(k)).collect()))
+}
+/// Eigene Verbindung ohne Cookies und Token der Schule.
+async fn fetch_storage(
+    url: Url,
+    headers: Vec<(String, String)>,
+    max_bytes: usize,
+) -> Result<Vec<u8>, Error> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(300))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| Error::Network)?;
+    let mut request = client.get(url);
+    for (k, v) in headers {
+        request = request.header(k, v);
+    }
+    let mut response = request.send().await.map_err(|_| Error::Network)?;
+    match response.status().as_u16() {
+        200 => {}
+        401 | 403 | 404 => return Err(Error::Permission),
+        500.. => return Err(Error::Network),
+        status => return Err(Error::Api(status as i64)),
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| Error::Network)? {
+        if chunk.len() > max_bytes.saturating_sub(bytes.len()) {
+            return Err(Error::InvalidResponse);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 fn dates(start: i64, end: i64) -> Vec<(&'static str, String)> {
     vec![
@@ -665,7 +861,7 @@ pub async fn search_schools<T: Transport>(
     if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none() {
         return Err(Error::InvalidResponse);
     }
-    let r=transport.send(Request {method:"POST",url:url.into(),headers:BTreeMap::from([("Accept".into(),"application/json".into())]),body:Some(json!({"id":"units-1","method":"searchSchool","params":[{"search":query}],"jsonrpc":"2.0"}))}).await?;
+    let r=transport.send(Request {method:"POST",url:url.into(),headers:BTreeMap::from([("Accept".into(),"application/json".into())]),body:Some(json!({"id":"units-1","method":"searchSchool","params":[{"search":query}],"jsonrpc":"2.0"})),files:None}).await?;
     if r.status >= 400 {
         return Err(Error::Api(r.status as i64));
     }
@@ -790,6 +986,88 @@ mod tests {
         assert_eq!(req[2].headers["Cookie"], "JSESSIONID=dummy");
         assert_eq!(req[2].body.as_ref().unwrap()["method"], "getHolidays");
     }
+    #[test]
+    fn attachments_come_from_https_without_session_headers() {
+        let (url, headers) = storage_target(&json!({
+            "downloadUrl": "https://files.example/a?sig=1",
+            "additionalHeaders": [
+                {"key": "x-amz-meta", "value": "1"},
+                {"key": "Cookie", "value": "x"},
+                {"key": "X-Untis-Cookie", "value": "x"}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(url.as_str(), "https://files.example/a?sig=1");
+        assert_eq!(headers, vec![("x-amz-meta".to_owned(), "1".to_owned())]);
+        for bad in ["http://files.example/a", "https://u:p@files.example/a", ""] {
+            assert!(storage_target(&json!({ "downloadUrl": bad })).is_err());
+        }
+    }
+    #[tokio::test]
+    async fn storage_download_is_bounded_and_carries_no_session() {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let mut seen = String::new();
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                for line in BufReader::new(stream.try_clone().unwrap()).lines() {
+                    let line = line.unwrap();
+                    if line.is_empty() {
+                        break;
+                    }
+                    seen += &line.to_ascii_lowercase();
+                    seen.push('\n');
+                }
+                stream
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nabcd",
+                    )
+                    .unwrap();
+            }
+            seen
+        });
+        let url = Url::parse(&format!("http://{address}/a")).unwrap();
+        let headers = vec![("x-amz-meta".to_owned(), "1".to_owned())];
+        let got = fetch_storage(url.clone(), headers, 4).await.unwrap();
+        assert_eq!(got, b"abcd");
+        assert!(fetch_storage(url, vec![], 3).await.is_err());
+        let seen = server.join().unwrap();
+        assert!(seen.contains("x-amz-meta: 1"));
+        assert!(!seen.contains("cookie") && !seen.contains("authorization"));
+    }
+    #[tokio::test]
+    async fn messages_are_sent_once_unless_the_session_was_rejected() {
+        let m = Mock::default();
+        m.reply(200, r#"{"result":{"sessionId":"s","personId":1}}"#, &[]);
+        m.reply(200, "", &[]);
+        let mut c =
+            WebUntisClient::with_transport("https://school.example", "s", m.clone()).unwrap();
+        c.login_password("u", "p").await.unwrap();
+        m.requests.lock().unwrap().clear();
+        m.replies.lock().unwrap().clear();
+        m.reply(503, "", &[]);
+        let body = json!({"subject":"Frage"});
+        let files = Some(vec![("a.pdf".to_owned(), vec![1])]);
+        let path = "rest/view/v2/messages/users";
+        assert!(c
+            .send_path(path, body.clone(), files.clone())
+            .await
+            .is_err());
+        {
+            let sent = m.requests.lock().unwrap();
+            assert_eq!(sent.len(), 1);
+            assert_eq!(sent[0].method, "POST");
+            assert_eq!(sent[0].body.as_ref(), Some(&body));
+            assert_eq!(sent[0].files, files);
+        }
+        m.reply(200, "<html>login</html>", &[]);
+        assert_eq!(
+            c.read_path("public/officehours/classes", &[]).await,
+            Err(Error::NotAvailable)
+        );
+    }
     #[tokio::test]
     async fn retries_auth_once_and_falls_back() {
         let m = Mock::default();
@@ -811,6 +1089,98 @@ mod tests {
         assert_eq!(r.len(), 7);
         assert_eq!(r[5].headers["Cookie"], "JSESSIONID=second");
         assert!(r[6].url.contains("classreg/events"));
+    }
+    /// Schule, die nur die jeweils letzte Sitzung annimmt.
+    #[derive(Clone, Default)]
+    struct School {
+        logins: Arc<std::sync::atomic::AtomicUsize>,
+        locked: bool,
+        reject: Arc<std::sync::atomic::AtomicBool>,
+    }
+    impl Transport for School {
+        fn send<'a>(
+            &'a self,
+            r: Request,
+        ) -> Pin<Box<dyn Future<Output = Result<Response, Error>> + Send + 'a>> {
+            use std::sync::atomic::Ordering::SeqCst;
+            Box::pin(async move {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                let login = r
+                    .body
+                    .as_ref()
+                    .is_some_and(|b| b["method"] == "authenticate");
+                let (status, body) = if login {
+                    let n = self.logins.fetch_add(1, SeqCst) + 1;
+                    if self.reject.load(SeqCst) {
+                        (200, r#"{"error":{"code":-8504}}"#.into())
+                    } else {
+                        (200, format!(r#"{{"result":{{"sessionId":"s{n}"}}}}"#))
+                    }
+                } else if r.url.contains("token/new") {
+                    (404, String::new())
+                } else if self.locked || r.headers["Cookie"] != "JSESSIONID=s2" {
+                    (401, String::new())
+                } else {
+                    (200, r#"{"ok":true}"#.into())
+                };
+                Ok(Response {
+                    status,
+                    body,
+                    cookies: vec![],
+                })
+            })
+        }
+    }
+    #[tokio::test]
+    async fn parallel_requests_share_one_new_login() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let school = School::default();
+        let mut c =
+            WebUntisClient::with_transport("https://untis.example", "s", school.clone()).unwrap();
+        c.login_password("u", "p").await.unwrap();
+        let (mut a, mut b, mut d, mut e) = (c.clone(), c.clone(), c.clone(), c.clone());
+        let (a, b, d, e) = tokio::join!(
+            a.messages(),
+            b.homework(1, 2),
+            d.exams(1, 2),
+            e.absences(1, 2)
+        );
+        for result in [a, b, d, e] {
+            assert_eq!(result.unwrap(), json!({"ok":true}));
+        }
+        assert_eq!(school.logins.load(SeqCst), 2);
+        // Spätere Kopien beginnen mit der neuen Sitzung.
+        assert!(c.clone().latest().await.messages().await.is_ok());
+        assert_eq!(school.logins.load(SeqCst), 2);
+        // Abgemeldet heißt: Auch eine noch laufende Kopie meldet sich nicht wieder an.
+        let mut running = c.clone();
+        c.logout().await;
+        assert_eq!(running.messages().await, Err(Error::Authentication));
+        assert_eq!(school.logins.load(SeqCst), 2);
+    }
+    #[tokio::test]
+    async fn rejected_login_is_tried_once_and_a_locked_area_is_no_lost_session() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let school = School::default();
+        let mut c =
+            WebUntisClient::with_transport("https://untis.example", "s", school.clone()).unwrap();
+        c.login_password("u", "p").await.unwrap();
+        school.reject.store(true, SeqCst);
+        let (mut a, mut b) = (c.clone(), c.clone());
+        let (a, b) = tokio::join!(a.messages(), b.messages());
+        assert_eq!(
+            (a, b),
+            (Err(Error::Authentication), Err(Error::Authentication))
+        );
+        assert_eq!(school.logins.load(SeqCst), 2);
+
+        let locked = School {
+            locked: true,
+            ..School::default()
+        };
+        let mut c = WebUntisClient::with_transport("https://untis.example", "s", locked).unwrap();
+        c.login_password("u", "p").await.unwrap();
+        assert_eq!(c.messages().await, Err(Error::Permission));
     }
     #[tokio::test]
     async fn search_short_and_permissions() {

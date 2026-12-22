@@ -26,7 +26,8 @@ internal fun OnboardingFrame(
     step: Int, title: String, subtitle: String?, text: Copy, onBack: (() -> Unit)? = null, onLanguage: (() -> Unit)? = null, logo: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(sp.canvas).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    SystemBars(sp.canvas, sp.canvas)
+    Box(Modifier.fillMaxSize().paper(margin = false).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onBack) { Icon(Ico.arrowBack, text("Zurück", "Back"), tint = sp.text1) }
             Spacer(Modifier.weight(1f))
@@ -62,7 +63,7 @@ internal fun LoginFlow(text: Copy, busy: Boolean, error: String, onCancel: (() -
     var qr by remember { mutableStateOf("") }
     var qrMode by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
-    var keepLogin by remember { mutableStateOf(false) }
+    var keepLogin by remember { mutableStateOf(true) }
     val qrCredentials = if (qrMode) UntisQr.parse(qr) else null
 
     when (step) {
@@ -99,7 +100,7 @@ internal fun LoginFlow(text: Copy, busy: Boolean, error: String, onCancel: (() -
             text, onBack = { step = 1; password = ""; qr = "" }, onLanguage = onLanguage) {
             if (qrMode) {
                 if (scanning) QrCamera(text.english, onResult = { qr = it; scanning = false }, onClose = { scanning = false })
-                else OutlinedButton({ scanning = true }, enabled = !busy, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) { Text(text("QR-Code scannen", "Scan QR code")) }
+                else OutlinedButton({ scanning = true }, enabled = !busy, shape = sp.controlShape) { Text(text("QR-Code scannen", "Scan QR code")) }
                 SpField(qr, { qr = it }, text("WebUntis-QR-Link", "WebUntis QR link"), secret = true, enabled = !busy)
                 if (qr.isNotEmpty() && qrCredentials == null) Text(text("Der QR-Link ist ungültig.", "The QR link is invalid."), color = sp.cancelled)
                 TextButton({ qrMode = false; scanning = false; qr = ""; if (school.isBlank()) step = 1 }, enabled = !busy) { Text(text("Mit Passwort anmelden", "Use password")) }
@@ -108,7 +109,7 @@ internal fun LoginFlow(text: Copy, busy: Boolean, error: String, onCancel: (() -
                 SpField(password, { password = it }, text("Passwort", "Password"), secret = true, enabled = !busy)
                 TextButton({ qrMode = true }, enabled = !busy) { Text(text("Mit QR-Code anmelden", "Use QR code")) }
             }
-            SwitchRow(text("Zugangsdaten speichern", "Save credentials on this device"), null, keepLogin) { keepLogin = it }
+            SwitchRow(text("Anmeldung merken", "Stay signed in"), text("Verschlüsselt auf diesem Gerät. Nur so sind deine Daten beim Öffnen sofort da.", "Encrypted on this device. Needed to show your data right away when you open the app."), keepLogin) { keepLogin = it }
             if (error.isNotEmpty()) Text(error, color = sp.cancelled)
             val valid = if (qrMode) qrCredentials != null else listOf(server, school, username, password).all(String::isNotBlank)
             PrimaryButton(if (busy) text("Verbindung wird hergestellt …", "Connecting …") else text("Verbinden", "Connect"), enabled = valid && !busy, onClick = {
@@ -125,23 +126,29 @@ internal fun LoginFlow(text: Copy, busy: Boolean, error: String, onCancel: (() -
 }
 
 @Composable
-internal fun EduvidualStep(text: Copy, busy: Boolean, failed: Boolean, onConnect: (String, String) -> Unit, onSkip: (() -> Unit)?) {
+internal fun EduvidualStep(text: Copy, busy: Boolean, failed: Boolean, onConnect: (String, String, Boolean) -> Unit, onSkip: (() -> Unit)?, canRemember: Boolean = true, onBrowser: ((remember: Boolean) -> Unit)? = null) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var keep by remember { mutableStateOf(true) }
     val body: @Composable ColumnScope.() -> Unit = {
         SpField(username, { username = it }, text("Benutzername", "Username"), enabled = !busy)
         SpField(password, { password = it }, text("Passwort", "Password"), secret = true, enabled = !busy)
+        if (canRemember) SwitchRow(text("Anmeldung merken", "Stay signed in"), text("Verschlüsselt auf diesem Gerät.", "Encrypted on this device."), keep) { keep = it }
         if (failed) Text(text("Eduvidual konnte nicht verbunden werden.", "Could not connect to Eduvidual."), color = sp.cancelled)
         PrimaryButton(text("Eduvidual verbinden", "Connect Eduvidual"), enabled = !busy && username.isNotBlank() && password.isNotBlank(), onClick = {
-            val input = password; password = ""; onConnect(username.trim(), input)
+            val input = password; password = ""; onConnect(username.trim(), input, keep && canRemember)
         })
+        if (onBrowser != null) {
+            SoftButton(text("Im Browser anmelden (Bildungsportal)", "Sign in with browser (Bildungsportal)"), { onBrowser(keep && canRemember) }, Modifier.fillMaxWidth(), enabled = !busy, icon = Ico.openInNew)
+            Text(text("Danach kommst du in die App zurück. Fragt das Handy, womit der Link geöffnet werden soll, wähle Schulpult.", "Afterwards you return to the app. If your phone asks which app should open the link, choose Schulpult."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+        }
         if (onSkip != null) TextButton(onSkip, enabled = !busy) { Text(text("Überspringen", "Skip")) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent)
     }
     if (onSkip != null) OnboardingFrame(3, text("Eduvidual verbinden", "Connect Eduvidual"), text("Optional: für Abgaben, Tests und Unterlagen. Geht auch später in den Einstellungen.", "Optional: for assignments, quizzes and materials. You can also do this later."), text, content = body)
-    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    else Column(Modifier.fillMaxSize()) {
         ScreenHeader("Eduvidual", text("Für Abgaben, Tests und Unterlagen.", "For assignments, quizzes and materials."))
-        Box(Modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp)) {
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page(top = 14.dp, bottom = 24.dp)).widthIn(max = 480.dp)) {
             SpCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
             }
@@ -181,14 +188,14 @@ internal fun OnboardingDoneStep(text: Copy, username: String, school: String, ed
                 }
                 HorizontalDivider(color = sp.border)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Ico.edu, null, Modifier.size(20.dp), tint = if (eduConnected) sp.success else sp.text3)
+                    Icon(Ico.edu, null, Modifier.size(20.dp), tint = if (eduConnected) sp.success else sp.text2)
                     Text("Eduvidual", Modifier.weight(1f), color = sp.text1)
-                    StatusPill(if (eduConnected) text("Verbunden", "Connected") else text("Optional", "Optional"), if (eduConnected) sp.success else sp.text3)
+                    StatusPill(if (eduConnected) text("Verbunden", "Connected") else text("Optional", "Optional"), if (eduConnected) sp.success else sp.text2)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Ico.person, null, Modifier.size(20.dp), tint = if (syncConnected) sp.success else sp.text3)
+                    Icon(Ico.person, null, Modifier.size(20.dp), tint = if (syncConnected) sp.success else sp.text2)
                     Text(text("Schulpult-Konto", "Schulpult account"), Modifier.weight(1f), color = sp.text1)
-                    StatusPill(if (syncConnected) text("Verbunden", "Connected") else text("Optional", "Optional"), if (syncConnected) sp.success else sp.text3)
+                    StatusPill(if (syncConnected) text("Verbunden", "Connected") else text("Optional", "Optional"), if (syncConnected) sp.success else sp.text2)
                 }
             }
         }

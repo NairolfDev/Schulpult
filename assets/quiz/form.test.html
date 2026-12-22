@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>läuft</title><form id="f"></form><script src="form.js"></script><script>
+// Aufruf: node tool/check_quiz_form.mjs. Das Ergebnis steht im Titel.
+const f = document.getElementById("f"), Q = SchulpultQuiz, data = window.FIXTURE;
+const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(what + ": " + JSON.stringify(a)); };
+try {
+  f.innerHTML = data.html;
+  const pairs = () => Q.collect(f).map((x) => [x.name, x.value]);
+  eq(pairs(), data.expected, "lesen");
+  Q.restore(f, [{ name: "q9:1_answer", value: "0" }, { name: "q9:2_choice0", value: "0" }, { name: "q9:2_choice1", value: "1" }, { name: "q9:3_answer", value: "neu" }, { name: "q9:1_:sequencecheck", value: "99" }]);
+  eq(pairs(), [["q9:1_:sequencecheck", "1"], ["q9:1_answer", "0"], ["q9:2_:sequencecheck", "2"], ["q9:2_choice0", "0"], ["q9:2_choice1", "1"], ["q9:2_sub0", "3"], ["q9:3_answer", "neu"]], "einsetzen");
+  eq(Q.needsBrowser(f), false, "ohne Anhang"); f.insertAdjacentHTML("beforeend", "<div class='filemanager'></div>"); eq(Q.needsBrowser(f), true, "mit Anhang");
+  document.title = "ok";
+} catch (e) { document.title = "FEHLER " + e.message; }
+</script>

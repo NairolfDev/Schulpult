@@ -4,6 +4,8 @@ struct UntisMessageAttachment: Codable, Equatable, Identifiable {
     var id = 0
     var name = ""
     var url = ""
+    /// Kennung im Speicher von WebUntis; damit lässt sich die Datei laden. Optional, damit ältere Zwischenspeicher lesbar bleiben.
+    var storageID: String? = nil
 
     /// Nur HTTPS-Adressen werden extern geöffnet; sonst bleibt der Weg über die WebUntis-Webseite.
     var openableURL: URL? {
@@ -25,26 +27,26 @@ struct UntisMessage: Codable, Equatable, Identifiable {
     var fullLoaded = false
     var hasAttachments = false
     var attachments: [UntisMessageAttachment] = []
+    // Optional, damit ältere Zwischenspeicher lesbar bleiben.
+    /// Die Schule verlangt eine Lesebestätigung.
+    var needsConfirmation: Bool? = nil
+    var canReply: Bool? = nil
+    var history: [UntisReply]? = nil
+}
+
+/// Frühere Antwort im Verlauf einer Nachricht.
+struct UntisReply: Codable, Equatable, Sendable {
+    let sender: String
+    let sentDateTime: Date?
+    let body: String
 }
 
 enum UntisMessages {
     enum ParseError: Error { case invalidResponse }
 
-    private static func text(_ value: Any?) -> String {
-        if let value = value as? String { return value }
-        if let value = value as? NSNumber { return value.stringValue }
-        return ""
-    }
-
-    private static func int(_ value: Any?) -> Int {
-        if let value = value as? Int { return value }
-        return Int(text(value).trimmingCharacters(in: .whitespaces)) ?? 0
-    }
-
-    private static func bool(_ value: Any?) -> Bool? {
-        if let value = value as? Bool { return value }
-        switch text(value).lowercased() { case "true", "1": return true; case "false", "0": return false; default: return nil }
-    }
+    private static func text(_ value: Any?) -> String { Loose.text(value) }
+    private static func int(_ value: Any?) -> Int { Loose.int(value) }
+    private static func bool(_ value: Any?) -> Bool? { Loose.bool(value) }
 
     static func date(_ value: Any?) -> Date? {
         if let number = value as? Int, number > 10_000_000 {
@@ -67,46 +69,87 @@ enum UntisMessages {
         return nil
     }
 
-    private static func attachments(_ value: Any?) -> [UntisMessageAttachment] {
-        (value as? [[String: Any]] ?? []).map {
-            UntisMessageAttachment(id: int($0["id"]), name: text($0["name"] ?? $0["fileName"] ?? $0["displayName"]),
-                                   url: text($0["src"] ?? $0["url"] ?? $0["downloadUrl"] ?? $0["link"]))
-        }.filter { !$0.name.isEmpty || !$0.url.isEmpty }
+    /// Alte Anhänge und solche im Speicher von WebUntis (`storageAttachments`), die nur mit ihrer Kennung ladbar sind.
+    private static func attachments(_ row: [String: Any]) -> [UntisMessageAttachment] {
+        func read(_ key: String, stored: Bool) -> [UntisMessageAttachment] {
+            Loose.rows(row[key]).map {
+                let id = text($0["id"])
+                return UntisMessageAttachment(id: int($0["id"]), name: text($0["name"] ?? $0["fileName"] ?? $0["displayName"]),
+                                              url: text($0["src"] ?? $0["url"] ?? $0["downloadUrl"] ?? $0["link"]),
+                                              storageID: stored && UntisFile.isID(id) ? id : nil)
+            }.filter { !$0.name.isEmpty || !$0.url.isEmpty }
+        }
+        return read("attachments", stored: false) + read("storageAttachments", stored: true)
     }
 
-    private static func message(_ row: [String: Any]) -> UntisMessage? {
+    private static func message(_ row: [String: Any], needsConfirmation: Bool = false) -> UntisMessage? {
         let id = int(row["id"])
         guard id > 0 else { return nil }
         let rawSender = row["sender"]
         let sender = (rawSender as? [String: Any]).map { text($0["displayName"] ?? $0["name"]) } ?? text(rawSender)
-        let list = attachments(row["attachments"] ?? row["storageAttachments"])
+        let list = attachments(row)
         let content = row["content"] ?? row["body"]
         return UntisMessage(id: id, subject: text(row["subject"]), sender: sender, sentDateTime: date(row["sentDateTime"]),
                             body: text(content ?? row["contentPreview"]),
                             isRead: bool(row["isMessageRead"] ?? row["isRead"]) ?? false,
                             fullLoaded: bool(row["fullLoaded"]) ?? (content != nil && row["contentPreview"] == nil),
-                            hasAttachments: bool(row["hasAttachments"]) ?? !list.isEmpty, attachments: list)
+                            hasAttachments: bool(row["hasAttachments"]) ?? !list.isEmpty, attachments: list,
+                            needsConfirmation: needsConfirmation, canReply: bool(row["isReplyAllowed"]) ?? false)
     }
 
     /// Posteingang; akzeptiert `{data:…}`, eine Liste oder eines der Felder `incomingMessages`, `messages`, `items`, `rows`.
+    /// Nachrichten mit Lesebestätigung liefert WebUntis getrennt in `readConfirmationMessages`.
     static func inbox(_ data: Data) throws -> [UntisMessage] {
         var root = try JSONSerialization.jsonObject(with: data)
         if let object = root as? [String: Any], let inner = object["data"] { root = inner }
-        let rows: [[String: Any]]
-        if let list = root as? [[String: Any]] { rows = list }
+        var result: [UntisMessage]
+        var confirm: [UntisMessage] = []
+        if let list = root as? [[String: Any]] { result = list.compactMap { message($0) } }
         else if let object = root as? [String: Any] {
-            rows = ["incomingMessages", "messages", "items", "rows"].compactMap { object[$0] as? [[String: Any]] }.first ?? []
+            let rows = ["incomingMessages", "messages", "items", "rows"].compactMap { object[$0] as? [[String: Any]] }.first ?? []
+            result = rows.compactMap { message($0) }
+            confirm = Loose.rows(object["readConfirmationMessages"]).compactMap { message($0, needsConfirmation: true) }
         } else { throw ParseError.invalidResponse }
-        return rows.compactMap(message)
+        // Steht eine Nachricht in beiden Listen, zählt die offene Bestätigung.
+        let open = Set(confirm.map(\.id))
+        for index in result.indices where open.contains(result[index].id) { result[index].needsConfirmation = true }
+        var seen = Set<Int>()
+        return (result + confirm).filter { seen.insert($0.id).inserted }
+    }
+
+    /// Gesendete Nachrichten, neueste zuerst; `sender` nennt die Empfänger.
+    static func sent(_ data: Data) throws -> [UntisMessage] {
+        sorted(try Loose.list(data, "sentMessages", "messages", "items").compactMap { row -> UntisMessage? in
+            guard var result = message(row) else { return nil }
+            var names: [String] = []
+            for key in ["recipientPersons", "recipients", "recipientGroups"] {
+                for name in (row[key] as? [Any] ?? []).map({ Loose.name($0) }) where !name.isEmpty && !names.contains(name) { names.append(name) }
+            }
+            result.sender = names.joined(separator: ", ")
+            result.isRead = true
+            result.canReply = false
+            return result
+        })
+    }
+
+    /// Ob eine eben gesendete Nachricht im Gesendet-Ordner liegt (nach einem Netzfehler).
+    static func contains(_ sent: [UntisMessage], subject: String, since: Date) -> Bool {
+        let wanted = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sent.contains { $0.subject.trimmingCharacters(in: .whitespacesAndNewlines) == wanted && ($0.sentDateTime ?? .distantPast) >= since }
     }
 
     /// Nachricht mit vollem Text; der Server markiert sie beim Abruf als gelesen.
     static func opened(_ data: Data, _ current: UntisMessage) throws -> UntisMessage {
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ParseError.invalidResponse }
+        let object = try Loose.object(data)
         var result = current
         if let content = object["content"] ?? object["body"] { result.body = text(content) }
-        let list = attachments(object["attachments"] ?? object["storageAttachments"])
+        let list = attachments(object)
         if !list.isEmpty { result.attachments = list; result.hasAttachments = true }
+        if let allowed = bool(object["isReplyAllowed"]) { result.canReply = allowed }
+        let replies = Loose.rows(object["replyHistory"]).map {
+            UntisReply(sender: Loose.name($0["sender"]), sentDateTime: date($0["sentDateTime"]), body: text($0["content"] ?? $0["body"]))
+        }
+        if !replies.isEmpty { result.history = replies }
         result.isRead = true
         result.fullLoaded = true
         return result
@@ -131,6 +174,8 @@ enum UntisMessages {
             guard let before = old[message.id] else { return message }
             var result = before.fullLoaded ? before : message
             result.isRead = message.isRead || before.isRead
+            result.needsConfirmation = message.needsConfirmation
+            result.canReply = message.canReply
             return result
         }
     }

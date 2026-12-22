@@ -29,14 +29,16 @@ internal class EduvidualVault(context: Context) {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    fun save(c: Credentials, username: String, password: String) {
+    /** [token] nur nach der Anmeldung im Browser, dann ohne Passwort. */
+    class Saved(val username: String, val password: String, val token: String)
+    fun save(c: Credentials, username: String, password: String, token: String = "") {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()); updateAAD(profile(c).toByteArray()) }
-        val encrypted = cipher.doFinal(JSONObject().put("username", username).put("password", password).toString().toByteArray())
+        val encrypted = cipher.doFinal(JSONObject().put("username", username).put("password", password).put("token", token).toString().toByteArray())
         val value = JSONObject().put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .put("data", Base64.encodeToString(encrypted, Base64.NO_WRAP)).toString()
         check(prefs.edit().putString(profile(c), value).commit())
     }
-    fun load(c: Credentials): Pair<String, String>? {
+    fun load(c: Credentials): Saved? {
         val encrypted = prefs.getString(profile(c), null) ?: return null
         return runCatching {
             val value = JSONObject(encrypted)
@@ -47,7 +49,7 @@ internal class EduvidualVault(context: Context) {
             }
             val decoded = cipher.doFinal(Base64.decode(value.getString("data"), Base64.NO_WRAP))
             val data = JSONObject(String(decoded, Charsets.UTF_8))
-            data.getString("username") to data.getString("password")
+            Saved(data.getString("username"), data.getString("password"), data.optString("token"))
         }.getOrNull()
     }
 

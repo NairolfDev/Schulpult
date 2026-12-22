@@ -44,7 +44,7 @@ final class WatchPublisher: NSObject, WCSessionDelegate {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let payload = WatchPayload(v: WatchPayload.version, at: formatter.string(from: timestamp),
                                    lang: language, profile: nil, days: days, abs: extras.abs, exam: extras.exam, due: extras.due,
-                                   cleared: cleared ? true : nil)
+                                   cleared: cleared ? true : nil, look: Look.of(UserDefaults.standard.string(forKey: "look")).rawValue)
         guard let data = try? JSONEncoder().encode(payload), data.count < 90_000,
               let text = String(data: data, encoding: .utf8) else { return }
         pendingPayload = text

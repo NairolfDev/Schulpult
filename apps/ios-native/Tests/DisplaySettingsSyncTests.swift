@@ -16,7 +16,8 @@ final class DisplaySettingsSyncTests: XCTestCase {
     private let elsewhere: Set<String> = ["languageCode", "absenceThresholdHours", "excuseDeadlineDays", "remindExcuse"]
 
     func testEveryFlutterFieldIsSyncedExceptDeviceSpecificOnes() {
-        let expected = Set(flutterFields).subtracting(deviceOnly).subtracting(elsewhere)
+        // `look` gibt es erst in den nativen Apps.
+        let expected = Set(flutterFields).subtracting(deviceOnly).subtracting(elsewhere).union(["look"])
         XCTAssertEqual(Set(GeneralSettingsSync.keys), expected)
         XCTAssertEqual(GeneralSettingsSync.keys.count, Set(GeneralSettingsSync.keys).count, "keine Doppelten")
         XCTAssertTrue(deviceOnly.isDisjoint(with: GeneralSettingsSync.keys))
@@ -26,6 +27,7 @@ final class DisplaySettingsSyncTests: XCTestCase {
         let wire = GeneralSettingsSync.wire([:])
         XCTAssertEqual(wire["themeMode"], "\"system\"")
         XCTAssertEqual(wire["accentColor"], "\"blue\"")
+        XCTAssertEqual(wire["look"], "\"linie\"")
         XCTAssertEqual(wire["subjectColorSource"], "\"units\"")
         XCTAssertEqual(wire["defaultTimetableView"], "\"week\"")
         XCTAssertEqual(wire["timeAxisMode"], "\"time\"")
@@ -58,6 +60,30 @@ final class DisplaySettingsSyncTests: XCTestCase {
         XCTAssertEqual(result["timeAxisMode"], "\"periods\"")
         XCTAssertEqual(result["accentHue"], "359")
         XCTAssertEqual(result["haptics"], "false")
+    }
+
+    func testLookIsSyncedLikeThemeModeAndUnknownKeepsLocal() throws {
+        func applied(_ value: String?, local: String) -> String? {
+            var values = GeneralSettingsSync.wire([:])
+            values["look"] = local
+            let entry = LanguageSync.Entry(timestamp: 5, value: value)
+            return GeneralSettingsSync.settings(from: ["look": entry], fallback: values)["look"]
+        }
+        XCTAssertEqual(applied("\"block\"", local: "\"heft\""), "\"block\"")
+        XCTAssertEqual(applied("\"purple\"", local: "\"heft\""), "\"heft\"")
+        XCTAssertEqual(applied("block", local: "\"heft\""), "\"heft\"", "kein JSON-Text")
+        XCTAssertEqual(applied(nil, local: "\"heft\""), "\"heft\"")
+        XCTAssertEqual(applied("\"purple\"", local: "\"units\""), "\"linie\"")
+
+        let name = "test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        GeneralSettingsStore.apply(["look": "\"heft\""], to: defaults)
+        XCTAssertEqual(defaults.string(forKey: "look"), "heft")
+        GeneralSettingsStore.apply(["look": "\"purple\""], to: defaults)
+        XCTAssertEqual(defaults.string(forKey: "look"), "heft")
+        XCTAssertNil(defaults.object(forKey: "lookChosen"), "ob die Auswahl schon kam, bleibt auf dem Gerät")
+        XCTAssertFalse(GeneralSettingsSync.keys.contains("lookChosen"))
     }
 
     func testFlutterDocumentIsReadAndOnlyChangedValuesAreWritten() throws {

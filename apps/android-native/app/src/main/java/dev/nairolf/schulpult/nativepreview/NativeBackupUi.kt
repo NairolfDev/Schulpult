@@ -52,8 +52,8 @@ internal fun BackupSection(stores: NativeProfileStores, english: Boolean, onImpo
     }
     paste?.let { text ->
         SpDialog(onDismissRequest = { paste = null }, title = { Text(t("Sicherung importieren", "Import backup")) },
-            text = { OutlinedTextField(text, { paste = it }, Modifier.fillMaxWidth(), minLines = 6, maxLines = 10, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), colors = spFieldColors()) },
-            confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { paste = null; import(text) }) { Text("OK", color = if (text.isNotBlank()) sp.accent else sp.text3) } },
+            text = { OutlinedTextField(text, { paste = it }, Modifier.fillMaxWidth(), minLines = 6, maxLines = 10, shape = sp.controlShape, colors = spFieldColors()) },
+            confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { paste = null; import(text) }) { Text("OK", color = if (text.isNotBlank()) sp.accent else sp.text2) } },
             dismissButton = { TextButton(onClick = { paste = null }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,19 +47,15 @@ import dev.nairolf.schulpult.nativepreview.platform.DeviceCalendar
 import dev.nairolf.schulpult.nativepreview.platform.UntisQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -71,14 +68,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (intent?.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++ // shortcut or tile on a cold start
-        handlePlannerIntent(intent)
+        // Beim Drehen oder Hell/Dunkel-Wechsel wurde dieser Aufruf schon erledigt.
+        if (savedInstanceState == null) {
+            if (intent?.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++ // shortcut or tile on a cold start
+            handlePlannerIntent(intent)
+        }
         UiPrefs.load(this)
-        val repository = SchoolRepository()
-        val vault = CredentialVault(this)
+        val hub = SchoolHub.get(this)
+        // Android hat die App während der Anmeldung im Browser beendet: dort weitermachen, wo die Anmeldung begann.
+        if (savedInstanceState == null && finishSso(intent)) { plannerRequestedSection = SchoolSection.COURSES; plannerRequest++ }
         setContent {
             SchulpultTheme {
-                SchoolApp(repository, vault, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget, { eduTarget = null }, absenceExport) { absenceExport = false }
+                androidx.compose.runtime.CompositionLocalProvider(LocalSchoolSession provides hub.session) { SchoolApp(hub, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget, { eduTarget = null }, absenceExport) { absenceExport = false } }
             }
         }
     }
@@ -87,6 +88,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++
         handlePlannerIntent(intent)
+        finishSso(intent)
+    }
+
+    private fun finishSso(intent: Intent?): Boolean {
+        val link = intent?.takeIf { it.action == Intent.ACTION_VIEW && it.data?.scheme == EduvidualSso.SCHEME }?.dataString ?: return false
+        SchoolHub.get(this).finishSso(link)
+        return true
     }
 
     private fun handlePlannerIntent(intent: Intent?) {
@@ -106,10 +114,11 @@ class MainActivity : ComponentActivity() {
 
 private enum class LanguageSyncStatus { UPDATED, SIGN_IN_FAILED, UPDATE_FAILED }
 
-private fun currentWeek() = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+private fun currentWeek() = mondayOf(LocalDate.now())
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection, eduTarget: Pair<Long, Long>?, onEduTargetOpened: () -> Unit, openAbsenceExport: Boolean = false, onAbsenceExportOpened: () -> Unit = {}) {
+private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int, plannerRequestedSection: SchoolSection, eduTarget: Pair<Long, Long>?, onEduTargetOpened: () -> Unit, openAbsenceExport: Boolean = false, onAbsenceExportOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -126,7 +135,6 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         mutableIntStateOf(preferences.getInt("remindNextLessonLead", 5).takeIf { it in reminderLeadOptions } ?: 5)
     }
     var nextLessonReminders by remember { mutableStateOf(NextLessonReminderScheduler.enabled(context)) }
-    var reminderRefresh by remember { mutableIntStateOf(0) }
     var calendarSync by remember { mutableStateOf(DeviceCalendar.enabled(context) && DeviceCalendar.hasAccess(context)) }
     val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         val granted = grants.isNotEmpty() && grants.values.all { it }
@@ -148,9 +156,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             value / 60, value % 60, android.text.format.DateFormat.is24HourFormat(context)).show()
     }
     var pendingPlannerPermission by remember { mutableStateOf<String?>(null) }
-    var reminderLessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var plannerRevision by remember { mutableIntStateOf(0) }
     var noteLesson by remember { mutableStateOf<Lesson?>(null) }
+    var pickingLook by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var gradeImports by remember { mutableIntStateOf(0) }
     val plannerPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val key = pendingPlannerPermission
@@ -173,8 +181,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     val english = language == LanguageSync.Language.en ||
         (language == LanguageSync.Language.system && configuration.locales[0]?.language == "en")
     val text = Copy(english)
-    val firebase = remember { FirebaseLanguageClient() }
-    var syncUid by remember { mutableStateOf<String?>(null) }
+    val firebase = hub.firebase
+    var syncUid by hub::syncUid
     val syncConnected = syncUid != null
     val syncRequests = remember { Channel<Unit>(Channel.CONFLATED) }
     var syncedRevision by remember { mutableIntStateOf(0) }
@@ -183,39 +191,56 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     var syncNotifyBlocked by remember { mutableStateOf(false) }
     var syncEmail by remember { mutableStateOf("") }
     var syncPassword by remember { mutableStateOf("") }
-    var connected by remember { mutableStateOf(false) }
+    var subjectColorSource by remember { mutableStateOf(preferences.getString("subjectColorSource", null) ?: "units") }
+    val vault = hub.vault
+    val session = hub.session
+    val profile = session?.credentials
+    val keepLogin = session?.keep == true
+    /** Nur für die Anmeldeseite; gespeicherte Daten bleiben beim Laden immer bedienbar. */
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var keepLogin by remember { mutableStateOf(false) }
     var background by remember { mutableStateOf(PlatformHooks.backgroundEnabled(context)) }
     var wearTransfer by remember { mutableStateOf(PlatformHooks.wearTransferEnabled(context)) }
-    var section by remember { mutableStateOf(SchoolSection.HOME) }
+    var section by rememberSaveable { mutableStateOf(SchoolSection.HOME) }
     var homeRevision by remember { mutableIntStateOf(0) }
     var promptsShown by rememberSaveable { mutableStateOf(false) }
     val homeCards = remember(preferences) { NativeHomeCards(object : NativeHomeCards.Storage {
         override fun read() = preferences.getString("homeCardsSync", null)
         override fun write(value: String) { preferences.edit().putString("homeCardsSync", value).apply() }
     }) }
-    var week by remember { mutableStateOf(currentWeek()) }
-    var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
-    var courses by remember { mutableStateOf<List<SchoolEntry>?>(null) }
-    val cache = remember { WeeklyTimetableCache(context) }
-    val eduVault = remember { EduvidualVault(context) }
-    val eduCache = remember { EduvidualCache(context) }
-    var eduCacheScope by remember { mutableStateOf<EduvidualCache.Scope?>(null) }
-    var eduConnected by remember { mutableStateOf(false) }
+    var week by rememberSaveable { mutableStateOf(currentWeek()) }
+    var shownToday by rememberSaveable { mutableStateOf(currentWeek()) }
+    var pulls by rememberSaveable { mutableIntStateOf(0) }
+    var pulling by remember { mutableStateOf(false) }
+
+    // ---- Alles Gezeigte kommt aus dem gemeinsamen Zwischenspeicher; geladen wird nur im Hintergrund.
+    val store = hub.store
+    // Höchstens viermal je Sekunde neu zeichnen, auch wenn beim Abgleich viele Teile kurz nacheinander eintreffen.
+    val revision by produceState(store.revision.value, store) { store.revision.collect { value = it; delay(250) } }
+    val settled by produceState(store.revision.value, store) { store.revision.collect { delay(1_500); value = store.revision.value } }
+    val weekEntry = session?.let { rememberEntry(store, it.scope, SchoolSession.weekKey(week)) } ?: SchoolStore.Entry()
+    val currentEntry = session?.let { rememberEntry(store, it.scope, SchoolSession.weekKey(currentWeek())) } ?: SchoolStore.Entry()
+    val nextEntry = session?.let { rememberEntry(store, it.scope, SchoolSession.weekKey(currentWeek().plusWeeks(1))) } ?: SchoolStore.Entry()
+    fun decoded(entry: SchoolStore.Entry) = entry.snapshot?.let { runCatching { LessonJson.decode(it.json) }.getOrNull() }.orEmpty()
+    val lessons = remember(weekEntry.snapshot) { decoded(weekEntry) }
+    val currentLessons = remember(currentEntry.snapshot) { decoded(currentEntry) }
+    val reminderLessons = remember(currentEntry.snapshot, nextEntry.snapshot) { decoded(currentEntry) + decoded(nextEntry) }
+    fun items(part: SchoolPart) = session?.items(part)
+    val subjectsEntry = session?.let { rememberEntry(store, it.scope, SchoolPart.SUBJECTS.key) } ?: SchoolStore.Entry()
+    LaunchedEffect(subjectColorSource, session, subjectsEntry.snapshot) {
+        val colors = if (subjectColorSource == SubjectColors.WEBUNTIS) SubjectColors.of(items(SchoolPart.SUBJECTS)) else emptyMap()
+        if (colors != UiPrefs.subjectColors) { UiPrefs.setSubjectColors(context, colors); PlatformHooks.refreshWidgets(context) }
+    }
+    val edu = session?.edu
+    val coursesEntry = edu?.let { rememberEntry(store, it.scope, it.coursesKey) } ?: SchoolStore.Entry()
+    val courses = remember(edu, coursesEntry.snapshot) { edu?.courses()?.value }
     var eduBusy by remember { mutableStateOf(false) }
     var eduFailed by remember { mutableStateOf(false) }
-    var eduSaveFailed by remember { mutableStateOf(false) }
-    var eduLoadedAt by remember { mutableStateOf<Instant?>(null) }
-    var eduStale by remember { mutableStateOf(false) }
-    var eduJob by remember { mutableStateOf<Job?>(null) }
-    var profile by remember { mutableStateOf<Credentials?>(null) }
-    var authenticated by remember { mutableStateOf(false) }
-    val profileStores = remember(profile, syncUid) { profile?.let { NativeProfileStores(context, it, syncUid) } }
-    val activeSyncStores by rememberUpdatedState(profileStores.takeIf { authenticated })
-    var cacheTime by remember { mutableStateOf<Instant?>(null) }
-    var loadFailed by remember { mutableStateOf(false) }
+    /** Zugang abgelaufen: Anmeldeseite über den gespeicherten Kursen; verschwindet mit der neuen Verbindung. */
+    var eduSignIn by remember(edu) { mutableStateOf(false) }
+    var askSignOut by remember { mutableStateOf(false) }
+    val profileStores = remember(session, syncUid) { profile?.let { NativeProfileStores(context, it, syncUid) } }
+    val activeSyncStores by rememberUpdatedState(profileStores)
     var pendingIcs by rememberSaveable { mutableStateOf<String?>(null) }
     val saveWeek = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri ->
         val content = pendingIcs
@@ -264,9 +289,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 val canNotify = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 val settingsResult = NativeSettingsSync.apply(settingsMerged, settingsSent, settingsLocal, active, canNotify)
                 preferences.edit().also { edit ->
-                    settingsResult.writes.filterKeys { it !in NativeSettingsSync.LOCAL_SWITCHES }.forEach { (k, v) -> if (v is Boolean) edit.putBoolean(k, v) else edit.putInt(k, v as Int) }
+                    settingsResult.writes.filterKeys { it !in NativeSettingsSync.LOCAL_SWITCHES }.forEach { (k, v) -> when (v) { is Boolean -> edit.putBoolean(k, v); is Int -> edit.putInt(k, v); is String -> edit.putString(k, v) } }
                     edit.putString("settingsSyncEntries", NativeSettingsSync.encode(settingsResult.entries))
                 }.apply()
+                (settingsResult.writes["look"] as? String)?.let { UiPrefs.setLook(context, Look.of(it)); PlatformHooks.lookChanged(context) }
+                (settingsResult.writes["subjectColorSource"] as? String)?.let { subjectColorSource = it }
                 (settingsResult.writes["remindNextLesson"] as? Boolean)?.let { NextLessonReminderScheduler.setEnabled(context, it); nextLessonReminders = it }
                 (settingsResult.writes["liveLesson"] as? Boolean)?.let { LessonNotification.setEnabled(context, it); lessonNotifications = it }
                 syncNotifyBlocked = settingsResult.blocked
@@ -277,7 +304,6 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     examDays = preferences.getInt("remindExamDays", 1).coerceIn(1, 7)
                     reminderLead = preferences.getInt("remindNextLessonLead", 5).takeIf { it in reminderLeadOptions } ?: reminderLead
                     notifyKinds = notifyKeys.associateWith { preferences.getBoolean(it, true) }
-                    reminderRefresh++
                     plannerRevision++
                 }
                 if (stores != null && activeSyncStores === stores && syncUid == user) {
@@ -306,254 +332,120 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
         requestSync()
     }
 
-    DisposableEffect(lifecycle, firebase) {
+    val selectedWeek by rememberUpdatedState(week)
+    DisposableEffect(lifecycle, hub) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 requestSync()
-                reminderRefresh++
+                // Neue Woche seit dem letzten Mal: nicht auf der alten stehen bleiben.
+                if (shownToday != currentWeek()) { shownToday = currentWeek(); week = currentWeek() }
+                hub.sync(selectedWeek)
             }
         }
         lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            firebase.disconnect()
-        }
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
-    fun showCachedWeek(selected: LocalDate) {
-        val snapshot = profile?.takeIf { keepLogin }?.let { cache.load(it, selected) }
-        lessons = snapshot?.lessons.orEmpty()
-        cacheTime = snapshot?.fetchedAt
-        loadFailed = false
+    LaunchedEffect(session, week) { session?.week(week) }
+
+    fun refreshNow() { hub.sync(week, force = true) }
+    fun pull() {
+        pulls++
+        pulling = true
+        scope.launch { try { hub.sync(week, force = true)?.join() } finally { pulling = false } }
     }
 
-    suspend fun loadWeek() {
-        val requestedWeek = week
-        try {
-            val credentials = profile ?: return
-            if (!authenticated) {
-                repository.login(credentials)
-                authenticated = true
-            }
-            val loaded = repository.timetable(requestedWeek, requestedWeek.plusDays(6))
-            if (profile !== credentials || week != requestedWeek) return
-            lessons = loaded
-            if (keepLogin) cache.save(credentials, requestedWeek, loaded)
-            cacheTime = null
-            loadFailed = false
-            if (requestedWeek == currentWeek()) {
-                val today = LocalDate.now()
-                val nextWeek = requestedWeek.plusDays(7)
-                val following = try {
-                    repository.timetable(nextWeek, nextWeek.plusDays(6))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    if (keepLogin) cache.load(credentials, nextWeek)?.lessons.orEmpty() else emptyList()
-                }
-                val modules = try {
-                    repository.modules(today)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
-                if (profile !== credentials || week != requestedWeek) return
-                if (modules != null) ModuleSnapshots.save(context, credentials, modules)
-                reminderLessons = loaded + following
-                reminderRefresh++
-                try {
-                    val snapshot = PlatformHooks.buildWearPayload(loaded + following, modules?.get("exams"), if (english) "en" else "de", today)
-                    PlatformHooks.wearAbsence(context, repository, credentials, today)?.let { snapshot.put("abs", it) }
-                    PlatformHooks.publishTimetable(context, snapshot, PlatformHooks.buildWeeklyPayload(loaded))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // The timetable and local widget are still usable without a paired watch.
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            if (week == requestedWeek) {
-                authenticated = false
-                loadFailed = true
-            }
-        }
-    }
-
-    var savedProfiles by remember { mutableStateOf(ProfileBook()) }
-    var addingProfile by remember { mutableStateOf(false) }
-    var setupStep by remember { mutableStateOf(0) } // 1 = Eduvidual, 2 = Schulpult-Konto (beide optional), 3 = Fertig
+    var savedProfiles by remember { mutableStateOf(vault.loadBook()) }
+    var addingProfile by rememberSaveable { mutableStateOf(false) }
+    var setupStep by rememberSaveable { mutableIntStateOf(0) } // 1 = Eduvidual, 2 = Schulpult-Konto (beide optional), 3 = Fertig
     var profileToRemove by remember { mutableStateOf<Credentials?>(null) }
 
-    // Clears everything that belongs to the previous profile; saved data stays under its own key.
-    fun resetSession() {
-        eduJob?.cancel()
-        eduJob = null
-        repository.eduDisconnect()
-        scope.launch { PlatformHooks.updateWearExtras(context, "due", null) }
-        eduCacheScope?.invalidate()
-        eduCacheScope = null
-        eduConnected = false; eduBusy = false; eduFailed = false; eduSaveFailed = false
-        eduLoadedAt = null; eduStale = false; courses = null
-        lessons = emptyList(); reminderLessons = emptyList(); cacheTime = null; loadFailed = false
-        PlannerReminderScheduler.clear(context)
-        // The previous profile's lesson reminders, notification, widget timetable and watch copy must not outlive the switch.
-        NextLessonReminderScheduler.clear(context)
-        LessonNotification.clear(context)
-        PlatformHooks.clearTimetable(context)
-        scope.launch { try { PlatformHooks.clearWearTimetable(context) } catch (c: CancellationException) { throw c } catch (_: Exception) { /* no watch */ } }
-        plannerScheduled = 0
-        week = currentWeek()
-        section = SchoolSection.HOME
-        promptsShown = false
+    /** Öffnet ein Profil mit seinem gespeicherten Stand. Erinnerungen, Mitteilung, Widget und Uhr des vorigen dürfen nicht bleiben. */
+    fun openProfile(credentials: Credentials, keep: Boolean, repository: SchoolRepository? = null) {
+        val changed = profile?.let { ProfileBook.idOf(it) } != ProfileBook.idOf(credentials)
+        if (changed) {
+            PlannerReminderScheduler.clear(context)
+            NextLessonReminderScheduler.clear(context)
+            LessonNotification.clear(context)
+            PlatformHooks.clearTimetable(context)
+            plannerScheduled = 0
+            week = currentWeek()
+            section = SchoolSection.HOME
+            promptsShown = false
+        }
+        val book = vault.loadBook()
+        vault.saveBook(if (keep) book.add(credentials) else book.remove(ProfileBook.idOf(credentials)))
+        savedProfiles = vault.loadBook()
+        hub.open(credentials, keep, repository)
+        addingProfile = false
+        eduFailed = false
+        plannerRevision++ // re-plan reminders for the new profile right away
+        scope.launch {
+            if (changed) try { PlatformHooks.clearWearTimetable(context) } catch (c: CancellationException) { throw c } catch (_: Exception) { /* no watch */ }
+            hub.session?.let { hub.publish(it) }
+            // Erzwungen, damit die Uhr einen neueren Stand bekommt als die eben geleerte Ansicht.
+            hub.sync(currentWeek(), force = changed)
+        }
     }
 
     suspend fun authenticate(credentials: Credentials, rememberLogin: Boolean): Boolean {
         return try {
-            repository.login(credentials)
-            val id = ProfileBook.idOf(credentials)
-            val book = vault.loadBook()
-            if (profile?.let { ProfileBook.idOf(it) } != id) resetSession()
-            vault.saveBook(if (rememberLogin) book.add(credentials) else book.remove(id))
-            savedProfiles = vault.loadBook()
-            addingProfile = false
-            keepLogin = rememberLogin
-            profile = credentials
-            ModuleSnapshots.activate(context, credentials)
-            reminderRefresh++ // re-plan reminders for the new profile right away
-            authenticated = true
-            connected = true
-            showCachedWeek(week)
-            loadWeek()
+            val repository = SchoolRepository(credentials)
+            repository.login()
+            openProfile(credentials, rememberLogin, repository)
             true
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: LoginRejected) {
+            error = text("Anmeldung fehlgeschlagen. Prüfe Benutzername und Passwort.", "Sign-in failed. Check your username and password.")
+            false
         } catch (_: Exception) {
-            repository.clear()
-            authenticated = false
-            error = text("Anmeldung fehlgeschlagen.", "Sign-in failed.")
+            error = text("Anmeldung fehlgeschlagen. Prüfe deine Verbindung.", "Sign-in failed. Check your connection.")
             false
         } finally {
             busy = false
         }
     }
 
-    LaunchedEffect(Unit) {
-        savedProfiles = vault.loadBook()
-        val saved = savedProfiles.active ?: return@LaunchedEffect
-        profile = saved
-        ModuleSnapshots.activate(context, saved)
-        keepLogin = true
-        connected = true
-        showCachedWeek(week)
-        busy = true
-        try { loadWeek() } finally { busy = false }
-    }
-
-    fun disconnectEduvidual() {
-        eduJob?.cancel()
-        eduJob = null
-        repository.eduDisconnect()
-        scope.launch { PlatformHooks.updateWearExtras(context, "due", null) }
-        eduCacheScope?.invalidate()
-        profile?.let {
-            eduCache.clear(it)
-            eduVault.clear(it)
-        }
-        eduCacheScope = null
-        eduConnected = false
-        eduBusy = false
-        eduFailed = false
-        eduSaveFailed = false
-        eduLoadedAt = null
-        eduStale = false
-        courses = null
-    }
-
-    fun loadEduvidual(account: Pair<String, String>? = null, restoring: Boolean = false) {
-        val selected = profile ?: return
-        val storage = if (keepLogin && account != null) eduCache.scope(selected, account.first) else eduCacheScope
-        if (restoring) {
-            eduCacheScope = storage
-            storage?.courses()?.let {
-                courses = it.value
-                eduLoadedAt = it.at
-                eduStale = true
-            }
-            eduConnected = true
-        }
+    fun connectEduvidual(username: String, password: String, keep: Boolean) {
         eduBusy = true
         eduFailed = false
-        eduJob = scope.launch {
-            try {
-                if (account != null) {
-                    repository.eduLogin(account.first, account.second)
-                    if (!restoring && storage != null) {
-                        eduSaveFailed = runCatching { eduVault.save(selected, account.first, account.second) }.isFailure
-                    }
-                    eduCacheScope = storage?.takeUnless { eduSaveFailed }
-                    eduConnected = true
-                }
-                val loaded = repository.eduCourses()
-                eduCacheScope?.saveCourses(loaded)
-                courses = loaded
-                eduLoadedAt = Instant.now()
-                eduStale = false
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (!eduConnected) repository.eduDisconnect()
-                eduFailed = true
-                eduStale = eduLoadedAt != null
-            } finally {
-                eduBusy = false
-            }
+        scope.launch {
+            try { hub.connectEdu(username, password, keep) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { eduFailed = true }
+            finally { eduBusy = false }
         }
     }
 
-    LaunchedEffect(profile, keepLogin) {
-        val selected = profile ?: return@LaunchedEffect
-        if (!keepLogin) return@LaunchedEffect
-        eduVault.load(selected)?.let { loadEduvidual(it, restoring = true) }
+    fun browserSignIn(keep: Boolean) {
+        eduFailed = false
+        hub.startSso(keep)?.let { if (!openWeb(context, it)) eduFailed = true }
     }
 
-    LaunchedEffect(lessonNotifications, connected, authenticated, week, lessons, cacheTime, loadFailed, english) {
-        if (!lessonNotifications || !connected || !authenticated || week != currentWeek() || cacheTime != null || loadFailed) {
-            LessonNotification.clear(context)
-        } else {
-            while (isActive) delay(LessonNotification.update(context, lessons, english))
-        }
+    LaunchedEffect(lessonNotifications, session, currentLessons, currentEntry.snapshot != null, english) {
+        if (!lessonNotifications || session == null || currentEntry.snapshot == null) LessonNotification.clear(context)
+        else while (isActive) delay(LessonNotification.update(context, currentLessons, english))
     }
 
-    LaunchedEffect(nextLessonReminders, authenticated, profile, busy, english, reminderLead, reminderRefresh) {
-        if (!nextLessonReminders || !authenticated || busy) return@LaunchedEffect
-        val selectedProfile = profile ?: return@LaunchedEffect
+    LaunchedEffect(nextLessonReminders, session, english, reminderLead, reminderLessons, currentEntry.snapshot?.at, plannerRevision) { // „at“: am neuen Tag auch bei gleichem Plan neu planen
+        // Ohne gespeicherten Plan bleibt die bisherige Planung der Erinnerungen bestehen.
+        if (!nextLessonReminders || profile == null || currentEntry.snapshot == null) return@LaunchedEffect
         val today = LocalDate.now()
-        try {
-            val upcoming = repository.timetable(today, today.plusDays(1))
-            if (profile == selectedProfile && nextLessonReminders) {
-                NextLessonReminderScheduler.reschedule(context, upcoming, english, reminderLead, selectedProfile)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // A failed refresh leaves the previous reminder plan in place.
-        }
+        val days = setOf(today, today.plusDays(1)).map { it.format(DateTimeFormatter.BASIC_ISO_DATE).toInt() }
+        NextLessonReminderScheduler.reschedule(context, reminderLessons.filter { it.date in days }, english, reminderLead, profile)
     }
 
-    LaunchedEffect(plannerEnabled, authenticated, profileStores, busy, english, reminderRefresh, plannerRevision,
-        briefingMinute, eveningMinute, examDays, courses, eduCacheScope) {
-        if (!authenticated || busy) return@LaunchedEffect
+    LaunchedEffect(plannerEnabled, session, edu, profileStores, english, settled, plannerRevision, briefingMinute, eveningMinute, examDays) {
+        if (session == null || profile == null) return@LaunchedEffect
         if (plannerEnabled.values.none { it }) {
             PlannerReminderScheduler.clear(context)
             plannerScheduled = 0
             return@LaunchedEffect
         }
         try {
-            val selected = profile ?: return@LaunchedEffect
-            val id = NativeProfileSync.profileId(selected.server, selected.school, selected.username)
+            if (currentEntry.snapshot == null) return@LaunchedEffect
+            val id = ProfileBook.idOf(profile)
             val settings = PlannerReminders.Settings(
                 briefing = plannerEnabled["briefing"] == true, exams = plannerEnabled["exams"] == true,
                 homework = plannerEnabled["homework"] == true, todos = plannerEnabled["todos"] == true,
@@ -562,15 +454,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 excuseDays = preferences.getInt("excuseDeadlineDays:$id", 7).coerceIn(1, 60).toLong(),
             )
             val input = PlannerReminderInput.build(java.time.ZonedDateTime.now(), english, settings, reminderLessons,
-                ModuleSnapshots.load(context, "exams")?.optJSONArray("items"),
-                ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
+                items(SchoolPart.EXAMS), items(SchoolPart.HOMEWORK),
                 profileStores?.planner?.snapshot() ?: return@LaunchedEffect,
-                (ModuleSnapshots.load(context, "absence_ledger") ?: ModuleSnapshots.load(context, "absences"))?.optJSONArray("items"),
-                eduDue = eduCacheScope?.let { saved ->
-                    WearExtras.openDeadlines(courses.orEmpty(), java.time.Instant.now(), { saved.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { saved.submission(it)?.value })
-                        .map { PlannerReminders.EduDue(it.id, it.course, it.title, it.at, it.courseId) }
-                }.orEmpty())
-            PlannerReminderScheduler.reschedule(context, input, selected)
+                items(SchoolPart.ABSENCES),
+                eduDue = edu?.let { saved -> WearExtras.openDeadlines(saved, Instant.now()).map { PlannerReminders.EduDue(it.id, it.course, it.title, it.at, it.courseId) } }.orEmpty())
+            PlannerReminderScheduler.reschedule(context, input, profile)
             plannerScheduled = PlannerReminderScheduler.scheduledCount(context)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -580,109 +468,90 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
     }
 
     // Schulpult's own device calendar (only with the switch and the calendar permission); never blocks a refresh.
-    LaunchedEffect(calendarSync, authenticated, profile, busy, english, reminderRefresh, reminderLessons, courses, eduCacheScope) {
-        if (!calendarSync || !authenticated || busy || reminderLessons.isEmpty()) return@LaunchedEffect
-        val selected = profile ?: return@LaunchedEffect
-        val id = NativeProfileSync.profileId(selected.server, selected.school, selected.username)
+    LaunchedEffect(calendarSync, session, edu, english, settled) {
+        if (!calendarSync || session == null || profile == null || reminderLessons.isEmpty()) return@LaunchedEffect
+        val id = ProfileBook.idOf(profile)
         val lessonsNow = reminderLessons
-        val edu = eduCacheScope?.let { saved ->
-            courses.orEmpty().flatMap { course ->
-                saved.activities(EduvidualList.ASSIGNMENTS, course.id)?.value.orEmpty().mapNotNull { item ->
-                    item.at?.let { WearExtras.Due(course.title, item.title, it, item.id, course.id) }
-                }
-            }
-        }.orEmpty()
-        val exams = ModuleSnapshots.load(context, "exams")?.optJSONArray("items")
-        val homework = ModuleSnapshots.load(context, "homework")?.optJSONArray("items")
+        val deadlines = edu?.let { WearExtras.openDeadlines(it, Instant.now()) }.orEmpty()
+        val exams = items(SchoolPart.EXAMS)
+        val homework = items(SchoolPart.HOMEWORK)
         withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val wanted = CalendarSync.desired(Instant.now(), !english, lessonsNow, exams, homework, edu)
+            val wanted = CalendarSync.desired(Instant.now(), !english, lessonsNow, exams, homework, deadlines)
             DeviceCalendar.sync(context, id, wanted, lessonsNow.map { it.date }.toSet(), !english)
         }
     }
 
     LaunchedEffect(section) { if (section != SchoolSection.COURSES && eduTarget != null) onEduTargetOpened() }
 
-    LaunchedEffect(plannerRequest, busy) {
-        if (plannerRequest != handledPlannerRequest && !busy) {
+    LaunchedEffect(plannerRequest) {
+        if (plannerRequest != handledPlannerRequest) {
             handledPlannerRequest = plannerRequest
             section = plannerRequestedSection
         }
     }
 
-    LaunchedEffect(timetableRequest, busy) {
-        if (timetableRequest == handledTimetableRequest || busy) return@LaunchedEffect
+    LaunchedEffect(timetableRequest) {
+        if (timetableRequest == handledTimetableRequest) return@LaunchedEffect
         handledTimetableRequest = timetableRequest
         section = SchoolSection.TIMETABLE
-        val current = currentWeek()
-        if (connected && week != current) {
-            week = current
-            showCachedWeek(current)
-            busy = true
-            scope.launch { try { loadWeek() } finally { busy = false } }
-        }
+        week = currentWeek()
     }
 
     val wideLayout = configuration.screenWidthDp >= WIDE_DP
-    var messagesRevision by remember { mutableIntStateOf(0) }
-    val unread = remember(reminderRefresh, messagesRevision, section, authenticated) {
-        ModuleSnapshots.load(context, "messages")?.optJSONArray("items")?.let { a -> (0 until a.length()).count { a.optJSONObject(it)?.let(NativeHome::unread) == true } } ?: 0
+    val unread = remember(revision, session, edu) { session?.let { it.unreadMessages() + it.unreadTalks() } ?: 0 }
+    // Bereiche, die nicht jede Schule hat, erscheinen erst nach einer gültigen Antwort.
+    val hidden = remember(revision, session) {
+        fun open(key: String) = session != null && store.peek(session.scope, key) != null && !session.forbidden(key)
+        setOfNotNull(SchoolSection.OFFICE.takeUnless { open(UntisResource.officeClasses.key) }, SchoolSection.SERVICES.takeUnless { open("classServices") || open("exemptions") })
     }
     fun signOut() {
-        val oldProfile = profile
-        oldProfile?.let { cache.clear(it) }
-                disconnectEduvidual()
-                profile = null
-                authenticated = false
-                cacheTime = null
-                loadFailed = false
-                week = currentWeek()
-                repository.clear()
-                oldProfile?.let { vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(it))) }
-                savedProfiles = vault.loadBook()
-                addingProfile = false
-                LessonNotification.setEnabled(context, false)
-                lessonNotifications = false
-                NextLessonReminderScheduler.setEnabled(context, false)
-                nextLessonReminders = false
-                PlannerReminderScheduler.clear(context)
-                plannerScheduled = 0
-                reminderTestSent = null
-                reminderLessons = emptyList()
-                pendingPlannerPermission = null
-                plannerEnabled = plannerKeys.associateWith { false }
-                preferences.edit().also { edit -> plannerKeys.forEach { edit.remove("plannerReminder_$it") } }.apply()
-                PlatformHooks.cancelSync(context)
-                DeviceCalendar.setEnabled(context, false)
-                calendarSync = false
-                scope.launch(kotlinx.coroutines.Dispatchers.IO) { DeviceCalendar.remove(context) }
-                ModuleSnapshots.clear(context)
-                PlatformHooks.clearTimetable(context)
-                background = false
-                keepLogin = false
-                connected = false
-                courses = null
-                lessons = emptyList()
-                section = SchoolSection.HOME
-                error = ""
-                scope.launch {
-                    try {
-                        PlatformHooks.clearWearTimetable(context)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        // The local logout does not depend on Wear connectivity.
-                    }
-                }
-    }
-
-    fun refreshNow() {
-        busy = true
-        loadFailed = false
-        scope.launch { try { loadWeek() } finally { busy = false } }
+        // Erst das Konto vergessen, dann löschen: Ein laufender Hintergrundabgleich veröffentlicht dann nichts mehr.
+        profile?.let { vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(it))) }
+        hub.close()
+        week = currentWeek()
+        savedProfiles = vault.loadBook()
+        addingProfile = false
+        LessonNotification.setEnabled(context, false)
+        lessonNotifications = false
+        NextLessonReminderScheduler.setEnabled(context, false)
+        nextLessonReminders = false
+        PlannerReminderScheduler.clear(context)
+        plannerScheduled = 0
+        reminderTestSent = null
+        pendingPlannerPermission = null
+        plannerEnabled = plannerKeys.associateWith { false }
+        preferences.edit().also { edit -> plannerKeys.forEach { edit.remove("plannerReminder_$it") } }.apply()
+        PlatformHooks.cancelSync(context)
+        DeviceCalendar.setEnabled(context, false)
+        calendarSync = false
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { DeviceCalendar.remove(context) }
+        PlatformHooks.clearTimetable(context)
+        background = false
+        section = SchoolSection.HOME
+        error = ""
+        scope.launch {
+            try {
+                PlatformHooks.clearWearTimetable(context)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The local logout does not depend on Wear connectivity.
+            }
+        }
     }
 
     Surface(Modifier.fillMaxSize(), color = sp.canvas) {
-        if (!connected || addingProfile) {
+        val picker = pickerMode(UiPrefs.lookChosen, session != null, pickingLook)
+        if (picker != PickerMode.NONE) {
+            // Erster Start: vor der Schulsuche. Nach dem Update einmal und schließbar; dann gilt der bisherige Stand, also der Linienplan.
+            val close = { pickingLook = false; UiPrefs.setLookChosen(context) }
+            LookPicker(text, UiPrefs.look, if (picker == PickerMode.FIRST_START) ({ changeLanguage(if (english) LanguageSync.Language.de else LanguageSync.Language.en) }) else null, close.takeIf { picker == PickerMode.CLOSABLE }) { look ->
+                UiPrefs.setLook(context, look)
+                close()
+                scope.launch { PlatformHooks.lookChanged(context) }
+                requestSync()
+            }
+        } else if (session == null || addingProfile) {
             val wasAdding = addingProfile
             LoginFlow(text, busy, error, if (addingProfile) ({ addingProfile = false; error = "" }) else null, { changeLanguage(if (english) LanguageSync.Language.de else LanguageSync.Language.en) }) { credential, persist ->
                 busy = true
@@ -692,8 +561,8 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                     if (ok && !wasAdding) setupStep = 1
                 }
             }
-        } else if (setupStep == 1 && !eduConnected) {
-            EduvidualStep(text, eduBusy, eduFailed, { username, password -> loadEduvidual(username to password) }, { setupStep = 2 })
+        } else if (setupStep == 1 && edu == null) {
+            EduvidualStep(text, eduBusy || hub.ssoBusy, eduFailed || hub.ssoFailed, ::connectEduvidual, { setupStep = 2 }, canRemember = keepLogin, onBrowser = ::browserSignIn)
         } else if (setupStep in 1..2 && !syncConnected) {
             AccountStep(text, syncBusy, syncStatus == LanguageSyncStatus.SIGN_IN_FAILED, syncEmail, { syncEmail = it }, syncPassword, { syncPassword = it }, onConnect = {
                 syncBusy = true
@@ -715,64 +584,68 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                 }
             }, onSkip = { setupStep = 3; syncPassword = "" })
         } else if (setupStep in 1..3) {
-            OnboardingDoneStep(text, profile?.username.orEmpty(), profile?.school.orEmpty(), eduConnected, syncConnected) {
+            OnboardingDoneStep(text, profile?.username.orEmpty(), profile?.school.orEmpty(), edu != null, syncConnected) {
                 setupStep = 0
             }
         } else {
             androidx.activity.compose.BackHandler(enabled = section != SchoolSection.HOME) {
                 section = if (!wideLayout && section in moreSections && section != SchoolSection.MORE) SchoolSection.MORE else SchoolSection.HOME
             }
-            AppShell(wideLayout, section, text, unread, initialsOf(profile?.username.orEmpty()), !busy, { section = it }) {
-                Column(Modifier.fillMaxSize()) {
+            AppShell(wideLayout, section, text, unread, initialsOf(profile?.username.orEmpty()), hidden, { section = it }) {
+                val rejected = remember(revision, session) { session.repository.loginRejected }
+                val notice = error.isNotEmpty() || rejected
+                // Steht ein Hinweis über dem Kopf, hält er den Abstand zur Statusleiste.
+                val content: @Composable () -> Unit = { Column(Modifier.fillMaxSize().then(if (notice) Modifier.background(sp.header).statusBarsPadding() else Modifier)) {
                     if (error.isNotEmpty()) Banner(error, error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                    if (busy && section != SchoolSection.TIMETABLE) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested)
+                    if (rejected) Banner(
+                        text("WebUntis hat die Anmeldung abgelehnt. Du siehst den gespeicherten Stand.", "WebUntis rejected the sign-in. You are seeing saved data."),
+                        error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) { TextButton({ error = ""; addingProfile = true }) { Text(text("Neu anmelden", "Sign in again"), color = sp.accent) } }
                     // Prüfungsfragen einmal pro Start, sobald Stundenplan und Notenbuch bereit sind.
                     val promptStore = profileStores?.book
                     val pendingQuestions = remember(promptStore, lessons, reminderLessons, homeRevision, gradeImports, syncedRevision) {
                         promptStore?.let { NativeGradeImport.pending(it.entries(), lessons + reminderLessons, java.time.LocalDateTime.now()).size } ?: 0
                     }
                     val questionsOn = homeCards.gradePromptsEnabled()
-                    if (promptStore != null && authenticated && !busy && !promptsShown && homeRevision >= 0 && questionsOn) {
+                    if (promptStore != null && !promptsShown && homeRevision >= 0 && questionsOn) {
                         if (pendingQuestions > 0) NativeGradePromptDialog(promptStore, lessons + reminderLessons, english, ::requestSync) { promptsShown = true; gradeImports++ }
                         else if (lessons.isNotEmpty()) LaunchedEffect(Unit) { promptsShown = true }
                     }
                     when (section) {
                         SchoolSection.HOME -> {
-                        val content = remember(lessons, reminderLessons, reminderRefresh, plannerRevision, messagesRevision, profileStores, courses, eduCacheScope, eduLoadedAt, english) {
+                        val home = remember(lessons, reminderLessons, revision, plannerRevision, profileStores, courses, edu, english) {
                         val base = NativeHome.build(
-                            lessons + reminderLessons, ModuleSnapshots.load(context, "exams")?.optJSONArray("items"), ModuleSnapshots.load(context, "homework")?.optJSONArray("items"),
+                            lessons + reminderLessons, items(SchoolPart.EXAMS), items(SchoolPart.HOMEWORK),
                             profileStores?.planner?.snapshot()?.optJSONArray("homeworkDone")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty(),
                             java.time.LocalDateTime.now(), english,
-                            news = ModuleSnapshots.load(context, "news")?.optJSONArray("items"),
-                            holidays = ModuleSnapshots.load(context, "holidays")?.optJSONArray("items"),
-                            messages = ModuleSnapshots.load(context, "messages")?.optJSONArray("items"),
+                            news = items(SchoolPart.NEWS), holidays = items(SchoolPart.HOLIDAYS), messages = items(SchoolPart.MESSAGES),
                         )
                         val absLines = profile?.let { p ->
-                            val id = NativeProfileSync.profileId(p.server, p.school, p.username)
-                            val max = preferences.getInt("absenceThresholdHours:$id", 32)
-                            val ledger = ModuleSnapshots.load(context, "absence_ledger")?.optJSONArray("items")
-                            val basis = ModuleSnapshots.load(context, "absence_calendar")?.optJSONArray("items")?.optJSONObject(0)
-                            WearExtras.absenceJson(ledger, basis, max, LocalDate.now())?.let { abs ->
+                            val max = preferences.getInt("absenceThresholdHours:${ProfileBook.idOf(p)}", 32)
+                            val basis = ModuleSnapshots.read(store, session.scope, "absence_calendar")?.optJSONArray("items")?.optJSONObject(0)
+                            WearExtras.absenceJson(items(SchoolPart.ABSENCES), basis, max, LocalDate.now())?.let { abs ->
                                 val h = abs.optInt("h")
                                 listOf(text("Unentschuldigt: $h / $max Std.", "Unexcused: $h / $max periods"))
                             }
                         }
-                        val eduLines = if (eduConnected && eduCacheScope != null) {
-                            val open = WearExtras.openDeadlines(
-                                courses.orEmpty(), Instant.now(),
-                                { eduCacheScope?.activities(EduvidualList.ASSIGNMENTS, it)?.value },
-                                { eduCacheScope?.submission(it)?.value },
-                            )
+                        val eduLines = edu?.let { saved ->
+                            val open = WearExtras.openDeadlines(saved, Instant.now())
                             if (open.isEmpty()) listOf(text("Keine offenen Abgaben.", "No open deadlines."))
                             else open.take(3).map { "${it.course}: ${it.title}" }
-                        } else null
+                        }
                         base + listOfNotNull(absLines?.let { "absences" to it }, eduLines?.let { "eduvidual" to it }).toMap()
                     }
+                        // Welche Karte schon Daten hat: Vorher steht dort nie „Keine …“.
+                        val states = remember(revision, session, edu, currentEntry) {
+                            fun part(part: SchoolPart) = store.state(session.scope, part.key).value.state
+                            mapOf("now" to currentEntry.state, "day" to currentEntry.state, "changes" to currentEntry.state, "exams" to part(SchoolPart.EXAMS), "homework" to part(SchoolPart.HOMEWORK),
+                                "news" to part(SchoolPart.NEWS), "holidays" to part(SchoolPart.HOLIDAYS), "messages" to part(SchoolPart.MESSAGES), "absences" to part(SchoolPart.ABSENCES)) +
+                                (edu?.let { mapOf("eduvidual" to session.deadlineState(it)) }.orEmpty())
+                        }
                             NativeHomeScreen(
-                                homeCards, content, lessons + reminderLessons, text, wideLayout, homeRevision, profile?.username.orEmpty(),
-                                stand = cacheTime?.let { text("Stand ", "As of ") + DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(text.locale).withZone(ZoneId.systemDefault()).format(it) }
-                                    ?: if (authenticated && !loadFailed) text("Stand gerade eben", "Updated just now") else "",
-                                questions = if (questionsOn && promptsShown) pendingQuestions else 0, busy = busy,
+                                homeCards, home, lessons + reminderLessons, text, wideLayout, homeRevision, profile?.username.orEmpty(),
+                                stand = standText(currentEntry.snapshot?.at, text).orEmpty(),
+                                questions = if (questionsOn && promptsShown) pendingQuestions else 0, states = states,
                                 onOpen = { target -> section = when (target) { "courses" -> SchoolSection.COURSES; "absences" -> SchoolSection.ABSENCES; "messages" -> SchoolSection.MESSAGES; else -> SchoolSection.TIMETABLE } },
                                 onSearch = { section = SchoolSection.SEARCH }, onRefresh = ::refreshNow, onQuestions = { promptsShown = false },
                                 onProfile = { section = SchoolSection.SETTINGS }, onChanged = ::requestSync,
@@ -783,13 +656,13 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                         }
                         SchoolSection.SEARCH -> {
                             profileStores?.let { stores ->
-                        val sources = remember(stores, lessons, courses, plannerRevision, syncedRevision, messagesRevision, english) {
+                        val sources = remember(stores, lessons, courses, plannerRevision, syncedRevision, revision, english) {
                             NativeSearch.Sources(
                                 todos = stores.planner.tasks().map { NativeSearch.Todo(it.optString("id"), it.optString("title"), it.optString("subject"), it.optString("note"), it.optBoolean("done")) },
                                 lessons = lessons, courses = courses.orEmpty(), notes = stores.planner.notes().filterKeys(NativeNotes::isNote), grades = stores.book.entries(),
-                                exams = NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")),
-                                homework = ModuleSnapshots.load(context, "homework")?.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty(),
-                                messages = ModuleSnapshots.load(context, "messages")?.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty(),
+                                exams = NativeStudyPlan.exams(items(SchoolPart.EXAMS)),
+                                homework = items(SchoolPart.HOMEWORK)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty(),
+                                messages = items(SchoolPart.MESSAGES)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty(),
                                 shortcuts = listOf(
                                     NativeSearch.Shortcut(text("Stundenplan", "Timetable"), "timetable"), NativeSearch.Shortcut("Eduvidual", "courses"),
                                     NativeSearch.Shortcut(text("Planer", "Planner"), "planner", "aufgaben tasks notizen notes"),
@@ -798,87 +671,70 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 ),
                             )
                         }
-                        NativeSearchScreen(sources, english, repository = repository, online = authenticated, wide = wideLayout) { hit ->
+                        NativeSearchScreen(sources, english, session = session, wide = wideLayout, refreshKey = pulls) { hit ->
                             section = when (hit.target) {
                                 "courses" -> SchoolSection.COURSES; "planner" -> SchoolSection.PLANNER
                                 "grades" -> SchoolSection.GRADES; "absences" -> SchoolSection.ABSENCES; "messages" -> SchoolSection.MESSAGES; "home" -> SchoolSection.HOME; else -> SchoolSection.TIMETABLE
                             }
                             val day = hit.date?.let { runCatching { LocalDate.parse(it.toString(), java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() }
                             if (day != null && section == SchoolSection.TIMETABLE) {
-                                val selected = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                                if (selected != week) {
-                                    week = selected
-                                    showCachedWeek(selected)
-                                    busy = true
-                                    error = ""
-                                    scope.launch { try { loadWeek() } finally { busy = false } }
-                                }
+                                week = mondayOf(day)
                             }
                         }
                     }
                         }
                         SchoolSection.PLANNER -> {
                             profileStores?.let { stores ->
-                        val examRows = remember(reminderRefresh, lessons) { NativeStudyPlan.exams(ModuleSnapshots.load(context, "exams")?.optJSONArray("items")) }
-                        val classbookRows = remember(reminderRefresh, lessons) { NativeStudyPlan.classbook(ModuleSnapshots.load(context, "classreg")?.optJSONArray("items")) }
-                        val materialRows = remember(courses, eduCacheScope, eduLoadedAt, section) { courses.orEmpty().map { it to eduCacheScope?.activities(EduvidualList.MATERIALS, it.id)?.value.orEmpty() } }
+                        val examRows = remember(revision, session) { NativeStudyPlan.exams(items(SchoolPart.EXAMS)) }
+                        val classbookRows = remember(revision, session) { NativeStudyPlan.classbook(items(SchoolPart.CLASSREG)) }
+                        val materialRows = remember(courses, edu, revision) { courses.orEmpty().map { it to edu?.activities(EduvidualList.MATERIALS, it.id)?.value.orEmpty() } }
                         NativePlannerScreen(
                             stores.planner, english, syncedRevision, lessons,
                             exams = examRows, classbook = classbookRows, materials = materialRows,
                             subjectNames = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName },
-                            homework = remember(reminderRefresh, lessons) { ModuleSnapshots.load(context, "homework")?.optJSONArray("items") },
+                            homework = remember(revision, session) { items(SchoolPart.HOMEWORK) },
                             book = stores.book,
-                            edu = remember(courses, eduCacheScope, eduLoadedAt, section) {
+                            edu = remember(courses, edu, revision) {
                                 courses.orEmpty().flatMap { c ->
-                                    eduCacheScope?.activities(EduvidualList.ASSIGNMENTS, c.id)?.value.orEmpty().map { a ->
+                                    edu?.activities(EduvidualList.ASSIGNMENTS, c.id)?.value.orEmpty().map { a ->
                                         NativeHomework.Edu(a.id, c.title, a.title, a.at?.let { java.time.LocalDateTime.ofInstant(it, java.time.ZoneId.systemDefault()) },
-                                            eduCacheScope?.submission(a.id)?.value?.state in setOf("submitted"))
+                                            edu?.submission(a.id)?.value?.state in setOf("submitted"))
                                     }
                                 }
                             },
-                            eduConnected = eduConnected, onOpenEdu = { section = SchoolSection.COURSES },
+                            eduConnected = edu != null, onOpenEdu = { section = SchoolSection.COURSES },
                         ) { plannerRevision++; requestSync() }
                     }
                         }
                         SchoolSection.GRADES -> {
                             profileStores?.let { stores ->
                         // Notenimport und Prüfungsfragen aus dem gespeicherten WebUntis-Stand, auch offline.
-                        LaunchedEffect(stores, reminderRefresh, section) {
-                            val upcoming = ModuleSnapshots.load(context, "exams")?.optJSONArray("items")
-                            val year = ModuleSnapshots.load(context, "examsYear")?.optJSONArray("items")
+                        LaunchedEffect(stores, settled, section) {
+                            val upcoming = items(SchoolPart.EXAMS)
+                            val year = items(SchoolPart.EXAMS_YEAR)
                             val exams = org.json.JSONArray().also { all -> listOfNotNull(year, upcoming).forEach { a -> for (i in 0 until a.length()) all.put(a.get(i)) } }
                             val names = (lessons + reminderLessons).filter { it.subject.isNotBlank() && it.longName.isNotBlank() }.associate { it.subject.uppercase() to it.longName }
-                            val changes = NativeGradeImport.changes(stores.book, exams, ModuleSnapshots.load(context, "grades")?.optJSONArray("items"), java.time.LocalDateTime.now(), names)
+                            val changes = NativeGradeImport.changes(stores.book, exams, items(SchoolPart.GRADES), java.time.LocalDateTime.now(), names)
                             if (changes.isNotEmpty() && runCatching { stores.book.upsertAll(changes) }.isSuccess) { gradeImports++; requestSync() }
                         }
                         NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons, homeCards.gradePromptsEnabled())
                     }
                         }
-                        SchoolSection.MESSAGES -> profile?.let { NativeMessagesScreen(repository, it, authenticated, english, wideLayout, refreshKey = reminderRefresh) { messagesRevision++ } }
-                        SchoolSection.ABSENCES -> profile?.let { NativeAbsenceScreen(repository, it, authenticated, english, openAbsenceExport, onAbsenceExportOpened) { plannerRevision++; requestSync() } }
+                        SchoolSection.MESSAGES -> NativeMessagesScreen(hub, session, english, wideLayout, pulls)
+                        SchoolSection.OFFICE -> OfficeHoursScreen(session, text, pulls)
+                        SchoolSection.SERVICES -> ServicesScreen(session, text, pulls)
+                        SchoolSection.ABSENCES -> NativeAbsenceScreen(session, english, openAbsenceExport, onAbsenceExportOpened) { plannerRevision++; requestSync() }
                         SchoolSection.COURSES -> {
-                            if (!eduConnected) EduvidualStep(text, eduBusy, eduFailed, { username, password -> loadEduvidual(username to password) }, null)
-                            else EduvidualScreen(
-                            repository, courses, eduCacheScope, eduLoadedAt?.takeIf { eduStale },
-                            eduBusy, eduFailed, eduSaveFailed, english,
-                            onRefresh = { loadEduvidual() },
-                            onDisconnect = ::disconnectEduvidual,
-                            onDeadlinesChanged = { reminderRefresh++ },
-                            openAssignment = eduTarget, onAssignmentOpened = onEduTargetOpened,
-                        )
+                            androidx.activity.compose.BackHandler(eduSignIn) { eduSignIn = false }
+                            if (edu == null || eduSignIn) EduvidualStep(text, eduBusy || hub.ssoBusy, eduFailed || hub.ssoFailed, ::connectEduvidual, null, canRemember = keepLogin, onBrowser = ::browserSignIn)
+                            else EduvidualScreen(hub, session, edu, english, pulls, onDisconnect = hub::disconnectEdu, onSignIn = { eduSignIn = true }, openAssignment = eduTarget, onAssignmentOpened = onEduTargetOpened)
                         }
-                        SchoolSection.MORE -> MoreScreen(text, unread, profile?.username.orEmpty(), profile?.school.orEmpty()) { section = it }
+                        SchoolSection.MORE -> MoreScreen(text, unread, profile?.username.orEmpty(), profile?.school.orEmpty(), hidden) { section = it }
                         SchoolSection.TIMETABLE -> {
                             TimetableScreen(
-                                text, wideLayout, week, lessons, busy, cacheTime, loadFailed,
-                                onWeek = { selected ->
-                                    week = selected
-                                    showCachedWeek(selected)
-                                    busy = true
-                                    error = ""
-                                    scope.launch { try { loadWeek() } finally { busy = false } }
-                                },
-                                onToday = { if (week != currentWeek()) { week = currentWeek(); showCachedWeek(week); error = ""; refreshNow() } },
+                                text, wideLayout, week, lessons, weekEntry,
+                                onWeek = { week = it; error = "" },
+                                onToday = { week = currentWeek(); error = "" },
                                 onRetry = ::refreshNow,
                                 onExportWeek = {
                                     try {
@@ -894,9 +750,9 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 onNote = if (profileStores != null) ({ lesson -> noteLesson = lesson }) else null,
                             )
                         }
-                    SchoolSection.SETTINGS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    SchoolSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
                         ScreenHeader(text("Einstellungen", "Settings"))
-                        Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp)).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SettingsGroup(text("Profil", "Profile")) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Avatar(initialsOf(profile?.username.orEmpty()), 48.dp)
@@ -904,7 +760,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         Text(profile?.username.orEmpty(), fontWeight = FontWeight.Bold, color = sp.text1)
                                         Text(profile?.school.orEmpty(), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                     }
-                                    SoftButton(text("Abmelden", "Sign out"), { signOut() }, enabled = !busy, contentColor = sp.cancelled)
+                                    SoftButton(text("Abmelden", "Sign out"), { askSignOut = true }, contentColor = sp.cancelled)
                                 }
                                 savedProfiles.profiles.filter { ProfileBook.idOf(it) != profile?.let { p -> ProfileBook.idOf(p) } }.forEach { saved ->
                                     HorizontalDivider(color = sp.border)
@@ -913,27 +769,25 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                             Text(saved.username, color = sp.text1, fontWeight = FontWeight.Medium)
                                             Text(saved.school, style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                         }
-                                        SoftButton(text("Wechseln", "Switch"), { busy = true; error = ""; scope.launch { authenticate(saved, true) } }, enabled = !busy)
-                                        SoftButton(text("Entfernen", "Remove"), { profileToRemove = saved }, enabled = !busy, contentColor = sp.cancelled)
+                                        SoftButton(text("Wechseln", "Switch"), { error = ""; openProfile(saved, keep = true) })
+                                        SoftButton(text("Entfernen", "Remove"), { profileToRemove = saved }, contentColor = sp.cancelled)
                                     }
                                 }
                                 HorizontalDivider(color = sp.border)
-                                SoftButton(text("Profil hinzufügen", "Add profile"), { addingProfile = connected }, enabled = !busy, icon = Ico.add)
+                                SoftButton(text("Profil hinzufügen", "Add profile"), { error = ""; addingProfile = true }, icon = Ico.add)
                             }
-                            SettingsGroup(text("Darstellung", "Appearance")) {
-                                Text(text("Design", "Theme"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ThemeMode.entries.forEach { mode ->
-                                        Pill(when (mode) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> text("Hell", "Light"); ThemeMode.DARK -> text("Dunkel", "Dark"); ThemeMode.AMOLED -> "AMOLED" }, UiPrefs.mode == mode, { UiPrefs.setMode(context, mode) })
+                            SettingsGroup(text("Aussehen", "Appearance")) {
+                                LookSetting(text) { pickingLook = true }
+                                Text(text("Fächerfarben", "Subject colours"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("units" to "Schulpult", SubjectColors.WEBUNTIS to "WebUntis").forEach { (id, name) ->
+                                        Pill(name, subjectColorSource == id, { subjectColorSource = id; preferences.edit().putString("subjectColorSource", id).apply(); requestSync() })
                                     }
                                 }
-                                Text(text("Akzentfarbe", "Accent color"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    accentKeys.forEach { key ->
-                                        val picked = UiPrefs.accent == key
-                                        Box(Modifier.size(38.dp).clip(CircleShape).background(accentSwatch(key)).border(if (picked) 3.dp else 0.dp, sp.text1, CircleShape).clickable { UiPrefs.setAccent(context, key) }, contentAlignment = Alignment.Center) {
-                                            if (picked) Icon(androidx.compose.material.icons.Icons.Outlined.Check, key, tint = Color.White)
-                                        }
+                                Text(text("Hell oder dunkel", "Light or dark"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ThemeMode.entries.forEach { mode ->
+                                        Pill(when (mode) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> text("Hell", "Light"); ThemeMode.DARK -> text("Dunkel", "Dark"); ThemeMode.AMOLED -> "AMOLED" }, UiPrefs.mode == mode, { UiPrefs.setMode(context, mode); PlatformHooks.refreshWidgets(context) })
                                     }
                                 }
                                 Text(text("Sprache", "Language"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
@@ -942,6 +796,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         Pill(when (option) { LanguageSync.Language.de -> "Deutsch"; LanguageSync.Language.en -> "English"; LanguageSync.Language.system -> "System" }, language == option, { if (!syncBusy) changeLanguage(option) })
                                     }
                                 }
+                                FontLicenses(text)
                             }
                             SettingsGroup(text("Benachrichtigungen", "Notifications")) {
                                 SwitchRow(text("Aktuelle Stunde anzeigen", "Show current lesson"), text("Nur während die App läuft; endet automatisch.", "Only while the app is running; ends automatically."), lessonNotifications) { enabled ->
@@ -1000,7 +855,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                            .clip(sp.controlShape)
                                             .background(sp.nested)
                                             .clickable {
                                                 chooseReminderTime(briefingMinute) { value ->
@@ -1015,14 +870,14 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         IconBadge(Ico.schedule, sp.accent, 36.dp)
                                         Text(text("Morgenübersicht", "Morning briefing"), Modifier.weight(1f), color = sp.text1, fontWeight = FontWeight.Medium)
                                         StatusPill("${minuteTime(briefingMinute)}", sp.accent)
-                                        Icon(Ico.next, null, tint = sp.text3)
+                                        Icon(Ico.next, null, tint = sp.text2)
                                     }
                                 }
                                 if (plannerEnabled["homework"] == true || plannerEnabled["exams"] == true || plannerEnabled["excuse"] == true || plannerEnabled["edu"] == true) {
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                            .clip(sp.controlShape)
                                             .background(sp.nested)
                                             .clickable {
                                                 chooseReminderTime(eveningMinute) { value ->
@@ -1037,7 +892,7 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                         IconBadge(Ico.schedule, sp.accent, 36.dp)
                                         Text(text("Erinnerungszeit am Abend", "Evening reminder time"), Modifier.weight(1f), color = sp.text1, fontWeight = FontWeight.Medium)
                                         StatusPill("${minuteTime(eveningMinute)}", sp.accent)
-                                        Icon(Ico.next, null, tint = sp.text3)
+                                        Icon(Ico.next, null, tint = sp.text2)
                                     }
                                 }
                                 if (plannerEnabled["exams"] == true) {
@@ -1059,7 +914,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                                 }
                                 SwitchRow(text("Daten an die Uhr senden", "Send data to the watch"), text("Nur auf diesem Gerät. Aus: die Uhr zeigt an, dass die Übertragung ausgeschaltet ist.", "This device only. Off: the watch shows that the transfer is turned off."), wearTransfer) { enabled ->
                                     wearTransfer = enabled
-                                    scope.launch { PlatformHooks.setWearTransfer(context, enabled) }
+                                    scope.launch {
+                                        PlatformHooks.setWearTransfer(context, enabled)
+                                        // Die Uhr nimmt nur einen neueren Stand als die Ansicht „ausgeschaltet“ an.
+                                        if (enabled) hub.sync(week, force = true)
+                                    }
                                 }
                                 SwitchRow(text("Eigenen Kalender „Schulpult“ pflegen", "Keep a \"Schulpult\" calendar"), text("Prüfungen, Entfall, Supplierungen, Abgaben. Nur dieser eigene Kalender wird geändert; beim Ausschalten wird er gelöscht.", "Exams, cancellations, substitutions, due dates. Only this own calendar is changed; turning it off deletes it."), calendarSync) { enabled ->
                                     if (!enabled) {
@@ -1075,13 +934,34 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             SettingsGroup(text("Speicher", "Storage")) {
                                 var storageBytes by remember(section) { mutableStateOf(StorageUsage.bytes(context)) }
                                 Text(text("Zwischenspeicher: ", "Cache: ") + StorageUsage.format(storageBytes, text.locale), color = sp.text1, fontWeight = FontWeight.Medium)
-                                Text(text("Gespeicherte Stundenpläne und Eduvidual-Daten. Anmeldungen, Noten und Planer bleiben.", "Saved timetables and Eduvidual data. Sign-ins, grades and planner stay."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                                Text(text("Gespeicherte Stundenpläne, Eduvidual-Daten und Dateien. Anmeldungen, Noten, Planer, Notizen und nicht gesendete Entwürfe bleiben.", "Saved timetables, Eduvidual data and files. Sign-ins, grades, planner, notes and unsent drafts stay."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                                 SoftButton(text("Zwischenspeicher leeren", "Clear cache"), {
-                                    StorageUsage.clear(context)
-                                    eduCacheScope?.invalidate()
-                                    cacheTime = null
-                                    storageBytes = StorageUsage.bytes(context)
-                                }, enabled = !busy && storageBytes > 0, icon = Ico.delete)
+                                    scope.launch {
+                                        storageBytes = withContext(Dispatchers.IO) { StorageUsage.clear(context); StorageUsage.bytes(context) }
+                                        refreshNow()
+                                    }
+                                }, enabled = storageBytes > 0, icon = Ico.delete)
+                                var prefetch by remember { mutableStateOf(hub.filePrefetch) }
+                                var limit by remember { mutableIntStateOf(hub.filePrefetchLimitMb) }
+                                Text(text("Eduvidual-Dateien im Voraus laden", "Download Eduvidual files ahead of time"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilePrefetch.entries.forEach { option ->
+                                        Pill(when (option) { FilePrefetch.WIFI -> text("Nur WLAN", "Wi-Fi only"); FilePrefetch.ALWAYS -> text("Auch mobil", "Also mobile data"); FilePrefetch.OFF -> text("Aus", "Off") }, prefetch == option, {
+                                            prefetch = option
+                                            hub.filePrefetch = option
+                                            hub.sync(week)
+                                        })
+                                    }
+                                }
+                                Text(text("Speicherplatz für Dateien", "Storage for files"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for (mb in listOf(100, 250, FilePrefetch.DEFAULT_LIMIT_MB, 1000, 2000)) Pill(if (mb < 1000) "$mb MB" else "${mb / 1000} GB", limit == mb, {
+                                        limit = mb
+                                        hub.filePrefetchLimitMb = mb
+                                        scope.launch(Dispatchers.IO) { profile?.let { hub.offline(it).trim(mb * 1024L * 1024) } }
+                                    })
+                                }
+                                Text(text("Gilt nur für dieses Gerät.", "Applies to this device only."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                             }
                             SettingsGroup(text("Schulpult-Gerätesync", "Schulpult device sync")) {
                                 Text(text("Gleicht Sprache, Notenbuch und Planer mit deinen anderen Geräten ab.", "Syncs language, grade book, and planner with your other devices."), color = sp.text2, style = MaterialTheme.typography.bodySmall)
@@ -1135,10 +1015,20 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
                             if (changed) { plannerRevision++; requestSync() }
                         }
                     }
-                }
+                } }
+                // Nur Seiten mit Schuldaten; der Kreis erscheint allein durch das Herunterziehen.
+                if (section in setOf(SchoolSection.MORE, SchoolSection.SETTINGS, SchoolSection.GRADES)) content()
+                else PullToRefreshBox(pulling, ::pull, Modifier.fillMaxSize()) { content() }
             }
         }
     }
+
+    if (askSignOut) ConfirmDialog(
+        text, text("Abmelden?", "Sign out?"),
+        text("Anmeldung, gespeicherte Daten, Dateien und nicht gesendete Entwürfe dieses Profils werden von diesem Gerät gelöscht. Noten und Planer bleiben für eine spätere Anmeldung erhalten.",
+            "Sign-in, saved data, files and unsent drafts of this profile will be deleted from this device. Grades and planner stay for a later sign-in."),
+        text("Abmelden", "Sign out"), { askSignOut = false },
+    ) { askSignOut = false; signOut() }
 
     profileToRemove?.let { target ->
         SpDialog(
@@ -1150,14 +1040,11 @@ private fun SchoolApp(repository: SchoolRepository, vault: CredentialVault, time
             )) },
             confirmButton = {
                 TextButton(onClick = {
-                    cache.clear(target)
-                    eduCache.clear(target)
-                    eduVault.clear(target)
-                    EduFileDrafts(java.io.File(context.filesDir, "edu_file_drafts"), keystoreDraftSealer()).clearScope(eduCache.profileKey(target))
+                    hub.forget(target)
                     vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(target)))
                     savedProfiles = vault.loadBook()
                     profileToRemove = null
-                    reminderRefresh++ // the vault changed: re-save the reminder plan for the active profile
+                    plannerRevision++ // the vault changed: re-save the reminder plan for the active profile
                 }) { Text(text("Entfernen", "Remove"), color = sp.cancelled, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = { TextButton(onClick = { profileToRemove = null }) { Text(text("Abbrechen", "Cancel"), color = sp.text2) } },

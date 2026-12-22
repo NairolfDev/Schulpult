@@ -31,6 +31,21 @@ object SchoolParsers {
         val status = when { code == "cancelled" -> "cancelled"; o.optString("lstype") in listOf("ex", "exam") -> "exam"; changed("su") || changed("ro") || changed("te") -> "changed"; code == "irregular" -> "extra"; else -> "normal" }
         Lesson(o.optLong("id"), o.optInt("date"), o.optInt("startTime"), o.optInt("endTime"), name("su"), name("ro"), name("te"), subject?.optString("longname").orEmpty().ifEmpty { name("su") }, status)
     }.sortedWith(compareBy({ it.date }, { it.start }))
+    internal fun entities(rows: JSONArray, type: Int): List<SchoolEntity> = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.mapNotNull { o ->
+        val id = o.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
+        val name = o.optString("name").ifBlank { return@mapNotNull null }
+        SchoolEntity(id, name, o.optString("longName").ifBlank { o.optString("longname") }, type)
+    }.sortedBy { it.name.lowercase() }
+    /** Stunden des Zeitrasters (Beginn, Ende als HHMM), aufsteigend. */
+    internal fun timeSlots(rows: JSONArray): List<Pair<Int, Int>> = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        .flatMap { row ->
+            val units = row.optJSONArray("timeUnits")
+            if (units != null) (0 until units.length()).mapNotNull { units.optJSONObject(it) } else listOf(row)
+        }
+        .mapNotNull { u ->
+            val s = u.optInt("startTime"); val e = u.optInt("endTime")
+            if (e > s && s in 0..2359 && e in 0..2359) s to e else null
+        }.distinct().sortedBy { it.first }
     fun courses(response: JSONObject): List<SchoolEntry> {
         val courses = response.getJSONArray("courses")
         return (0 until courses.length()).mapNotNull { index ->
@@ -49,19 +64,18 @@ private fun base(server: String): String {
     return "https://${url.authority}"
 }
 private class EduvidualInvalidToken : IllegalStateException()
-private data class HttpResult(val status: Int, val text: String, val cookies: List<String>)
-private fun request(url: String, body: String? = null, contentType: String? = null, headers: Map<String,String> = emptyMap(), singleSend: Boolean = false): HttpResult {
+internal data class HttpResult(val status: Int, val text: String, val cookies: List<String>)
+private fun httpRequest(url: String, body: ByteArray?, contentType: String?, headers: Map<String, String>, singleSend: Boolean): HttpResult {
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 25000
     try {
         headers.forEach { (k,v) -> connection.setRequestProperty(k,v) }
         if (body != null) {
-            val payload = body.toByteArray(Charsets.UTF_8)
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", contentType ?: "application/json")
-            if (singleSend) connection.setFixedLengthStreamingMode(payload.size)
-            connection.outputStream.use { it.write(payload) }
+            if (singleSend) connection.setFixedLengthStreamingMode(body.size)
+            connection.outputStream.use { it.write(body) }
         }
         val status = connection.responseCode
         val text = (if(status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -90,12 +104,13 @@ private fun eduDownload(url: String, size: Long): ByteArray {
     } finally { connection.disconnect() }
 }
 
-/** Streams a course file into [out]. No redirects, not a web page or JSON error, never more than [max] bytes. Returns the byte count. */
-private fun eduDownloadTo(url: String, out: java.io.OutputStream, max: Long): Long {
+/** Streams a file into [out]. No redirects, never more than [max] bytes, and unless [anyType] not a web page or JSON error. Returns the byte count. */
+private fun downloadTo(url: String, headers: Map<String, String>, out: java.io.OutputStream, max: Long, anyType: Boolean): Long {
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 60000
     try {
-        check(connection.responseCode == 200 && !Regex("json|html", RegexOption.IGNORE_CASE).containsMatchIn(connection.contentType.orEmpty())) { "Download failed" }
+        headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
+        check(connection.responseCode == 200 && (anyType || !Regex("json|html", RegexOption.IGNORE_CASE).containsMatchIn(connection.contentType.orEmpty()))) { "Download failed" }
         var total = 0L
         val buffer = ByteArray(16 * 1024)
         connection.inputStream.use { input ->
@@ -141,29 +156,106 @@ private fun eduUpload(token: String, files: List<Pair<String, ByteArray>>): Any 
     } finally { connection.disconnect() }
 }
 
-class SchoolRepository {
-    private var credentials: Credentials? = null
-    private var cookie = ""; private var bearer: String? = null; private var personId = 0; private var personType = 5
-    private data class EduvidualSession(val token: String, val userId: Long, val functions: Set<String>)
-    private class EduvidualConnection(val username: String, val password: String) {
+/** Netzzugang; im Test ersetzt. */
+internal fun interface SchoolHttp {
+    fun send(url: String, body: String?, contentType: String?, headers: Map<String, String>, singleSend: Boolean): HttpResult
+    /** Anhänge sind keine Texte; der Test sieht sie als ISO-8859-1. Geht immer nur einmal hinaus. */
+    fun sendBytes(url: String, body: ByteArray, contentType: String, headers: Map<String, String>): HttpResult = send(url, String(body, Charsets.ISO_8859_1), contentType, headers, true)
+    fun download(url: String, headers: Map<String, String>, out: java.io.OutputStream, max: Long, anyType: Boolean): Long =
+        send(url, null, null, headers, false).also { check(it.status == 200) }.text.toByteArray().also(out::write).size.toLong()
+}
+private object Network : SchoolHttp {
+    override fun send(url: String, body: String?, contentType: String?, headers: Map<String, String>, singleSend: Boolean) = httpRequest(url, body?.toByteArray(Charsets.UTF_8), contentType, headers, singleSend)
+    override fun sendBytes(url: String, body: ByteArray, contentType: String, headers: Map<String, String>) = httpRequest(url, body, contentType, headers, true)
+    override fun download(url: String, headers: Map<String, String>, out: java.io.OutputStream, max: Long, anyType: Boolean) = downloadTo(url, headers, out, max, anyType)
+}
+/** Die Schule hat die Zugangsdaten abgelehnt. Wird nicht von selbst wiederholt, damit das Konto nicht gesperrt wird. */
+internal class LoginRejected : IllegalStateException("Login failed")
+
+/** Einzeln ladbare Schuldaten: [key] im Zwischenspeicher und Frist. */
+internal enum class SchoolPart(val key: String, val policy: CachePolicy, val entity: Int = 0) {
+    EXAMS("exams", CachePolicy.SCHOOL), HOMEWORK("homework", CachePolicy.SCHOOL), ABSENCES("absences", CachePolicy.SCHOOL),
+    CLASSREG("classreg", CachePolicy.SCHOOL), EXAMS_YEAR("examsYear", CachePolicy.SCHOOL), GRADES("grades", CachePolicy.SCHOOL),
+    MESSAGES("messages", CachePolicy.SCHOOL), NEWS("news", CachePolicy.SCHOOL),
+    YEAR("schoolyear", CachePolicy.MASTER), GRID("timegrid", CachePolicy.MASTER), HOLIDAYS("holidays", CachePolicy.MASTER),
+    APP_DATA("appData", CachePolicy.MASTER), PAGE_CONFIG("pageConfig", CachePolicy.MASTER),
+    TEACHERS("teachers", CachePolicy.MASTER, 2), CLASSES("classes", CachePolicy.MASTER, 1),
+    ROOMS("rooms", CachePolicy.MASTER, 4), SUBJECTS("subjects", CachePolicy.MASTER, 3);
+}
+
+/** Zugang eines Profils. Je Profil eine eigene Instanz, damit eine laufende Anfrage nie Daten eines anderen Profils liefert. */
+class SchoolRepository internal constructor(private val account: Credentials?, private val http: SchoolHttp) {
+    constructor(account: Credentials? = null) : this(account, Network)
+
+    companion object { const val DISCUSSIONS_PER_PAGE = 50 }
+
+    private fun request(url: String, body: String? = null, contentType: String? = null, headers: Map<String, String> = emptyMap(), singleSend: Boolean = false) =
+        http.send(url, body, contentType, headers, singleSend)
+
+    private class UntisSession(val cookie: String, val bearer: String?, val personId: Int, val personType: Int) {
+        val headers get() = mapOf("Accept" to "application/json", "Cookie" to cookie) + (bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap())
+    }
+    private val loginLock = Any()
+    @Volatile private var untis: UntisSession? = null
+    @Volatile private var attempts = 0
+    @Volatile private var failed: Exception? = null
+    private data class EduvidualSession(val token: String, val userId: Long, val functions: Set<String>, val username: String = "")
+    /** [token] nur nach der Anmeldung im Browser; dann gibt es kein Passwort, mit dem sich der Zugang erneuern ließe. */
+    private class EduvidualConnection(val username: String, val password: String, val token: String = "") {
         val renewal = Mutex()
-        var session: EduvidualSession? = null
+        @Volatile var session: EduvidualSession? = null
+        @Volatile var rejected: LoginRejected? = null
     }
-    private var eduvidual: EduvidualConnection? = null
+    @Volatile private var eduvidual: EduvidualConnection? = null
     private val eduWrites = Mutex()
-    private fun rpc(method: String, params: JSONObject, retry: Boolean = true): Any? {
-        val c = credentials ?: error("Not connected")
-        val r = request("${base(c.server)}/WebUntis/jsonrpc.do?school=${encoded(c.school)}", JSONObject().put("id","1").put("jsonrpc","2.0").put("method",method).put("params",params).toString(), headers=if(cookie.isNotEmpty()) mapOf("Cookie" to cookie) else emptyMap())
-        if(r.status == 401 && retry) { loginSync(c); return rpc(method,params,false) }
-        check(r.status in 200..299) { "WebUntis unavailable" }
-        val response = JSONObject(r.text)
-        val e = response.optJSONObject("error")
-        if(e != null) { if(e.optInt("code") == -8520 && retry) { loginSync(c); return rpc(method,params,false) }; error("WebUntis request failed") }
-        return response.opt("result")
+
+    /**
+     * Gültige Sitzung; meldet bei Bedarf an. Mehrere gleichzeitig abgelaufene Anfragen teilen sich eine Neuanmeldung: Wer mit
+     * [expired] kommt und schon eine neuere Sitzung vorfindet, nimmt diese; scheitert sie, scheitern alle Wartenden mit.
+     */
+    private fun session(expired: UntisSession? = null): UntisSession {
+        val seen = attempts
+        return synchronized(loginLock) {
+            untis?.takeIf { it !== expired } ?: run {
+                failed?.let { if (attempts != seen || it is LoginRejected) throw it }
+                attempts++
+                failed = null
+                try {
+                    authenticate(account ?: error("Not connected")).also { untis = it }
+                } catch (e: Exception) { failed = e; throw e }
+            }
+        }
     }
-    @Synchronized private fun loginSync(c: Credentials) {
-        credentials = c; cookie = ""; bearer = null
-        personId = 0; personType = 5
+    private fun rpc(method: String, params: JSONObject): Any? {
+        val c = account ?: error("Not connected")
+        fun call(s: UntisSession): JSONObject? {
+            val r = request("${base(c.server)}/WebUntis/jsonrpc.do?school=${encoded(c.school)}", JSONObject().put("id","1").put("jsonrpc","2.0").put("method",method).put("params",params).toString(), headers = mapOf("Cookie" to s.cookie))
+            if (r.status == 401) return null
+            if (r.status == 403) throw SchoolForbidden()
+            check(r.status in 200..299) { "WebUntis unavailable" }
+            return JSONObject(r.text).takeIf { it.optJSONObject("error")?.optInt("code") != -8520 }
+        }
+        val first = session()
+        val response = call(first) ?: call(session(first)) ?: error("WebUntis session expired")
+        val e = response.optJSONObject("error") ?: return response.opt("result")
+        // -8509: kein Recht, -32601: Die Schule bietet die Funktion nicht an.
+        if (e.optInt("code") == -8509 || e.optInt("code") == -32601) throw SchoolForbidden()
+        error("WebUntis request failed")
+    }
+    private fun rest(path: String, params: Map<String, String> = emptyMap(), optional: Boolean = false): String {
+        val c = account ?: error("Not connected")
+        val query = if (params.isEmpty()) "" else "?" + form(params)
+        fun call(s: UntisSession) = request("${base(c.server)}/WebUntis/api/$path$query", headers = s.headers)
+        val first = session()
+        val result = call(first).let { if (it.status == 401) call(session(first)) else it }
+        if (result.status == 403 || optional && (result.status == 401 || result.status == 404)) throw SchoolForbidden()
+        check(result.status in 200..299) { "WebUntis unavailable" }
+        return result.text
+    }
+    private fun authenticate(c: Credentials): UntisSession {
+        var personId: Int
+        var personType: Int
+        val cookie: String
         val host = base(c.server)
         if (c.secret.isNotBlank()) {
             val now = System.currentTimeMillis()
@@ -174,7 +266,7 @@ class SchoolRepository {
             val r = request("$host/WebUntis/jsonrpc_intern.do?m=getUserData2017&school=${encoded(c.school)}&v=i2.2", body.toString(), headers = mapOf("Accept" to "application/json"))
             check(r.status in 200..299) { "Login failed" }
             val response = JSONObject(r.text)
-            check(!response.has("error")) { "Login failed" }
+            if (response.has("error")) throw LoginRejected()
             val userData = response.optJSONObject("result")?.optJSONObject("userData") ?: JSONObject()
             personId = userData.optInt("elemId")
             personType = when (val type = userData.opt("elemType")) {
@@ -192,18 +284,18 @@ class SchoolRepository {
         } else {
             val r = request("$host/WebUntis/jsonrpc.do?school=${encoded(c.school)}", JSONObject().put("id", "1").put("jsonrpc", "2.0").put("method", "authenticate").put("params", JSONObject().put("user", c.username).put("password", c.password)).toString())
             check(r.status in 200..299) { "Login failed" }
-            val response = JSONObject(r.text); check(!response.has("error")) { "Login failed" }
+            val response = JSONObject(r.text); if (response.has("error")) throw LoginRejected()
             val result = response.getJSONObject("result")
             personId = result.optInt("personId"); personType = result.optInt("personType", 5).let { if (it == 0) 5 else it }
-            cookie = r.cookies.joinToString("; "); if (cookie.isEmpty()) cookie = "JSESSIONID=${result.getString("sessionId")}"
+            cookie = r.cookies.joinToString("; ").ifEmpty { "JSESSIONID=${result.getString("sessionId")}" }
         }
-        bearer = try {
-            val token = request("${base(c.server)}/WebUntis/api/token/new", headers = mapOf("Cookie" to cookie))
+        val bearer = try {
+            val token = request("$host/WebUntis/api/token/new", headers = mapOf("Cookie" to cookie))
             if (token.status == 200) {
                 val body = token.text.trim()
                 val value = when {
                     body.startsWith("{") -> JSONObject(body).let { it.optString("token").ifBlank { it.optString("jwt").ifBlank { it.optString("result") } } }
-                    body.startsWith("\"") -> org.json.JSONTokener(body).nextValue() as? String ?: ""
+                    body.startsWith("\"") -> JSONTokener(body).nextValue() as? String ?: ""
                     else -> body
                 }
                 value.trim().takeIf { it.isNotEmpty() }
@@ -220,147 +312,107 @@ class SchoolRepository {
                 }
             } catch (_: Exception) { /* Keep the person data returned by login. */ }
         }
+        return UntisSession(cookie, bearer, personId, personType)
     }
-    suspend fun login(c: Credentials) = withContext(Dispatchers.IO) { loginSync(c) }
+    /** Prüft die Zugangsdaten, sofern noch keine Sitzung besteht. */
+    suspend fun login(): Unit = withContext(Dispatchers.IO) { session() }
+    /** Die Zugangsdaten gelten nicht mehr; bis zu [retryLogin] wird nicht weiter versucht. */
+    val loginRejected: Boolean get() = failed is LoginRejected
+    /** Nur auf Wunsch des Nutzers wieder eine Anmeldung zulassen. Ohne Sperre, denn die hält eine laufende Anmeldung. */
+    fun retryLogin() { failed = null; eduvidual?.rejected = null }
+
     /** A report is sent once, bound to the session the user confirmed; never renew or replay it. */
     internal suspend fun reportAbsence(confirmed: Credentials, report: NativeAbsenceReport.Data): NativeAbsenceReport.Result = withContext(Dispatchers.IO) {
-        synchronized(this@SchoolRepository) {
-            if (!report.valid()) return@synchronized NativeAbsenceReport.Result.INVALID
-            val c = credentials
-            if (c == null || c.server != confirmed.server || c.school != confirmed.school || c.username != confirmed.username ||
-                c.password != confirmed.password || c.secret != confirmed.secret || personId <= 0 || personType != 5 || cookie.isBlank())
-                return@synchronized NativeAbsenceReport.Result.AUTH
-            val headers = mutableMapOf("Accept" to "application/json", "Cookie" to cookie)
-            bearer?.let { headers["Authorization"] = "Bearer $it" }
-            try {
-                val response = request("${base(c.server)}/WebUntis/api/classreg/absences/students", report.json(personId).toString(), headers = headers, singleSend = true)
-                NativeAbsenceReport.classify(response.status, response.text)
-            } catch (_: Exception) { NativeAbsenceReport.Result.UNCERTAIN }
-        }
+        if (!report.valid()) return@withContext NativeAbsenceReport.Result.INVALID
+        val c = account
+        if (c == null || c.server != confirmed.server || c.school != confirmed.school || c.username != confirmed.username ||
+            c.password != confirmed.password || c.secret != confirmed.secret) return@withContext NativeAbsenceReport.Result.AUTH
+        // Anmelden darf vorher geschehen (die Seite ist auch aus dem Zwischenspeicher sichtbar), die Meldung selbst geht nur einmal hinaus.
+        val s = try { session() } catch (_: Exception) { return@withContext NativeAbsenceReport.Result.AUTH }
+        if (s.personId <= 0 || s.personType != 5 || s.cookie.isBlank()) return@withContext NativeAbsenceReport.Result.AUTH
+        try {
+            val response = request("${base(c.server)}/WebUntis/api/classreg/absences/students", report.json(s.personId).toString(), headers = s.headers, singleSend = true)
+            NativeAbsenceReport.classify(response.status, response.text).also {
+                if (it == NativeAbsenceReport.Result.AUTH) synchronized(loginLock) { if (untis === s) untis = null }
+            }
+        } catch (_: Exception) { NativeAbsenceReport.Result.UNCERTAIN }
     }
-    /** Detail of one inbox message. WebUntis marks it as read on the server. Null if unavailable. */
-    internal suspend fun messageDetail(id: Long): JSONObject? = withContext(Dispatchers.IO) {
-        val c = credentials ?: error("Not connected")
-        fun call(): HttpResult {
-            val headers = mutableMapOf("Accept" to "application/json", "Cookie" to cookie)
-            bearer?.let { headers["Authorization"] = "Bearer $it" }
-            return request("${base(c.server)}/WebUntis/api/rest/view/v1/messages/$id", headers = headers)
-        }
-        var result = call()
-        if (result.status == 401) { loginSync(c); result = call() }
-        if (result.status !in 200..299) null else org.json.JSONTokener(result.text).nextValue() as? JSONObject
+    /** Detail of one inbox message. WebUntis marks it as read on the server, so it is only fetched when opened. */
+    internal suspend fun messageDetail(id: Long): JSONObject = withContext(Dispatchers.IO) {
+        JSONTokener(rest("rest/view/v1/messages/$id")).nextValue() as? JSONObject ?: error("Invalid message")
     }
     private fun timetableFor(type: Int, id: Int, start: LocalDate, end: LocalDate): List<Lesson> {
         val fmt=DateTimeFormatter.BASIC_ISO_DATE
         val options=JSONObject().put("element",JSONObject().put("id",id).put("type",type)).put("startDate",start.format(fmt).toInt()).put("endDate",end.format(fmt).toInt()).put("showInfo",true).put("showSubstText",true).put("subjectFields",JSONArray(listOf("id","name","longname"))).put("roomFields",JSONArray(listOf("id","name","longname"))).put("teacherFields",JSONArray(listOf("id","name","longname")))
-        return SchoolParsers.lessons(rpc("getTimetable",JSONObject().put("options",options)) as? JSONArray ?: JSONArray())
+        return SchoolParsers.lessons(rpc("getTimetable",JSONObject().put("options",options)) as? JSONArray ?: error("Invalid timetable"))
     }
     suspend fun timetable(start: LocalDate, end: LocalDate): List<Lesson> = withContext(Dispatchers.IO) {
-        timetableFor(personType, personId, start, end)
+        session().let { timetableFor(it.personType, it.personId, start, end) }
     }
     suspend fun entityTimetable(type: Int, id: Int, start: LocalDate, end: LocalDate): List<Lesson> = withContext(Dispatchers.IO) {
         timetableFor(type, id, start, end)
     }
-    internal suspend fun entities(): Map<Int, List<SchoolEntity>> = withContext(Dispatchers.IO) {
-        fun load(method: String, type: Int): List<SchoolEntity> = try {
-            val arr = rpc(method, JSONObject()) as? JSONArray ?: return emptyList()
-            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { o ->
-                val id = o.optInt("id").takeIf { it > 0 } ?: return@mapNotNull null
-                val name = o.optString("name").ifBlank { return@mapNotNull null }
-                SchoolEntity(id, name, o.optString("longName").ifBlank { o.optString("longname") }, type)
-            }.sortedBy { it.name.lowercase() }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
-        mapOf(
-            2 to load("getTeachers", 2),
-            1 to load("getKlassen", 1),
-            4 to load("getRooms", 4),
-            3 to load("getSubjects", 3),
-        )
-    }
-    internal suspend fun timegridUnits(): List<Pair<Int, Int>> = withContext(Dispatchers.IO) {
-        try {
-            val arr = rpc("getTimegridUnits", JSONObject()) as? JSONArray ?: return@withContext emptyList()
-            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-                .flatMap { row ->
-                    val units = row.optJSONArray("timeUnits")
-                    if (units != null) (0 until units.length()).mapNotNull { units.optJSONObject(it) } else listOf(row)
-                }
-                .mapNotNull { u ->
-                    val s = u.optInt("startTime")
-                    val e = u.optInt("endTime")
-                    if (e > s && s in 0..2359 && e in 0..2359) s to e else null
-                }.distinct().sortedBy { it.first }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
-    }
-    /** Optional REST modules are fetched independently. A null result means unavailable, not empty. */
-    suspend fun modules(today: LocalDate, absenceOnly: Boolean = false): Map<String, JSONArray?> = withContext(Dispatchers.IO) {
-        val c = credentials ?: error("Not connected")
-        val format = DateTimeFormatter.BASIC_ISO_DATE
-        val dates = mapOf("startDate" to today.format(format), "endDate" to today.plusMonths(6).format(format))
-        val defaultYear = LocalDate.of(if (today.monthValue >= 9) today.year else today.year - 1, 9, 1)
-        fun calendarData(method: String): Any? = try {
-            rpc(method, JSONObject())
-        } catch (_: Exception) { null }
-        val schoolYear = if (absenceOnly) calendarData("getCurrentSchoolyear") as? JSONObject else null
-        val grid = if (absenceOnly) calendarData("getTimegridUnits") as? JSONArray else null
-        val holidays = if (absenceOnly) calendarData("getHolidays") as? JSONArray else null
-        val calendar = NativeAbsenceStats.calendar(today, schoolYear, grid, holidays)
-        fun rest(path: String, params: Map<String, String>): HttpResult {
-            val query = params.entries.joinToString("&") { "${encoded(it.key)}=${encoded(it.value)}" }
-            fun call(): HttpResult {
-                val headers = mutableMapOf("Accept" to "application/json", "Cookie" to cookie)
-                bearer?.let { headers["Authorization"] = "Bearer $it" }
-                return request("${base(c.server)}/WebUntis/api/$path?$query", headers = headers)
+
+    /**
+     * Lädt genau einen Teil als JSON-Text für den Zwischenspeicher. Ein Fehler wird geworfen und nie als leere Liste geliefert.
+     * [yearStart] ist der Beginn des Schuljahres, soweit bekannt.
+     */
+    internal suspend fun part(part: SchoolPart, today: LocalDate, yearStart: LocalDate? = null): String = withContext(Dispatchers.IO) {
+        fun day(date: LocalDate) = date.format(DateTimeFormatter.BASIC_ISO_DATE)
+        fun rpcArray(method: String, params: JSONObject = JSONObject()) = (rpc(method, params) as? JSONArray ?: error("Invalid $method")).toString()
+        fun records(path: String, params: Map<String, String>, vararg keys: String) =
+            (ModuleParsers.records(rest(path, params), keys.toList()) ?: error("Invalid $path")).toString()
+        fun json(path: String, params: Map<String, String> = emptyMap()) = JSONTokener(rest(path, params)).nextValue() as? JSONObject ?: error("Invalid $path")
+        val ahead = mapOf("startDate" to day(today), "endDate" to day(today.plusMonths(6)))
+        val start = yearStart ?: LocalDate.of(if (today.monthValue >= 9) today.year else today.year - 1, 9, 1)
+        val year = mapOf("startDate" to day(minOf(start, today)), "endDate" to day(today))
+        val person = session().personId
+        val student = if (person > 0) mapOf("studentId" to person.toString()) else emptyMap()
+        val examQuery = mapOf("klasseId" to "-1", "withGrades" to "true") + student
+        when (part) {
+            SchoolPart.EXAMS -> records("exams", ahead + examQuery, "exams", "items", "rows")
+            SchoolPart.HOMEWORK -> (ModuleParsers.homework(rest("homeworks/lessons", ahead)) ?: error("Invalid homework")).toString()
+            SchoolPart.ABSENCES -> { check(person > 0) { "No student" }; records("classreg/absences/students", year + student + ("excuseStatusId" to "-1"), "absences", "items", "rows") }
+            // Klassenbuch wie WebUntisClient.getClassRegEvents in Flutter: 30 Tage zurück bis 7 Tage voraus.
+            SchoolPart.CLASSREG -> try {
+                rpcArray("getClassregEvents", JSONObject().put("startDate", day(today.minusDays(30)).toInt()).put("endDate", day(today.plusDays(7)).toInt()))
+            } catch (_: SchoolForbidden) {
+                val range = mapOf("startDate" to day(today.minusDays(30)), "endDate" to day(today.plusDays(7)))
+                (ModuleParsers.records(untisRead("classreg/classregevents", range + student).toString(), listOf("classRegEvents", "classregevents", "events", "rows")) ?: error("Invalid events")).toString()
             }
-            val first = call()
-            if (first.status != 401) return first
-            loginSync(c)
-            return call()
+            // Notenimport wie in Flutter: Prüfungen mit Noten ab Schuljahresbeginn und die freigegebene Notenliste (undokumentiert, als Wurzel in einem Array).
+            SchoolPart.EXAMS_YEAR -> records("exams", year + examQuery, "exams", "items", "rows")
+            SchoolPart.GRADES -> JSONArray().put(JSONTokener(rest("classreg/grade/gradeList", year + ("personId" to person.toString()))).nextValue()).toString()
+            SchoolPart.MESSAGES -> (ModuleParsers.messages(rest("rest/view/v1/messages")) ?: error("Invalid messages")).toString()
+            SchoolPart.NEWS -> records("public/news/newsWidgetData", mapOf("date" to day(today)), "messagesOfDay", "messages", "items")
+            SchoolPart.YEAR -> (rpc("getCurrentSchoolyear", JSONObject()) as? JSONObject ?: error("Invalid school year")).toString()
+            SchoolPart.GRID -> rpcArray("getTimegridUnits")
+            SchoolPart.HOLIDAYS -> rpcArray("getHolidays")
+            SchoolPart.APP_DATA -> NativeProfileDetails.slim(part, json("rest/view/v1/app/data")).toString()
+            SchoolPart.PAGE_CONFIG -> NativeProfileDetails.slim(part, json("public/timetable/weekly/pageconfig", mapOf("type" to "1", "date" to today.toString(), "isMyTimetableSelected" to "true"))).toString()
+            SchoolPart.TEACHERS -> rpcArray("getTeachers")
+            SchoolPart.CLASSES -> rpcArray("getKlassen")
+            SchoolPart.ROOMS -> rpcArray("getRooms")
+            SchoolPart.SUBJECTS -> rpcArray("getSubjects")
         }
-        fun fetch(path: String, params: Map<String, String>, keys: List<String>): JSONArray? = try {
-            val result = rest(path, params)
-            if (result.status !in 200..299) null else ModuleParsers.records(result.text, keys)
-        } catch (_: Exception) { null }
-        val exams = if (absenceOnly) null else fetch("exams", dates + mapOf("klasseId" to "-1", "withGrades" to "true") + (if (personId > 0) mapOf("studentId" to personId.toString()) else emptyMap()), listOf("exams", "items", "rows"))
-        // Homework lesson-to-subject mappings require the complete response, handled separately below.
-        val homework = if (absenceOnly) null else try {
-            val result = rest("homeworks/lessons", dates)
-            if (result.status !in 200..299) null else ModuleParsers.homework(result.text)
-        } catch (_: Exception) { null }
-        val start = if (absenceOnly) calendar.start else defaultYear
-        val end = if (absenceOnly) maxOf(start, minOf(today, calendar.end)) else today
-        val absences = if (personId <= 0) null else fetch("classreg/absences/students", mapOf("startDate" to start.format(format), "endDate" to end.format(format), "studentId" to personId.toString(), "excuseStatusId" to "-1"), listOf("absences", "items", "rows"))
-        if (absenceOnly) {
-            // Schuldaten für die Entschuldigung (Name, Schule, Klasse, Klassenlehrkraft); jeder Teil ist freiwillig.
-            fun object_(path: String, params: Map<String, String> = emptyMap()): JSONObject? = try {
-                rest(path, params).takeIf { it.status in 200..299 }?.let { org.json.JSONTokener(it.text).nextValue() as? JSONObject }
-            } catch (_: Exception) { null }
-            val context = JSONObject().put("year", schoolYear).put("grid", grid).put("holidays", holidays)
-                .put("appData", object_("rest/view/v1/app/data"))
-                .put("pageConfig", object_("public/timetable/weekly/pageconfig", mapOf("type" to "1", "date" to today.toString(), "isMyTimetableSelected" to "true")))
-            return@withContext mapOf("absence_ledger" to absences, "absence_calendar" to JSONArray().put(context))
-        }
-        // Klassenbuch wie WebUntisClient.getClassRegEvents in Flutter: JSON-RPC, 30 Tage zurück bis 7 Tage voraus; null = nicht angeboten.
-        val classreg = try {
-            rpc("getClassregEvents", JSONObject().put("startDate", today.minusDays(30).format(format).toInt()).put("endDate", today.plusDays(7).format(format).toInt())) as? JSONArray
-        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
-        // Notenimport wie in Flutter: Prüfungen mit Noten ab Schuljahresbeginn und die freigegebene Notenliste (undokumentiert, tolerant gelesen; als Wurzel in einem Array).
-        val yearExams = fetch("exams", mapOf("startDate" to defaultYear.format(format), "endDate" to today.format(format), "klasseId" to "-1", "withGrades" to "true") + (if (personId > 0) mapOf("studentId" to personId.toString()) else emptyMap()), listOf("exams", "items", "rows"))
-        val grades = try {
-            val result = rest("classreg/grade/gradeList", mapOf("personId" to personId.toString(), "startDate" to defaultYear.format(format), "endDate" to today.format(format)))
-            if (result.status !in 200..299) null else JSONArray().put(org.json.JSONTokener(result.text).nextValue())
-        } catch (_: Exception) { null }
-        // Startkarten Nachrichten, Ferien und Neuigkeiten wie in Flutter (getMessages, getHolidays, getNews); jede Quelle ist freiwillig.
-        val messages = fetch("rest/view/v1/messages", emptyMap(), listOf("incomingMessages", "messages", "items", "rows"))
-        val schoolHolidays = try { rpc("getHolidays", JSONObject()) as? JSONArray } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
-        val news = fetch("public/news/newsWidgetData", mapOf("date" to today.format(format)), listOf("messagesOfDay", "messages", "items"))
-        mapOf("exams" to exams, "homework" to homework, "absences" to absences, "classreg" to classreg, "examsYear" to yearExams, "grades" to grades,
-            "messages" to messages, "holidays" to schoolHolidays, "news" to news)
     }
+    /** Merkt nur die Zugangsdaten; angemeldet wird mit der ersten Anfrage. */
+    fun eduConnect(username: String, password: String) { eduvidual = EduvidualConnection(username, password) }
     suspend fun eduLogin(username: String, password: String) {
-        eduvidual = EduvidualConnection(username, password)
+        eduConnect(username, password)
         eduRead { Unit }
     }
+    /** Der gemerkte Zugang gilt nicht mehr; nur eine neue Anmeldung hilft. */
+    val eduRejected get() = eduvidual?.rejected != null
+    fun eduConnectToken(token: String) { eduvidual = EduvidualConnection("", "", token) }
+    /** Zugang aus dem Browser prüfen; gibt den Anmeldenamen zurück. Eine bestehende Verbindung bleibt, wenn er nicht gilt. */
+    suspend fun eduLoginToken(token: String): String {
+        val before = eduvidual
+        eduConnectToken(token)
+        return try { eduRead { it.username.ifEmpty { it.userId.toString() } } } catch (e: Exception) { eduvidual = before; throw e }
+    }
+    /** Von Eduvidual freigegebene Funktionen dieses Kontos. */
+    internal suspend fun eduFunctions(): Set<String> = eduRead { it.functions }
 
     suspend fun eduCourses(): List<SchoolEntry> = eduRead { session ->
         val courseFunction = "core_course_get_enrolled_courses_by_timeline_classification"
@@ -380,7 +432,26 @@ class SchoolRepository {
         error("Eduvidual course pagination did not finish")
     }
 
-    private fun eduAuthenticate(username: String, password: String): EduvidualSession {
+    /** Alle offenen Fristen ab [from] über alle Kurse in einem Abruf (je 50 Einträge, wie Moodle es begrenzt). */
+    internal suspend fun eduDeadlines(from: java.time.Instant): List<EduDeadline> = eduRead { session ->
+        val found = mutableListOf<EduDeadline>()
+        var after = 0L
+        repeat(10) {
+            coroutineContext.ensureActive()
+            val page = eduCall(session, "core_calendar_get_action_events_by_timesort",
+                mapOf("timesortfrom" to from.epochSecond.toString(), "limitnum" to "50") + if (after > 0) mapOf("aftereventid" to after.toString()) else emptyMap()) as JSONObject
+            found += EduvidualActivities.deadlines(page)
+            val rows = page.getJSONArray("events")
+            val last = rows.optJSONObject(rows.length() - 1)?.optLong("id") ?: 0
+            if (rows.length() < 50 || last <= 0 || last == after) return@eduRead found
+            after = last
+        }
+        found
+    }
+
+    private fun eduAuthenticate(connection: EduvidualConnection): EduvidualSession {
+        if (connection.token.isNotEmpty()) return try { eduSession(connection.token) } catch (_: EduvidualInvalidToken) { throw LoginRejected() }
+        val (username, password) = connection.username to connection.password
         val login = request(
             "https://www.eduvidual.at/login/token.php",
             form(mapOf("username" to username, "password" to password, "service" to "moodle_mobile_app")),
@@ -388,9 +459,12 @@ class SchoolRepository {
         )
         check(login.status == 200) { "Eduvidual login failed" }
         val tokenResponse = JSONObject(login.text)
-        check(!tokenResponse.isNull("token")) { "Eduvidual login failed" }
+        if (tokenResponse.isNull("token")) throw if (tokenResponse.optString("errorcode") == "invalidlogin") LoginRejected() else IllegalStateException("Eduvidual login failed")
         val token = tokenResponse.getString("token")
         check(token.isNotBlank()) { "Eduvidual login failed" }
+        return eduSession(token)
+    }
+    private fun eduSession(token: String): EduvidualSession {
         val info = eduCall(token, "core_webservice_get_site_info") as JSONObject
         val functions = info.optJSONArray("functions")
         val names = (0 until (functions?.length() ?: 0)).mapNotNull { index ->
@@ -398,7 +472,7 @@ class SchoolRepository {
         }.toSet()
         val userId = info.optLong("userid")
         check(userId > 0) { "Invalid Eduvidual account" }
-        return EduvidualSession(token, userId, names)
+        return EduvidualSession(token, userId, names, info.str("username"))
     }
 
     internal suspend fun eduActivities(list: EduvidualList, id: Long, courseId: Long): EduActivityPage {
@@ -427,6 +501,12 @@ class SchoolRepository {
         } catch (_: Exception) {
             page
         }
+    }
+
+    /** Seite [page] der Diskussionen, ab 0; die neuesten 50 kommen über [eduActivities]. */
+    internal suspend fun eduOlderDiscussions(forum: Long, page: Int): List<EduvidualItem> = eduRead { session ->
+        val list = EduvidualList.DISCUSSIONS
+        EduvidualActivities.parse(list, eduCall(session, list.function, list.parameters(forum, session.userId) + mapOf("page" to "$page", "perpage" to "$DISCUSSIONS_PER_PAGE")), forum)
     }
 
     internal suspend fun eduSocialWrite(action: EduSocialAction, scopeId: Long, id: Long, subject: String = "", text: String = "") {
@@ -477,7 +557,7 @@ class SchoolRepository {
         // Reads may renew the token; the write itself is deliberately never retried.
         val (session, state) = eduRead { it to eduWriteState(it, courseId, assignmentId) }
         if (text != null) {
-            check(state.drafts && state.textEnabled && state.canEdit)
+            check(state.textEnabled && state.writable)
         } else {
             check(state.authorizesSubmission(accepted))
         }
@@ -487,11 +567,11 @@ class SchoolRepository {
         try {
             withContext(Dispatchers.IO) {
                 check(eduvidual === connection)
-                EduWrite.checkResponse(eduCall(session, function, fields))
+                EduWrite.checkResponse(eduCall(session.token, function, fields, singleSend = true))
             }
             check(eduvidual === connection)
             val confirmed = eduRead { eduWriteState(it, courseId, assignmentId) }
-            check(if (text != null) confirmed.state == "draft" && confirmed.html == EduWrite.html(text) else confirmed.state == "submitted")
+            check(if (text != null) confirmed.state == confirmed.savedState && confirmed.html == EduWrite.html(text) else confirmed.state == "submitted")
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -516,7 +596,7 @@ class SchoolRepository {
         val (session, context) = eduRead { it to eduFileContext(it, courseId, assignmentId) }
         val (state, remote) = context
         val files = state.files ?: throw EduvidualUnavailable()
-        check(files.editable && state.drafts)
+        check(files.editable && state.writable)
         check(EduFiles.problem(keep, added, files.maxFiles, files.maxBytes) == null)
         val kept = keep.map { name -> remote.firstOrNull { it.name == name } ?: throw EduvidualUnavailable() }
         val all = withContext(Dispatchers.IO) {
@@ -548,17 +628,27 @@ class SchoolRepository {
     /** Saves one material file into [out]. The token only goes to the Eduvidual host over HTTPS (see [EduFiles.tokenFileUrl]). */
     internal suspend fun eduSaveMaterial(item: EduvidualItem, out: java.io.OutputStream): Long {
         require(EduFiles.canDownload(item.fileUrl, item.size))
-        return eduRead { session -> eduDownloadTo(EduFiles.tokenFileUrl(item.fileUrl, session.token), out, EduFiles.MATERIAL_MAX_BYTES) }
+        return eduRead { session -> http.download(EduFiles.tokenFileUrl(item.fileUrl, session.token), emptyMap(), out, EduFiles.MATERIAL_MAX_BYTES, false) }
+    }
+
+    /** Kapitel eines Buchs: eine HTML-Datei. Fehler liefert Moodle hier als JSON mit Status 200. */
+    internal suspend fun eduChapter(item: EduvidualItem): String {
+        val out = java.io.ByteArrayOutputStream()
+        eduRead { session -> out.reset(); http.download(EduFiles.tokenFileUrl(item.fileUrl, session.token), emptyMap(), out, EduFiles.MAX_FILE_BYTES.toLong(), true) }
+        return out.toString("UTF-8").also { check(!it.trimStart().startsWith("{")) { "Invalid chapter" } }
     }
 
     private suspend fun <T> eduRead(read: suspend (EduvidualSession) -> T): T {
-        val connection = eduvidual ?: throw EduvidualUnavailable()
+        val connection = eduvidual ?: error("Eduvidual not connected")
         suspend fun authenticate(expired: EduvidualSession? = null): EduvidualSession = connection.renewal.withLock {
             check(eduvidual === connection)
             val current = connection.session
             if (current != null && current !== expired) return@withLock current
 
-            val session = withContext(Dispatchers.IO) { eduAuthenticate(connection.username, connection.password) }
+            connection.rejected?.let { throw it }
+            val session = try {
+                withContext(Dispatchers.IO) { eduAuthenticate(connection) }
+            } catch (e: LoginRejected) { connection.rejected = e; throw e }
             check(eduvidual === connection && (expired == null || session.userId == expired.userId))
             connection.session = session
             session
@@ -589,14 +679,94 @@ class SchoolRepository {
         if (value is JSONObject && (value.has("exception") || value.has("errorcode"))) {
             when (value.optString("errorcode")) {
                 "invalidtoken", "invalid_token" -> throw EduvidualInvalidToken()
-                "accessexception", "nopermissions", "webservice_access_exception" -> throw EduvidualUnavailable()
-                else -> error("Eduvidual request failed")
+                "accessexception", "nopermissions", "webservice_access_exception", "requireloginerror", "servicenotavailable", "errorcoursecontextnotvalid", "coursehidden" -> throw EduvidualUnavailable()
+                else -> throw MoodleError(value.optString("errorcode"), value.str("message"))
             }
         }
-        check(value is JSONObject || value is JSONArray || value === JSONObject.NULL) { "Invalid Eduvidual response" }
+        check(value is JSONObject || value is JSONArray || value === JSONObject.NULL || value is Number) { "Invalid Eduvidual response" }
         return value
     }
 
+    /** Eine Lesefunktion von Moodle. Eine nicht freigegebene Funktion wird gar nicht erst aufgerufen. */
+    internal suspend fun eduGet(function: String, params: Map<String, String> = emptyMap()): Any = eduRead { eduCall(it, function, params) }
+    /** Wie [eduGet], mit der eigenen Nutzernummer in den Parametern. */
+    internal suspend fun eduGetAs(function: String, params: (Long) -> Map<String, String>): Pair<Long, Any> = eduRead { it.userId to eduCall(it, function, params(it.userId)) }
+
+    /**
+     * Ein Schreibaufruf, nie wiederholt. [MoodleError] und [EduvidualUnavailable]: sicher nicht ausgeführt;
+     * [EduWriteUncertain]: Es ist offen, ob er angekommen ist.
+     */
+    internal suspend fun eduPost(function: String, params: Map<String, String>): Any = eduWrites.withLock {
+        val connection = eduvidual ?: throw EduvidualUnavailable()
+        val session = eduRead { it }
+        if (session.functions.isNotEmpty() && function !in session.functions) throw EduvidualUnavailable()
+        withContext(Dispatchers.IO) {
+            check(connection === eduvidual)
+            try { eduCall(session.token, function, params, singleSend = true) }
+            catch (rejected: MoodleError) { throw rejected }
+            catch (unavailable: EduvidualUnavailable) { throw unavailable }
+            catch (_: EduvidualInvalidToken) {
+                // Abgelehnt und nicht ausgeführt; der nächste Aufruf holt einen neuen Zugang.
+                if (connection.session === session) connection.session = null
+                throw MoodleError("invalidtoken", "")
+            } catch (_: Exception) { throw EduWriteUncertain() }
+        }
+    }
+
+    // ---- Weitere Bereiche von WebUntis
+    /** Eine Lesefunktion, die nicht jede Schule hat. 401 trotz neuer Anmeldung, 403, 404 und HTML statt JSON heißen „nicht freigegeben“. */
+    internal suspend fun untisGet(path: String, params: Map<String, String> = emptyMap()): Any = withContext(Dispatchers.IO) { untisRead(path, params) }
+    private fun untisRead(path: String, params: Map<String, String> = emptyMap()): Any {
+        val body = rest(path, params, optional = true).trim()
+        if (body.startsWith("<")) throw SchoolForbidden()
+        return JSONTokener(body).nextValue()
+    }
+    internal data class Person(val id: Int, val type: Int)
+    internal suspend fun person(): Person = withContext(Dispatchers.IO) { session().let { Person(it.personId, it.personType) } }
+
+    private val untisWrites = Mutex()
+    /** Ein Schreibaufruf, nie wiederholt; [files] nur mit dem JSON-Teil „request“ (multipart). Fehler wie bei [eduPost]. */
+    internal suspend fun untisPost(path: String, body: JSONObject?, files: List<EduFileAdd>? = null): Unit = untisWrites.withLock {
+        withContext(Dispatchers.IO) {
+            val c = account ?: error("Not connected")
+            // Eine abgelaufene Sitzung vorher mit einem Lesezugriff erneuern, damit der Schreibaufruf selbst nur einmal hinausgeht.
+            try { rest("rest/view/v1/messages/status", optional = true) } catch (_: SchoolForbidden) {}
+            val s = session()
+            val url = "${base(c.server)}/WebUntis/api/$path"
+            val result = try {
+                if (files == null) request(url, body?.toString().orEmpty(), headers = s.headers, singleSend = true)
+                else {
+                    val boundary = "schulpult" + java.util.UUID.randomUUID().toString().replace("-", "")
+                    http.sendBytes(url, untisMultipart(boundary, body.toString(), files), "multipart/form-data; boundary=$boundary", s.headers)
+                }
+            } catch (_: Exception) { throw EduWriteUncertain() }
+            when (result.status) {
+                in 200..299 -> Unit
+                401, 403, 404 -> throw SchoolForbidden()
+                in 400..499 -> error("WebUntis rejected the message")
+                else -> throw EduWriteUncertain()
+            }
+        }
+    }
+    /** Anhang einer Nachricht: Zugang und Cookies gehen nur an WebUntis, an den Speicher nur die Kopfzeilen aus der Antwort. */
+    internal suspend fun untisAttachment(id: String, out: java.io.OutputStream): Long = withContext(Dispatchers.IO) {
+        require(UntisExtras.attachmentId.matches(id))
+        val target = UntisExtras.attachmentTarget(untisRead("rest/view/v1/messages/$id/attachmentstorageurl")) ?: throw SchoolForbidden()
+        http.download(target.url, target.headers, out, EduFiles.MATERIAL_MAX_BYTES, true)
+    }
+
     fun eduDisconnect() { eduvidual = null }
-    fun clear() { credentials=null; cookie=""; bearer=null; eduDisconnect() }
+}
+
+internal fun untisMultipart(boundary: String, json: String, files: List<EduFileAdd>): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    fun text(value: String) = out.write(value.toByteArray(Charsets.UTF_8))
+    text("--$boundary\r\nContent-Disposition: form-data; name=\"request\"; filename=\"blob\"\r\nContent-Type: application/json\r\n\r\n$json\r\n")
+    files.forEach { file ->
+        text("--$boundary\r\nContent-Disposition: form-data; name=\"attachments\"; filename=\"${EduFiles.cleanName(file.name).replace("\"", "%22")}\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+        out.write(file.bytes)
+        text("\r\n")
+    }
+    text("--$boundary--\r\n")
+    return out.toByteArray()
 }

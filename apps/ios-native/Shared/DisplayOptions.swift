@@ -2,7 +2,7 @@ import Foundation
 
 /// Wirkung der gesyncten Anzeige-Einstellungen (Flutter `UserSettings`): Doppelstunden, Zeitachse, vergangene Stunden, Akzentfarbe.
 enum DisplayOptions {
-    /// Akzentfarben wie Flutter `AccentPalette` (hell, dunkel) als RGB-Hexwerte. `system` und Unbekanntes ergeben `nil` (Systemfarbe).
+    /// Akzentfarben wie Flutter `AccentPalette` (hell, dunkel). Nur noch für den durchgereichten Sync-Wert: Den Akzent bringt der Look mit.
     private static let accents: [String: (light: UInt32, dark: UInt32)] = [
         "blue": (0x2563EB, 0x60A5FA), "teal": (0x0D9488, 0x2DD4BF), "green": (0x16A34A, 0x4ADE80),
         "orange": (0xEA580C, 0xFB923C), "pink": (0xDB2777, 0xF472B6),
@@ -12,7 +12,7 @@ enum DisplayOptions {
         accents[key].map { dark ? $0.dark : $0.light }
     }
 
-    private static func minutes(_ time: Int) -> Int { time / 100 * 60 + time % 100 }
+    static func minutes(_ time: Int) -> Int { time / 100 * 60 + time % 100 }
 
     /// Fasst aufeinanderfolgende Stunden mit gleichem Fach, Raum, Lehrer und Status zusammen (Lücke 0 bis `maxGap` Minuten, wie Flutter
     /// `mergeConsecutiveLessons`). Aus. sortiert nur nach Tag und Beginn.

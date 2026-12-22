@@ -1,3 +1,4 @@
+import type { EduEvent } from "./edu-extras.ts";
 import type { SchoolItem, SchoolSummary } from "./gateway";
 
 export interface Reminder {
@@ -54,6 +55,16 @@ export function dueReminders(summary: SchoolSummary, options: ReminderOptions, t
   if (options.exams) collect(summary.exams, "exam", 0, Math.max(0, options.examDays), today, out);
   if (options.homework) collect(summary.homeworks, "homework", 0, 1, today, out);
   return out.sort((a, b) => a.days - b.days);
+}
+
+/** Open Eduvidual deadlines due today or tomorrow; announced like homework. */
+export function dueDeadlines(events: EduEvent[], now: Date): Reminder[] {
+  const stamp = (d: Date) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  return events.flatMap((event) => {
+    const date = stamp(new Date(event.at)), days = dayNumber(date) - dayNumber(stamp(now));
+    if (event.at <= now.getTime() || days > 1) return [];
+    return [{ id: `edu:${event.id}:${date}`, kind: "homework" as const, title: event.course ? `${event.title} (${event.course})` : event.title, date, days }];
+  });
 }
 
 /** Reminders not yet in `shown`; each id is announced once. Returns the new ones. */

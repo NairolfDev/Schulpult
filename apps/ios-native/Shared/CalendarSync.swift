@@ -105,6 +105,20 @@ enum CalendarSync {
         return out.filter { $0.end > now }
     }
 
+    /// Bis 5.0.1 trugen Eduvidual-Fristen die Kennung der Aufgabe, jetzt die des Termins. Gleicher Titel und gleiche Zeit ist dieselbe
+    /// Frist: der Eintrag zieht auf den neuen Schlüssel um, statt als abgesagt zu gelten und doppelt zu erscheinen.
+    static func rekeyedDeadlines(_ tracked: [String: TrackedCalendarEntry], wanted: [String: CalendarEntry]) -> [String: TrackedCalendarEntry] {
+        var result = tracked
+        for entry in wanted.values where entry.key.hasPrefix("edu-") && tracked[entry.key] == nil {
+            guard let old = result.first(where: { key, value in
+                key.hasPrefix("edu-") && wanted[key] == nil && value.entry.title == entry.title && value.entry.start == entry.start
+            }) else { continue }
+            result[old.key] = nil
+            result[entry.key] = old.value
+        }
+        return result
+    }
+
     /// Gleicht den Kalender mit `desired` ab und liefert den neuen Stand. Fasst nie Einträge an, die Schulpult nicht angelegt hat;
     /// ein vom Nutzer gelöschter bleibt gelöscht. Entfällt ein Eintrag in der Quelle, wird er „Abgesagt: …“, solange er noch bevorsteht –
     /// aber nur, wenn die Quelle überhaupt etwas geliefert hat und (bei Stundeneinträgen) der Tag in `lessonDays` liegt.
@@ -114,6 +128,7 @@ enum CalendarSync {
                      upsert: @escaping (CalendarEntry, String?) async throws -> String?) async -> [String: TrackedCalendarEntry] {
         var next: [String: TrackedCalendarEntry] = [:]
         let wanted = Dictionary(desired.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
+        let tracked = rekeyedDeadlines(tracked, wanted: wanted)
         func source(_ key: String) -> String { String(key.split(separator: "-", omittingEmptySubsequences: false).first ?? "") }
         let delivered = Set(wanted.keys.map(source))
 

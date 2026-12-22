@@ -1,6 +1,6 @@
 # Schulpult – WebUntis, aber schön
 
-Schulpult ist ein inoffizieller Client für [WebUntis](https://webuntis.com) und, optional, [Eduvidual](https://www.eduvidual.at), gebaut mit Flutter.
+Schulpult ist ein inoffizieller Client für [WebUntis](https://webuntis.com) und, optional, [Eduvidual](https://www.eduvidual.at). Alle Apps sind nativ gebaut: Kotlin (Android, Wear OS), Swift (iPhone, Apple Watch), Angular (Browser) und Rust mit Tauri (Windows, macOS, Linux).
 Schwerpunkt ist Android, auch im Laptop-Modus auf dem Googlebook bzw. Chromebook.
 Die App läuft außerdem unter Windows, macOS, Linux, auf dem iPhone und im Browser.
 Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
@@ -16,11 +16,15 @@ Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
 Die App prüft selbst, ob es eine neue Version gibt, und fragt dann nach dem Update.
 Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
-![Schulpult auf dem Handy: Willkommen, Start, Stundenplan (dunkel), Planer, Noten, Fehlzeiten](docs/screenshots/phone-de.png)
+## Drei Looks
 
-| Stundenplan im Laptop-Fenster | Details (dunkel, Englisch) | Notenstatistik |
+Beim ersten Start wählst du, wie Schulpult aussieht. In den Einstellungen unter „Aussehen“ kannst du jederzeit wechseln. Hell, Dunkel und AMOLED gibt es in jedem Look.
+
+| Linienplan | Schulheft | Farbblöcke |
 |---|---|---|
-| ![](docs/screenshots/laptop-timetable.png) | ![](docs/screenshots/laptop-details-dark.png) | ![](docs/screenshots/laptop-grade-stats.png) |
+| Der Schultag als Fahrplan mit Stationen | Karopapier, Heft und Lineal | Große Flächen in den Farben deiner Fächer |
+| ![Startseite im Look Linienplan](docs/screenshots/start-linie.png) | ![Startseite im Look Schulheft](docs/screenshots/start-heft.png) | ![Startseite im Look Farbblöcke](docs/screenshots/start-block.png) |
+| ![Stundenplan im Look Linienplan](docs/screenshots/plan-linie.png) | ![Stundenplan im Look Schulheft](docs/screenshots/plan-heft.png) | ![Stundenplan im Look Farbblöcke, dunkel](docs/screenshots/plan-block.png) |
 
 ## Funktionen
 
@@ -51,12 +55,13 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 - Verbinde dein Eduvidual-Konto unter *Einstellungen → Eduvidual*. Ohne Konto läuft die App wie gewohnt.
 - Offene Abgaben mit Kurs, Frist und Abgabestatus erscheinen bei den Hausaufgaben und Prüfungen im Planer und auf der Startseite. Abgegebenes wird automatisch erledigt.
 - Erinnerungen vor jeder Frist, die nächsten Fristen auch im Widget „Prüfungen & HÜ“.
-- **Volles Eduvidual:** Übersicht mit Mitteilungen, Terminen und Kursen. Jeder Kurs hat Inhalt, Foren und Noten. Seiten, Foren-Beiträge, Tests mit deinen Versuchen und Einzelnoten öffnen direkt in Schulpult. Tests selbst laufen im Browser.
+- **Volles Eduvidual:** Übersicht mit Mitteilungen, Terminen und Kursen. Jeder Kurs hat Inhalt, Foren und Noten. Seiten, Bücher, Glossare, Wikis, Abstimmungen und Foren öffnen direkt in Schulpult.
+- **Tests in der App machen:** beginnen, fortsetzen, abgeben und auswerten. Jede Antwort liegt sofort auf dem Gerät und kurz danach auf Eduvidual. Fragetypen, die nicht gehen (z. B. Drag-and-drop), öffnen im Browser.
 - Abgeben (Text und Dateien, mit Rückfrage), im Forum antworten und neue Themen starten. Getippte Texte bleiben bis zum Senden auf dem Gerät.
 - Alles Gelesene bleibt offline im Cache. Eine abgelaufene Anmeldung erneuert Schulpult still, du meldest dich nur einmal an.
 - **Unterlagen pro Fach:** im Planer-Tab *Unterlagen*, in den Stundendetails, im Noten-Fach und in der Suche, neueste zuerst mit „neu“-Marke. Eine Datei wird beim Öffnen geladen und bleibt offline verfügbar.
 - **Unterlagen-Ordner** (Windows, macOS, Linux, Chromebook/Googlebook und Android-Handy am Monitor): spiegelt alle Kursdateien in einen Ordner deiner Wahl, `Schuljahr/Kurs/Abschnitt/Datei`. Seiten und Links werden zu kleinen Notizen. Zu große Dateien (Limit einstellbar) bekommen einen Platzhalter mit Link. Gelöscht wird nie etwas, und Ordner aus 3.0 werden übernommen.
-- Login mit Benutzername und Passwort. Schulen, die nur über das Bildungsportal (SSO) anmelden, werden noch nicht unterstützt.
+- Login mit Benutzername und Passwort oder im Browser über das Bildungsportal (SSO).
 
 **Suche**
 - Eine Suche für alles: Fächer, Lehrkräfte, Räume, Klassen, Prüfungen, Hausübungen, Nachrichten, Notizen, Noten und Einstellungen.
@@ -88,6 +93,8 @@ Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
 **Nachrichten**
 - Volltext mit klickbaren Links und Anhängen. Beim Öffnen wird die Nachricht als gelesen markiert.
+- Nachrichten schreiben, beantworten und Lesebestätigungen senden, immer erst nach deiner Bestätigung und nur, wenn die Schule es erlaubt.
+- **Sprechstunden** deiner Lehrkräfte ansehen, sofern die Schule sie freigibt.
 
 **Anmeldung**
 - Benutzername und Passwort, oder **per QR-Code**. Der Code steht in WebUntis unter *Profil → Freigaben → Datenzugang*. Das klappt auch an Schulen mit Microsoft- oder anderem SSO-Login.

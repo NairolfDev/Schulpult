@@ -2,7 +2,12 @@ package dev.nairolf.schulpult.nativepreview.wear
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationText
 import androidx.wear.watchface.complications.data.ComplicationType
@@ -11,6 +16,8 @@ import androidx.wear.watchface.complications.data.LongTextComplicationData
 import androidx.wear.watchface.complications.data.MonochromaticImage
 import androidx.wear.watchface.complications.data.NoDataComplicationData
 import androidx.wear.watchface.complications.data.PlainComplicationText
+import androidx.wear.watchface.complications.data.SmallImage
+import androidx.wear.watchface.complications.data.SmallImageType
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
 import androidx.wear.watchface.complications.data.TimeDifferenceStyle
@@ -65,10 +72,10 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
         return when (type) {
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
                 plain("AM"), plain("AM · R204"),
-            ).setTitle(plain("R204")).setMonochromaticImage(icon()).build()
+            ).setTitle(plain("R204")).setMonochromaticImage(icon()).setSmallImage(badge(Look.LINIE, null)).build()
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(
                 plain("AM · R204"), plain("AM · R204"),
-            ).setTitle(plain(texts.from("09:50"))).setMonochromaticImage(icon()).build()
+            ).setTitle(plain(texts.from("09:50"))).setMonochromaticImage(icon()).setSmallImage(badge(Look.LINIE, null)).build()
             else -> null
         }
     }
@@ -142,11 +149,13 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(plain(longText), plain(if (badge != null) "$description, $badge" else description))
                 .setTitle(plain(combinedLongTitle))
                 .setMonochromaticImage(icon())
+                .setSmallImage(badge(payload?.look ?: Look.LINIE, current ?: next))
                 .setTapAction(tap)
                 .build()
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(shortText, plain(if (badge != null) "$description, $badge" else description))
                 .apply { if (shortTitle.isNotEmpty()) setTitle(plain(shortTitle)) }
                 .setMonochromaticImage(icon())
+                .setSmallImage(badge(payload?.look ?: Look.LINIE, current ?: next))
                 .setTapAction(tap)
                 .build()
             else -> NoDataComplicationData()
@@ -158,6 +167,30 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
     private fun icon() = MonochromaticImage.Builder(
         Icon.createWithResource(this, R.drawable.ic_complication_units),
     ).build()
+
+    /** Zeichen in den Farben des Looks. Text und einfarbiges Zeichen färbt immer das Zifferblatt, dieses Bild nicht. */
+    private fun badge(look: Look, lesson: WearLesson?): SmallImage {
+        val pair = nowPair(watchColors(look), lesson)
+        return badges.getOrPut(look to pair) { drawBadge(look, pair) }
+    }
+
+    /** Je Farbe nur ein Bild, auch wenn die Zeitleiste viele Einträge hat. */
+    private val badges = mutableMapOf<Any, SmallImage>()
+
+    private fun drawBadge(look: Look, pair: Pair<Color, Color>): SmallImage {
+        val (fill, on) = pair
+        val size = 48
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val radius = look.card.toFloat()
+        canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() })
+        getDrawable(R.drawable.ic_complication_units)?.mutate()?.apply {
+            setTint(on.toArgb())
+            setBounds(size / 6, size / 6, size * 5 / 6, size * 5 / 6)
+            draw(canvas)
+        }
+        return SmallImage.Builder(Icon.createWithBitmap(bitmap), SmallImageType.PHOTO).setAmbientImage(Icon.createWithResource(this, R.drawable.ic_complication_units)).build()
+    }
 
     private fun tapIntent(): PendingIntent = PendingIntent.getActivity(
         this,

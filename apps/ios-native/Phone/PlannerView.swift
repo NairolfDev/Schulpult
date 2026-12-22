@@ -22,16 +22,16 @@ struct PlannerView: View {
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     var body: some View {
-        List {
-            if let error { Section { Text(error).foregroundStyle(.red) } }
+        LookList {
+            if let error { Section { Text(error).foregroundStyle(Theme.cancelled) } }
             if let reminderStatus {
                 switch reminderStatus {
                 case .ready(let count) where count > 0:
-                    Text(tr("Geplante Aufgabenerinnerungen", "Scheduled task reminders") + " · \(count)").font(.footnote)
+                    Text(tr("Geplante Aufgabenerinnerungen", "Scheduled task reminders") + " · \(count)").font(Theme.font(.footnote))
                 case .permissionRequired:
-                    Text(tr("Aktiviere Schulpult-Mitteilungen in den iOS-Einstellungen.", "Enable Schulpult notifications in iOS Settings.")).font(.footnote)
+                    Text(tr("Aktiviere Schulpult-Mitteilungen in den iOS-Einstellungen.", "Enable Schulpult notifications in iOS Settings.")).font(Theme.font(.footnote))
                 case .failed:
-                    Text(tr("Aufgabenerinnerungen konnten nicht geplant werden.", "Could not schedule task reminders.")).foregroundStyle(.red)
+                    Text(tr("Aufgabenerinnerungen konnten nicht geplant werden.", "Could not schedule task reminders.")).foregroundStyle(Theme.cancelled)
                 default: EmptyView()
                 }
             }
@@ -50,27 +50,27 @@ struct PlannerView: View {
             }
             if loaded {
                 Section(tr("Meine Aufgaben", "My tasks")) {
-                    if data.todos.isEmpty { Text(tr("Noch keine Aufgaben.", "No tasks yet.")).foregroundStyle(.secondary) }
+                    if data.todos.isEmpty { Text(tr("Noch keine Aufgaben.", "No tasks yet.")).foregroundStyle(Theme.textSecondary) }
                     ForEach(data.todos) { task in
                         HStack {
                             Button { toggle(task.id) } label: {
                                 ZStack {
                                     if task.done {
                                         Circle().fill(Theme.success)
-                                        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                                        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.canvas)
                                     } else {
                                         Circle().stroke(Theme.homework, lineWidth: 2)
                                     }
                                 }
-                                .frame(width: 22, height: 22)
-                                .contentShape(Circle())
+                                .frame(width: 24, height: 24)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain).accessibilityLabel(task.done ? tr("Als offen markieren", "Mark incomplete") : tr("Als erledigt markieren", "Mark complete"))
                             Button { editing = task } label: {
                                 VStack(alignment: .leading) {
                                     Text(task.title).strikethrough(task.done)
-                                    if let subject = task.subject, !subject.isEmpty { Text(subject).font(.caption).foregroundStyle(.secondary) }
-                                    if let date = PlannerDates.date(task.due) { Text(date, style: .date).font(.caption).foregroundStyle(.secondary) }
-                                    if let items = task.checklist, !items.isEmpty { Text("\(items.filter(\.done).count)/\(items.count)").font(.caption).foregroundStyle(.secondary) }
+                                    if let subject = task.subject, !subject.isEmpty { Text(subject).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
+                                    if let date = PlannerDates.date(task.due) { Text(date, style: .date).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
+                                    if let items = task.checklist, !items.isEmpty { Text("\(items.filter(\.done).count)/\(items.count)").font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
                                 }
                             }.buttonStyle(.plain)
                         }
@@ -101,7 +101,7 @@ struct PlannerView: View {
                     TextField(tr("Notiz", "Note"), text: $noteText, axis: .vertical).lineLimit(3...8)
                     Button(tr("Notiz speichern", "Save note")) { saveNote() }.disabled(noteSubject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if selectedNote != nil { Button(tr("Bearbeitung abbrechen", "Cancel editing")) { clearNote() } }
-                    Text(tr("Eine leere Notiz entfernt den Eintrag.", "An empty note removes the entry.")).font(.footnote).foregroundStyle(.secondary)
+                    Text(tr("Eine leere Notiz entfernt den Eintrag.", "An empty note removes the entry.")).font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
                 }
             }
         }
@@ -192,8 +192,8 @@ private struct PlannerTaskEditor: View {
     }
     var body: some View {
         NavigationStack {
-            Form {
-                if saveFailed { Text(tr("Änderung konnte nicht gespeichert werden.", "Could not save the change.")).foregroundStyle(.red) }
+            LookForm {
+                if saveFailed { Text(tr("Änderung konnte nicht gespeichert werden.", "Could not save the change.")).foregroundStyle(Theme.cancelled) }
                 TextField(tr("Titel", "Title"), text: $task.title)
                 TextField(tr("Fach", "Subject"), text: Binding(get: { task.subject ?? "" }, set: { task.subject = $0 }))
                 Toggle(tr("Fälligkeitsdatum", "Due date"), isOn: $hasDue)
@@ -202,7 +202,7 @@ private struct PlannerTaskEditor: View {
                 if hasReminder {
                     DatePicker(tr("Erinnerung", "Reminder"), selection: $reminder)
                     if reminder <= Date() {
-                        Text(tr("Wähle für eine Mitteilung einen Zeitpunkt in der Zukunft.", "Choose a future time to receive a notification.")).font(.footnote).foregroundStyle(.secondary)
+                        Text(tr("Wähle für eine Mitteilung einen Zeitpunkt in der Zukunft.", "Choose a future time to receive a notification.")).font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 TextField(tr("Notiz", "Note"), text: Binding(get: { task.note ?? "" }, set: { task.note = $0 }), axis: .vertical)

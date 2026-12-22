@@ -35,6 +35,9 @@ data class WearAbsence(val hours: Int, val threshold: Int)
 /** What the app, the tile and the complication tell about the data they show. */
 enum class WearStatus { CURRENT, STALE, TRANSFER_OFF, PHONE_OFFLINE }
 
+/** Anfrage an das Handy, neu zu laden. Der gespeicherte Stand bleibt dabei immer sichtbar. */
+enum class WearRefresh { IDLE, WAITING, NO_PHONE, NO_ANSWER }
+
 /** Current and next lesson at one moment. */
 data class WearNow(val current: WearLesson?, val next: WearLesson?)
 
@@ -57,6 +60,8 @@ class WearPayload(
     val signedOut: Boolean = false,
     /** Optional school and class label shown in the footer (e.g. "Muster-Gymnasium · 6B"). */
     val profile: String = "",
+    /** Gewählter Look ("look"); ältere Handys schicken ihn nicht, dann gilt der Linienplan. */
+    val look: Look = Look.LINIE,
 ) {
     val texts get() = WearTexts(language)
 
@@ -80,6 +85,19 @@ class WearPayload(
         val todays = lessons.filter { day(it.start) == today }
         return todays.isNotEmpty() && todays.all { it.cancelled }
     }
+
+    /** Große Zahl: Minuten bis zum Ende der laufenden oder bis zur nächsten Stunde heute, über zwei Stunden als h:mm, sonst „Frei“. */
+    fun headline(now: Long): String {
+        val state = at(now)
+        val target = state.current?.end ?: state.next?.start?.takeIf { isToday(it, now) } ?: return texts.free
+        val minutes = ((target - now + 59_999) / 60_000).toInt().coerceAtLeast(1)
+        return if (state.current == null && minutes > 120) "%d:%02d h".format(minutes / 60, minutes % 60) else "$minutes min"
+    }
+
+    /** Unter „Frei“: die erste Stunde des nächsten Schultags, sonst der Grund. */
+    fun freeLine(now: Long): String = at(now).next?.let {
+        "${texts.dayLabel(day(it.start), day(now))}, ${time(it.start)}: " + listOf(it.subject.ifEmpty { it.label }, it.room).filter(String::isNotEmpty).joinToString(" · ")
+    } ?: emptyDayMessage(now)
 
     /** Short "Danach" / "Then" summary for the hero card and tile. */
     fun nextSummary(next: WearLesson, now: Long): String {
@@ -161,16 +179,10 @@ class WearPayload(
             0xFFA8A29E.toInt(),
         )
 
-        /** Deterministic cool subject color (matches Flutter FNV-1a hashing). */
+        /** Bisherige Fachfarbe. Die Oberfläche nimmt lessonPair aus Looks.kt; WearPayloadTest hält diese Werte noch fest. */
         fun subjectColor(subject: String): Int {
-            val key = subject.trim().uppercase(Locale.ROOT)
-            if (key.isEmpty()) return 0xFF93C5FD.toInt()
-            var hash = 0x811C9DC5L
-            for (ch in key) {
-                hash = hash xor ch.code.toLong()
-                hash = (hash * 0x01000193L) and 0xFFFFFFFFL
-            }
-            return SUBJECT_PALETTE[(hash % SUBJECT_PALETTE.size).toInt()]
+            if (subject.isBlank()) return 0xFF93C5FD.toInt()
+            return SUBJECT_PALETTE[subjectHueIndex(subject)]
         }
 
         /** Sanitizes an optional ARGB color from JSON, rejecting transparent/invalid values. */
@@ -244,6 +256,7 @@ class WearPayload(
                     transferOff = json.optInt("off", 0) == 1,
                     signedOut = json.optInt("out", 0) == 1,
                     profile = json.str("profile").trim(),
+                    look = Look.of(json.str("look")),
                 )
             } catch (e: Exception) {
                 null
@@ -295,6 +308,18 @@ class WearTexts(language: String) {
     val staleShort get() = if (de) "Gespeicherter Stand" else "Saved snapshot"
     val transferOff get() = if (de) "Übertragung am Handy ausgeschaltet." else "Transfer is turned off on the phone."
     val phoneOffline get() = if (de) "Handy nicht verbunden. Gespeicherter Stand." else "Phone not connected. Saved snapshot."
+    val refresh get() = if (de) "Aktualisieren" else "Refresh"
+    val refreshing get() = if (de) "Handy lädt neu …" else "Phone is refreshing …"
+    val refreshFailed get() = if (de) "Handy nicht erreichbar. Gespeicherter Stand." else "Phone not reachable. Saved snapshot."
+    val refreshUnchanged get() = if (de) "Keine neuen Daten vom Handy." else "No new data from the phone."
+
+    /** Text unter dem Knopf „Aktualisieren“; null, solange nichts angefragt wurde. */
+    fun refreshNote(state: WearRefresh): String? = when (state) {
+        WearRefresh.IDLE -> null
+        WearRefresh.WAITING -> refreshing
+        WearRefresh.NO_PHONE -> refreshFailed
+        WearRefresh.NO_ANSWER -> refreshUnchanged
+    }
     val phoneOfflineShort get() = if (de) "Handy getrennt" else "Phone offline"
 
     /** Short note for a status; null when the data is current. */
@@ -318,6 +343,12 @@ class WearTexts(language: String) {
     val extra get() = if (de) "Zusatzstunde" else "Extra lesson"
     val absenceShort get() = if (de) "Fehlstunden" else "Absences"
     fun minutesLeft(m: Int) = if (de) "noch $m min" else "$m min left"
+    fun left(number: String) = if (de) "noch $number" else "$number left"
+    fun away(number: String) = "in $number"
+    fun nowLine(subject: String) = if (de) "Jetzt: $subject" else "Now: $subject"
+    fun untilLesson(subject: String) = if (de) "bis $subject" else "until $subject"
+    /** Wort zum Status einer Stunde; leer, wenn alles nach Plan läuft. */
+    fun state(state: String): String = when (state) { "cancelled" -> cancelled; "exam" -> exam; "changed" -> changed; "extra" -> extra; else -> "" }
     fun thenLine(summary: String) = if (de) "Danach: $summary" else "Then: $summary"
     fun fromPhone(time: String) = if (de) "Vom Handy · $time" else "From phone · $time"
     fun inMinutes(m: Int): String {

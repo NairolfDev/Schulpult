@@ -26,9 +26,9 @@ struct ExcuseView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section(tr("Abwesenheiten", "Absences")) {
-                    if open.isEmpty { Text(tr("Keine offenen Abwesenheiten.", "No open absences.")).foregroundStyle(.secondary) }
+                    if open.isEmpty { Text(tr("Keine offenen Abwesenheiten.", "No open absences.")).foregroundStyle(Theme.textSecondary) }
                     ForEach(Array(open.enumerated()), id: \.offset) { index, entry in
                         Toggle(isOn: Binding(get: { chosen.contains(index) }, set: { on in
                             if on { chosen.insert(index) } else { chosen.remove(index) }
@@ -36,7 +36,7 @@ struct ExcuseView: View {
                         })) {
                             VStack(alignment: .leading) {
                                 Text(entry.start == entry.end ? ExcuseNote.date(entry.start) : ExcuseNote.date(entry.start) + " – " + ExcuseNote.date(entry.end))
-                                if !entry.reason.isEmpty { Text(entry.reason).font(.caption).foregroundStyle(.secondary) }
+                                if !entry.reason.isEmpty { Text(entry.reason).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
                             }
                         }
                     }
@@ -57,7 +57,7 @@ struct ExcuseView: View {
                     }
                     Button(tr("Drucken", "Print")) { prepare { printPDF($0) } }
                         .disabled(note.rows.isEmpty)
-                    if let error { Text(error).foregroundStyle(.red) }
+                    if let error { Text(error).foregroundStyle(Theme.cancelled) }
                 } footer: {
                     Text(tr("Das Dokument bleibt deutsch und wird nur auf diesem Gerät erzeugt. Unterschreiben und Abgeben übernimmst du.",
                             "The document stays German and is created on this device only. You sign and hand it in yourself."))

@@ -28,7 +28,7 @@ internal object WeekLayout {
 
     fun height(rows: List<Row>, range: IntRange, rowH: Float, gap: Float): Float = top(rows, range.last, rowH, gap) + rowH - top(rows, range.first, rowH, gap)
 
-    fun total(rows: List<Row>, rowH: Float): Float = if (rows.isEmpty()) 0f else top(rows, rows.lastIndex, rowH, 8f) + rowH
+    fun total(rows: List<Row>, rowH: Float, gap: Float = 8f): Float = if (rows.isEmpty()) 0f else top(rows, rows.lastIndex, rowH, gap) + rowH
 
     /** Höhe der Uhrzeit-Linie; null außerhalb des Stundenplans. */
     fun nowY(rows: List<Row>, nowMinute: Int, rowH: Float, gap: Float): Float? {

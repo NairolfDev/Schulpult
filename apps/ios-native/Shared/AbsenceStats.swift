@@ -1,8 +1,8 @@
 import Foundation
 
 /// Eine WebUntis-Abwesenheit. Datumswerte sind yyyymmdd, Zeiten Minuten nach Mitternacht.
-struct AbsenceEntry: Equatable {
-    enum Status { case excused, open, unknown }
+struct AbsenceEntry: Codable, Equatable {
+    enum Status: String, Codable { case excused, open, unknown }
     let start: Int
     let end: Int
     let from: Int
@@ -13,19 +13,19 @@ struct AbsenceEntry: Equatable {
 }
 
 /// Eine Stunde des WebUntis-Zeitrasters, in Minuten seit Mitternacht.
-struct TimegridSlot: Equatable {
+struct TimegridSlot: Codable, Equatable {
     let start: Int
     let end: Int
 }
 
 /// Schulfreier Zeitraum (yyyymmdd, beide Tage eingeschlossen).
-struct SchoolHoliday: Equatable {
+struct SchoolHoliday: Codable, Equatable {
     let start: Int
     let end: Int
 }
 
 /// Zeitraster und Ferien der Schule. Leer bedeutet: Näherung mit 50-Minuten-Einheiten.
-struct SchoolCalendar: Equatable {
+struct SchoolCalendar: Codable, Equatable {
     var grid: [TimegridSlot] = []
     var holidays: [SchoolHoliday] = []
     /// Schuljahr aus WebUntis; ohne Angabe gilt die weite Näherung 1.9. bis 15.7.

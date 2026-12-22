@@ -1,0 +1,46 @@
+{
+  "_": "Gemeinsame Cache-Regeln (docs/superpowers/specs/2026-12-21-superschulapp-design.md). Jede Codebasis prüft ihre Tabelle und ihre Zustände gegen diese Datei.",
+  "maxParallel": 4,
+  "timetableWeeksBefore": 1,
+  "timetableWeeksAfter": 4,
+  "keepWeeks": 12,
+  "policies": {
+    "timetable": { "freshMinutes": 5, "prefetchMinutes": 360 },
+    "school": { "freshMinutes": 5, "prefetchMinutes": 5 },
+    "eduvidual": { "freshMinutes": 15, "prefetchMinutes": 360 },
+    "master": { "freshMinutes": 10080, "prefetchMinutes": 10080 },
+    "foreign": { "freshMinutes": 15, "prefetchMinutes": null }
+  },
+  "freshCases": [
+    { "policy": "timetable", "ageSeconds": 0, "fresh": true },
+    { "policy": "timetable", "ageSeconds": 299, "fresh": true },
+    { "policy": "timetable", "ageSeconds": 300, "fresh": false },
+    { "policy": "eduvidual", "ageSeconds": 899, "fresh": true },
+    { "policy": "eduvidual", "ageSeconds": 900, "fresh": false },
+    { "policy": "master", "ageSeconds": 604799, "fresh": true },
+    { "policy": "master", "ageSeconds": 604800, "fresh": false },
+    { "policy": "school", "ageSeconds": -3600, "fresh": false }
+  ],
+  "stateCases": [
+    { "saved": false, "loading": true, "failure": null, "state": "firstLoad" },
+    { "saved": false, "loading": false, "failure": "network", "state": "failed" },
+    { "saved": false, "loading": false, "failure": "forbidden", "state": "forbidden" },
+    { "saved": true, "loading": true, "failure": null, "state": "content" },
+    { "saved": true, "loading": false, "failure": null, "state": "content" },
+    { "saved": true, "loading": false, "failure": "network", "state": "contentStale" },
+    { "saved": true, "loading": false, "failure": "forbidden", "state": "forbidden" }
+  ],
+  "filePrefetch": {
+    "values": ["wifi", "always", "off"],
+    "defaultMobile": "wifi",
+    "defaultDesktopWeb": "off",
+    "limitMb": 500,
+    "limitMbWeb": 200,
+    "cases": [
+      { "setting": "wifi", "metered": false, "allowed": true },
+      { "setting": "wifi", "metered": true, "allowed": false },
+      { "setting": "always", "metered": true, "allowed": true },
+      { "setting": "off", "metered": false, "allowed": false }
+    ]
+  }
+}

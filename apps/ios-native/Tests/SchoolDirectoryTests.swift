@@ -21,6 +21,6 @@ final class SchoolDirectoryTests: XCTestCase {
     func testSubjectColorIsStableAndNeverEmptyCrash() {
         XCTAssertEqual(SubjectPalette.index(for: ""), 7)
         XCTAssertEqual(SubjectPalette.index(for: " ggp "), SubjectPalette.index(for: "GGP"))
-        XCTAssertTrue(SubjectPalette.hues.indices.contains(SubjectPalette.index(for: "Mathematik")))
+        XCTAssertTrue((0..<SubjectPalette.count).contains(SubjectPalette.index(for: "Mathematik")))
     }
 }

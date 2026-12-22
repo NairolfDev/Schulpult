@@ -137,6 +137,11 @@ export class EduvidualCache {
     return n;
   }
 
+  /** Everything stored, for the move into the shared cache. */
+  all(): StoredProfile | undefined {
+    return this.read();
+  }
+
   get account(): string | undefined {
     return this.read()?.account;
   }

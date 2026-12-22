@@ -28,6 +28,13 @@ export function lessonKind(lesson: Lesson): LessonKind {
   return "regular";
 }
 
+export const subjectCode = (lesson: Lesson): string => lesson.subjects[0]?.name || "—";
+export const subjectTitle = (lesson: Lesson): string => lesson.subjects[0]?.longName || subjectCode(lesson);
+export const roomName = (lesson: Lesson): string => lesson.rooms[0]?.name ?? "";
+export const teacherName = (lesson: Lesson, long: boolean): string => (long && lesson.teachers[0]?.longName) || lesson.teachers[0]?.name || "";
+/** `805` wird `08:05`. */
+export const clockText = (hhmm: number): string => `${String(Math.floor(hhmm / 100)).padStart(2, "0")}:${String(hhmm % 100).padStart(2, "0")}`;
+
 export const dateStamp = (date: Date): number =>
   date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
 

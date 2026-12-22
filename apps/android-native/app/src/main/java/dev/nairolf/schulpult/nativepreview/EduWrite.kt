@@ -6,6 +6,11 @@ import org.json.JSONObject
 internal data class EduWriteState(val drafts: Boolean, val statement: Boolean, val statementText: String,
                                   val textEnabled: Boolean, val canEdit: Boolean, val canSubmit: Boolean,
                                   val state: String, val html: String, val files: EduFileState? = null) {
+    /** Aufgabe ohne Entwürfe: Speichern ist schon die Abgabe. Eine verlangte Erklärung lässt sich dabei nicht mitschicken, das geht nur im Browser. */
+    val direct get() = !drafts && !statement
+    val writable get() = canEdit && (drafts || direct)
+    /** Zustand, der nach dem Speichern am Server stehen muss. */
+    val savedState get() = if (drafts) "draft" else "submitted"
     fun authorizesSubmission(accepted: String?) = drafts && canSubmit && (!statement || statementText.isNotBlank() && statementText == accepted)
 }
 internal class EduWriteUncertain : IllegalStateException()
@@ -37,7 +42,7 @@ internal object EduWrite {
         }
         return EduWriteState(assignment.optInt("submissiondrafts") == 1, assignment.optInt("requiresubmissionstatement") == 1,
             assignment.opt("submissionstatement") as? String ?: "", textEnabled, last.optBoolean("canedit"),
-            last.optBoolean("cansubmit"), sub?.optString("status").orEmpty(), html, EduFiles.parse(assignment, last))
+            last.optBoolean("cansubmit"), sub?.optString("status").orEmpty(), html, EduFiles.parse(assignment, last, direct = assignment.optInt("submissiondrafts") == 0 && assignment.optInt("requiresubmissionstatement") == 0))
     }
     /** Start text of the editor: unsent local text wins over the server copy so offline work is never overwritten. */
     fun initialDraft(local: String?, server: String) = if (local.isNullOrBlank()) server else local

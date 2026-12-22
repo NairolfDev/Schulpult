@@ -20,7 +20,7 @@ struct EduvidualOnlineTextView: View {
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
-        Form {
+        LookForm {
             if let status {
                 Section(tr("Status", "Status")) {
                     Text(statusText(status.state))
@@ -43,7 +43,7 @@ struct EduvidualOnlineTextView: View {
                             }
                             if status.canSubmit && text == savedText { submissionControls(status) }
                             if status.canSubmit && text != savedText {
-                                Text(tr("Speichere zuerst den Entwurf.", "Save the draft first.")).font(.caption)
+                                Text(tr("Speichere zuerst den Entwurf.", "Save the draft first.")).font(Theme.font(.caption))
                             }
                         }
                     } else {
@@ -58,12 +58,16 @@ struct EduvidualOnlineTextView: View {
                 Section(tr("Offline-Entwurf", "Offline draft")) {
                     Text(offlineDraft)
                     Text(tr("Dieser Entwurf liegt verschlüsselt auf dem Gerät und ist nicht in Eduvidual. Lade den Status online neu, um ihn zu bearbeiten und zu speichern.",
-                            "This draft is stored encrypted on this device and is not in Eduvidual. Reload the status online to edit and save it.")).font(.caption)
+                            "This draft is stored encrypted on this device and is not in Eduvidual. Reload the status online to edit and save it.")).font(Theme.font(.caption))
                 }
             }
-            if busy { ProgressView() }
-            if let notice { Text(notice).foregroundStyle(.secondary) }
-            if let error { Text(error).foregroundStyle(.red) }
+            if busy, status == nil {
+                PlaceholderRows(rows: 1, language: language)
+            } else if busy {
+                Text(tr("Einen Moment …", "One moment…")).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
+            }
+            if let notice { Text(notice).foregroundStyle(Theme.textSecondary) }
+            if let error { Text(error).foregroundStyle(Theme.cancelled) }
             Button(tr("Status neu laden", "Reload status")) { Task { await load() } }.disabled(busy)
         }
         .navigationTitle(tr("Online-Text", "Online text"))

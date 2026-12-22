@@ -19,6 +19,12 @@ test("masterEntities filters invalid entries, keeps distinct longName, and sorts
   ]);
 });
 
+test("masterEntities keeps the school's subject colours as plain hex", () => {
+  const raw = [{ id: 1, name: "AM", backColor: "ff8000" }, { id: 2, name: "D", backColor: "#00FF00" }, { id: 3, name: "E", backColor: "rot" }, { id: 4, name: "GGP" }];
+  assert.deepEqual(masterEntities(raw, 3).map((s) => [s.name, s.color]), [["AM", "ff8000"], ["D", "00FF00"], ["E", ""], ["GGP", ""]]);
+  assert.equal("color" in masterEntities(raw, 1)[0], false);
+});
+
 test("timegridSlots deduplicates, drops invalid ranges, and sorts by startTime", () => {
   const slots = timegridSlots([
     {

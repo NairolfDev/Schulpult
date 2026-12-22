@@ -1,6 +1,7 @@
 package dev.nairolf.schulpult.nativepreview.wear
 
 import android.content.Context
+import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -35,6 +36,25 @@ class PayloadListenerService : WearableListenerService() {
                 // Emulator or device without Wearable API.
             }
         }
+
+        /** Bittet das Handy, neu zu laden; [result] sagt, ob die Bitte ein Handy erreicht hat. Die Daten kommen wie sonst über [PATH]. */
+        fun requestRefresh(context: Context, result: (Boolean) -> Unit) {
+            val app = context.applicationContext
+            try {
+                Wearable.getNodeClient(app).connectedNodes
+                    .addOnSuccessListener { nodes ->
+                        setLink(app, nodes.isNotEmpty())
+                        val sent = nodes.map { Wearable.getMessageClient(app).sendMessage(it.id, REFRESH_PATH, null) }
+                        if (sent.isEmpty()) result(false)
+                        else Tasks.whenAllComplete(sent).addOnCompleteListener { result(sent.any { it.isSuccessful }) }
+                    }
+                    .addOnFailureListener { result(false) }
+            } catch (_: Exception) {
+                result(false)
+            }
+        }
+
+        const val REFRESH_PATH = "/schulpult-native/refresh"
 
         fun setLink(context: Context, connected: Boolean) {
             val prefs = context.getSharedPreferences(WearPayload.PREFS, Context.MODE_PRIVATE)

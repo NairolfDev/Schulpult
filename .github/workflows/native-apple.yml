@@ -5,12 +5,14 @@ on:
     paths:
       - 'apps/ios-native/**'
       - 'spec/fixtures/**'
+      - 'assets/quiz/**'
       - '.github/workflows/native-apple.yml'
   push:
     branches: [main]
     paths:
       - 'apps/ios-native/**'
       - 'spec/fixtures/**'
+      - 'assets/quiz/**'
       - '.github/workflows/native-apple.yml'
 
 permissions:

@@ -80,6 +80,12 @@ struct EduvidualDraftStore {
         try? FileManager.default.removeItem(at: file(key, assignment: assignment, kind: kind))
     }
 
+    /// Alle Entwürfe einer Aufgabe, deren Art so beginnt (die Seiten eines Tests).
+    func discardAll(profile key: String, assignment: Int, kindPrefix: String) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: profile(key), includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("a\(assignment)-\(kindPrefix)") { try? FileManager.default.removeItem(at: file) }
+    }
+
     func clear(profile key: String) throws {
         do { try FileManager.default.removeItem(at: profile(key)) }
         catch CocoaError.fileNoSuchFile { return }

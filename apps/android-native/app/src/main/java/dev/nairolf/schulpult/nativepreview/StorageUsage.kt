@@ -6,8 +6,6 @@ import java.util.Locale
 
 /** Size and clearing of re-loadable data (timetables, Eduvidual cache, temp files). Grades, planner and sign-ins stay. */
 internal object StorageUsage {
-    private val cachePrefs = listOf("weekly_timetable", "eduvidual_cache_v1")
-
     fun format(bytes: Long, locale: Locale = Locale.ROOT): String = when {
         bytes < 1024 -> "$bytes B"
         bytes < 1024 * 1024 -> String.format(locale, "%.1f KB", bytes / 1024.0)
@@ -16,14 +14,14 @@ internal object StorageUsage {
 
     private fun size(file: File): Long = if (file.isDirectory) file.listFiles().orEmpty().sumOf(::size) else file.length()
 
-    private fun prefsFile(context: Context, name: String) = File(context.applicationContext.dataDir, "shared_prefs/$name.xml")
+    fun bytes(context: Context): Long = size(SchoolHub.storeDir(context)) + size(OfflineFiles.root(context)) + size(context.cacheDir)
 
-    fun bytes(context: Context): Long =
-        cachePrefs.sumOf { prefsFile(context, it).takeIf(File::exists)?.length() ?: 0L } + size(context.cacheDir)
-
-    /** Also removes the downloaded-files cache. Sign-ins, grades and planner are not touched. */
+    /** Also removes the downloaded files. Sign-ins, grades, planner, notes and unsent drafts are not touched. */
     fun clear(context: Context) {
-        cachePrefs.forEach { context.applicationContext.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+        val hub = SchoolHub.get(context)
+        hub.store.clearAll()
+        hub.edu.clearLoaded()
+        OfflineFiles.root(context).deleteRecursively()
         context.cacheDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
     }
 }

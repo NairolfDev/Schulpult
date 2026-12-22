@@ -65,3 +65,9 @@ test("browser gateway searches schools through the same-origin proxy and skips s
   assert.equal((await gateway.searchSchools(" gries ")).length, 1);
   assert.deepEqual(calls, ["/untis/mobile.webuntis.com/ms/schoolquery2"]);
 });
+
+test("simultaneous lessons get lanes side by side, others stay as they are", () => {
+  const [day] = layoutWeek([[lesson(1, 800, 850), lesson(1, 850, 940), lesson(2, 800, 940), lesson(3, 850, 940), lesson(4, 940, 1030)]]).columns;
+  assert.deepEqual(day.map(({ lane, lanes }) => [lane, lanes]), [[1, 3], [1, 3], [0, 3], [2, 3], [undefined, undefined]]);
+  assert.deepEqual(layoutWeek([[lesson(1, 800, 850), lesson(2, 800, 850)]]).columns[0].map(({ lane, lanes }) => [lane, lanes]), [[0, 2], [1, 2]]);
+});

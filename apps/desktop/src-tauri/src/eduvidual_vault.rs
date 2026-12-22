@@ -11,6 +11,9 @@ pub(super) struct EduCredentials {
     pub profile_id: String,
     pub username: String,
     pub password: String,
+    /// Statt eines Passworts: Zugang aus der Anmeldung im Browser.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
 }
 
 pub(super) struct EduVault {

@@ -9,20 +9,25 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,20 +49,40 @@ internal data class Copy(val english: Boolean) {
 /** Breites Layout ab 840 dp (Tablet, Chromebook, Desktop-Modus). */
 internal const val WIDE_DP = 840
 
-/** Karte wie in der Flutter-App: Fläche, dünner Rand, Radius 20, keine Schatten. */
+/** Karte: Fläche und dünner Rand, in den Farbblöcken ohne Rand. Keine Schatten. */
 @Composable
-internal fun SpCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, color: Color = sp.surface, border: Color = sp.border, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
+internal fun SpCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, color: Color = sp.surface, border: Color = if (sp.look == Look.BLOCK) Color.Transparent else sp.border, content: @Composable ColumnScope.() -> Unit) {
+    val shape = sp.cardShape
     val m = modifier.clip(shape).background(color).border(1.dp, border, shape).let { if (onClick != null) it.clickable(onClick = onClick) else it }
     Column(m.padding(16.dp), content = content)
 }
 
+/** Grund des Screens; im Heft kariertes Papier mit rotem Rand. */
+@Composable
+internal fun Modifier.paper(margin: Boolean = true): Modifier {
+    val c = sp
+    return if (c.look != Look.HEFT) background(c.canvas) else background(c.canvas).drawBehind {
+        val step = 20.dp.toPx(); val line = 1.dp.toPx()
+        var x = 0f; while (x < size.width) { drawRect(c.gridLine, Offset(x, 0f), Size(line, size.height)); x += step }
+        var y = 0f; while (y < size.height) { drawRect(c.gridLine, Offset(0f, y), Size(size.width, line)); y += step }
+        if (margin) drawRect(c.margin, Offset(30.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+    }
+}
+
+/** Kopf des Screens samt Statusleiste. Das Heft hat keinen eigenen Streifen, dort läuft das Papier durch. */
+@Composable
+internal fun Modifier.headerArea(fill: Color = sp.header): Modifier =
+    fillMaxWidth().then(if (sp.look == Look.HEFT) Modifier else Modifier.background(fill)).statusBarsPadding()
+
+/** Kopfzeile; Symbole in [actions] zeichnen mit sp.onHeader. */
 @Composable
 internal fun ScreenHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.headerArea().padding(start = if (sp.look == Look.HEFT) 42.dp else 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = sp.text1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Neben vielen Knöpfen verkleinert sich der Titel, statt abgeschnitten zu werden.
+            val style = MaterialTheme.typography.headlineMedium
+            Text(title, style = style, autoSize = TextAutoSize.StepBased(minFontSize = with(LocalDensity.current) { 16.dp.toSp() }, maxFontSize = style.fontSize), color = sp.onHeader, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, fontWeight = if (sp.look == Look.LINIE) FontWeight.SemiBold else null, color = if (sp.look == Look.LINIE) sp.onHeader else sp.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         actions()
     }
@@ -65,16 +90,16 @@ internal fun ScreenHeader(title: String, subtitle: String? = null, modifier: Mod
 
 @Composable
 internal fun SectionLabel(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.labelLarge, color = sp.text2, fontWeight = FontWeight.SemiBold)
+    Text(text, modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
 
-/** Voll gerundete Pille; ausgewählt = Akzentfläche. */
+/** Auswahl in der Form des Looks; ausgewählt = Akzentfläche. */
 @Composable
 internal fun Pill(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, sub: String? = null) {
     val bg = if (selected) sp.accent else sp.nested
     val fg = if (selected) sp.onAccent else sp.text1
-    Column(modifier.clip(CircleShape).background(bg).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (sub != null) Text(sub, color = fg.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1)
+    Column(modifier.heightIn(min = 48.dp).clip(sp.controlShape).background(bg).selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text(label, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (sub != null) Text(sub, color = fg, fontSize = 13.sp, maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 
@@ -87,12 +112,11 @@ internal fun SegmentedPill(
     modifier: Modifier = Modifier,
     expand: Boolean = false,
 ) {
-    val activeFill = sp.accent.copy(alpha = if (sp.dark) 0.24f else 0.14f)
     Row(
         modifier
-            .clip(CircleShape)
+            .clip(sp.controlShape)
             .background(sp.surface)
-            .border(1.dp, sp.border, CircleShape),
+            .border(1.dp, sp.border, sp.controlShape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEachIndexed { i, label ->
@@ -101,16 +125,17 @@ internal fun SegmentedPill(
             Box(
                 Modifier
                     .then(if (expand) Modifier.weight(1f) else Modifier)
-                    .background(if (selected) activeFill else Color.Transparent)
-                    .clickable { onSelect(i) }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .heightIn(min = 48.dp)
+                    .background(if (selected) sp.accent else Color.Transparent)
+                    .selectable(selected, role = Role.Tab) { onSelect(i) }
+                    .padding(horizontal = if (expand) 8.dp else 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
-                    color = if (selected) sp.accent else sp.text2,
+                    color = if (selected) sp.onAccent else sp.text1,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    autoSize = TextAutoSize.StepBased(with(LocalDensity.current) { 13.dp.toSp() }, 15.sp, 0.5.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -130,9 +155,9 @@ internal fun UnderlineTabs(
 ) {
     Column(modifier.fillMaxWidth()) {
         val rowMod = if (scrollable) {
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = sp.sideStart - 12.dp, end = 12.dp)
         } else {
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            Modifier.fillMaxWidth().padding(start = sp.sideStart - 12.dp, end = 12.dp)
         }
         Row(rowMod, horizontalArrangement = Arrangement.spacedBy(if (scrollable) 6.dp else 0.dp)) {
             tabs.forEachIndexed { i, label ->
@@ -140,25 +165,23 @@ internal fun UnderlineTabs(
                 Column(
                     Modifier
                         .then(if (!scrollable) Modifier.weight(1f) else Modifier)
-                        .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                        .clickable { onSelect(i) }
+                        .selectable(selected, role = Role.Tab) { onSelect(i) }
                         .padding(horizontal = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         label,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(top = 12.dp, bottom = 12.dp),
                         color = if (selected) sp.accent else sp.text2,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Box(
                         Modifier
                             .then(if (scrollable) Modifier.widthIn(min = 48.dp) else Modifier.fillMaxWidth())
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                            .height(if (sp.look == Look.HEFT) 3.dp else 4.dp)
                             .background(if (selected) sp.accent else Color.Transparent),
                     )
                 }
@@ -168,7 +191,7 @@ internal fun UnderlineTabs(
     }
 }
 
-/** Runder Abhak-Kreis wie bei Hausübungen in der Flutter-App (44 dp Tippfläche). */
+/** Runder Abhak-Kreis wie bei Hausübungen in der Flutter-App (48 dp Tippfläche). */
 @Composable
 internal fun CheckRing(
     checked: Boolean,
@@ -181,9 +204,9 @@ internal fun CheckRing(
 ) {
     Box(
         modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle),
+            .toggleable(checked, enabled = enabled, role = Role.Checkbox) { onToggle() },
         contentAlignment = Alignment.Center,
     ) {
         val alpha = if (enabled) 1f else 0.45f
@@ -195,26 +218,28 @@ internal fun CheckRing(
                 .border(2.dp, (if (checked) checkedColor else ringColor).copy(alpha = alpha), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(Ico.check, null, Modifier.size(size * 0.66f), tint = Color.White)
+            if (checked) Icon(Ico.check, null, Modifier.size(size * 0.66f), tint = readableOn(checkedColor))
         }
     }
 }
 
 @Composable
-internal fun Avatar(initials: String, size: Dp = 40.dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(CircleShape).background(Brand.gradient), contentAlignment = Alignment.Center) {
-        Text(initials, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.38f).sp)
+internal fun Avatar(initials: String, size: Dp = 40.dp, modifier: Modifier = Modifier, fill: Color = sp.accent, on: Color = sp.onAccent) {
+    Box(modifier.size(size).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+        // Feste Größe: Die Kürzel sollen auch bei großer Systemschrift in den Kreis passen.
+        Text(initials, color = on, fontWeight = FontWeight.Bold, fontSize = with(LocalDensity.current) { (size * 0.38f).toSp() }, maxLines = 1, softWrap = false)
     }
 }
 
-/** Logo: Verlaufsquadrat mit Punktraster (Blau nach Teal). */
+/** Logo: Quadrat mit Punktraster in der Akzentfarbe. */
 @Composable
 internal fun SchulpultLogo(size: Dp = 56.dp, modifier: Modifier = Modifier) {
+    val fill = sp.accent; val dots = sp.onAccent
     Canvas(modifier.size(size)) {
-        drawRoundRect(Brand.gradient, size = this.size, cornerRadius = CornerRadius(this.size.width * 0.26f))
+        drawRoundRect(fill, size = this.size, cornerRadius = CornerRadius(this.size.width * 0.26f))
         val pad = this.size.width * 0.24f
         val step = (this.size.width - 2 * pad) / 4f
-        for (x in 0..4) for (y in 0..4) drawCircle(Color.White.copy(alpha = if ((x + y) % 2 == 0) 1f else 0.7f), step * 0.2f, Offset(pad + x * step, pad + y * step))
+        for (x in 0..4) for (y in 0..4) drawCircle(dots.copy(alpha = if ((x + y) % 2 == 0) 1f else 0.7f), step * 0.2f, Offset(pad + x * step, pad + y * step))
     }
 }
 
@@ -234,7 +259,7 @@ internal fun spFieldColors() = OutlinedTextFieldDefaults.colors(
 @Composable
 internal fun SpField(value: String, change: (String) -> Unit, label: String, secret: Boolean = false, enabled: Boolean = true, keyboardType: KeyboardType = if (secret) KeyboardType.Password else KeyboardType.Text, modifier: Modifier = Modifier.fillMaxWidth()) {
     OutlinedTextField(
-        value, change, modifier = modifier, label = { Text(label) }, singleLine = true, enabled = enabled, shape = RoundedCornerShape(14.dp),
+        value, change, modifier = modifier, label = { Text(label) }, singleLine = true, enabled = enabled, shape = sp.controlShape,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         colors = spFieldColors(),
@@ -247,12 +272,12 @@ internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifie
         onClick,
         modifier.heightIn(min = 52.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
+        shape = sp.controlShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = sp.accent,
             contentColor = sp.onAccent,
             disabledContainerColor = sp.nested,
-            disabledContentColor = sp.text3,
+            disabledContentColor = sp.text2,
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
     ) {
@@ -260,34 +285,34 @@ internal fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifie
             Icon(icon, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 
 @Composable
 internal fun SoftButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, contentColor: Color = sp.text1) =
     FilledTonalButton(
         onClick,
-        modifier.heightIn(min = 42.dp),
+        modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = sp.controlShape,
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = sp.nested,
             contentColor = contentColor,
             disabledContainerColor = sp.nested.copy(alpha = 0.55f),
-            disabledContentColor = sp.text3,
+            disabledContentColor = sp.text2,
         ),
     ) {
         if (icon != null) {
             Icon(icon, null, Modifier.size(17.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
 @Composable
 internal fun Banner(text: String, error: Boolean = false, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     val tint = if (error) sp.cancelled else sp.accent
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.12f)).border(BorderStroke(1.dp, tint.copy(alpha = 0.4f)), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clip(sp.controlShape).background(sp.surface).background(tint.copy(alpha = 0.12f)).border(BorderStroke(1.dp, tint), sp.controlShape).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), color = sp.text1, style = MaterialTheme.typography.bodyMedium)
         action?.invoke()
     }
@@ -306,7 +331,7 @@ internal fun spSwitchColors() = SwitchDefaults.colors(
     checkedThumbColor = sp.onAccent,
     checkedTrackColor = sp.accent,
     checkedBorderColor = sp.accent,
-    uncheckedThumbColor = if (sp.dark) sp.text2 else sp.text3,
+    uncheckedThumbColor = if (sp.dark) sp.text2 else sp.text2,
     uncheckedTrackColor = sp.nested,
     uncheckedBorderColor = sp.border,
 )
@@ -396,22 +421,23 @@ internal object Ico {
     val arrowBack = Icons.AutoMirrored.Outlined.ArrowBack
 }
 
-/** Notenfarbe (1 = Grün, 2 = Teal, 3 = Gelb/Amber, 4 = Orange, 5 = Rot). Kein Lila. */
-internal fun gradeColor(grade: Double, dark: Boolean): Color = when {
-    grade < 1.5 -> if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A)
-    grade < 2.5 -> if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-    grade < 3.5 -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
-    grade < 4.5 -> if (dark) Color(0xFFFB923C) else Color(0xFFEA580C)
-    else -> if (dark) Color(0xFFF87171) else Color(0xFFDC2626)
+/** Notenfarbe von 1 (gut) bis 5 (rot) aus den Statusrollen. */
+internal fun gradeColor(grade: Double, c: SpColors): Color = when {
+    grade < 1.5 -> c.success
+    grade < 2.5 -> c.homework
+    grade < 3.5 -> c.roomChange
+    grade < 4.5 -> c.substitution
+    else -> c.cancelled
 }
 
+/** Statuswort mit Rand in Statusfarbe; ohne Tönung, damit der Text überall lesbar bleibt. */
 @Composable
 internal fun StatusPill(label: String, color: Color, modifier: Modifier = Modifier) {
     Text(
         label,
-        modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier.border(1.5.dp, color, sp.controlShape).padding(horizontal = 8.dp, vertical = 3.dp),
         color = color,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -420,7 +446,7 @@ internal fun StatusPill(label: String, color: Color, modifier: Modifier = Modifi
 
 @Composable
 internal fun IconBadge(icon: ImageVector, color: Color, size: Dp = 40.dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(sp.controlShape).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size * 0.55f), tint = color)
     }
 }
@@ -449,9 +475,19 @@ internal fun SpDialog(
     containerColor = sp.surface,
     titleContentColor = sp.text1,
     textContentColor = sp.text1,
-    shape = RoundedCornerShape(24.dp),
+    shape = sp.cardShape,
     title = title,
     text = text,
     confirmButton = confirmButton,
     dismissButton = dismissButton,
+)
+
+/** Rückfrage vor etwas, das auf diesem Gerät Daten löscht. */
+@Composable
+internal fun ConfirmDialog(text: Copy, title: String, body: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = SpDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Text(body) },
+    confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = sp.cancelled, fontWeight = FontWeight.SemiBold) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(text("Abbrechen", "Cancel"), color = sp.text2) } },
 )

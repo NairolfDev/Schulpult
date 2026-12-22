@@ -47,14 +47,17 @@ enum BackgroundCalendarRefresh {
         }
         let exams = try? await client.untisModule(.exams, from: plan.ahead.from, through: plan.ahead.through)
         let homework = try? await client.untisModule(.homeworks, from: plan.ahead.from, through: plan.ahead.through)
-        let names = await client.untisSubjectNames()
+        let names = (try? await client.untisSubjectNames()) ?? [:]
         var deadlines: [EduvidualDeadline]?
         let profile = EduvidualCache.profileKey(server: entry.server, school: entry.school, username: entry.username)
-        if let credentials = (try? EduvidualVault.load(profile: profile)) ?? nil,
-           (try? await client.connectEduvidual(credentials)) != nil {
-            deadlines = try? await client.eduvidualOpenDeadlines(now: now)
+        var deadlinesFailed = false
+        if let credentials = (try? EduvidualVault.load(profile: profile)) ?? nil {
+            if (try? await client.connectEduvidual(credentials)) != nil { deadlines = try? await client.eduvidualOpenDeadlines(now: now) }
+            deadlinesFailed = deadlines == nil
         }
         await client.signOut()
+        // Nicht geladene Fristen würden im Kalender als „abgesagt“ gelten.
+        guard !deadlinesFailed else { return false }
         let german = BackgroundCalendar.isGerman(defaults.string(forKey: "language"))
         guard !Task.isCancelled,
               let entries = BackgroundCalendar.entries(now: now, german: german, lessons: lessons, exams: exams, homework: homework,

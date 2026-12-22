@@ -24,7 +24,7 @@ struct EduvidualForumComposer: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     TextField(tr("Betreff", "Subject"), text: $draft.subject)
                     TextEditor(text: $draft.text)
@@ -35,13 +35,13 @@ struct EduvidualForumComposer: View {
                 if draft.resultUnknown {
                     Text(tr("Eduvidual hat das Senden nicht bestätigt. Prüfe das Forum, bevor du den Beitrag erneut verfasst. Dein Text bleibt hier, bis du die Forumsseite verlässt.",
                             "Eduvidual did not confirm the post. Check the forum before composing it again. Your text stays here until you leave the forum screen."))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                 } else {
                     Text(tr("Der Entwurf bleibt gespeichert, solange du auf dieser Forumsseite bist.",
                             "The draft is kept while you remain on this forum screen."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                 }
-                if let failure { Text(failure).foregroundStyle(.red) }
+                if let failure { Text(failure).foregroundStyle(Theme.cancelled) }
                 if sending { ProgressView() }
             }
             .navigationTitle(action == .topic ? tr("Neues Thema", "New topic") : tr("Antworten", "Reply"))

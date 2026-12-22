@@ -1,0 +1,63 @@
+{
+  "eduRead": [
+    "core_course_get_contents",
+    "core_course_get_enrolled_courses_by_timeline_classification",
+    "mod_page_get_pages_by_courses",
+    "mod_glossary_get_entries_by_letter",
+    "mod_wiki_get_subwiki_pages",
+    "mod_choice_get_choices_by_courses",
+    "mod_choice_get_choice_options",
+    "mod_choice_get_choice_results",
+    "mod_feedback_get_feedback_access_information",
+    "mod_feedback_get_page_items",
+    "mod_quiz_get_quizzes_by_courses",
+    "mod_quiz_get_quiz_access_information",
+    "mod_quiz_get_quiz_required_qtypes",
+    "mod_quiz_get_user_attempts",
+    "mod_quiz_get_attempt_access_information",
+    "mod_quiz_get_attempt_data",
+    "mod_quiz_get_attempt_summary",
+    "mod_quiz_get_attempt_review",
+    "mod_forum_get_forum_discussions",
+    "core_calendar_get_action_events_by_timesort",
+    "gradereport_overview_get_course_grades",
+    "core_message_get_conversations",
+    "core_message_get_conversation_messages",
+    "core_message_get_unread_conversations_count"
+  ],
+  "eduWrite": [
+    "core_completion_update_activity_completion_status_manually",
+    "mod_choice_submit_choice_response",
+    "mod_quiz_start_attempt",
+    "mod_quiz_save_attempt",
+    "mod_quiz_process_attempt",
+    "core_message_send_messages_to_conversation",
+    "core_message_mark_all_conversation_messages_as_read"
+  ],
+  "eduDenied": [
+    "accessexception",
+    "nopermissions",
+    "requireloginerror",
+    "servicenotavailable",
+    "errorcoursecontextnotvalid",
+    "coursehidden"
+  ],
+  "untisRead": [
+    "rest/view/v1/messages",
+    "rest/view/v1/messages/{id}",
+    "rest/view/v1/messages/sent",
+    "rest/view/v1/messages/status",
+    "rest/view/v1/messages/permissions",
+    "rest/view/v1/messages/recipients/static/persons",
+    "public/officehours/classes",
+    "public/officehours/hours",
+    "classreg/classservices",
+    "classreg/exemptions",
+    "classreg/classregevents"
+  ],
+  "untisWrite": [
+    "rest/view/v1/messages/{id}/read-confirmation",
+    "rest/view/v2/messages/users",
+    "rest/view/v2/messages/{id}/reply"
+  ]
+}

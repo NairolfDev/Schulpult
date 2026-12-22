@@ -2,8 +2,6 @@ import SwiftUI
 
 /// Ring-Anzeige „X / 32 h“ im Stil von `lib/features/absences/absence_gauge.dart`.
 struct AbsenceRingGauge: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     let openHours: Int
     let limit: Int
     let level: Int
@@ -15,12 +13,12 @@ struct AbsenceRingGauge: View {
     }
 
     private var strokeColor: Color {
-        [Theme.success, Theme.special, Theme.substitution, Theme.cancelled][min(max(level, 0), 3)]
+        [Theme.success, Theme.roomChange, Theme.substitution, Theme.cancelled][min(max(level, 0), 3)]
     }
 
     var body: some View {
         let lineWidth = size * 0.1
-        let track = Theme.nested(dark: colorScheme == .dark, amoled: appearance.amoled)
+        let track = Theme.nested
         ZStack {
             Circle()
                 .trim(from: 0, to: 0.75)
@@ -31,7 +29,7 @@ struct AbsenceRingGauge: View {
                     .trim(from: 0, to: 0.75 * ratio)
                     .stroke(
                         AngularGradient(
-                            colors: [Theme.success, Theme.special, Theme.substitution, Theme.cancelled],
+                            colors: [Theme.success, Theme.roomChange, Theme.substitution, Theme.cancelled],
                             center: .center,
                             startAngle: .degrees(0),
                             endAngle: .degrees(270)
@@ -42,11 +40,11 @@ struct AbsenceRingGauge: View {
             }
             VStack(spacing: 1) {
                 Text("\(openHours)")
-                    .font(.system(size: size * 0.28, weight: .heavy).monospacedDigit())
+                    .font(.custom(Looks.textFace(Theme.paint.look, weight: 800), fixedSize: size * 0.28).monospacedDigit())
                     .foregroundStyle(level == 0 ? Theme.textPrimary : strokeColor)
                 Text("/ \(limit) h")
-                    .font(.system(size: size * 0.11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Theme.textTertiary)
+                    .font(.custom(Looks.textFace(Theme.paint.look, weight: 600), fixedSize: max(size * 0.11, 13)).monospacedDigit())
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .frame(width: size, height: size)
@@ -57,8 +55,6 @@ struct AbsenceRingGauge: View {
 
 /// Fehlzeiten fürs Schuljahr: Ring-Anzeige, Warnbanner, Grenze, Fristen, Filter und Kartenliste.
 struct AbsenceYearView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     let entries: [AbsenceEntry]
     var school = SchoolCalendar()
     var schoolName = ""
@@ -71,11 +67,6 @@ struct AbsenceYearView: View {
     @State private var showExcuse = false
     @State private var showReport = false
 
-    private var dark: Bool { colorScheme == .dark }
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
-    private var onAccent: Color { Theme.onAccent(dark: dark, amoled: appearance.amoled) }
-    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
-    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
 
     private enum Filter: String, CaseIterable, Identifiable {
         case open, excused, all
@@ -164,7 +155,7 @@ struct AbsenceYearView: View {
     var body: some View {
         let totals = summary
         let level = WatchAbsence(hours: totals.openHours, limit: threshold).level
-        let primaryActionColor = level >= 3 ? Theme.cancelled : (level >= 2 ? Theme.substitution : accent)
+        let primaryActionColor = level >= 3 ? Theme.cancelled : (level >= 2 ? Theme.substitution : Theme.accent)
         VStack(alignment: .leading, spacing: 14) {
             // Zentrierte 270°-Ring-Übersichtskarte (wie de-5-absences.png)
             VStack(spacing: 14) {
@@ -172,13 +163,12 @@ struct AbsenceYearView: View {
                     .padding(.top, 4)
                 VStack(spacing: 5) {
                     Text(statusHeadline(level, openHours: totals.openHours))
-                        .font(.title3.weight(.bold))
+                        .font(Theme.font(.title3, .bold))
                         .foregroundStyle(Theme.textPrimary)
                         .multilineTextAlignment(.center)
                     Text(guidanceText(level, openHours: totals.openHours))
-                        .font(.subheadline)
+                        .font(Theme.font(.subheadline))
                         .foregroundStyle(level >= 2 ? primaryActionColor : Theme.textSecondary)
-                        .fontWeight(level >= 2 ? .semibold : .regular)
                         .multilineTextAlignment(.center)
                 }
                 HStack(spacing: 0) {
@@ -189,29 +179,29 @@ struct AbsenceYearView: View {
                 .padding(.top, 2)
                 if let next = AbsenceStats.nextDeadline(entries, today: today, defaultDays: excuseDays, calendar: calendar) {
                     Label(tr("Nächste Frist: ", "Next deadline: ") + formatted(next), systemImage: "clock")
-                        .font(.caption.weight(.semibold))
+                        .font(Theme.font(.caption, .semibold))
                         .foregroundStyle(next < today ? Theme.cancelled : Theme.roomChange)
                         .padding(.horizontal, 12).padding(.vertical, 5)
-                        .background(Capsule().fill((next < today ? Theme.cancelled : Theme.roomChange).opacity(0.14)))
+                        .background(Theme.control.fill(Theme.nested))
                 }
                 Button { Haptics.tap(); showExcuse = true } label: {
                     Label(tr("Jetzt entschuldigen", "Excuse now"), systemImage: "printer")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(onAccent)
+                        .font(Theme.font(.headline, .bold))
+                        .foregroundStyle(level >= 2 ? Theme.canvas : Theme.onAccent)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(Capsule().fill(primaryActionColor))
+                        .background(Theme.control.fill(primaryActionColor))
                 }.buttonStyle(.plain)
                 if report != nil {
                     Button { Haptics.tap(); showReport = true } label: {
                         Label(tr("Abwesenheit melden", "Report absence"), systemImage: "plus.circle")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
-                            .frame(maxWidth: .infinity).padding(.vertical, 11)
-                            .background(Capsule().fill(surface))
-                            .overlay(Capsule().stroke(border, lineWidth: 1))
+                            .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.textPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.control.fill(Theme.surface))
+                            .overlay(Theme.control.strokeBorder(Theme.border, lineWidth: 1))
                     }.buttonStyle(.plain)
                 }
                 Text(tr("Grenze und Frist änderst du in den Einstellungen.", "You can change the limit and deadline in Settings."))
-                    .font(.caption).foregroundStyle(Theme.textTertiary)
+                    .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
@@ -223,19 +213,19 @@ struct AbsenceYearView: View {
                     let selected = filter == item
                     Button { Haptics.tap(); filter = item } label: {
                         Text(label(item))
-                            .font(.subheadline.weight(selected ? .bold : .semibold))
-                            .foregroundStyle(selected ? accent : Theme.textSecondary)
-                            .frame(maxWidth: .infinity).padding(.vertical, 11)
-                            .background(selected ? accent.opacity(dark ? 0.20 : 0.12) : Color.clear)
+                            .font(Theme.font(.subheadline, selected ? .bold : .semibold))
+                            .foregroundStyle(selected ? Theme.accent : Theme.textSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(selected ? Theme.nested : Color.clear)
                     }.buttonStyle(.plain)
                     if index < Filter.allCases.count - 1 {
-                        Rectangle().fill(border).frame(width: 1).padding(.vertical, 8)
+                        Rectangle().fill(Theme.border).frame(width: 1).padding(.vertical, 8)
                     }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(surface))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(border, lineWidth: 1))
+            .background(Theme.control.fill(Theme.surface))
+            .clipShape(Theme.control)
+            .overlay(Theme.control.strokeBorder(Theme.border, lineWidth: 1))
 
             // Liste
             if shown.isEmpty {
@@ -249,27 +239,27 @@ struct AbsenceYearView: View {
                         let badge = shortDayParts(entry.start)
                         HStack(alignment: .center, spacing: 12) {
                             VStack(spacing: 0) {
-                                Text(badge.day).font(.headline.weight(.bold).monospacedDigit()).foregroundStyle(color)
-                                Text(badge.month).font(.caption2.weight(.semibold)).foregroundStyle(color.opacity(0.85))
+                                Text(badge.day).font(Theme.font(.headline, .bold).monospacedDigit()).foregroundStyle(color)
+                                Text(badge.month).font(Theme.font(.caption2, .semibold)).foregroundStyle(color)
                             }
                             .frame(width: 44, height: 44)
-                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(color.opacity(0.14)))
+                            .background(Theme.control.fill(Theme.nested))
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 8) {
                                     Text(entry.start == entry.end ? formatted(entry.start) : formatted(entry.start) + " – " + formatted(entry.end))
-                                        .font(.headline).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                                        .font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
                                     Text(statusText(entry.status).lowercased())
-                                        .font(.caption.weight(.bold)).foregroundStyle(color)
+                                        .font(Theme.font(.caption, .bold)).foregroundStyle(color)
                                         .padding(.horizontal, 8).padding(.vertical, 2)
-                                        .background(Capsule().fill(color.opacity(0.14)))
+                                        .background(Theme.control.fill(Theme.nested))
                                     Spacer(minLength: 0)
                                 }
                                 if !entry.reason.isEmpty {
-                                    Text(entry.reason).font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(2)
+                                    Text(entry.reason).font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).lineLimit(2)
                                 }
                                 if let due {
                                     Text(tr(due < today ? "Frist überschritten" : "Frist", due < today ? "Deadline passed" : "Deadline") + ": " + formatted(due))
-                                        .font(.caption.weight(.semibold)).foregroundStyle(due < today ? Theme.cancelled : Theme.textTertiary)
+                                        .font(Theme.font(.caption, .semibold)).foregroundStyle(due < today ? Theme.cancelled : Theme.textSecondary)
                                 }
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 14)
@@ -288,8 +278,8 @@ struct AbsenceYearView: View {
 
     private func statColumn(_ value: String, _ label: String) -> some View {
         VStack(spacing: 2) {
-            Text(value).font(.title2.weight(.bold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
-            Text(label).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1)
+            Text(value).font(Theme.font(.title2, .bold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
+            Text(label).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary).lineLimit(1)
         }.frame(maxWidth: .infinity)
     }
 }

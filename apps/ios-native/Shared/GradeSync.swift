@@ -1,7 +1,7 @@
 import Foundation
 
 /// In WebUntis freigegebene Note (lib: UntisGrade in packages/schulpult_school).
-struct UntisGrade: Equatable {
+struct UntisGrade: Codable, Equatable {
     var subject: String
     var date: Int
     var grade: Double

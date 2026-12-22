@@ -28,7 +28,7 @@ struct AbsenceReportView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LookForm {
                 Section {
                     DatePicker(tr("Von", "From"), selection: $start, displayedComponents: .date)
                         .onChange(of: start) { _, value in if end < value { end = value } }
@@ -45,12 +45,12 @@ struct AbsenceReportView: View {
                     }.pickerStyle(.inline).labelsHidden()
                     TextField(tr("Notiz", "Note"), text: $note, axis: .vertical)
                 }
-                if let message { Section { Text(message).foregroundStyle(.red) } }
+                if let message { Section { Text(message).foregroundStyle(Theme.cancelled) } }
                 Section {
                     Button(tr("Melden", "Report")) { confirm = true }.disabled(busy || !report.isValid)
                     Text(tr("Die Meldung geht direkt an WebUntis und ist nur möglich, wenn deine Schule es erlaubt.",
                             "The report is sent straight to WebUntis and only works if your school allows it."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
                 }
             }
             .navigationTitle(tr("Abwesenheit melden", "Report absence"))

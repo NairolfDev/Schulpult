@@ -21,6 +21,18 @@ final class WatchStateTests: XCTestCase {
         XCTAssertNil(WatchPayload.decode(plain)?.cleared)
     }
 
+    func testLookIsOptionalAndUnknownFallsBackToLinie() throws {
+        var chosen = payload(t1)
+        chosen.look = "heft"
+        let text = String(decoding: try JSONEncoder().encode(chosen), as: UTF8.self)
+        XCTAssertEqual(WatchPayload.decode(text)?.look, "heft")
+        let old = String(decoding: try JSONEncoder().encode(payload(t1)), as: UTF8.self)
+        XCTAssertFalse(old.contains("look"), "wie von einer älteren iPhone-Version")
+        let decoded = try XCTUnwrap(WatchPayload.decode(old))
+        XCTAssertEqual(Look.of(decoded.look), .linie)
+        XCTAssertEqual(Look.of(WatchPayload.decode(text.replacingOccurrences(of: "heft", with: "purple"))?.look), .linie)
+    }
+
     func testNewerSnapshotsReplaceAndOlderOnesAreIgnored() {
         let current = payload(t2)
         XCTAssertEqual(payload(t3).update(over: current, clearedAt: nil), .replace)

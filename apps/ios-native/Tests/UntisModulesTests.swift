@@ -21,6 +21,19 @@ final class UntisModulesTests: XCTestCase {
         XCTAssertThrowsError(try UntisModuleParser.parse(Data(#"{"error":"no right"}"#.utf8), module: .exams))
     }
 
+    func testExamsSplitSortedWithCountdown() {
+        func exam(_ id: Int, _ date: Int, _ start: Int = 0) -> UntisModuleItem {
+            UntisModuleItem(id: "\(id)", title: "", date: date, details: [], subject: "", startTime: start, rawID: id)
+        }
+        let parts = ExamList.split([exam(1, 20270110), exam(2, 20261201), exam(3, 20261222, 900), exam(4, 20261222, 800), exam(5, 20261210)], today: 20261222)
+        XCTAssertEqual(parts.upcoming.map(\.rawID), [4, 3, 1])
+        XCTAssertEqual(parts.past.map(\.rawID), [5, 2])
+        XCTAssertEqual(ExamList.countdown(20261222, today: 20261222, language: "de"), "heute")
+        XCTAssertEqual(ExamList.countdown(20261223, today: 20261222, language: "en"), "tomorrow")
+        XCTAssertEqual(ExamList.countdown(20270101, today: 20261222, language: "de"), "in 10 Tagen")
+        XCTAssertNil(ExamList.countdown(20261221, today: 20261222, language: "de"))
+    }
+
     func testWatchExamUsesUpcomingDateAndTimeWithoutTransferringGrades() throws {
         let data = Data(#"{"exams":[{"id":1,"name":"Past","date":20261213},{"id":2,"name":"Later","date":20261214,"startTime":1025},{"id":3,"name":"Networks","subject":"NVS","date":20261214,"startTime":845,"grade":"1"}]}"#.utf8)
         let exam = UntisModuleParser.nextWatchExam(try UntisModuleParser.parse(data, module: .exams), from: 20261214)
