@@ -6,6 +6,7 @@ on:
       - 'apps/android-native/**'
       - 'apps/wear-native/**'
       - 'spec/fixtures/**'
+      - 'assets/quiz/**'
       - '.github/workflows/native-android.yml'
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - 'apps/android-native/**'
       - 'apps/wear-native/**'
       - 'spec/fixtures/**'
+      - 'assets/quiz/**'
       - '.github/workflows/native-android.yml'
 
 permissions:
