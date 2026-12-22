@@ -41,6 +41,11 @@ internal object NativeProfileDetails {
         return name to listOf(person(own.opt("classteacher")), person(own.opt("classteacher2"))).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
+    /** Nummer der eigenen Klasse aus der Klassenliste; null, wenn der Name nicht genau eine trifft. */
+    fun classId(config: JSONObject?, classes: JSONArray?): Int? = pageConfig(config).first.takeIf { it.isNotEmpty() }?.let { own ->
+        classes.objects().filter { it.str("name").equals(own, true) || it.str("longName", "longname").equals(own, true) }.map { it.num("id").toInt() }.distinct().singleOrNull()
+    }
+
     fun from(appData: JSONObject?, config: JSONObject?): Details {
         val (cls, teacher) = pageConfig(config)
         return Details(studentName(appData), schoolName(appData), cls, teacher)

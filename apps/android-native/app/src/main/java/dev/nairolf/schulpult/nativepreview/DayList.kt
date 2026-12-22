@@ -74,7 +74,7 @@ private fun LineDay(text: Copy, lessons: List<Lesson>, now: LocalDateTime, hasNo
     val taking = lessons.filter { it.status != "cancelled" }
     val here = if (!isToday || taking.none { it.start <= clock } || taking.none { it.end > clock }) -1
         else lessons.indexOfFirst { isCurrent(it, now) }.takeIf { it >= 0 } ?: lessons.indexOfLast { it.status != "cancelled" && it.start <= clock }
-    fun track(l: Lesson) = if (l.status == "cancelled") c.cancelled else if (isPast(l, now)) c.past else subjectPair(c.look, c.dark, subjectKey(l), null).first
+    fun track(l: Lesson) = if (l.status == "cancelled") c.cancelled else if (isPast(l, now)) c.past else subjectPair(c.look, c.dark, subjectKey(l), UiPrefs.subjectColor(subjectKey(l))).first
     lessons.forEachIndexed { i, l ->
         val before = lessons.getOrNull(i - 1)
         val cancelled = l.status == "cancelled"
@@ -130,7 +130,7 @@ private fun LineDay(text: Copy, lessons: List<Lesson>, now: LocalDateTime, hasNo
 @Composable
 private fun BookRow(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Boolean, onClick: (() -> Unit)?) {
     val c = sp
-    val fill = subjectPair(c.look, c.dark, subjectKey(l), null).first
+    val fill = subjectPair(c.look, c.dark, subjectKey(l), UiPrefs.subjectColor(subjectKey(l))).first
     val cancelled = l.status == "cancelled"
     val past = isPast(l, now)
     val main = if (past || cancelled) c.text2 else c.text1
@@ -161,7 +161,7 @@ private fun BookRow(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Boolean,
 private fun ColourBand(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Boolean, onClick: (() -> Unit)?) {
     val c = sp
     val cancelled = l.status == "cancelled"
-    val pair = subjectPair(c.look, c.dark, subjectKey(l), null)
+    val pair = subjectPair(c.look, c.dark, subjectKey(l), UiPrefs.subjectColor(subjectKey(l)))
     val (fill, on) = if (cancelled) Color.Transparent to c.cancelled else if (isPast(l, now)) c.past to c.text2 else pair
     val current = isCurrent(l, now)
     Row(

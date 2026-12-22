@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 /** Farbe hinter dem Jetzt-Block und Text darauf: in den Farbblöcken die Fachfarbe, sonst die Rolle `now`. */
 internal fun nowColors(c: SpColors, state: NowState): Pair<Color, Color> {
     val lesson = state.shown
-    return if (c.look != Look.LINIE && lesson != null) subjectPair(c.look, c.dark, subjectKey(lesson), null) else c.now to c.onNow
+    return if (c.look != Look.LINIE && lesson != null) subjectPair(c.look, c.dark, subjectKey(lesson), UiPrefs.subjectColor(subjectKey(lesson))) else c.now to c.onNow
 }
 
 /** Abgedunkelter Anteil der laufenden Stunde, von links. */

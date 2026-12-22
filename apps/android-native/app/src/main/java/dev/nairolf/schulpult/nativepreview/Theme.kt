@@ -47,12 +47,21 @@ internal object UiPrefs {
         mode = savedMode(context)
         look = savedLook(context)
         lookChosen = p.getBoolean("lookChosen", false)
+        subjectColors = SubjectColors.decode(p.getString("subjectColors", null))
     }
     /** Für Widgets und Uhr, die ohne laufende Oberfläche zeichnen. */
     fun savedLook(context: Context): Look = Look.of(prefs(context).getString("look", null))
     fun savedMode(context: Context): ThemeMode = ThemeMode.entries.firstOrNull { it.name == prefs(context).getString("themeMode", null) } ?: ThemeMode.SYSTEM
     fun setMode(context: Context, value: ThemeMode) { mode = value; prefs(context).edit().putString("themeMode", value.name).apply() }
     fun setLook(context: Context, value: Look) { look = value; prefs(context).edit().putString("look", value.key).apply() }
+    /** Farben der Schule je Fach; leer, solange Schulpult die Farben wählt. Liegen gespeichert, weil auch Widgets sie brauchen. */
+    var subjectColors by mutableStateOf(emptyMap<String, Int>()); private set
+    fun subjectColor(subject: String): Int? = subjectColors[subject.trim().uppercase()]
+    fun setSubjectColors(context: Context, value: Map<String, Int>) {
+        if (value == subjectColors) return
+        subjectColors = value
+        prefs(context).edit().putString("subjectColors", SubjectColors.encode(value)).apply()
+    }
     fun setLookChosen(context: Context) { lookChosen = true; prefs(context).edit().putBoolean("lookChosen", true).apply() }
 }
 

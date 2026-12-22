@@ -75,4 +75,14 @@ class LooksTest {
             assertEquals(Color.White, subjectPair(look, dark, "M", 0xFF000000.toInt()).second)
         }
     }
+
+    @Test fun subjectColoursFromWebUntisAreOnlyValidOnes() {
+        val rows = org.json.JSONArray("""[{"name":"Am","backColor":"ff8000"},{"name":"D","backColor":"#00FF00"},{"name":"E","backColor":"rot"},{"backColor":"112233"},{"name":"M"}]""")
+        val colors = SubjectColors.of(rows)
+        assertEquals(mapOf("AM" to 0xff8000, "D" to 0x00ff00), colors)
+        assertEquals(colors, SubjectColors.decode(SubjectColors.encode(colors)))
+        assertTrue(SubjectColors.decode("kaputt").isEmpty())
+        assertEquals(listOf("\"webuntis\""), NativeSettingsSync.local(mapOf("subjectColorSource" to "webuntis"), null).filterKeys { it == "subjectColorSource" }.values.toList())
+        assertFalse(NativeSettingsSync.local(mapOf("subjectColorSource" to "bunt"), null).containsKey("subjectColorSource"))
+    }
 }

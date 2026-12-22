@@ -21,7 +21,13 @@ data class EduvidualItem(
     val fileName: String = "",
 )
 
-data class EduvidualSubmission(val state: String, val grade: String, val gradingState: String)
+data class EduvidualSubmission(
+    val state: String, val grade: String, val gradingState: String,
+    /** Rückmeldung der Lehrkraft und ihre Dateien. */
+    val comment: String = "", val files: List<EduvidualItem> = emptyList(),
+    /** Zählt ab 0. */
+    val attempt: Int = 0,
+)
 
 enum class EduvidualList(val function: String) {
     ASSIGNMENTS("mod_assign_get_assignments"),
@@ -50,6 +56,9 @@ enum class EduvidualList(val function: String) {
 internal data class EduDeadline(val instance: Long, val kind: String, val courseId: Long, val course: String, val title: String, val at: Instant)
 
 internal class EduvidualUnavailable : SchoolForbidden()
+
+/** Moodle hat den Aufruf bearbeitet und abgelehnt: Ein Schreibaufruf mit diesem Fehler ist sicher nicht ausgeführt. */
+internal class MoodleError(val code: String, val detail: String) : IllegalStateException("Eduvidual request failed")
 
 internal object EduvidualActivities {
     fun parse(list: EduvidualList, response: Any, id: Long): List<EduvidualItem> {
@@ -127,7 +136,7 @@ internal object EduvidualActivities {
                 if (kind !in materialModules || cmid <= 0) continue
                 val files = module.optJSONArray("contents").rows().filter { it.text("type") == "file" && it.text("filename").isNotBlank() }
                 fun file(row: JSONObject, title: String, where: List<String>, index: Int) =
-                    EduvidualItem(cmid * 1000 + index, title, where.filter(String::isNotBlank).joinToString(" › "), row.instant("timemodified"), state = kind, module = cmid, fileUrl = row.text("fileurl"), size = row.optLong("filesize"), fileName = row.text("filename"))
+                    fileItem(row, title, where.filter(String::isNotBlank).joinToString(" › "), kind, cmid, index)
                 when (kind) {
                     "resource" -> files.firstOrNull()?.let { out += file(it, module.text("name").ifBlank { it.text("filename") }, listOf(sectionName), 0) }
                     "folder" -> files.forEachIndexed { i, f ->
@@ -140,6 +149,10 @@ internal object EduvidualActivities {
         }
         return out.sortedWith(compareByDescending<EduvidualItem> { it.at ?: Instant.EPOCH }.thenBy { it.title.lowercase() })
     }
+
+    /** Eine Datei aus den Inhalten eines Moduls; dieselbe Kennung in „Unterlagen“ und im Kurs, damit sie nur einmal geladen wird. */
+    fun fileItem(row: JSONObject, title: String, where: String, kind: String, module: Long, index: Int) =
+        EduvidualItem(module * 1000 + index, title, where, row.instant("timemodified"), state = kind, module = module, fileUrl = row.text("fileurl"), size = row.optLong("filesize"), fileName = row.text("filename"))
 
     /** Seite des Moduls auf Eduvidual für den Browser; nie mit Token. Null bei unbekanntem Typ. */
     fun moduleUrl(kind: String, module: Long): String? = if (module > 0 && kind in materialModules) "${EduFiles.HOST}/mod/$kind/view.php?id=$module" else null
@@ -159,10 +172,17 @@ internal object EduvidualActivities {
     fun submission(response: JSONObject): EduvidualSubmission {
         val attempt = response.optJSONObject("lastattempt")
         val submission = attempt?.optJSONObject("submission") ?: attempt?.optJSONObject("teamsubmission")
+        val feedback = response.optJSONObject("feedback")
+        val plugins = feedback?.optJSONArray("plugins").rows()
+        fun parts(type: String, key: String) = plugins.filter { it.text("type") == type }.flatMap { it.optJSONArray(key).rows() }
         return EduvidualSubmission(
             submission?.text("status").orEmpty(),
-            response.optJSONObject("feedback")?.text("gradefordisplay").orEmpty(),
+            feedback?.text("gradefordisplay").orEmpty(),
             attempt?.text("gradingstatus").orEmpty(),
+            parts("comments", "editorfields").map { it.text("text") }.filter(String::isNotBlank).joinToString("<br>"),
+            parts("file", "fileareas").flatMap { it.optJSONArray("files").rows() }.filter { it.text("filename").isNotBlank() }
+                .mapIndexed { i, file -> fileItem(file, file.text("filename"), "", "assignfeedback", 0, i) },
+            submission?.optInt("attemptnumber") ?: 0,
         )
     }
 

@@ -29,3 +29,21 @@ internal fun loadHint(state: LoadState, text: Copy): String? = when (state) {
     LoadState.FORBIDDEN -> text("Von deiner Schule nicht freigegeben.", "Not enabled by your school.")
     LoadState.CONTENT, LoadState.CONTENT_STALE -> null
 }
+
+/** Ein Datensatz mit seinem gelesenen Inhalt; ein Stand, den die App nicht lesen kann, gilt als nicht geladen. */
+internal class Loaded<T>(val entry: SchoolStore.Entry, val value: T?) {
+    val forbidden get() = entry.failure == LoadFailure.FORBIDDEN
+    val at get() = entry.snapshot?.at
+    fun hint(text: Copy): String? = when {
+        forbidden -> loadHint(LoadState.FORBIDDEN, text)
+        value != null -> null
+        else -> loadHint(if (entry.snapshot != null && !entry.loading) LoadState.FAILED else if (entry.loading) LoadState.FIRST_LOAD else entry.state, text)
+    }
+}
+
+@Composable
+internal fun <T> rememberLoaded(store: SchoolStore, scope: String, key: String, read: (String) -> T): Loaded<T> {
+    val entry = rememberEntry(store, scope, key)
+    val value = androidx.compose.runtime.remember(scope, key, entry.snapshot) { entry.snapshot?.let { runCatching { read(it.json) }.getOrNull() } }
+    return Loaded(entry, value)
+}

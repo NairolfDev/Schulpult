@@ -12,42 +12,60 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Posteingang wie MessagesScreen in Flutter: Liste, ungelesener Stand, Detail mit Text und Anhängen. */
 internal object NativeMessages {
-    data class Row(val id: Long, val subject: String, val sender: String, val sent: String, val preview: String, val unread: Boolean)
-    data class Detail(val body: String, val attachments: List<String>)
+    data class Row(val id: Long, val subject: String, val sender: String, val sent: String, val preview: String, val unread: Boolean,
+        /** Der Absender verlangt eine Lesebestätigung, die nur nach Antippen gesendet wird. */
+        val needsConfirmation: Boolean = false, val canReply: Boolean = false, val hasFiles: Boolean = false)
+    /** [stored]: Kennung und Name der Anhänge, die sich in der App laden lassen. */
+    data class Detail(val body: String, val attachments: List<String>, val stored: List<Pair<String, String>> = emptyList(), val replies: List<Reply> = emptyList(), val canReply: Boolean = false)
+    data class Reply(val sender: String, val sent: String, val body: String)
 
     /** Text ohne HTML, Absätze und Zeilenumbrüche bleiben als Zeilenumbruch erhalten. */
     fun text(html: String): String = html
         .replace(Regex("(?i)<br\\s*/?>|</p>|</div>|</li>"), "\n")
         .replace(Regex("<[^>]*>"), "")
-        .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
+        .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+        .replace(Regex("&#(\\d{1,6});")) { it.groupValues[1].toInt().takeIf(Character::isValidCodePoint)?.let { code -> String(Character.toChars(code)) }.orEmpty() }
+        .replace("&amp;", "&")
         .lines().joinToString("\n") { it.trim() }.replace(Regex("\n{3,}"), "\n\n").trim()
 
     /** Neueste zuerst; Zeilen ohne ID entfallen. */
     fun rows(items: JSONArray?): List<Row> = (0 until (items?.length() ?: 0)).mapNotNull { items?.optJSONObject(it) }.mapNotNull { m ->
         val id = m.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null
         Row(id, NativeHome.plain(m.optString("subject")), NativeHome.sender(m), m.optString("sentDateTime"),
-            NativeHome.plain(m.optString("contentPreview").ifBlank { m.optString("content").ifBlank { m.optString("body") } }), NativeHome.unread(m))
+            NativeHome.plain(m.optString("contentPreview").ifBlank { m.optString("content").ifBlank { m.optString("body") } }), NativeHome.unread(m),
+            m.optBoolean("needsConfirmation"), m.opt("isReplyAllowed") == true, m.opt("hasAttachments") == true)
     }.sortedByDescending { it.sent }
 
     /** Antwort von /rest/view/v1/messages/{id}: voller Text und Anhangsnamen; Quelle ist freiwillig, null wenn kein Text kommt. */
     fun detail(response: JSONObject): Detail? {
         val body = text(response.optString("content").ifBlank { response.optString("body") })
         if (body.isBlank()) return null
-        val files = response.optJSONArray("attachments") ?: response.optJSONArray("storageAttachments")
-        val names = (0 until (files?.length() ?: 0)).mapNotNull { files?.optJSONObject(it) }
-            .map { listOf("name", "fileName", "displayName").firstNotNullOfOrNull { k -> it.optString(k).takeIf(String::isNotBlank) }.orEmpty() }
-            .filter(String::isNotBlank)
-        return Detail(body, names)
+        fun files(key: String) = response.opt(key).objects().map { it.str("id") to it.str("name", "fileName", "displayName") }.filter { it.second.isNotEmpty() }
+        val stored = files("storageAttachments")
+        return Detail(body, files("attachments").map { it.second } + stored.map { it.second }, stored.filter { UntisExtras.attachmentId.matches(it.first) },
+            response.opt("replyHistory").objects().map { Reply(NativeHome.sender(it), it.str("sentDateTime"), text(it.str("content", "body"))) }.filter { it.body.isNotEmpty() }, response.opt("isReplyAllowed") == true)
     }
 
     /** Für den Zwischenspeicher nur Text und Anhangsnamen, keine Dateiadressen. */
-    fun stored(response: JSONObject): String = JSONObject().put("content", response.optString("content").ifBlank { response.optString("body") })
-        .put("attachments", JSONArray(detail(response)?.attachments.orEmpty().map { JSONObject().put("name", it) })).toString()
+    fun stored(response: JSONObject): String = JSONObject().put("v", 2).put("content", response.optString("content").ifBlank { response.optString("body") }).also { out ->
+        val detail = detail(response) ?: return@also
+        val rest = detail.attachments.toMutableList().also { names -> detail.stored.forEach { names.remove(it.second) } }
+        out.put("attachments", JSONArray(rest.map { JSONObject().put("name", it) }))
+            .put("storageAttachments", JSONArray(detail.stored.map { JSONObject().put("id", it.first).put("name", it.second) }))
+            .put("replyHistory", JSONArray(detail.replies.map { JSONObject().put("sender", it.sender).put("sentDateTime", it.sent).put("content", SafePage.escape(it.body).replace("\n", "<br>")) }))
+            .put("isReplyAllowed", detail.canReply)
+    }.toString()
+    /** Ein Stand aus einer älteren Version kennt weder ladbare Anhänge noch frühere Antworten. */
+    fun outdated(json: String) = runCatching { JSONObject(json).optInt("v") < 2 }.getOrDefault(true)
+
+    /** Nach der Lesebestätigung; das Original bleibt unverändert. */
+    fun confirmed(items: JSONArray, id: Long) = JSONArray(items.objects().map { if (it.num("id") == id) JSONObject(it.toString()).put("needsConfirmation", false) else it })
 
     /** Gelesen-Markierung im gespeicherten Posteingang; das Original bleibt unverändert. */
     fun markRead(items: JSONArray, id: Long): JSONArray {
@@ -67,7 +85,7 @@ internal object NativeMessages {
 }
 
 @Composable
-internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide: Boolean = false) {
+internal fun NativeMessagesScreen(hub: SchoolHub, session: SchoolSession, english: Boolean, wide: Boolean = false, refreshKey: Int = 0) {
     val context = LocalContext.current
     val credentials = session.credentials
     val text = Copy(english)
@@ -77,11 +95,60 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
     fun openWeb() = NativeMessages.webUrl(credentials.server, credentials.school)?.let { url ->
         runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
     }
-    val rows = remember(inbox.snapshot) { NativeMessages.rows(inbox.snapshot?.let { runCatching { JSONArray(it.json) }.getOrNull() }) }
-    val unreadCount = rows.count { it.unread }
-    val current = open
+    val inboxRows = remember(inbox.snapshot) { NativeMessages.rows(inbox.snapshot?.let { runCatching { JSONArray(it.json) }.getOrNull() }) }
+    val unreadCount = inboxRows.count { it.unread }
+    // ---- Schreiben, Gesendet und Eduvidual nur, wenn die Schule es erlaubt
+    val scope = rememberCoroutineScope()
+    val edu = session.edu
+    val permissions = rememberLoaded(session.store, session.scope, UntisResource.permissions.key) { UntisExtras.permissions(JSONObject(it)) }.takeUnless { it.forbidden }?.value
+    val talks = edu != null && session.eduAllows(edu, EduResource.talks.function) && rememberEntry(session.store, edu.scope, edu.key(EduResource.talks.key)).failure != LoadFailure.FORBIDDEN
+    var eduTab by androidx.compose.runtime.saveable.rememberSaveable(session) { mutableStateOf(false) }
+    var showSent by remember(session) { mutableStateOf(false) }
+    var talk by remember(session) { mutableStateOf<EduCourse.Talk?>(null) }
+    var composing by remember(session) { mutableStateOf(false) }
+    var replying by remember(session) { mutableStateOf<NativeMessages.Row?>(null) }
+    var viewing by remember { mutableStateOf<java.io.File?>(null) }
+    var notice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    LaunchedEffect(session) { session.untisResource(UntisResource.permissions) }
+    val sentTab = showSent && permissions?.showSent == true
+    LaunchedEffect(session, sentTab, refreshKey) { if (sentTab) session.untisResource(UntisResource.sent) }
+    val sent = rememberLoaded(session.store, session.scope, UntisResource.sent.key) { NativeMessages.rows(UntisExtras.sent(org.json.JSONTokener(it).nextValue())) }
+    val rows = if (sentTab) sent.value.takeUnless { sent.forbidden }.orEmpty() else inboxRows
+    val current = open?.let { shown -> rows.firstOrNull { it.id == shown.id } ?: shown }
+
+    /** Die Lesebestätigung geht nur nach dem Antippen hinaus, nie beim Öffnen. */
+    fun confirmRead(row: NativeMessages.Row) {
+        notice = null
+        hub.send("confirm:${row.id}") {
+            notice = try {
+                session.store.request { session.repository.untisPost(UntisExtras.confirmPath(row.id), null) }
+                session.store.edit(session.scope, SchoolPart.MESSAGES.key) { NativeMessages.confirmed(JSONArray(it), row.id).toString() }
+                t("Lesebestätigung gesendet.", "Read confirmation sent.") to false
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: EduWriteUncertain) {
+                session.part(SchoolPart.MESSAGES, force = true)
+                t("Unklar, ob es angekommen ist. Der Posteingang wurde neu geladen.", "Unclear whether it arrived. The inbox was reloaded.") to true
+            } catch (_: SchoolForbidden) { t("Von deiner Schule nicht freigegeben.", "Not enabled by your school.") to true }
+            catch (_: Exception) { t("Nicht gesendet. Prüfe deine Verbindung.", "Not sent. Check your connection.") to true }
+        }
+    }
+
+    viewing?.let { file -> FileViewer(file, text) { viewing = null }; return }
+    talk?.let { shown -> if (edu != null) { TalkScreen(hub, session, edu, shown, text) { talk = null }; return } }
+    if (composing || replying != null) {
+        MessageComposeScreen(hub, session, permissions, replying, text) { done ->
+            val answered = replying
+            composing = false; replying = null
+            notice = if (done) t("Nachricht gesendet.", "Message sent.") to false else null
+            if (done) scope.launch {
+                if (permissions?.showSent == true) session.untisResource(UntisResource.sent, afterWrite = true)
+                if (answered != null) session.message(answered.id, force = true)
+            }
+        }
+        return
+    }
     // WebUntis markiert die Nachricht beim Lesen des Details serverseitig als gelesen, darum erst beim Öffnen laden.
-    LaunchedEffect(session, current?.id) { current?.let { session.message(it.id) } }
+    LaunchedEffect(session, open?.id) { open?.let { session.message(it.id) } }
 
     @Composable
     fun detailPane(row: NativeMessages.Row, showBack: Boolean) {
@@ -97,6 +164,7 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
                     SoftButton(t("Zurück", "Back"), { open = null }, icon = Ico.arrowBack)
                 }
             }
+            notice?.let { (value, error) -> Banner(value, error = error) }
             SpCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     IconBadge(Ico.messages, sp.accent, 42.dp)
@@ -117,7 +185,8 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
                     Text(t("Anhänge", "Attachments"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
                     Spacer(Modifier.height(6.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        shown.attachments.forEach { name ->
+                        shown.stored.forEach { (id, name) -> FileRow(name, true, text, { viewing = it }) { hub.messageFile(session, id, name) } }
+                        (shown.attachments - shown.stored.map { it.second }.toSet()).forEach { name ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -133,6 +202,25 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
                     Spacer(Modifier.height(12.dp))
                     SoftButton(t("In WebUntis öffnen", "Open in WebUntis"), { openWeb() }, icon = Ico.openInNew)
                 }
+                if (row.needsConfirmation && !sentTab) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(t("Der Absender möchte wissen, dass du die Nachricht gelesen hast.", "The sender wants to know that you have read this message."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                    Spacer(Modifier.height(6.dp))
+                    PrimaryButton(t("Lesebestätigung an ${row.sender} senden", "Send read confirmation to ${row.sender}"), { confirmRead(row) }, enabled = "confirm:${row.id}" !in hub.sending, icon = Ico.check)
+                }
+                if (shown?.canReply == true && permissions?.canWrite != false && !sentTab) {
+                    Spacer(Modifier.height(12.dp))
+                    SoftButton(t("Antworten", "Reply"), { replying = row }, icon = Ico.send)
+                }
+            }
+            if (shown != null && shown.replies.isNotEmpty()) {
+                SectionLabel(t("Frühere Antworten", "Earlier replies"))
+                shown.replies.forEach { reply ->
+                    SpCard(Modifier.fillMaxWidth()) {
+                        Text(listOf(reply.sender, reply.sent.take(16).replace('T', ' ')).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+                        Text(reply.body, color = sp.text1)
+                    }
+                }
             }
         }
     }
@@ -143,7 +231,7 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
         return
     }
 
-    val hint = loadHint(inbox.state, text)
+    val hint = if (sentTab) sent.hint(text) else loadHint(inbox.state, text)
     val subtitle = if (hint != null) null else when (unreadCount) {
         0 -> t("Alles gelesen", "All read")
         1 -> t("1 ungelesen", "1 unread")
@@ -151,7 +239,16 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(t("Nachrichten", "Messages"), listOfNotNull(subtitle, standText(inbox.snapshot?.at, text)).joinToString(" · "))
+        ScreenHeader(t("Nachrichten", "Messages"), if (talks && eduTab) t("Eduvidual", "Eduvidual") else listOfNotNull(subtitle.takeUnless { sentTab }, standText(if (sentTab) sent.at else inbox.snapshot?.at, text)).joinToString(" · ")) {
+            if (permissions?.canWrite == true && !(talks && eduTab)) IconButton({ notice = null; composing = true }) { Icon(Ico.edit, t("Neue Nachricht", "New message"), tint = sp.onHeader) }
+        }
+        if (talks) {
+            val talkCount = session.unreadTalks()
+            UnderlineTabs(listOf(t("Schule", "School"), "Eduvidual" + if (talkCount > 0) " ($talkCount)" else ""), if (eduTab) 1 else 0, { eduTab = it == 1 }, scrollable = false)
+            if (eduTab && edu != null) { TalksPane(session, edu, text, Modifier.weight(1f)) { talk = it }; return@Column }
+        }
+        if (permissions?.showSent == true) SegmentedPill(listOf(t("Posteingang", "Inbox"), t("Gesendet", "Sent")), if (sentTab) 1 else 0, { showSent = it == 1; open = null }, Modifier.padding(sp.page(top = 10.dp, bottom = 0.dp)))
+        if (open == null) notice?.let { (value, error) -> Banner(value, error = error, modifier = Modifier.padding(sp.page(top = 8.dp, bottom = 0.dp))) }
         if (inbox.failure == LoadFailure.NETWORK && inbox.snapshot != null) Banner(t("Aktualisierung fehlgeschlagen.", "Refresh failed."), error = true, modifier = Modifier.padding(sp.page(top = 8.dp, bottom = 4.dp)))
         val listPane: @Composable (Modifier) -> Unit = { mod ->
             if (hint != null || rows.isEmpty()) {
@@ -165,7 +262,7 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
                         val selected = wide && current?.id == row.id
                         SpCard(
                             Modifier.fillMaxWidth(),
-                            onClick = { open = row },
+                            onClick = { notice = null; open = row },
                             color = when {
                                 selected -> sp.accent.copy(alpha = if (sp.dark) 0.16f else 0.08f)
                                 row.unread -> sp.accent.copy(alpha = if (sp.dark) 0.08f else 0.03f)
@@ -191,6 +288,7 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
                                         if (row.sent.length >= 10) Text(row.sent.take(10), style = MaterialTheme.typography.labelSmall, color = sp.text2)
                                     }
                                     if (row.sender.isNotBlank()) Text(row.sender, style = MaterialTheme.typography.bodySmall, color = if (row.unread) sp.accent else sp.text2, fontWeight = if (row.unread) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (row.needsConfirmation && !sentTab) StatusPill(t("Bestätigung erbeten", "Confirmation requested"), sp.roomChange)
                                     if (row.preview.isNotBlank()) Text(row.preview.take(140), style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                                 Icon(Ico.next, null, Modifier.padding(top = 10.dp).size(18.dp), tint = sp.text2)

@@ -222,7 +222,7 @@ private fun LegendContent(text: Copy, lessons: List<Lesson>) {
         val subjects = lessons.filter { subjectKey(it).isNotBlank() }.distinctBy { subjectKey(it).uppercase() }.sortedBy { subjectKey(it).lowercase() }
         if (subjects.isNotEmpty()) Text(text("Fächer diese Woche", "Subjects this week"), Modifier.padding(top = 6.dp), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = sp.text2)
         subjects.forEach { l ->
-            val (fill, on) = subjectPair(sp.look, sp.dark, subjectKey(l), null)
+            val (fill, on) = subjectPair(sp.look, sp.dark, subjectKey(l), UiPrefs.subjectColor(subjectKey(l)))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(subjectKey(l), Modifier.widthIn(min = 72.dp).background(fill, sp.tileShape).padding(horizontal = 8.dp, vertical = 4.dp), fontWeight = FontWeight.Bold, color = on, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (l.longName.isNotBlank() && l.longName != subjectKey(l)) Text(l.longName, color = sp.text1, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -249,7 +249,7 @@ private fun PhoneLegend(text: Copy, lessons: List<Lesson>) {
 @Composable
 internal fun LessonDetail(text: Copy, l: Lesson, wide: Boolean, hasNote: Boolean, onNote: (() -> Unit)?, onCalendar: () -> Unit, onDismiss: () -> Unit) {
     val body: @Composable ColumnScope.() -> Unit = {
-        val fill = subjectPair(sp.look, sp.dark, subjectKey(l), null).first
+        val fill = subjectPair(sp.look, sp.dark, subjectKey(l), UiPrefs.subjectColor(subjectKey(l))).first
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.width(10.dp).height(48.dp).background(if (l.status == "cancelled") sp.cancelled else fill, sp.tileShape))
             Column(Modifier.weight(1f)) {
@@ -266,12 +266,13 @@ internal fun LessonDetail(text: Copy, l: Lesson, wide: Boolean, hasNote: Boolean
                 Text(v, color = sp.text1, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             }
         }
+        LessonExtras(l, text)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (l.status != "cancelled") SoftButton(text("In Kalender öffnen", "Open in calendar"), onCalendar, icon = Ico.calendar)
             if (onNote != null && l.subject.isNotBlank()) SoftButton(text("Notiz", "Note") + if (hasNote) " ✓" else "", onNote, icon = Ico.note)
         }
     }
-    if (wide) AlertDialog(onDismissRequest = onDismiss, containerColor = sp.surface, shape = sp.cardShape, confirmButton = { TextButton(onDismiss) { Text(text("Schließen", "Close"), color = sp.accent) } }, text = { Column(content = body) })
-    else ModalBottomSheet(onDismissRequest = onDismiss, containerColor = sp.surface, shape = RoundedCornerShape(topStart = sp.look.control.dp, topEnd = sp.look.control.dp)) { Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), content = body) }
+    if (wide) AlertDialog(onDismissRequest = onDismiss, containerColor = sp.surface, shape = sp.cardShape, confirmButton = { TextButton(onDismiss) { Text(text("Schließen", "Close"), color = sp.accent) } }, text = { Column(Modifier.verticalScroll(rememberScrollState()), content = body) })
+    else ModalBottomSheet(onDismissRequest = onDismiss, containerColor = sp.surface, shape = RoundedCornerShape(topStart = sp.look.control.dp, topEnd = sp.look.control.dp)) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), content = body) }
 }

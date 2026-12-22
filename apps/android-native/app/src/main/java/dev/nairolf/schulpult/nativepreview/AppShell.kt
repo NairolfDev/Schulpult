@@ -23,10 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, MESSAGES, SEARCH, SETTINGS, MORE }
+internal enum class SchoolSection { HOME, TIMETABLE, COURSES, PLANNER, GRADES, ABSENCES, MESSAGES, SEARCH, OFFICE, SERVICES, SETTINGS, MORE }
 
 /** Ziele, die auf dem Handy unter „Mehr“ liegen. */
-internal val moreSections = setOf(SchoolSection.MORE, SchoolSection.COURSES, SchoolSection.ABSENCES, SchoolSection.MESSAGES, SchoolSection.SEARCH, SchoolSection.SETTINGS)
+internal val moreSections = setOf(SchoolSection.MORE, SchoolSection.COURSES, SchoolSection.ABSENCES, SchoolSection.MESSAGES, SchoolSection.SEARCH, SchoolSection.OFFICE, SchoolSection.SERVICES, SchoolSection.SETTINGS)
 
 private class NavItem(val section: SchoolSection, val de: String, val en: String, val icon: ImageVector)
 
@@ -40,6 +40,7 @@ private val sideItems = listOf(
     NavItem(SchoolSection.GRADES, "Noten", "Grades", Ico.grades), NavItem(SchoolSection.ABSENCES, "Fehlzeiten", "Absences", Ico.absences),
     NavItem(SchoolSection.SEARCH, "Suche & Räume", "Search & rooms", Ico.rooms), NavItem(SchoolSection.PLANNER, "Planer", "Planner", Ico.tasks),
     NavItem(SchoolSection.COURSES, "Eduvidual", "Eduvidual", Ico.edu), NavItem(SchoolSection.MESSAGES, "Nachrichten", "Messages", Ico.messages),
+    NavItem(SchoolSection.OFFICE, "Sprechstunden", "Office hours", Ico.schedule), NavItem(SchoolSection.SERVICES, "Dienste", "Services", Ico.group),
 )
 
 @Composable
@@ -57,7 +58,7 @@ private fun NavIcon(icon: ImageVector, label: String?, badge: Int, tint: Color =
 
 /** Rahmen der App: Handy mit unterer Leiste, breit mit linker Seitenleiste. */
 @Composable
-internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread: Int, initials: String, onSection: (SchoolSection) -> Unit, content: @Composable () -> Unit) {
+internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread: Int, initials: String, hidden: Set<SchoolSection>, onSection: (SchoolSection) -> Unit, content: @Composable () -> Unit) {
     // Der Plan zeichnet sein Raster selbst; der rote Rand des Papiers liefe dort durch die Uhrzeiten.
     val margin = section != SchoolSection.TIMETABLE
     if (wide) {
@@ -75,7 +76,7 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
                 }
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    sideItems.forEach { item ->
+                    sideItems.filter { it.section !in hidden }.forEach { item ->
                         val selected = item.section == section
                         val fg = if (selected) sp.onNavActive else sp.onNav
                         Row(
@@ -118,9 +119,9 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
     }
 }
 
-/** „Mehr“ auf dem Handy: Fehlzeiten, Nachrichten, Suche, Eduvidual, Einstellungen, Profil. */
+/** „Mehr“ auf dem Handy; [hidden] ist, was die Schule nicht freigibt. */
 @Composable
-internal fun MoreScreen(text: Copy, unread: Int, username: String, school: String, onOpen: (SchoolSection) -> Unit) {
+internal fun MoreScreen(text: Copy, unread: Int, username: String, school: String, hidden: Set<SchoolSection>, onOpen: (SchoolSection) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(text("Mehr", "More"))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page(top = 16.dp)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -137,8 +138,9 @@ internal fun MoreScreen(text: Copy, unread: Int, username: String, school: Strin
             listOf(
                 Triple(SchoolSection.ABSENCES, Ico.absences, text("Fehlzeiten", "Absences")), Triple(SchoolSection.MESSAGES, Ico.messages, text("Nachrichten", "Messages")),
                 Triple(SchoolSection.SEARCH, Ico.rooms, text("Suche & Räume", "Search & rooms")), Triple(SchoolSection.COURSES, Ico.edu, "Eduvidual"),
+                Triple(SchoolSection.OFFICE, Ico.schedule, text("Sprechstunden", "Office hours")), Triple(SchoolSection.SERVICES, Ico.group, text("Dienste", "Services")),
                 Triple(SchoolSection.SETTINGS, Ico.settings, text("Einstellungen", "Settings")),
-            ).forEach { (target, icon, label) ->
+            ).filter { it.first !in hidden }.forEach { (target, icon, label) ->
                 SpCard(Modifier.fillMaxWidth(), onClick = { onOpen(target) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         IconBadge(icon, sp.accent, 40.dp)

@@ -151,6 +151,18 @@ internal fun isPurple(argb: Int): Boolean {
     return hue in 240f..325f && sat > 0.2f && light > 0.08f && light < 0.97f
 }
 
+/** Fachfarben aus WebUntis (`backColor` der Fächerliste), Schlüssel ist das Kürzel in Großbuchstaben. */
+internal object SubjectColors {
+    const val WEBUNTIS = "webuntis"
+    private val hex = Regex("#?([0-9a-fA-F]{6})")
+    fun of(subjects: org.json.JSONArray?): Map<String, Int> = subjects.objects().mapNotNull { row ->
+        val color = hex.matchEntire(row.str("backColor"))?.groupValues?.get(1)?.toInt(16) ?: return@mapNotNull null
+        row.str("name").uppercase().takeIf { it.isNotEmpty() }?.let { it to color }
+    }.toMap()
+    fun encode(colors: Map<String, Int>): String = org.json.JSONObject(colors).toString()
+    fun decode(json: String?): Map<String, Int> = runCatching { org.json.JSONObject(json!!).let { o -> o.keys().asSequence().associateWith { o.getInt(it) } } }.getOrDefault(emptyMap())
+}
+
 /** Füllung und Text darauf. [custom] (0xRRGGBB oder ARGB, immer deckend) hat Vorrang, außer es wäre lila. */
 internal fun subjectPair(look: Look, dark: Boolean, subject: String, custom: Int?): Pair<Color, Color> {
     if (custom != null && !isPurple(custom)) return Color(custom or (0xFF shl 24)).let { it to readableOn(it) }

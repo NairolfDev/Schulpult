@@ -75,9 +75,11 @@ class MainActivity : ComponentActivity() {
         }
         UiPrefs.load(this)
         val hub = SchoolHub.get(this)
+        // Android hat die App während der Anmeldung im Browser beendet: dort weitermachen, wo die Anmeldung begann.
+        if (savedInstanceState == null && finishSso(intent)) { plannerRequestedSection = SchoolSection.COURSES; plannerRequest++ }
         setContent {
             SchulpultTheme {
-                SchoolApp(hub, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget, { eduTarget = null }, absenceExport) { absenceExport = false }
+                androidx.compose.runtime.CompositionLocalProvider(LocalSchoolSession provides hub.session) { SchoolApp(hub, timetableRequest, plannerRequest, plannerRequestedSection, eduTarget, { eduTarget = null }, absenceExport) { absenceExport = false } }
             }
         }
     }
@@ -86,6 +88,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.action == NextLessonReminderScheduler.OPEN_TIMETABLE) timetableRequest++
         handlePlannerIntent(intent)
+        finishSso(intent)
+    }
+
+    private fun finishSso(intent: Intent?): Boolean {
+        val link = intent?.takeIf { it.action == Intent.ACTION_VIEW && it.data?.scheme == EduvidualSso.SCHEME }?.dataString ?: return false
+        SchoolHub.get(this).finishSso(link)
+        return true
     }
 
     private fun handlePlannerIntent(intent: Intent?) {
@@ -182,6 +191,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
     var syncNotifyBlocked by remember { mutableStateOf(false) }
     var syncEmail by remember { mutableStateOf("") }
     var syncPassword by remember { mutableStateOf("") }
+    var subjectColorSource by remember { mutableStateOf(preferences.getString("subjectColorSource", null) ?: "units") }
     val vault = hub.vault
     val session = hub.session
     val profile = session?.credentials
@@ -216,11 +226,18 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
     val currentLessons = remember(currentEntry.snapshot) { decoded(currentEntry) }
     val reminderLessons = remember(currentEntry.snapshot, nextEntry.snapshot) { decoded(currentEntry) + decoded(nextEntry) }
     fun items(part: SchoolPart) = session?.items(part)
+    val subjectsEntry = session?.let { rememberEntry(store, it.scope, SchoolPart.SUBJECTS.key) } ?: SchoolStore.Entry()
+    LaunchedEffect(subjectColorSource, session, subjectsEntry.snapshot) {
+        val colors = if (subjectColorSource == SubjectColors.WEBUNTIS) SubjectColors.of(items(SchoolPart.SUBJECTS)) else emptyMap()
+        if (colors != UiPrefs.subjectColors) { UiPrefs.setSubjectColors(context, colors); PlatformHooks.refreshWidgets(context) }
+    }
     val edu = session?.edu
     val coursesEntry = edu?.let { rememberEntry(store, it.scope, it.coursesKey) } ?: SchoolStore.Entry()
     val courses = remember(edu, coursesEntry.snapshot) { edu?.courses()?.value }
     var eduBusy by remember { mutableStateOf(false) }
     var eduFailed by remember { mutableStateOf(false) }
+    /** Zugang abgelaufen: Anmeldeseite über den gespeicherten Kursen; verschwindet mit der neuen Verbindung. */
+    var eduSignIn by remember(edu) { mutableStateOf(false) }
     var askSignOut by remember { mutableStateOf(false) }
     val profileStores = remember(session, syncUid) { profile?.let { NativeProfileStores(context, it, syncUid) } }
     val activeSyncStores by rememberUpdatedState(profileStores)
@@ -276,6 +293,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                     edit.putString("settingsSyncEntries", NativeSettingsSync.encode(settingsResult.entries))
                 }.apply()
                 (settingsResult.writes["look"] as? String)?.let { UiPrefs.setLook(context, Look.of(it)); PlatformHooks.lookChanged(context) }
+                (settingsResult.writes["subjectColorSource"] as? String)?.let { subjectColorSource = it }
                 (settingsResult.writes["remindNextLesson"] as? Boolean)?.let { NextLessonReminderScheduler.setEnabled(context, it); nextLessonReminders = it }
                 (settingsResult.writes["liveLesson"] as? Boolean)?.let { LessonNotification.setEnabled(context, it); lessonNotifications = it }
                 syncNotifyBlocked = settingsResult.blocked
@@ -400,6 +418,11 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
         }
     }
 
+    fun browserSignIn(keep: Boolean) {
+        eduFailed = false
+        hub.startSso(keep)?.let { if (!openWeb(context, it)) eduFailed = true }
+    }
+
     LaunchedEffect(lessonNotifications, session, currentLessons, currentEntry.snapshot != null, english) {
         if (!lessonNotifications || session == null || currentEntry.snapshot == null) LessonNotification.clear(context)
         else while (isActive) delay(LessonNotification.update(context, currentLessons, english))
@@ -449,13 +472,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
         if (!calendarSync || session == null || profile == null || reminderLessons.isEmpty()) return@LaunchedEffect
         val id = ProfileBook.idOf(profile)
         val lessonsNow = reminderLessons
-        val deadlines = edu?.let { saved ->
-            courses.orEmpty().flatMap { course ->
-                saved.activities(EduvidualList.ASSIGNMENTS, course.id)?.value.orEmpty().mapNotNull { item ->
-                    item.at?.let { WearExtras.Due(course.title, item.title, it, item.id, course.id) }
-                }
-            }
-        }.orEmpty()
+        val deadlines = edu?.let { WearExtras.openDeadlines(it, Instant.now()) }.orEmpty()
         val exams = items(SchoolPart.EXAMS)
         val homework = items(SchoolPart.HOMEWORK)
         withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -481,7 +498,12 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
     }
 
     val wideLayout = configuration.screenWidthDp >= WIDE_DP
-    val unread = remember(revision, session) { items(SchoolPart.MESSAGES)?.let { a -> (0 until a.length()).count { a.optJSONObject(it)?.let(NativeHome::unread) == true } } ?: 0 }
+    val unread = remember(revision, session, edu) { session?.let { it.unreadMessages() + it.unreadTalks() } ?: 0 }
+    // Bereiche, die nicht jede Schule hat, erscheinen erst nach einer gültigen Antwort.
+    val hidden = remember(revision, session) {
+        fun open(key: String) = session != null && store.peek(session.scope, key) != null && !session.forbidden(key)
+        setOfNotNull(SchoolSection.OFFICE.takeUnless { open(UntisResource.officeClasses.key) }, SchoolSection.SERVICES.takeUnless { open("classServices") || open("exemptions") })
+    }
     fun signOut() {
         // Erst das Konto vergessen, dann löschen: Ein laufender Hintergrundabgleich veröffentlicht dann nichts mehr.
         profile?.let { vault.saveBook(vault.loadBook().remove(ProfileBook.idOf(it))) }
@@ -540,7 +562,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                 }
             }
         } else if (setupStep == 1 && edu == null) {
-            EduvidualStep(text, eduBusy, eduFailed, ::connectEduvidual, { setupStep = 2 }, canRemember = keepLogin)
+            EduvidualStep(text, eduBusy || hub.ssoBusy, eduFailed || hub.ssoFailed, ::connectEduvidual, { setupStep = 2 }, canRemember = keepLogin, onBrowser = ::browserSignIn)
         } else if (setupStep in 1..2 && !syncConnected) {
             AccountStep(text, syncBusy, syncStatus == LanguageSyncStatus.SIGN_IN_FAILED, syncEmail, { syncEmail = it }, syncPassword, { syncPassword = it }, onConnect = {
                 syncBusy = true
@@ -569,7 +591,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
             androidx.activity.compose.BackHandler(enabled = section != SchoolSection.HOME) {
                 section = if (!wideLayout && section in moreSections && section != SchoolSection.MORE) SchoolSection.MORE else SchoolSection.HOME
             }
-            AppShell(wideLayout, section, text, unread, initialsOf(profile?.username.orEmpty()), { section = it }) {
+            AppShell(wideLayout, section, text, unread, initialsOf(profile?.username.orEmpty()), hidden, { section = it }) {
                 val rejected = remember(revision, session) { session.repository.loginRejected }
                 val notice = error.isNotEmpty() || rejected
                 // Steht ein Hinweis über dem Kopf, hält er den Abstand zur Statusleiste.
@@ -698,13 +720,16 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                         NativeGradeBookScreen(stores.book, english, syncedRevision + gradeImports, ::requestSync, lessons + reminderLessons, homeCards.gradePromptsEnabled())
                     }
                         }
-                        SchoolSection.MESSAGES -> NativeMessagesScreen(session, english, wideLayout)
+                        SchoolSection.MESSAGES -> NativeMessagesScreen(hub, session, english, wideLayout, pulls)
+                        SchoolSection.OFFICE -> OfficeHoursScreen(session, text, pulls)
+                        SchoolSection.SERVICES -> ServicesScreen(session, text, pulls)
                         SchoolSection.ABSENCES -> NativeAbsenceScreen(session, english, openAbsenceExport, onAbsenceExportOpened) { plannerRevision++; requestSync() }
                         SchoolSection.COURSES -> {
-                            if (edu == null) EduvidualStep(text, eduBusy, eduFailed, ::connectEduvidual, null, canRemember = keepLogin)
-                            else EduvidualScreen(hub, session, edu, english, pulls, onDisconnect = hub::disconnectEdu, openAssignment = eduTarget, onAssignmentOpened = onEduTargetOpened)
+                            androidx.activity.compose.BackHandler(eduSignIn) { eduSignIn = false }
+                            if (edu == null || eduSignIn) EduvidualStep(text, eduBusy || hub.ssoBusy, eduFailed || hub.ssoFailed, ::connectEduvidual, null, canRemember = keepLogin, onBrowser = ::browserSignIn)
+                            else EduvidualScreen(hub, session, edu, english, pulls, onDisconnect = hub::disconnectEdu, onSignIn = { eduSignIn = true }, openAssignment = eduTarget, onAssignmentOpened = onEduTargetOpened)
                         }
-                        SchoolSection.MORE -> MoreScreen(text, unread, profile?.username.orEmpty(), profile?.school.orEmpty()) { section = it }
+                        SchoolSection.MORE -> MoreScreen(text, unread, profile?.username.orEmpty(), profile?.school.orEmpty(), hidden) { section = it }
                         SchoolSection.TIMETABLE -> {
                             TimetableScreen(
                                 text, wideLayout, week, lessons, weekEntry,
@@ -753,6 +778,12 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                             }
                             SettingsGroup(text("Aussehen", "Appearance")) {
                                 LookSetting(text) { pickingLook = true }
+                                Text(text("Fächerfarben", "Subject colours"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("units" to "Schulpult", SubjectColors.WEBUNTIS to "WebUntis").forEach { (id, name) ->
+                                        Pill(name, subjectColorSource == id, { subjectColorSource = id; preferences.edit().putString("subjectColorSource", id).apply(); requestSync() })
+                                    }
+                                }
                                 Text(text("Hell oder dunkel", "Light or dark"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ThemeMode.entries.forEach { mode ->

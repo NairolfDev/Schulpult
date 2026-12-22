@@ -9,12 +9,13 @@ import org.json.JSONObject
  * remindNextLesson and liveLesson live in their own stores; the caller maps them via [LOCAL_SWITCHES] and enables them only with notification permission ([Result.blocked] drives the hint).
  */
 internal object NativeSettingsSync {
-    private enum class Kind { INT, BOOL, LOOK }
+    private enum class Kind { INT, BOOL, LOOK, COLORS }
     private class Field(val name: String, val pref: String, val kind: Kind, val default: String, val range: IntRange = 0..0, val perProfile: Boolean = false, val notifies: Boolean = false)
 
     private val fields = listOf(
         // JSON-Text mit Anführungszeichen wie themeMode. Ohne eigene Wahl wird nichts gesendet, damit der Standard nie die Wahl eines anderen Geräts ersetzt.
         Field("look", "look", Kind.LOOK, ""),
+        Field("subjectColorSource", "subjectColorSource", Kind.COLORS, ""),
         Field("remindBriefingMinutes", "remindBriefingMinutes", Kind.INT, "405", 0..1439),
         Field("remindEveningMinutes", "remindEveningMinutes", Kind.INT, "1080", 0..1439),
         Field("remindExamDays", "remindExamDays", Kind.INT, "1", 1..7),
@@ -43,6 +44,7 @@ internal object NativeSettingsSync {
     private fun valid(f: Field, raw: String?): String? = when (f.kind) {
         Kind.BOOL -> raw?.trim()?.takeIf { it == "true" || it == "false" }
         Kind.LOOK -> raw?.trim()?.removeSurrounding("\"")?.takeIf { key -> Look.entries.any { it.key == key } }?.let(JSONObject::quote)
+        Kind.COLORS -> raw?.trim()?.removeSurrounding("\"")?.takeIf { it == "units" || it == SubjectColors.WEBUNTIS }?.let(JSONObject::quote)
         Kind.INT -> raw?.trim()?.toIntOrNull()?.takeIf { it in f.range }?.toString()
     }
 
@@ -58,7 +60,7 @@ internal object NativeSettingsSync {
             val old = known[name]
             when {
                 // Der Look ist nur da, wenn er hier gewählt wurde: Das zählt sofort als Änderung.
-                old == null -> NativeProfileSync.Entry(if (name == "look") now else 0, value)
+                old == null -> NativeProfileSync.Entry(if (name == "look" || name == "subjectColorSource") now else 0, value)
                 old.value != value -> NativeProfileSync.Entry(maxOf(now, old.timestamp + 1), value)
                 else -> old
             }
@@ -82,7 +84,7 @@ internal object NativeSettingsSync {
             val value = valid(f, m.value) ?: continue
             if (value == local[f.name]) { entries[f.name] = m; continue }
             if (f.notifies && value == "true" && !canNotify) { blocked = true; continue }
-            writes[prefKey] = when (f.kind) { Kind.BOOL -> value.toBoolean(); Kind.INT -> value.toInt(); Kind.LOOK -> value.removeSurrounding("\"") }
+            writes[prefKey] = when (f.kind) { Kind.BOOL -> value.toBoolean(); Kind.INT -> value.toInt(); Kind.LOOK, Kind.COLORS -> value.removeSurrounding("\"") }
             entries[f.name] = m
         }
         return Result(writes, entries, blocked)

@@ -1,1 +1,8 @@
-Schulpult 5.0.1: Fixed the Desktop CSP/CSS issue so all styles load immediately in Tauri (with dark launch theme and no white flash). Android: fixed broken UTF-8 umlauts, added edge-to-edge system bars and dark launch theme. Fixed a Planner freeze when exam questions are pending. UI polish across Android, iOS, Desktop, Web, Apple Watch, and Wear OS matching the signature Schulpult design—circular check rings, grade cards, absence gauge, and updated legend.
+Schulpult now opens instantly: you see your last saved data right away while it updates in the background.
+
+• Three looks to choose from: Transit line, Exercise book, Colour blocks
+• Eduvidual: view course content and take quizzes in the app
+• WebUntis: write and confirm messages, view office hours (if your school allows it)
+• Weeks, tasks and courses available offline
+• Preload files: Wi-Fi only, mobile data too, or off
+• Watch: new look and a refresh button

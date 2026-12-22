@@ -41,12 +41,12 @@ internal object EduFiles {
         return files.rows().map { EduRemoteFile(it.optString("filename"), it.optLong("filesize"), it.optString("fileurl")) }
     }
 
-    /** Null when the assignment takes no files. Editing needs drafts, the plugin, edit rights and a file area. */
-    fun parse(assignment: JSONObject, last: JSONObject): EduFileState? {
+    /** Null when the assignment takes no files. Editing needs drafts (or [direct], where saving hands in), the plugin, edit rights and a file area. */
+    fun parse(assignment: JSONObject, last: JSONObject, direct: Boolean = false): EduFileState? {
         if (!enabled(assignment)) return null
         val remote = remote(last)
         val (count, bytes) = limits(assignment)
-        val editable = assignment.optInt("submissiondrafts") == 1 && last.optBoolean("canedit") && remote != null
+        val editable = (direct || assignment.optInt("submissiondrafts") == 1) && last.optBoolean("canedit") && remote != null
         return EduFileState(remote.orEmpty().map { EduFileInfo(it.name, it.size) }, count, bytes, editable)
     }
 

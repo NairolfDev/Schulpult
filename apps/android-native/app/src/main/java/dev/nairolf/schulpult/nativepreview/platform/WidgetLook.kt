@@ -17,6 +17,7 @@ import dev.nairolf.schulpult.nativepreview.subjectPair
 
 /** Farben der Widgets im gewählten Look. Ab Android 12 trägt ein Widget helle und dunkle Farbe zugleich, davor gilt der Stand beim Zeichnen. */
 internal class WidgetLook(private val context: Context) {
+    init { UiPrefs.load(context) }
     val look = UiPrefs.savedLook(context)
     private val mode = UiPrefs.savedMode(context)
     private val day = lookTokens(look, mode == ThemeMode.DARK || mode == ThemeMode.AMOLED, mode == ThemeMode.AMOLED)
@@ -34,7 +35,7 @@ internal class WidgetLook(private val context: Context) {
 
     /** Fläche der gezeigten Stunde: im Linienplan die Rolle `now`, sonst die Fachfarbe. */
     fun lesson(c: SpColors, subject: String?): Pair<Color, Color> =
-        if (look == Look.LINIE || subject == null) c.now to c.onNow else subjectPair(look, c.dark, subject, null)
+        if (look == Look.LINIE || subject == null) c.now to c.onNow else subjectPair(look, c.dark, subject, UiPrefs.subjectColor(subject))
 
     /** Oberer Teil mit der gezeigten Stunde; das Heft bekommt links seinen dunkleren Rücken. */
     fun paintLesson(view: RemoteViews, area: Int, spine: Int, subject: String?, vararg texts: Int) {

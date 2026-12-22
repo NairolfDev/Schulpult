@@ -27,6 +27,9 @@ android {
         }
     }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")); signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") } }
+    // form.js ist der eine Leser der Testformulare für alle Apps; die Testseite daneben kommt nicht mit.
+    sourceSets["main"].assets.srcDir("../../../assets/quiz")
+    androidResources { ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.test.html" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }

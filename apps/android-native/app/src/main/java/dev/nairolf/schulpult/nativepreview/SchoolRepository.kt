@@ -65,18 +65,17 @@ private fun base(server: String): String {
 }
 private class EduvidualInvalidToken : IllegalStateException()
 internal data class HttpResult(val status: Int, val text: String, val cookies: List<String>)
-private fun httpRequest(url: String, body: String?, contentType: String?, headers: Map<String, String>, singleSend: Boolean): HttpResult {
+private fun httpRequest(url: String, body: ByteArray?, contentType: String?, headers: Map<String, String>, singleSend: Boolean): HttpResult {
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 25000
     try {
         headers.forEach { (k,v) -> connection.setRequestProperty(k,v) }
         if (body != null) {
-            val payload = body.toByteArray(Charsets.UTF_8)
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", contentType ?: "application/json")
-            if (singleSend) connection.setFixedLengthStreamingMode(payload.size)
-            connection.outputStream.use { it.write(payload) }
+            if (singleSend) connection.setFixedLengthStreamingMode(body.size)
+            connection.outputStream.use { it.write(body) }
         }
         val status = connection.responseCode
         val text = (if(status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -105,12 +104,13 @@ private fun eduDownload(url: String, size: Long): ByteArray {
     } finally { connection.disconnect() }
 }
 
-/** Streams a course file into [out]. No redirects, not a web page or JSON error, never more than [max] bytes. Returns the byte count. */
-private fun eduDownloadTo(url: String, out: java.io.OutputStream, max: Long): Long {
+/** Streams a file into [out]. No redirects, never more than [max] bytes, and unless [anyType] not a web page or JSON error. Returns the byte count. */
+private fun downloadTo(url: String, headers: Map<String, String>, out: java.io.OutputStream, max: Long, anyType: Boolean): Long {
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.instanceFollowRedirects = false; connection.connectTimeout = 25000; connection.readTimeout = 60000
     try {
-        check(connection.responseCode == 200 && !Regex("json|html", RegexOption.IGNORE_CASE).containsMatchIn(connection.contentType.orEmpty())) { "Download failed" }
+        headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
+        check(connection.responseCode == 200 && (anyType || !Regex("json|html", RegexOption.IGNORE_CASE).containsMatchIn(connection.contentType.orEmpty()))) { "Download failed" }
         var total = 0L
         val buffer = ByteArray(16 * 1024)
         connection.inputStream.use { input ->
@@ -159,6 +159,15 @@ private fun eduUpload(token: String, files: List<Pair<String, ByteArray>>): Any 
 /** Netzzugang; im Test ersetzt. */
 internal fun interface SchoolHttp {
     fun send(url: String, body: String?, contentType: String?, headers: Map<String, String>, singleSend: Boolean): HttpResult
+    /** Anhänge sind keine Texte; der Test sieht sie als ISO-8859-1. Geht immer nur einmal hinaus. */
+    fun sendBytes(url: String, body: ByteArray, contentType: String, headers: Map<String, String>): HttpResult = send(url, String(body, Charsets.ISO_8859_1), contentType, headers, true)
+    fun download(url: String, headers: Map<String, String>, out: java.io.OutputStream, max: Long, anyType: Boolean): Long =
+        send(url, null, null, headers, false).also { check(it.status == 200) }.text.toByteArray().also(out::write).size.toLong()
+}
+private object Network : SchoolHttp {
+    override fun send(url: String, body: String?, contentType: String?, headers: Map<String, String>, singleSend: Boolean) = httpRequest(url, body?.toByteArray(Charsets.UTF_8), contentType, headers, singleSend)
+    override fun sendBytes(url: String, body: ByteArray, contentType: String, headers: Map<String, String>) = httpRequest(url, body, contentType, headers, true)
+    override fun download(url: String, headers: Map<String, String>, out: java.io.OutputStream, max: Long, anyType: Boolean) = downloadTo(url, headers, out, max, anyType)
 }
 /** Die Schule hat die Zugangsdaten abgelehnt. Wird nicht von selbst wiederholt, damit das Konto nicht gesperrt wird. */
 internal class LoginRejected : IllegalStateException("Login failed")
@@ -176,7 +185,9 @@ internal enum class SchoolPart(val key: String, val policy: CachePolicy, val ent
 
 /** Zugang eines Profils. Je Profil eine eigene Instanz, damit eine laufende Anfrage nie Daten eines anderen Profils liefert. */
 class SchoolRepository internal constructor(private val account: Credentials?, private val http: SchoolHttp) {
-    constructor(account: Credentials? = null) : this(account, SchoolHttp { url, body, type, headers, single -> httpRequest(url, body, type, headers, single) })
+    constructor(account: Credentials? = null) : this(account, Network)
+
+    companion object { const val DISCUSSIONS_PER_PAGE = 50 }
 
     private fun request(url: String, body: String? = null, contentType: String? = null, headers: Map<String, String> = emptyMap(), singleSend: Boolean = false) =
         http.send(url, body, contentType, headers, singleSend)
@@ -188,8 +199,9 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
     @Volatile private var untis: UntisSession? = null
     @Volatile private var attempts = 0
     @Volatile private var failed: Exception? = null
-    private data class EduvidualSession(val token: String, val userId: Long, val functions: Set<String>)
-    private class EduvidualConnection(val username: String, val password: String) {
+    private data class EduvidualSession(val token: String, val userId: Long, val functions: Set<String>, val username: String = "")
+    /** [token] nur nach der Anmeldung im Browser; dann gibt es kein Passwort, mit dem sich der Zugang erneuern ließe. */
+    private class EduvidualConnection(val username: String, val password: String, val token: String = "") {
         val renewal = Mutex()
         @Volatile var session: EduvidualSession? = null
         @Volatile var rejected: LoginRejected? = null
@@ -230,13 +242,13 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         if (e.optInt("code") == -8509 || e.optInt("code") == -32601) throw SchoolForbidden()
         error("WebUntis request failed")
     }
-    private fun rest(path: String, params: Map<String, String> = emptyMap()): String {
+    private fun rest(path: String, params: Map<String, String> = emptyMap(), optional: Boolean = false): String {
         val c = account ?: error("Not connected")
         val query = if (params.isEmpty()) "" else "?" + form(params)
         fun call(s: UntisSession) = request("${base(c.server)}/WebUntis/api/$path$query", headers = s.headers)
         val first = session()
         val result = call(first).let { if (it.status == 401) call(session(first)) else it }
-        if (result.status == 403) throw SchoolForbidden()
+        if (result.status == 403 || optional && (result.status == 401 || result.status == 404)) throw SchoolForbidden()
         check(result.status in 200..299) { "WebUntis unavailable" }
         return result.text
     }
@@ -362,7 +374,12 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
             SchoolPart.HOMEWORK -> (ModuleParsers.homework(rest("homeworks/lessons", ahead)) ?: error("Invalid homework")).toString()
             SchoolPart.ABSENCES -> { check(person > 0) { "No student" }; records("classreg/absences/students", year + student + ("excuseStatusId" to "-1"), "absences", "items", "rows") }
             // Klassenbuch wie WebUntisClient.getClassRegEvents in Flutter: 30 Tage zurück bis 7 Tage voraus.
-            SchoolPart.CLASSREG -> rpcArray("getClassregEvents", JSONObject().put("startDate", day(today.minusDays(30)).toInt()).put("endDate", day(today.plusDays(7)).toInt()))
+            SchoolPart.CLASSREG -> try {
+                rpcArray("getClassregEvents", JSONObject().put("startDate", day(today.minusDays(30)).toInt()).put("endDate", day(today.plusDays(7)).toInt()))
+            } catch (_: SchoolForbidden) {
+                val range = mapOf("startDate" to day(today.minusDays(30)), "endDate" to day(today.plusDays(7)))
+                (ModuleParsers.records(untisRead("classreg/classregevents", range + student).toString(), listOf("classRegEvents", "classregevents", "events", "rows")) ?: error("Invalid events")).toString()
+            }
             // Notenimport wie in Flutter: Prüfungen mit Noten ab Schuljahresbeginn und die freigegebene Notenliste (undokumentiert, als Wurzel in einem Array).
             SchoolPart.EXAMS_YEAR -> records("exams", year + examQuery, "exams", "items", "rows")
             SchoolPart.GRADES -> JSONArray().put(JSONTokener(rest("classreg/grade/gradeList", year + ("personId" to person.toString()))).nextValue()).toString()
@@ -385,6 +402,17 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         eduConnect(username, password)
         eduRead { Unit }
     }
+    /** Der gemerkte Zugang gilt nicht mehr; nur eine neue Anmeldung hilft. */
+    val eduRejected get() = eduvidual?.rejected != null
+    fun eduConnectToken(token: String) { eduvidual = EduvidualConnection("", "", token) }
+    /** Zugang aus dem Browser prüfen; gibt den Anmeldenamen zurück. Eine bestehende Verbindung bleibt, wenn er nicht gilt. */
+    suspend fun eduLoginToken(token: String): String {
+        val before = eduvidual
+        eduConnectToken(token)
+        return try { eduRead { it.username.ifEmpty { it.userId.toString() } } } catch (e: Exception) { eduvidual = before; throw e }
+    }
+    /** Von Eduvidual freigegebene Funktionen dieses Kontos. */
+    internal suspend fun eduFunctions(): Set<String> = eduRead { it.functions }
 
     suspend fun eduCourses(): List<SchoolEntry> = eduRead { session ->
         val courseFunction = "core_course_get_enrolled_courses_by_timeline_classification"
@@ -421,7 +449,9 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         found
     }
 
-    private fun eduAuthenticate(username: String, password: String): EduvidualSession {
+    private fun eduAuthenticate(connection: EduvidualConnection): EduvidualSession {
+        if (connection.token.isNotEmpty()) return try { eduSession(connection.token) } catch (_: EduvidualInvalidToken) { throw LoginRejected() }
+        val (username, password) = connection.username to connection.password
         val login = request(
             "https://www.eduvidual.at/login/token.php",
             form(mapOf("username" to username, "password" to password, "service" to "moodle_mobile_app")),
@@ -432,6 +462,9 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         if (tokenResponse.isNull("token")) throw if (tokenResponse.optString("errorcode") == "invalidlogin") LoginRejected() else IllegalStateException("Eduvidual login failed")
         val token = tokenResponse.getString("token")
         check(token.isNotBlank()) { "Eduvidual login failed" }
+        return eduSession(token)
+    }
+    private fun eduSession(token: String): EduvidualSession {
         val info = eduCall(token, "core_webservice_get_site_info") as JSONObject
         val functions = info.optJSONArray("functions")
         val names = (0 until (functions?.length() ?: 0)).mapNotNull { index ->
@@ -439,7 +472,7 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         }.toSet()
         val userId = info.optLong("userid")
         check(userId > 0) { "Invalid Eduvidual account" }
-        return EduvidualSession(token, userId, names)
+        return EduvidualSession(token, userId, names, info.str("username"))
     }
 
     internal suspend fun eduActivities(list: EduvidualList, id: Long, courseId: Long): EduActivityPage {
@@ -468,6 +501,12 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         } catch (_: Exception) {
             page
         }
+    }
+
+    /** Seite [page] der Diskussionen, ab 0; die neuesten 50 kommen über [eduActivities]. */
+    internal suspend fun eduOlderDiscussions(forum: Long, page: Int): List<EduvidualItem> = eduRead { session ->
+        val list = EduvidualList.DISCUSSIONS
+        EduvidualActivities.parse(list, eduCall(session, list.function, list.parameters(forum, session.userId) + mapOf("page" to "$page", "perpage" to "$DISCUSSIONS_PER_PAGE")), forum)
     }
 
     internal suspend fun eduSocialWrite(action: EduSocialAction, scopeId: Long, id: Long, subject: String = "", text: String = "") {
@@ -518,7 +557,7 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         // Reads may renew the token; the write itself is deliberately never retried.
         val (session, state) = eduRead { it to eduWriteState(it, courseId, assignmentId) }
         if (text != null) {
-            check(state.drafts && state.textEnabled && state.canEdit)
+            check(state.textEnabled && state.writable)
         } else {
             check(state.authorizesSubmission(accepted))
         }
@@ -528,11 +567,11 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         try {
             withContext(Dispatchers.IO) {
                 check(eduvidual === connection)
-                EduWrite.checkResponse(eduCall(session, function, fields))
+                EduWrite.checkResponse(eduCall(session.token, function, fields, singleSend = true))
             }
             check(eduvidual === connection)
             val confirmed = eduRead { eduWriteState(it, courseId, assignmentId) }
-            check(if (text != null) confirmed.state == "draft" && confirmed.html == EduWrite.html(text) else confirmed.state == "submitted")
+            check(if (text != null) confirmed.state == confirmed.savedState && confirmed.html == EduWrite.html(text) else confirmed.state == "submitted")
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -557,7 +596,7 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         val (session, context) = eduRead { it to eduFileContext(it, courseId, assignmentId) }
         val (state, remote) = context
         val files = state.files ?: throw EduvidualUnavailable()
-        check(files.editable && state.drafts)
+        check(files.editable && state.writable)
         check(EduFiles.problem(keep, added, files.maxFiles, files.maxBytes) == null)
         val kept = keep.map { name -> remote.firstOrNull { it.name == name } ?: throw EduvidualUnavailable() }
         val all = withContext(Dispatchers.IO) {
@@ -589,7 +628,14 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
     /** Saves one material file into [out]. The token only goes to the Eduvidual host over HTTPS (see [EduFiles.tokenFileUrl]). */
     internal suspend fun eduSaveMaterial(item: EduvidualItem, out: java.io.OutputStream): Long {
         require(EduFiles.canDownload(item.fileUrl, item.size))
-        return eduRead { session -> eduDownloadTo(EduFiles.tokenFileUrl(item.fileUrl, session.token), out, EduFiles.MATERIAL_MAX_BYTES) }
+        return eduRead { session -> http.download(EduFiles.tokenFileUrl(item.fileUrl, session.token), emptyMap(), out, EduFiles.MATERIAL_MAX_BYTES, false) }
+    }
+
+    /** Kapitel eines Buchs: eine HTML-Datei. Fehler liefert Moodle hier als JSON mit Status 200. */
+    internal suspend fun eduChapter(item: EduvidualItem): String {
+        val out = java.io.ByteArrayOutputStream()
+        eduRead { session -> out.reset(); http.download(EduFiles.tokenFileUrl(item.fileUrl, session.token), emptyMap(), out, EduFiles.MAX_FILE_BYTES.toLong(), true) }
+        return out.toString("UTF-8").also { check(!it.trimStart().startsWith("{")) { "Invalid chapter" } }
     }
 
     private suspend fun <T> eduRead(read: suspend (EduvidualSession) -> T): T {
@@ -601,7 +647,7 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
 
             connection.rejected?.let { throw it }
             val session = try {
-                withContext(Dispatchers.IO) { eduAuthenticate(connection.username, connection.password) }
+                withContext(Dispatchers.IO) { eduAuthenticate(connection) }
             } catch (e: LoginRejected) { connection.rejected = e; throw e }
             check(eduvidual === connection && (expired == null || session.userId == expired.userId))
             connection.session = session
@@ -633,13 +679,94 @@ class SchoolRepository internal constructor(private val account: Credentials?, p
         if (value is JSONObject && (value.has("exception") || value.has("errorcode"))) {
             when (value.optString("errorcode")) {
                 "invalidtoken", "invalid_token" -> throw EduvidualInvalidToken()
-                "accessexception", "nopermissions", "webservice_access_exception" -> throw EduvidualUnavailable()
-                else -> error("Eduvidual request failed")
+                "accessexception", "nopermissions", "webservice_access_exception", "requireloginerror", "servicenotavailable", "errorcoursecontextnotvalid", "coursehidden" -> throw EduvidualUnavailable()
+                else -> throw MoodleError(value.optString("errorcode"), value.str("message"))
             }
         }
-        check(value is JSONObject || value is JSONArray || value === JSONObject.NULL) { "Invalid Eduvidual response" }
+        check(value is JSONObject || value is JSONArray || value === JSONObject.NULL || value is Number) { "Invalid Eduvidual response" }
         return value
     }
 
+    /** Eine Lesefunktion von Moodle. Eine nicht freigegebene Funktion wird gar nicht erst aufgerufen. */
+    internal suspend fun eduGet(function: String, params: Map<String, String> = emptyMap()): Any = eduRead { eduCall(it, function, params) }
+    /** Wie [eduGet], mit der eigenen Nutzernummer in den Parametern. */
+    internal suspend fun eduGetAs(function: String, params: (Long) -> Map<String, String>): Pair<Long, Any> = eduRead { it.userId to eduCall(it, function, params(it.userId)) }
+
+    /**
+     * Ein Schreibaufruf, nie wiederholt. [MoodleError] und [EduvidualUnavailable]: sicher nicht ausgeführt;
+     * [EduWriteUncertain]: Es ist offen, ob er angekommen ist.
+     */
+    internal suspend fun eduPost(function: String, params: Map<String, String>): Any = eduWrites.withLock {
+        val connection = eduvidual ?: throw EduvidualUnavailable()
+        val session = eduRead { it }
+        if (session.functions.isNotEmpty() && function !in session.functions) throw EduvidualUnavailable()
+        withContext(Dispatchers.IO) {
+            check(connection === eduvidual)
+            try { eduCall(session.token, function, params, singleSend = true) }
+            catch (rejected: MoodleError) { throw rejected }
+            catch (unavailable: EduvidualUnavailable) { throw unavailable }
+            catch (_: EduvidualInvalidToken) {
+                // Abgelehnt und nicht ausgeführt; der nächste Aufruf holt einen neuen Zugang.
+                if (connection.session === session) connection.session = null
+                throw MoodleError("invalidtoken", "")
+            } catch (_: Exception) { throw EduWriteUncertain() }
+        }
+    }
+
+    // ---- Weitere Bereiche von WebUntis
+    /** Eine Lesefunktion, die nicht jede Schule hat. 401 trotz neuer Anmeldung, 403, 404 und HTML statt JSON heißen „nicht freigegeben“. */
+    internal suspend fun untisGet(path: String, params: Map<String, String> = emptyMap()): Any = withContext(Dispatchers.IO) { untisRead(path, params) }
+    private fun untisRead(path: String, params: Map<String, String> = emptyMap()): Any {
+        val body = rest(path, params, optional = true).trim()
+        if (body.startsWith("<")) throw SchoolForbidden()
+        return JSONTokener(body).nextValue()
+    }
+    internal data class Person(val id: Int, val type: Int)
+    internal suspend fun person(): Person = withContext(Dispatchers.IO) { session().let { Person(it.personId, it.personType) } }
+
+    private val untisWrites = Mutex()
+    /** Ein Schreibaufruf, nie wiederholt; [files] nur mit dem JSON-Teil „request“ (multipart). Fehler wie bei [eduPost]. */
+    internal suspend fun untisPost(path: String, body: JSONObject?, files: List<EduFileAdd>? = null): Unit = untisWrites.withLock {
+        withContext(Dispatchers.IO) {
+            val c = account ?: error("Not connected")
+            // Eine abgelaufene Sitzung vorher mit einem Lesezugriff erneuern, damit der Schreibaufruf selbst nur einmal hinausgeht.
+            try { rest("rest/view/v1/messages/status", optional = true) } catch (_: SchoolForbidden) {}
+            val s = session()
+            val url = "${base(c.server)}/WebUntis/api/$path"
+            val result = try {
+                if (files == null) request(url, body?.toString().orEmpty(), headers = s.headers, singleSend = true)
+                else {
+                    val boundary = "schulpult" + java.util.UUID.randomUUID().toString().replace("-", "")
+                    http.sendBytes(url, untisMultipart(boundary, body.toString(), files), "multipart/form-data; boundary=$boundary", s.headers)
+                }
+            } catch (_: Exception) { throw EduWriteUncertain() }
+            when (result.status) {
+                in 200..299 -> Unit
+                401, 403, 404 -> throw SchoolForbidden()
+                in 400..499 -> error("WebUntis rejected the message")
+                else -> throw EduWriteUncertain()
+            }
+        }
+    }
+    /** Anhang einer Nachricht: Zugang und Cookies gehen nur an WebUntis, an den Speicher nur die Kopfzeilen aus der Antwort. */
+    internal suspend fun untisAttachment(id: String, out: java.io.OutputStream): Long = withContext(Dispatchers.IO) {
+        require(UntisExtras.attachmentId.matches(id))
+        val target = UntisExtras.attachmentTarget(untisRead("rest/view/v1/messages/$id/attachmentstorageurl")) ?: throw SchoolForbidden()
+        http.download(target.url, target.headers, out, EduFiles.MATERIAL_MAX_BYTES, true)
+    }
+
     fun eduDisconnect() { eduvidual = null }
+}
+
+internal fun untisMultipart(boundary: String, json: String, files: List<EduFileAdd>): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    fun text(value: String) = out.write(value.toByteArray(Charsets.UTF_8))
+    text("--$boundary\r\nContent-Disposition: form-data; name=\"request\"; filename=\"blob\"\r\nContent-Type: application/json\r\n\r\n$json\r\n")
+    files.forEach { file ->
+        text("--$boundary\r\nContent-Disposition: form-data; name=\"attachments\"; filename=\"${EduFiles.cleanName(file.name).replace("\"", "%22")}\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+        out.write(file.bytes)
+        text("\r\n")
+    }
+    text("--$boundary--\r\n")
+    return out.toByteArray()
 }

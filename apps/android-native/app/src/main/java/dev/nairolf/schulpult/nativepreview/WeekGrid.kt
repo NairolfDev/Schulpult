@@ -109,7 +109,7 @@ private val LINE_TOP = 9.dp
 @Composable
 private fun LessonTile(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Boolean, compact: Boolean, continues: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val c = sp
-    val fill = subjectPair(c.look, c.dark, subjectKey(l), null)
+    val fill = subjectPair(c.look, c.dark, subjectKey(l), UiPrefs.subjectColor(subjectKey(l)))
     when (c.look) {
         Look.LINIE -> LineTile(text, l, now, hasNote, compact, continues, fill.first, modifier.clickable(onClick = onClick))
         Look.HEFT -> BookTile(text, l, now, hasNote, compact, fill, modifier, onClick)

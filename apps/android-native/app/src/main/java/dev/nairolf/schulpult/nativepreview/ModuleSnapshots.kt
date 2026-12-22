@@ -26,7 +26,7 @@ internal object ModuleParsers {
         val seen = mutableSetOf<Long>()
         return JSONArray().also { out ->
             listOfNotNull(confirm, inbox).distinct().forEach { rows ->
-                for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { if (seen.add(it.optLong("id"))) out.put(it) }
+                for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { if (seen.add(it.optLong("id"))) out.put(if (rows === confirm && root is JSONObject) JSONObject(it.toString()).put("needsConfirmation", true) else it) }
             }
         }
     }

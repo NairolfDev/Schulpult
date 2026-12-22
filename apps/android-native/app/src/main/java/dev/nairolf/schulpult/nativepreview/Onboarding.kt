@@ -126,7 +126,7 @@ internal fun LoginFlow(text: Copy, busy: Boolean, error: String, onCancel: (() -
 }
 
 @Composable
-internal fun EduvidualStep(text: Copy, busy: Boolean, failed: Boolean, onConnect: (String, String, Boolean) -> Unit, onSkip: (() -> Unit)?, canRemember: Boolean = true) {
+internal fun EduvidualStep(text: Copy, busy: Boolean, failed: Boolean, onConnect: (String, String, Boolean) -> Unit, onSkip: (() -> Unit)?, canRemember: Boolean = true, onBrowser: ((remember: Boolean) -> Unit)? = null) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var keep by remember { mutableStateOf(true) }
@@ -138,6 +138,10 @@ internal fun EduvidualStep(text: Copy, busy: Boolean, failed: Boolean, onConnect
         PrimaryButton(text("Eduvidual verbinden", "Connect Eduvidual"), enabled = !busy && username.isNotBlank() && password.isNotBlank(), onClick = {
             val input = password; password = ""; onConnect(username.trim(), input, keep && canRemember)
         })
+        if (onBrowser != null) {
+            SoftButton(text("Im Browser anmelden (Bildungsportal)", "Sign in with browser (Bildungsportal)"), { onBrowser(keep && canRemember) }, Modifier.fillMaxWidth(), enabled = !busy, icon = Ico.openInNew)
+            Text(text("Danach kommst du in die App zurück. Fragt das Handy, womit der Link geöffnet werden soll, wähle Schulpult.", "Afterwards you return to the app. If your phone asks which app should open the link, choose Schulpult."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
+        }
         if (onSkip != null) TextButton(onSkip, enabled = !busy) { Text(text("Überspringen", "Skip")) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent)
     }

@@ -29,30 +29,34 @@ internal object EduvidualCodec {
     /** Bis 5.0.1 stand hier nur die Liste, jetzt auch die erlaubten Aktionen (vor jedem Senden wird live geprüft). */
     fun page(value: String): EduActivityPage {
         val root = if (value.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(value)) else JSONObject(value)
-        val items = root.getJSONArray("items").decode {
+        val actions = root.optJSONArray("actions") ?: JSONArray()
+        return EduActivityPage(root.getJSONArray("items").decode(::item), (0 until actions.length()).map(actions::getLong).toSet())
+    }
+    fun page(page: EduActivityPage, clean: (String) -> String): String =
+        JSONObject().put("actions", JSONArray(page.actionIds.toList())).put("items", JSONArray(page.items.map { item(it, clean) })).toString()
+
+    private fun item(it: JSONObject): EduvidualItem {
             val files = it.getJSONArray("files")
-            EduvidualItem(
+            return EduvidualItem(
                 it.getLong("id"), it.getString("title"), it.getString("description"),
                 it.optString("at").takeIf(String::isNotEmpty)?.let(Instant::parse),
                 it.getString("author"), it.getString("state"), it.getString("grade"),
                 (0 until files.length()).map(files::getString),
                 it.optLong("module"), it.optString("url"), it.optLong("size"), it.optString("name"),
             )
-        }
-        val actions = root.optJSONArray("actions") ?: JSONArray()
-        return EduActivityPage(items, (0 until actions.length()).map(actions::getLong).toSet())
     }
-    fun page(page: EduActivityPage, clean: (String) -> String): String = JSONObject().put("actions", JSONArray(page.actionIds.toList())).put("items", JSONArray(page.items.map {
+    private fun item(it: EduvidualItem, clean: (String) -> String): JSONObject =
         JSONObject().put("id", it.id).put("title", clean(it.title))
             .put("description", clean(it.description)).put("at", it.at?.toString())
             .put("author", clean(it.author)).put("state", clean(it.state)).put("grade", clean(it.grade))
             .put("files", JSONArray(it.files.map(clean).filter(String::isNotBlank))).put("module", it.module)
             .put("url", fileAddress(it.fileUrl)).put("size", it.size).put("name", clean(it.fileName))
-    })).toString()
 
-    fun submission(value: String) = JSONObject(value).let { EduvidualSubmission(it.getString("state"), it.getString("grade"), it.getString("gradingState")) }
+    fun submission(value: String) = JSONObject(value).let { EduvidualSubmission(it.getString("state"), it.getString("grade"), it.getString("gradingState"),
+        it.optString("comment"), it.optJSONArray("files")?.decode(::item).orEmpty(), it.optInt("attempt")) }
     fun submission(value: EduvidualSubmission, clean: (String) -> String) = JSONObject().put("state", clean(value.state))
-        .put("grade", clean(value.grade)).put("gradingState", clean(value.gradingState)).toString()
+        .put("grade", clean(value.grade)).put("gradingState", clean(value.gradingState))
+        .put("comment", clean(value.comment)).put("files", JSONArray(value.files.map { item(it, clean) })).put("attempt", value.attempt).toString()
 
     fun deadlines(value: String) = JSONArray(value).decode {
         EduDeadline(it.getLong("instance"), it.getString("kind"), it.getLong("courseId"), it.getString("course"), it.getString("title"), Instant.parse(it.getString("at")))
@@ -81,6 +85,10 @@ internal class EduvidualCache(context: Context, private val store: SchoolStore) 
         fun key(name: String) = "$user:$name"
         fun listKey(list: EduvidualList, id: Long) = key("$list:$id")
         fun submissionKey(id: Long) = key("submission:$id")
+        /** Alles nicht Gesendete dieses Kontos außer den Abgabetexten (die behalten ihre Ablage aus 5.0.1). */
+        val unsent = LocalDrafts(drafts, scope, persistent)
+        fun draftKey(name: String) = key("unsent:$name")
+        val functionsKey get() = key("functions")
         val coursesKey get() = key("courses")
         val deadlinesKey get() = key("deadlines")
 

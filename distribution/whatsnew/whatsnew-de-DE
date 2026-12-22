@@ -1,1 +1,8 @@
-Schulpult 5.0.1: Desktop-CSP/CSS-Problem behoben, sodass in Tauri alle Stile sofort laden (inkl. dunklem Start ohne Weißblitz). Android: kaputte UTF-8-Umlaute repariert, Edge-to-Edge-Systemleisten und dunkles Launch-Theme. Planer-Freeze bei offenen Prüfungsfragen behoben. Design-Feinschliff auf Android, iOS, Desktop, Web, Apple Watch und Wear OS passend zum gewohnten Schulpult-Look – mit runden Aufgaben-Häkchen, Noten-Karten, Fehlzeiten-Ring und erweiterter Legende.
+Schulpult ist jetzt sofort da: Dein letzter Stand erscheint beim Öffnen, aktualisiert wird im Hintergrund.
+
+• Drei Looks zur Auswahl: Linienplan, Schulheft, Farbblöcke
+• Eduvidual: Kursinhalte ansehen und Tests in der App machen
+• WebUntis: Nachrichten schreiben und bestätigen, Sprechstunden ansehen (falls deine Schule es erlaubt)
+• Wochen, Aufgaben und Kurse auch offline
+• Dateien vorausladen: nur WLAN, auch mobil oder aus
+• Uhr: neues Aussehen und Aktualisieren-Knopf
