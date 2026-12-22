@@ -16,11 +16,15 @@ Dazu gibt es Uhr-Apps für **Wear OS** und die **Apple Watch**.
 Die App prüft selbst, ob es eine neue Version gibt, und fragt dann nach dem Update.
 Google Play folgt ([Stand](docs/PLAY_STORE.md)).
 
-![Schulpult auf dem Handy: Willkommen, Start, Stundenplan (dunkel), Planer, Noten, Fehlzeiten](docs/screenshots/phone-de.png)
+## Drei Looks
 
-| Stundenplan im Laptop-Fenster | Details (dunkel, Englisch) | Notenstatistik |
+Beim ersten Start wählst du, wie Schulpult aussieht. In den Einstellungen unter „Aussehen“ kannst du jederzeit wechseln. Hell, Dunkel und AMOLED gibt es in jedem Look.
+
+| Linienplan | Schulheft | Farbblöcke |
 |---|---|---|
-| ![](docs/screenshots/laptop-timetable.png) | ![](docs/screenshots/laptop-details-dark.png) | ![](docs/screenshots/laptop-grade-stats.png) |
+| Der Schultag als Fahrplan mit Stationen | Karopapier, Heft und Lineal | Große Flächen in den Farben deiner Fächer |
+| ![Startseite im Look Linienplan](docs/screenshots/start-linie.png) | ![Startseite im Look Schulheft](docs/screenshots/start-heft.png) | ![Startseite im Look Farbblöcke](docs/screenshots/start-block.png) |
+| ![Stundenplan im Look Linienplan](docs/screenshots/plan-linie.png) | ![Stundenplan im Look Schulheft](docs/screenshots/plan-heft.png) | ![Stundenplan im Look Farbblöcke, dunkel](docs/screenshots/plan-block.png) |
 
 ## Funktionen
 
