@@ -57,6 +57,8 @@ struct QuizStartView: View {
         Section {
             if let failure { Text(failure).foregroundStyle(Theme.cancelled) }
             switch gate {
+            case .app where open == nil && overview.info.maxAttempts > 0 && overview.attempts.count >= overview.info.maxAttempts:
+                Text(tr("Du hast alle Versuche verwendet.", "You have used all attempts.")).foregroundStyle(Theme.textSecondary)
             case .app:
                 if access?.needsPassword == true { SecureField(tr("Passwort des Tests", "Quiz password"), text: $password) }
                 Button(busy ? tr("Einen Moment …", "One moment…") : open == nil ? tr("Test starten", "Start quiz") : tr("Versuch fortsetzen", "Continue attempt")) {

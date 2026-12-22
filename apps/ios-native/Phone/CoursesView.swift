@@ -59,7 +59,8 @@ struct CourseListSections: View {
             }
         }
         Section(tr("Meine Kurse", "My courses")) {
-            filter
+            // Am Auswahlfeld statt am Abschnitt: Dort liefe die Aufgabe je Zeile.
+            filter.task(id: period) { await load(.normal) }
             if period != .inprogress {
                 if other.state == .firstLoad { PlaceholderRows(language: language) }
                 LoadNotice(state: other.state, message: other.error.map { eduvidualErrorText($0, language: language) } ?? "", savedAt: other.savedAt, language: language) {
@@ -74,7 +75,6 @@ struct CourseListSections: View {
                 }
             }
         }
-        .task(id: period) { await load(.normal) }
     }
 
     private var filter: some View {
