@@ -16,6 +16,8 @@ struct SchoolLesson: Codable, Identifiable {
     let code: String?
     /// Langname der Lehrkraft (WebUntis longname) für „Lange Lehrernamen“. Optional, damit ältere Zwischenspeicher lesbar bleiben.
     var teacherLong: String? = nil
+    /// Klassen der Stunde (WebUntis-Kennungen).
+    var classes: [Int]? = nil
 }
 
 struct SchoolCourse: Codable, Identifiable {
@@ -26,10 +28,15 @@ struct SchoolCourse: Codable, Identifiable {
 struct SchoolCourseSection: Codable, Identifiable {
     let id: Int
     let name: String
-    let activities: [SchoolCourseActivity]
+    var activities: [SchoolCourseActivity]
+    // Optional, damit ältere Zwischenspeicher lesbar bleiben.
+    /// Einleitung des Abschnitts als HTML.
+    var summary: String? = nil
+    /// Warum der ganze Abschnitt gesperrt ist.
+    var hint: String? = nil
 }
 
-struct SchoolCourseFile: Codable, Identifiable, Equatable {
+struct SchoolCourseFile: Codable, Identifiable, Equatable, Sendable {
     let name: String
     let size: Int
     let url: String
@@ -54,6 +61,20 @@ struct SchoolCourseActivity: Codable, Identifiable {
     var pageURL: String? = nil
     /// Ziel einer `url`-Aktivität.
     var link: String? = nil
+    /// Nummer der Aktivität selbst (`id` ist das Kursmodul).
+    var instance: Int? = nil
+    /// `false`: angekündigt, aber für dich gesperrt.
+    var visible: Bool? = nil
+    var hint: String? = nil
+    /// Beschreibung als HTML, bei Textfeldern der ganze Inhalt.
+    var text: String? = nil
+    /// Kapitel eines Buchs in Lesereihenfolge.
+    var chapters: [CourseChapter]? = nil
+}
+
+struct CourseChapter: Codable, Equatable, Sendable {
+    let title: String
+    let file: SchoolCourseFile
 }
 
 enum SchoolModels {
@@ -68,8 +89,10 @@ enum SchoolModels {
                   let start = row["startTime"] as? Int, let end = row["endTime"] as? Int else { throw ParseError.invalidResponse }
             func name(_ key: String) -> String { (row[key] as? [[String: Any]])?.first?["name"] as? String ?? "" }
             let teacherLong = ((row["te"] as? [[String: Any]])?.first?["longname"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let classes = Loose.rows(row["kl"]).map { Loose.int($0["id"]) }.filter { $0 > 0 }
             return SchoolLesson(id: id, date: date, startTime: start, endTime: end,
-                                subject: name("su"), room: name("ro"), teacher: name("te"), code: row["code"] as? String, teacherLong: teacherLong)
+                                subject: name("su"), room: name("ro"), teacher: name("te"), code: row["code"] as? String, teacherLong: teacherLong,
+                                classes: classes.isEmpty ? nil : classes)
         }.sorted { ($0.date, $0.startTime) < ($1.date, $1.startTime) }
     }
 
@@ -89,7 +112,7 @@ enum SchoolModels {
         return try rows.map { row in
             guard let id = row["id"] as? Int, let name = row["name"] as? String,
                   let modules = row["modules"] as? [[String: Any]] else { throw ParseError.invalidResponse }
-            let activities = try modules.map { module in
+            let activities = try modules.map { module -> SchoolCourseActivity in
                 guard let id = module["id"] as? Int, let name = module["name"] as? String else { throw ParseError.invalidResponse }
                 let data = module["completiondata"] as? [String: Any]
                 let files = (module["contents"] as? [[String: Any]] ?? []).compactMap { file -> SchoolCourseFile? in
@@ -98,12 +121,18 @@ enum SchoolModels {
                     let path = (file["filepath"] as? String).flatMap { $0.isEmpty || $0 == "/" ? nil : $0 }
                     return SchoolCourseFile(name: name, size: (file["filesize"] as? Int) ?? 0, url: url, path: path, modified: file["timemodified"] as? Int)
                 }
+                let hint = Loose.plain(module["availabilityinfo"]), text = Loose.text(module["description"])
+                let chapters = module["modname"] as? String == "book" ? CourseModels.chapters(module["contents"], files: files) : []
                 let link = (module["contents"] as? [[String: Any]] ?? []).first { ($0["type"] as? String) == "url" }?["fileurl"] as? String
                 return SchoolCourseActivity(id: id, name: name, tracking: module["completion"] as? Int, state: data?["state"] as? Int,
                                             files: files.isEmpty ? nil : files, module: module["modname"] as? String,
-                                            pageURL: module["url"] as? String, link: link)
+                                            pageURL: module["url"] as? String, link: link, instance: module["instance"] as? Int,
+                                            visible: Loose.bool(module["uservisible"]), hint: hint.isEmpty ? nil : hint,
+                                            text: text.isEmpty ? nil : text, chapters: chapters.isEmpty ? nil : chapters)
             }
-            return SchoolCourseSection(id: id, name: name, activities: activities)
+            let summary = Loose.text(row["summary"]), hint = Loose.plain(row["availabilityinfo"])
+            return SchoolCourseSection(id: id, name: name, activities: activities, summary: summary.isEmpty ? nil : summary,
+                                       hint: Loose.bool(row["uservisible"]) == false ? hint : nil)
         }
     }
 }
