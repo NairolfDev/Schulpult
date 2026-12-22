@@ -36,10 +36,15 @@ object PlatformHooks {
         app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(SNAPSHOT, encoded).putString("weekly", weekly.toString()).apply()
         refreshWidgets(app)
         // The device option only stops the watch transfer; phone widgets keep working.
-        if (wearTransferEnabled(app)) sendToWear(app, encoded)
+        if (wearTransferEnabled(app)) sendToWear(app, snapshot)
     }
 
-    private suspend fun sendToWear(app: Context, encoded: String) {
+    /** Kopie der Nachricht mit dem Look; der gespeicherte Stand auf dem Handy bleibt ohne ihn. */
+    internal fun withLook(payload: JSONObject, look: Look): JSONObject = JSONObject(payload.toString()).put("look", look.key)
+
+    /** Jede Nachricht an die Uhr trägt den gewählten Look; ältere Uhren überlesen das Feld. */
+    private suspend fun sendToWear(app: Context, payload: JSONObject) {
+        val encoded = withLook(payload, UiPrefs.savedLook(app)).toString()
         val request = PutDataMapRequest.create(WEAR_PATH).apply {
             dataMap.putString("payload", encoded)
         }.asPutDataRequest().setUrgent()
@@ -60,7 +65,7 @@ object PlatformHooks {
         app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean("wear_transfer", enabled).commit()
         try {
             if (!enabled) {
-                sendToWear(app, emptyWearPayload(wearLanguage(app), java.time.LocalDateTime.now(), off = true).toString())
+                sendToWear(app, emptyWearPayload(wearLanguage(app), java.time.LocalDateTime.now(), off = true))
             } else {
                 val snapshot = cachedTimetable(app) ?: return
                 publishTimetable(app, snapshot, cachedWeeklyTimetable(app) ?: return)
@@ -118,6 +123,19 @@ object PlatformHooks {
         return DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT).withLocale(locale).format(local)
     }
 
+    /** Nach einem Wechsel des Looks: Widgets neu zeichnen und der Uhr den gespeicherten Stand mit dem neuen Look schicken. */
+    suspend fun lookChanged(context: Context) {
+        val app = context.applicationContext
+        refreshWidgets(app)
+        try {
+            if (wearTransferEnabled(app)) sendToWear(app, cachedTimetable(app) ?: return)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keine Uhr erreichbar: Der nächste Abgleich bringt den Look mit.
+        }
+    }
+
     /** Refreshes local widget views without claiming that a network fetch occurred. */
     fun refreshWidgets(context: Context) {
         val app = context.applicationContext
@@ -142,7 +160,7 @@ object PlatformHooks {
     /** Replaces the watch copy with an empty, newer payload carrying the own sign-out marker "out":1 (sign-out and profile change). */
     suspend fun clearWearTimetable(context: Context) {
         val app = context.applicationContext
-        sendToWear(app, emptyWearPayload(wearLanguage(app), java.time.LocalDateTime.now(), off = false, signedOut = true).toString())
+        sendToWear(app, emptyWearPayload(wearLanguage(app), java.time.LocalDateTime.now(), off = false, signedOut = true))
     }
 
     /** Build the same v1 payload for foreground and background fetches. */

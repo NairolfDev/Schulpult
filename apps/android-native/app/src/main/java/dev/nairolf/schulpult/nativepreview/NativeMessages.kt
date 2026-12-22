@@ -89,7 +89,9 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
         val entry = rememberEntry(session.store, session.scope, session.messageKey(row.id))
         val shown = remember(row.id, entry.snapshot) { entry.snapshot?.let { runCatching { NativeMessages.detail(JSONObject(it.json)) }.getOrNull() } }
         val offline = shown == null && !entry.loading && (entry.failure != null || entry.snapshot != null)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (showBack) SystemBars(status = sp.canvas)
+        // Auf dem Handy ohne Kopf, deshalb hier Abstand zur Statusleiste.
+        Column(Modifier.fillMaxSize().then(if (showBack) Modifier.statusBarsPadding() else Modifier).verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp, bottom = 16.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (showBack) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     SoftButton(t("Zurück", "Back"), { open = null }, icon = Ico.arrowBack)
@@ -150,15 +152,15 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(t("Nachrichten", "Messages"), listOfNotNull(subtitle, standText(inbox.snapshot?.at, text)).joinToString(" · "))
-        if (inbox.failure == LoadFailure.NETWORK && inbox.snapshot != null) Banner(t("Aktualisierung fehlgeschlagen.", "Refresh failed."), error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (inbox.failure == LoadFailure.NETWORK && inbox.snapshot != null) Banner(t("Aktualisierung fehlgeschlagen.", "Refresh failed."), error = true, modifier = Modifier.padding(sp.page(top = 8.dp, bottom = 4.dp)))
         val listPane: @Composable (Modifier) -> Unit = { mod ->
             if (hint != null || rows.isEmpty()) {
-                Box(mod.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                Box(mod.verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp))) {
                     if (hint != null) Text(hint, Modifier.padding(vertical = 12.dp), color = sp.text2)
                     else EmptyStateCard(Ico.messages, t("Keine Nachrichten", "No messages"))
                 }
             } else {
-                LazyColumn(mod, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(mod, contentPadding = sp.page(top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(rows, key = { it.id }) { row ->
                         val selected = wide && current?.id == row.id
                         SpCard(
@@ -186,12 +188,12 @@ internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide
                                             maxLines = 1,
                                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         )
-                                        if (row.sent.length >= 10) Text(row.sent.take(10), style = MaterialTheme.typography.labelSmall, color = sp.text3)
+                                        if (row.sent.length >= 10) Text(row.sent.take(10), style = MaterialTheme.typography.labelSmall, color = sp.text2)
                                     }
                                     if (row.sender.isNotBlank()) Text(row.sender, style = MaterialTheme.typography.bodySmall, color = if (row.unread) sp.accent else sp.text2, fontWeight = if (row.unread) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     if (row.preview.isNotBlank()) Text(row.preview.take(140), style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
-                                Icon(Ico.next, null, Modifier.padding(top = 10.dp).size(18.dp), tint = sp.text3)
+                                Icon(Ico.next, null, Modifier.padding(top = 10.dp).size(18.dp), tint = sp.text2)
                             }
                         }
                     }

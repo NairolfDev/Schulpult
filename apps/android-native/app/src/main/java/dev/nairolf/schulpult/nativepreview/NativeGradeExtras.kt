@@ -50,9 +50,9 @@ internal object NativeGradeExtras {
 /** Notenverlauf: Note 1 oben, Note 5 unten. */
 @Composable
 internal fun GradeTrendChart(points: List<NativeGradeExtras.Point>, label: (LocalDate) -> String) {
-    val line = sp.accent; val grid = sp.border
+    val line = sp.accent; val grid = sp.border; val ground = sp.surface
     Row(Modifier.fillMaxWidth().height(170.dp)) {
-        Column(Modifier.fillMaxHeight().padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween) { (1..5).forEach { Text("$it", style = MaterialTheme.typography.labelSmall, color = sp.text3) } }
+        Column(Modifier.fillMaxHeight().padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween) { (1..5).forEach { Text("$it", style = MaterialTheme.typography.labelSmall, color = sp.text2) } }
         Canvas(Modifier.weight(1f).fillMaxHeight()) {
             val first = points.first().date.toEpochDay(); val span = (points.last().date.toEpochDay() - first).coerceAtLeast(1)
             fun x(p: NativeGradeExtras.Point) = (p.date.toEpochDay() - first).toFloat() / span * size.width
@@ -68,12 +68,12 @@ internal fun GradeTrendChart(points: List<NativeGradeExtras.Point>, label: (Loca
             drawPath(fill, line.copy(alpha = 0.12f))
             drawPath(path, line, style = Stroke(width = 4.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
             points.forEach {
-                drawCircle(Color.White, 10f, Offset(x(it), y(it.grade)))
+                drawCircle(ground, 10f, Offset(x(it), y(it.grade)))
                 drawCircle(line, 7f, Offset(x(it), y(it.grade)))
             }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label(points.first().date), style = MaterialTheme.typography.labelSmall, color = sp.text3); Text(label(points.last().date), style = MaterialTheme.typography.labelSmall, color = sp.text3)
+        Text(label(points.first().date), style = MaterialTheme.typography.labelSmall, color = sp.text2); Text(label(points.last().date), style = MaterialTheme.typography.labelSmall, color = sp.text2)
     }
 }

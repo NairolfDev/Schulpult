@@ -9,10 +9,12 @@ import org.json.JSONObject
  * remindNextLesson and liveLesson live in their own stores; the caller maps them via [LOCAL_SWITCHES] and enables them only with notification permission ([Result.blocked] drives the hint).
  */
 internal object NativeSettingsSync {
-    private enum class Kind { INT, BOOL }
+    private enum class Kind { INT, BOOL, LOOK }
     private class Field(val name: String, val pref: String, val kind: Kind, val default: String, val range: IntRange = 0..0, val perProfile: Boolean = false, val notifies: Boolean = false)
 
     private val fields = listOf(
+        // JSON-Text mit Anführungszeichen wie themeMode. Ohne eigene Wahl wird nichts gesendet, damit der Standard nie die Wahl eines anderen Geräts ersetzt.
+        Field("look", "look", Kind.LOOK, ""),
         Field("remindBriefingMinutes", "remindBriefingMinutes", Kind.INT, "405", 0..1439),
         Field("remindEveningMinutes", "remindEveningMinutes", Kind.INT, "1080", 0..1439),
         Field("remindExamDays", "remindExamDays", Kind.INT, "1", 1..7),
@@ -40,13 +42,14 @@ internal object NativeSettingsSync {
 
     private fun valid(f: Field, raw: String?): String? = when (f.kind) {
         Kind.BOOL -> raw?.trim()?.takeIf { it == "true" || it == "false" }
+        Kind.LOOK -> raw?.trim()?.removeSurrounding("\"")?.takeIf { key -> Look.entries.any { it.key == key } }?.let(JSONObject::quote)
         Kind.INT -> raw?.trim()?.toIntOrNull()?.takeIf { it in f.range }?.toString()
     }
 
     /** Current local values as Flutter JSON text. Profile settings are left out without an active [profile]. */
     fun local(prefs: Map<String, *>, profile: String?): Map<String, String> = fields.mapNotNull { f ->
         val key = key(f, profile) ?: return@mapNotNull null
-        f.name to (valid(f, prefs[key]?.toString()) ?: f.default)
+        f.name to (valid(f, prefs[key]?.toString()) ?: f.default.ifEmpty { return@mapNotNull null })
     }.toMap()
 
     /** Entries to send: a value that differs from the last known one counts as edited now; a first sighting loses against anything remote. */
@@ -54,7 +57,8 @@ internal object NativeSettingsSync {
         local.mapValues { (name, value) ->
             val old = known[name]
             when {
-                old == null -> NativeProfileSync.Entry(0, value)
+                // Der Look ist nur da, wenn er hier gewählt wurde: Das zählt sofort als Änderung.
+                old == null -> NativeProfileSync.Entry(if (name == "look") now else 0, value)
                 old.value != value -> NativeProfileSync.Entry(maxOf(now, old.timestamp + 1), value)
                 else -> old
             }
@@ -78,7 +82,7 @@ internal object NativeSettingsSync {
             val value = valid(f, m.value) ?: continue
             if (value == local[f.name]) { entries[f.name] = m; continue }
             if (f.notifies && value == "true" && !canNotify) { blocked = true; continue }
-            writes[prefKey] = if (f.kind == Kind.BOOL) value.toBoolean() else value.toInt()
+            writes[prefKey] = when (f.kind) { Kind.BOOL -> value.toBoolean(); Kind.INT -> value.toInt(); Kind.LOOK -> value.removeSurrounding("\"") }
             entries[f.name] = m
         }
         return Result(writes, entries, blocked)

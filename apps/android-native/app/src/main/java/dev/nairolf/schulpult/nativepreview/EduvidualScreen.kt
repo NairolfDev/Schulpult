@@ -239,23 +239,23 @@ internal fun EduvidualScreen(
             if (page == null) {
                 ScreenHeader("Eduvidual", standText(coursesEntry.snapshot?.at, text) ?: t("Kurse, Abgaben und Unterlagen", "Courses, assignments and materials")) {
                     IconButton(onClick = { push(EduvidualPage(t("Benachrichtigungen", "Notifications"), 0, EduvidualList.NOTIFICATIONS)) }) {
-                        Icon(Ico.notifications, t("Benachrichtigungen", "Notifications"), tint = sp.text1)
+                        Icon(Ico.notifications, t("Benachrichtigungen", "Notifications"), tint = sp.onHeader)
                     }
-                    IconButton(onClick = { scope.launch { session.eduUpdate(force = true) } }) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.text1) }
-                    IconButton(onClick = { askDisconnect = true }) { Icon(Ico.logout, t("Eduvidual trennen", "Disconnect Eduvidual"), tint = sp.text2) }
+                    IconButton(onClick = { scope.launch { session.eduUpdate(force = true) } }) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.onHeader) }
+                    IconButton(onClick = { askDisconnect = true }) { Icon(Ico.logout, t("Eduvidual trennen", "Disconnect Eduvidual"), tint = sp.onHeader) }
                 }
             } else {
                 ScreenHeader(plain(page.title), standText(entry.snapshot?.at, text)) {
-                    IconButton(onClick = ::back, enabled = !writing) { Icon(Ico.back, t("Zurück", "Back"), tint = sp.text1) }
+                    IconButton(onClick = ::back, enabled = !writing) { Icon(Ico.back, t("Zurück", "Back"), tint = sp.onHeader) }
                     if (page.list != null || page.assignment != null) {
-                        IconButton(onClick = { refresh++ }, enabled = !writing) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.text1) }
+                        IconButton(onClick = { refresh++ }, enabled = !writing) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.onHeader) }
                     }
                 }
             }
 
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = sp.page(top = 12.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (page == null) {
@@ -272,7 +272,7 @@ internal fun EduvidualScreen(
                                     Text(course.title, style = MaterialTheme.typography.titleMedium, color = sp.text1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (course.detail.isNotBlank()) Text(course.detail, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                Icon(Ico.next, null, tint = sp.text3)
+                                Icon(Ico.next, null, tint = sp.text2)
                             }
                         }
                     }
@@ -335,7 +335,7 @@ internal fun EduvidualScreen(
                                                 label = { Text(t("Online-Text", "Online text")) },
                                                 minLines = 4,
                                                 enabled = !writing && !uncertain,
-                                                shape = RoundedCornerShape(14.dp),
+                                                shape = sp.controlShape,
                                                 colors = spFieldColors(),
                                             )
                                             PrimaryButton(t("Entwurf speichern", "Save draft"), enabled = changed && !writing && !loading && !uncertain, onClick = {
@@ -366,7 +366,7 @@ internal fun EduvidualScreen(
                                                 fileState.files.forEach { file ->
                                                     val gone = file.name in removed || file.name in pending.map { it.name }
                                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                        Text("${file.name} (${file.size} B)" + if (gone) t(" · wird entfernt", " · will be removed") else "", Modifier.weight(1f), color = if (gone) sp.text3 else sp.text1)
+                                                        Text("${file.name} (${file.size} B)" + if (gone) t(" · wird entfernt", " · will be removed") else "", Modifier.weight(1f), color = if (gone) sp.text2 else sp.text1)
                                                         TextButton(enabled = !blocked, onClick = { removed = if (file.name in removed) removed - file.name else removed + file.name }) {
                                                             Text(if (file.name in removed) t("Behalten", "Keep") else t("Entfernen", "Remove"), color = if (file.name in removed) sp.accent else sp.cancelled)
                                                         }
@@ -441,7 +441,7 @@ internal fun EduvidualScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             label = { Text(t("Lokaler Entwurf", "Local draft")) },
                                             minLines = 4,
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = sp.controlShape,
                                             colors = spFieldColors(),
                                         )
                                         Text(t("Nur auf diesem Gerät gespeichert. Er wird nie automatisch abgegeben.", "Saved on this device only. It is never submitted automatically."), style = MaterialTheme.typography.bodySmall, color = sp.text2)
@@ -463,7 +463,7 @@ internal fun EduvidualScreen(
                                             Checkbox(
                                                 checked = accepted,
                                                 onCheckedChange = { accepted = it },
-                                                colors = CheckboxDefaults.colors(checkedColor = sp.accent, checkmarkColor = sp.onAccent, uncheckedColor = sp.text3),
+                                                colors = CheckboxDefaults.colors(checkedColor = sp.accent, checkmarkColor = sp.onAccent, uncheckedColor = sp.text2),
                                             )
                                             Text(t("Ich akzeptiere diese Erklärung.", "I accept this statement."))
                                         }
@@ -478,7 +478,7 @@ internal fun EduvidualScreen(
                                         catch (_: Exception) { message = t("Einreichen nicht möglich. Bitte aktualisieren.", "Cannot submit. Please refresh.") }
                                         finally { writing = false }
                                     }
-                                }) { Text(t("Einreichen", "Submit"), color = if (!edit.statement || accepted) sp.accent else sp.text3, fontWeight = FontWeight.SemiBold) } },
+                                }) { Text(t("Einreichen", "Submit"), color = if (!edit.statement || accepted) sp.accent else sp.text2, fontWeight = FontWeight.SemiBold) } },
                                 dismissButton = { TextButton(onClick = { confirm = false }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } },
                             )
                         }
@@ -498,7 +498,7 @@ internal fun EduvidualScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     IconBadge(icon, sp.accent, 42.dp)
                                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = sp.text1)
-                                    Icon(Ico.next, null, tint = sp.text3)
+                                    Icon(Ico.next, null, tint = sp.text2)
                                 }
                             }
                         }
@@ -581,7 +581,7 @@ internal fun EduvidualScreen(
                                 SpCard(Modifier.fillMaxWidth(), onClick = { push(target) }) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { Details(row, list, english) }
-                                        Icon(Ico.next, null, tint = sp.text3)
+                                        Icon(Ico.next, null, tint = sp.text2)
                                     }
                                 }
                             }
@@ -604,7 +604,7 @@ internal fun EduvidualScreen(
                             label = { Text(t("Nachricht", "Message")) },
                             minLines = 4,
                             enabled = !writing,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = sp.controlShape,
                             colors = spFieldColors(),
                         )
                         if (socialFailed && socialMessage.isNotEmpty()) Banner(socialMessage, error = true)
@@ -619,7 +619,7 @@ internal fun EduvidualScreen(
                     ) {
                         Text(
                             if (draft.action == EduSocialAction.TOPIC) t("Diskussion starten", "Start discussion") else t("Antwort veröffentlichen", "Post reply"),
-                            color = if (canPost) sp.accent else sp.text3,
+                            color = if (canPost) sp.accent else sp.text2,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -649,7 +649,7 @@ private fun Details(row: EduvidualItem, list: EduvidualList, english: Boolean, t
     }
     if (row.state.isNotBlank() && list != EduvidualList.MATERIALS) {
         val (label, color) = when (row.state) {
-            "read" -> t("Gelesen", "Read") to sp.text3
+            "read" -> t("Gelesen", "Read") to sp.text2
             "unread" -> t("Ungelesen", "Unread") to sp.accent
             "finished" -> t("Abgeschlossen", "Finished") to sp.success
             "inprogress" -> t("In Bearbeitung", "In progress") to sp.roomChange
@@ -661,7 +661,7 @@ private fun Details(row: EduvidualItem, list: EduvidualList, english: Boolean, t
     }
     if (row.grade.isNotBlank()) Text(plain(row.grade), fontWeight = FontWeight.SemiBold, color = sp.accent)
     if (row.description.isNotBlank()) Text(plain(row.description), style = MaterialTheme.typography.bodySmall, color = sp.text2)
-    for (file in row.files) Text(file, style = MaterialTheme.typography.bodySmall, color = sp.text3)
+    for (file in row.files) Text(file, style = MaterialTheme.typography.bodySmall, color = sp.text2)
 }
 
 private fun EduvidualList.label(english: Boolean) = when (this) {

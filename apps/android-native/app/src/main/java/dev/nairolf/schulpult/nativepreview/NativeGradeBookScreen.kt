@@ -18,7 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,8 +52,8 @@ private fun gradeDate(raw: String, english: Boolean): String = runCatching {
 
 @Composable
 private fun GradeBadge(grade: Double?, english: Boolean, size: Dp = 56.dp) {
-    val color = grade?.let { gradeColor(it, sp.dark) } ?: sp.text3
-    val shape = RoundedCornerShape(if (size >= 52.dp) 16.dp else 14.dp)
+    val color = grade?.let { gradeColor(it, sp) } ?: sp.text2
+    val shape = sp.controlShape
     Box(
         Modifier
             .size(size)
@@ -141,7 +140,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
                     ).joinToString(" · ")
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (actual.isNotEmpty() && actual.contains('%')) Text("${t("Ergebnis", "Result")} · $actual", style = MaterialTheme.typography.bodySmall, color = sp.text2)
-                    if (estimate.isNotEmpty()) Text("${t("Einschätzung", "Estimate")} · $estimate", style = MaterialTheme.typography.bodySmall, color = sp.text3)
+                    if (estimate.isNotEmpty()) Text("${t("Einschätzung", "Estimate")} · $estimate", style = MaterialTheme.typography.bodySmall, color = sp.text2)
                     if (e.optString("note").isNotBlank()) Text(e.optString("note"), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                 }
                 IconButton(onClick = { editing = e }) { Icon(Ico.edit, t("Bearbeiten", "Edit"), tint = sp.text2) }
@@ -153,8 +152,8 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(t("Noten", "Grades"), subtitle) {
-                if (entries.isNotEmpty()) IconButton(onClick = { csvLauncher.launch("units-noten.csv") }) { Icon(Ico.download, "CSV", tint = sp.text1) }
-                IconButton(onClick = { settings = true }) { Icon(Ico.tune, t("Einstellungen", "Settings"), tint = sp.text1) }
+                if (entries.isNotEmpty()) IconButton(onClick = { csvLauncher.launch("units-noten.csv") }) { Icon(Ico.download, "CSV", tint = sp.onHeader) }
+                IconButton(onClick = { settings = true }) { Icon(Ico.tune, t("Einstellungen", "Settings"), tint = sp.onHeader) }
             }
             UnderlineTabs(
                 tabs = listOf(
@@ -166,7 +165,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
                 onSelect = { tab = it },
                 scrollable = false,
             )
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp, bottom = 88.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (failed) Banner(t("Die Änderung konnte nicht gespeichert werden.", "The change could not be saved."), error = true)
                 if (csvError) Banner(t("CSV konnte nicht gespeichert werden.", "Could not save CSV."), error = true)
                 prompt?.let { p ->
@@ -207,7 +206,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
                                         if (summary.rounded != null) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                 Text("${summary.rounded}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = sp.text1)
-                                                Text(t("Note", "Grade"), fontSize = 11.sp, color = sp.text3)
+                                                Text(t("Note", "Grade"), fontSize = 13.sp, color = sp.text2)
                                             }
                                         }
                                     }
@@ -215,7 +214,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
                                         Spacer(Modifier.height(12.dp))
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             catStats.forEach { (cat, mean, _) ->
-                                                val dot = gradeColor(mean, sp.dark)
+                                                val dot = gradeColor(mean, sp)
                                                 val roundedCat = NativeGradeStats.rounded(mean)
                                                 Row(
                                                     Modifier
@@ -229,7 +228,7 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
                                                     Text(
                                                         "${categoryLabel(cat, english)} $roundedCat",
                                                         color = sp.text2,
-                                                        fontSize = 12.sp,
+                                                        fontSize = 13.sp,
                                                         fontWeight = FontWeight.Medium,
                                                         maxLines = 1,
                                                     )
@@ -255,14 +254,13 @@ internal fun NativeGradeBookScreen(store: NativeGradeBookStore, english: Boolean
                 }
             }
         }
-        // Schwebender Aktionsbutton wie in der Flutter-App (klares Blau, kein Violett).
+        // Schwebender Knopf in der Akzentfarbe, ohne Schatten.
         if (tab != 2 && (subjects.isNotEmpty() || tab == 1 && entries.isNotEmpty())) {
-            val fabShape = RoundedCornerShape(18.dp)
+            val fabShape = sp.controlShape
             Row(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 16.dp)
-                    .shadow(6.dp, fabShape, ambientColor = sp.accent.copy(alpha = 0.25f), spotColor = sp.accent.copy(alpha = 0.30f))
                     .clip(fabShape)
                     .background(sp.accent)
                     .clickable { editing = NativeGradeBookStore.newEntry() }
@@ -378,7 +376,7 @@ private fun GradeEntryEditor(entry: JSONObject, english: Boolean, dismiss: () ->
             parseGradeNumber(value)?.let { copy.put(key, it) }
         }
         save(copy)
-    }) { Text(t("Speichern", "Save"), color = if (canSave) sp.accent else sp.text3) } }, dismissButton = { TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
+    }) { Text(t("Speichern", "Save"), color = if (canSave) sp.accent else sp.text2) } }, dismissButton = { TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
 }
 
 @Composable
@@ -395,7 +393,7 @@ private fun GradeSettingsEditor(weights: List<Double>, cutoffs: List<Double>, en
             c.forEachIndexed { i, value -> SpField(value, { v -> c = c.toMutableList().also { it[i] = v } }, "${t("Note", "Grade")} ${i + 1} %", keyboardType = KeyboardType.Decimal) }
             if (!valid) Banner(t("Bitte gültige, absteigende Werte eingeben.", "Enter valid descending thresholds and non-negative weights."), error = true)
         }
-    }, confirmButton = { TextButton(enabled = valid, onClick = { save(parsedW.filterNotNull(), parsedC.filterNotNull()) }) { Text(t("Speichern", "Save"), color = if (valid) sp.accent else sp.text3) } }, dismissButton = { Row { reset?.let { TextButton(onClick = it) { Text(t("Zurücksetzen", "Reset"), color = sp.cancelled) } }; TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } } })
+    }, confirmButton = { TextButton(enabled = valid, onClick = { save(parsedW.filterNotNull(), parsedC.filterNotNull()) }) { Text(t("Speichern", "Save"), color = if (valid) sp.accent else sp.text2) } }, dismissButton = { Row { reset?.let { TextButton(onClick = it) { Text(t("Zurücksetzen", "Reset"), color = sp.cancelled) } }; TextButton(onClick = dismiss) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } } })
 }
 
 /** Prüfungsfragen wie grade_prompt_sheet.dart: „Wie ist es gelaufen?“ nach der Prüfung, „Schon zurück?“ nach einer weiteren Stunde. */
@@ -476,11 +474,11 @@ private fun GradeStatsSection(entries: List<JSONObject>, cutoffs: (String) -> Li
             Spacer(Modifier.height(6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusPill("${stats.accuracy.roundToInt()} %", sp.accent)
-                StatusPill(t("Treffer (±0,5): ${(stats.hitRate * 100).roundToInt()} %", "Hits (±0.5): ${(stats.hitRate * 100).roundToInt()} %"), Brand.teal)
+                StatusPill(t("Treffer (±0,5): ${(stats.hitRate * 100).roundToInt()} %", "Hits (±0.5): ${(stats.hitRate * 100).roundToInt()} %"), sp.success)
                 StatusPill("Ø ${one(abs(stats.meanError))}", sp.text2)
             }
             Spacer(Modifier.height(8.dp))
-            Text(t(if (n == 1) "Aus 1 Prüfung" else "Aus $n Prüfungen", if (n == 1) "From 1 exam" else "From $n exams"), style = MaterialTheme.typography.bodySmall, color = sp.text3)
+            Text(t(if (n == 1) "Aus 1 Prüfung" else "Aus $n Prüfungen", if (n == 1) "From 1 exam" else "From $n exams"), style = MaterialTheme.typography.bodySmall, color = sp.text2)
             Text(when {
                 abs(stats.meanError) < 0.05 -> t("Deine Einschätzungen sind im Schnitt genau richtig.", "Your estimates are right on average.")
                 stats.meanError > 0 -> t("Du schätzt dich im Schnitt um ${one(stats.meanError)} Noten zu schlecht ein.", "On average you rate yourself ${one(stats.meanError)} grades too low.")
@@ -538,17 +536,17 @@ private fun StatBar(label: String, share: Float, value: String) {
     }
 }
 
-/** Abweichung als Balkendiagramm, −3 bis +3; die Mitte (0) in Türkis, die Seiten in Akzentfarbe. */
+/** Abweichung als Balkendiagramm, −3 bis +3; die Mitte (0) in Grün, die Seiten in Akzentfarbe. */
 @Composable
 private fun BucketChart(buckets: List<Int>, max: Int) {
-    val accent = sp.accent; val teal = Brand.teal
+    val accent = sp.accent; val middle = sp.success
     Column {
         Canvas(Modifier.fillMaxWidth().height(110.dp)) {
             val slot = size.width / buckets.size
             buckets.forEachIndexed { i, count ->
                 val h = size.height * count / max
                 if (h > 0f) drawRoundRect(
-                    if (i == 3) teal else accent,
+                    if (i == 3) middle else accent,
                     Offset(i * slot + slot * 0.16f, size.height - h),
                     Size(slot * 0.68f, h),
                     CornerRadius(6.dp.toPx(), 6.dp.toPx()),
@@ -556,7 +554,7 @@ private fun BucketChart(buckets: List<Int>, max: Int) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            buckets.forEachIndexed { i, count -> Text("${(i - 3).let { if (it > 0) "+$it" else "$it" }} ($count)", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = sp.text3, textAlign = TextAlign.Center) }
+            buckets.forEachIndexed { i, count -> Text("${(i - 3).let { if (it > 0) "+$it" else "$it" }} ($count)", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = sp.text2, textAlign = TextAlign.Center) }
         }
     }
 }
@@ -564,7 +562,7 @@ private fun BucketChart(buckets: List<Int>, max: Int) {
 /** Streudiagramm Einschätzung (x) gegen Ergebnis (y), Note 1 links und oben, mit Diagonale. */
 @Composable
 private fun ScatterChart(points: List<Pair<Float, Float>>, xLabel: String, yLabel: String) {
-    val accent = sp.accent; val grid = sp.border
+    val accent = sp.accent; val grid = sp.border; val diagonal = sp.success
     Column {
         Canvas(Modifier.fillMaxWidth().height(200.dp)) {
             (0..4).forEach { i ->
@@ -572,9 +570,9 @@ private fun ScatterChart(points: List<Pair<Float, Float>>, xLabel: String, yLabe
                 drawLine(grid, Offset(0f, f * size.height), Offset(size.width, f * size.height))
                 drawLine(grid, Offset(f * size.width, 0f), Offset(f * size.width, size.height))
             }
-            drawLine(Brand.teal, Offset(0f, 0f), Offset(size.width, size.height), strokeWidth = 3f)
+            drawLine(diagonal, Offset(0f, 0f), Offset(size.width, size.height), strokeWidth = 3f)
             points.forEach { (x, y) -> drawCircle(accent.copy(alpha = 0.8f), 9f, Offset(x * size.width, y * size.height)) }
         }
-        Text("$xLabel →   ↓ $yLabel  (1 … 5)", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = sp.text3)
+        Text("$xLabel →   ↓ $yLabel  (1 … 5)", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = sp.text2)
     }
 }

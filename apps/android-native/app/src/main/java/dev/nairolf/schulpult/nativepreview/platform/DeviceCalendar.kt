@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import androidx.compose.ui.graphics.toArgb
+import dev.nairolf.schulpult.nativepreview.UiPrefs
+import dev.nairolf.schulpult.nativepreview.lookTokens
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
@@ -48,7 +51,7 @@ internal object DeviceCalendar {
         val values = ContentValues().apply {
             put(Calendars.ACCOUNT_NAME, NAME); put(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
             put(Calendars.NAME, NAME); put(Calendars.CALENDAR_DISPLAY_NAME, NAME)
-            put(Calendars.CALENDAR_COLOR, 0xFF2563EB.toInt())
+            put(Calendars.CALENDAR_COLOR, lookTokens(UiPrefs.savedLook(context), dark = false, amoled = false).accent.toArgb())
             put(Calendars.CALENDAR_ACCESS_LEVEL, Calendars.CAL_ACCESS_OWNER)
             put(Calendars.OWNER_ACCOUNT, NAME); put(Calendars.VISIBLE, 1); put(Calendars.SYNC_EVENTS, 1)
             put(Calendars.CALENDAR_TIME_ZONE, TimeZone.getDefault().id)

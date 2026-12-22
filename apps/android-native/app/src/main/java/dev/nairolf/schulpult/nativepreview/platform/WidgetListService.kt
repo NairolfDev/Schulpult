@@ -29,6 +29,7 @@ class WidgetListService : RemoteViewsService() {
         override fun getViewAt(position: Int): RemoteViews = RemoteViews(context.packageName, R.layout.widget_row).apply {
             // Zwischen Abfrage der Anzahl und der Zeile kann sich die Liste ändern.
             setTextViewText(R.id.widget_row, lines.getOrNull(position).orEmpty())
+            WidgetLook(context).paintRow(this)
             setOnClickFillInIntent(R.id.widget_row, Intent())
         }
         override fun getLoadingView(): RemoteViews? = null

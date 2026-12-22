@@ -30,6 +30,9 @@ private fun subject(row: JSONObject): String {
 }
 private fun shell(context: Context, title: String, kind: String): RemoteViews = RemoteViews(context.packageName, R.layout.module_widget).apply {
     setTextViewText(R.id.module_title, title)
+    val colors = WidgetLook(context)
+    colors.paintList(this, R.id.module_root, R.id.module_title, R.id.module_updated)
+    colors.text(this, R.id.module_action) { it.accent }
     val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     setOnClickPendingIntent(R.id.module_root, PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
     WidgetListService.attach(context, this, kind)

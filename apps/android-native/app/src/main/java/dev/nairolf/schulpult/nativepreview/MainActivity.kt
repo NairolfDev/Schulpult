@@ -149,6 +149,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
     var pendingPlannerPermission by remember { mutableStateOf<String?>(null) }
     var plannerRevision by remember { mutableIntStateOf(0) }
     var noteLesson by remember { mutableStateOf<Lesson?>(null) }
+    var pickingLook by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var gradeImports by remember { mutableIntStateOf(0) }
     val plannerPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val key = pendingPlannerPermission
@@ -271,9 +272,10 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                 val canNotify = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 val settingsResult = NativeSettingsSync.apply(settingsMerged, settingsSent, settingsLocal, active, canNotify)
                 preferences.edit().also { edit ->
-                    settingsResult.writes.filterKeys { it !in NativeSettingsSync.LOCAL_SWITCHES }.forEach { (k, v) -> if (v is Boolean) edit.putBoolean(k, v) else edit.putInt(k, v as Int) }
+                    settingsResult.writes.filterKeys { it !in NativeSettingsSync.LOCAL_SWITCHES }.forEach { (k, v) -> when (v) { is Boolean -> edit.putBoolean(k, v); is Int -> edit.putInt(k, v); is String -> edit.putString(k, v) } }
                     edit.putString("settingsSyncEntries", NativeSettingsSync.encode(settingsResult.entries))
                 }.apply()
+                (settingsResult.writes["look"] as? String)?.let { UiPrefs.setLook(context, Look.of(it)); PlatformHooks.lookChanged(context) }
                 (settingsResult.writes["remindNextLesson"] as? Boolean)?.let { NextLessonReminderScheduler.setEnabled(context, it); nextLessonReminders = it }
                 (settingsResult.writes["liveLesson"] as? Boolean)?.let { LessonNotification.setEnabled(context, it); lessonNotifications = it }
                 syncNotifyBlocked = settingsResult.blocked
@@ -517,7 +519,17 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
     }
 
     Surface(Modifier.fillMaxSize(), color = sp.canvas) {
-        if (session == null || addingProfile) {
+        val picker = pickerMode(UiPrefs.lookChosen, session != null, pickingLook)
+        if (picker != PickerMode.NONE) {
+            // Erster Start: vor der Schulsuche. Nach dem Update einmal und schließbar; dann gilt der bisherige Stand, also der Linienplan.
+            val close = { pickingLook = false; UiPrefs.setLookChosen(context) }
+            LookPicker(text, UiPrefs.look, if (picker == PickerMode.FIRST_START) ({ changeLanguage(if (english) LanguageSync.Language.de else LanguageSync.Language.en) }) else null, close.takeIf { picker == PickerMode.CLOSABLE }) { look ->
+                UiPrefs.setLook(context, look)
+                close()
+                scope.launch { PlatformHooks.lookChanged(context) }
+                requestSync()
+            }
+        } else if (session == null || addingProfile) {
             val wasAdding = addingProfile
             LoginFlow(text, busy, error, if (addingProfile) ({ addingProfile = false; error = "" }) else null, { changeLanguage(if (english) LanguageSync.Language.de else LanguageSync.Language.en) }) { credential, persist ->
                 busy = true
@@ -558,9 +570,12 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                 section = if (!wideLayout && section in moreSections && section != SchoolSection.MORE) SchoolSection.MORE else SchoolSection.HOME
             }
             AppShell(wideLayout, section, text, unread, initialsOf(profile?.username.orEmpty()), { section = it }) {
-                val content: @Composable () -> Unit = { Column(Modifier.fillMaxSize()) {
+                val rejected = remember(revision, session) { session.repository.loginRejected }
+                val notice = error.isNotEmpty() || rejected
+                // Steht ein Hinweis über dem Kopf, hält er den Abstand zur Statusleiste.
+                val content: @Composable () -> Unit = { Column(Modifier.fillMaxSize().then(if (notice) Modifier.background(sp.header).statusBarsPadding() else Modifier)) {
                     if (error.isNotEmpty()) Banner(error, error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                    if (remember(revision, session) { session.repository.loginRejected }) Banner(
+                    if (rejected) Banner(
                         text("WebUntis hat die Anmeldung abgelehnt. Du siehst den gespeicherten Stand.", "WebUntis rejected the sign-in. You are seeing saved data."),
                         error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     ) { TextButton({ error = ""; addingProfile = true }) { Text(text("Neu anmelden", "Sign in again"), color = sp.accent) } }
@@ -710,9 +725,9 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                                 onNote = if (profileStores != null) ({ lesson -> noteLesson = lesson }) else null,
                             )
                         }
-                    SchoolSection.SETTINGS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    SchoolSection.SETTINGS -> Column(Modifier.fillMaxSize()) {
                         ScreenHeader(text("Einstellungen", "Settings"))
-                        Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp)).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SettingsGroup(text("Profil", "Profile")) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Avatar(initialsOf(profile?.username.orEmpty()), 48.dp)
@@ -736,20 +751,12 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                                 HorizontalDivider(color = sp.border)
                                 SoftButton(text("Profil hinzufügen", "Add profile"), { error = ""; addingProfile = true }, icon = Ico.add)
                             }
-                            SettingsGroup(text("Darstellung", "Appearance")) {
-                                Text(text("Design", "Theme"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
+                            SettingsGroup(text("Aussehen", "Appearance")) {
+                                LookSetting(text) { pickingLook = true }
+                                Text(text("Hell oder dunkel", "Light or dark"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ThemeMode.entries.forEach { mode ->
-                                        Pill(when (mode) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> text("Hell", "Light"); ThemeMode.DARK -> text("Dunkel", "Dark"); ThemeMode.AMOLED -> "AMOLED" }, UiPrefs.mode == mode, { UiPrefs.setMode(context, mode) })
-                                    }
-                                }
-                                Text(text("Akzentfarbe", "Accent color"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    accentKeys.forEach { key ->
-                                        val picked = UiPrefs.accent == key
-                                        Box(Modifier.size(38.dp).clip(CircleShape).background(accentSwatch(key)).border(if (picked) 3.dp else 0.dp, sp.text1, CircleShape).clickable { UiPrefs.setAccent(context, key) }, contentAlignment = Alignment.Center) {
-                                            if (picked) Icon(androidx.compose.material.icons.Icons.Outlined.Check, key, tint = Color.White)
-                                        }
+                                        Pill(when (mode) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> text("Hell", "Light"); ThemeMode.DARK -> text("Dunkel", "Dark"); ThemeMode.AMOLED -> "AMOLED" }, UiPrefs.mode == mode, { UiPrefs.setMode(context, mode); PlatformHooks.refreshWidgets(context) })
                                     }
                                 }
                                 Text(text("Sprache", "Language"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = sp.text1)
@@ -758,6 +765,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                                         Pill(when (option) { LanguageSync.Language.de -> "Deutsch"; LanguageSync.Language.en -> "English"; LanguageSync.Language.system -> "System" }, language == option, { if (!syncBusy) changeLanguage(option) })
                                     }
                                 }
+                                FontLicenses(text)
                             }
                             SettingsGroup(text("Benachrichtigungen", "Notifications")) {
                                 SwitchRow(text("Aktuelle Stunde anzeigen", "Show current lesson"), text("Nur während die App läuft; endet automatisch.", "Only while the app is running; ends automatically."), lessonNotifications) { enabled ->
@@ -816,7 +824,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                            .clip(sp.controlShape)
                                             .background(sp.nested)
                                             .clickable {
                                                 chooseReminderTime(briefingMinute) { value ->
@@ -831,14 +839,14 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                                         IconBadge(Ico.schedule, sp.accent, 36.dp)
                                         Text(text("Morgenübersicht", "Morning briefing"), Modifier.weight(1f), color = sp.text1, fontWeight = FontWeight.Medium)
                                         StatusPill("${minuteTime(briefingMinute)}", sp.accent)
-                                        Icon(Ico.next, null, tint = sp.text3)
+                                        Icon(Ico.next, null, tint = sp.text2)
                                     }
                                 }
                                 if (plannerEnabled["homework"] == true || plannerEnabled["exams"] == true || plannerEnabled["excuse"] == true || plannerEnabled["edu"] == true) {
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                            .clip(sp.controlShape)
                                             .background(sp.nested)
                                             .clickable {
                                                 chooseReminderTime(eveningMinute) { value ->
@@ -853,7 +861,7 @@ private fun SchoolApp(hub: SchoolHub, timetableRequest: Int, plannerRequest: Int
                                         IconBadge(Ico.schedule, sp.accent, 36.dp)
                                         Text(text("Erinnerungszeit am Abend", "Evening reminder time"), Modifier.weight(1f), color = sp.text1, fontWeight = FontWeight.Medium)
                                         StatusPill("${minuteTime(eveningMinute)}", sp.accent)
-                                        Icon(Ico.next, null, tint = sp.text3)
+                                        Icon(Ico.next, null, tint = sp.text2)
                                     }
                                 }
                                 if (plannerEnabled["exams"] == true) {

@@ -61,6 +61,32 @@ class NativeSettingsSyncTest {
         assertEquals(mapOf("remindNextLesson" to false, "liveLesson" to true), granted.writes)
         assertTrue(NativeSettingsSync.LOCAL_SWITCHES.containsAll(granted.writes.keys))
     }
+    @Test fun lookTravelsAsQuotedJsonTextAndUnknownValuesLeaveTheLocalOne() {
+        val local = NativeSettingsSync.local(mapOf("look" to "heft"), "p1")
+        assertEquals("\"heft\"", local["look"])
+        val sent = NativeSettingsSync.prepare(local, NativeSettingsSync.prepare(local, emptyMap(), 500), 1000)
+        assertEquals(500L, sent.getValue("look").timestamp)
+        for (bad in listOf("\"purple\"", "purple", "", "null", "3", "{}")) {
+            val result = NativeSettingsSync.apply(sent + ("look" to e(5000, bad)), sent, local, "p1", true)
+            assertTrue(bad, result.writes.isEmpty())
+            assertEquals(sent["look"], result.entries["look"])
+        }
+        assertEquals(mapOf("look" to "block"), NativeSettingsSync.apply(sent + ("look" to e(5000, "\"block\"")), sent, local, "p1", true).writes)
+        assertTrue(NativeSettingsSync.accepts("look"))
+        assertFalse(NativeSettingsSync.accepts("accentColor")) // bleibt unberührt im gemeinsamen Dokument
+    }
+
+    @Test fun lookIsOnlySentOnceChosenAndThenCountsAsAnEdit() {
+        val untouched = NativeSettingsSync.local(emptyMap<String, Any>(), "p1")
+        assertFalse(untouched.containsKey("look"))
+        val sent = NativeSettingsSync.prepare(untouched, emptyMap(), 1000)
+        // Ohne eigene Wahl gewinnt, was ein anderes Gerät gewählt hat.
+        assertEquals("block", NativeSettingsSync.apply(sent + ("look" to e(10, "\"block\"")), sent, untouched, "p1", true).writes["look"])
+        // Eine erste Wahl nach dem Update zählt ab jetzt und nicht als Zeitpunkt 0.
+        val chosen = NativeSettingsSync.prepare(NativeSettingsSync.local(mapOf("look" to "linie"), "p1"), sent, 2000)
+        assertEquals(e(2000, "\"linie\""), chosen["look"])
+    }
+
     @Test fun entriesSurviveEncoding() {
         val entries = mapOf("remindExamDays" to e(5, "2"), "unknown" to e(1, "x"))
         assertEquals(mapOf("remindExamDays" to e(5, "2")), NativeSettingsSync.decode(NativeSettingsSync.encode(entries)))

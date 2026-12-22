@@ -171,6 +171,45 @@ class WearPayloadTest {
         assertNull(payload.lessons[2].color)
     }
 
+    @Test fun lookIsOptionalAndUnknownValuesMeanTheDefault() {
+        assertEquals(Look.LINIE, snap(lessons = lesson).look) // Nachricht eines älteren Handys
+        assertEquals(Look.HEFT, snap(""","look":"heft"""", lesson).look)
+        for (bad in listOf("\"purple\"", "null", "3", "{}")) {
+            val payload = snap(""","look":$bad""", lesson)
+            assertEquals(bad, Look.LINIE, payload.look)
+            assertEquals(1, payload.lessons.size)
+        }
+        // Derselbe Stand mit neuem Look muss ankommen, auch bei gleichem Zeitpunkt.
+        assertTrue(WearPayload.accepts(snap(lessons = lesson), snap(""","look":"block"""", lesson)))
+    }
+
+    @Test fun headlineIsNeverEmptyOrNegative() {
+        val payload = snap(lessons = lesson)
+        val start = payload.lessons.first().start
+        assertEquals("60 min", payload.headline(start - hour))
+        assertEquals("2:05 h", payload.headline(start - 125 * 60_000L))
+        assertEquals("1 min", payload.headline(start - 1))
+        assertEquals("50 min", payload.headline(start))
+        assertEquals("1 min", payload.headline(start + 50 * 60_000L - 1))
+        val after = start + 50 * 60_000L
+        assertEquals("Frei", payload.headline(after)); assertEquals("Schluss für heute", payload.freeLine(after))
+        assertEquals("Frei", payload.headline(start - 24 * hour)); assertEquals("Morgen, 13:00: M", payload.freeLine(start - 24 * hour))
+        assertEquals("Frei", snap(""","exam":{"date":"2026-11-30","sub":"M"}""").headline(noon))
+    }
+
+    @Test fun simultaneousLessonsPreferTheOneThatTakesPlace() {
+        val payload = snap(lessons = """{"s":"2026-11-25T13:00","e":"2026-11-25T13:50","sub":"D","st":"cancelled"},$lesson""")
+        assertEquals("M", payload.at(payload.lessons.first().start).current?.subject)
+        assertEquals("50 min", payload.headline(payload.lessons.first().start))
+    }
+
+    @Test fun nowBlockTextStaysReadableInEveryLook() {
+        for (look in Look.entries) for (i in 0 until 60) {
+            val (fill, on) = nowPair(watchColors(look), snap(lessons = lesson).lessons.first().copy(subject = "S$i"))
+            assertTrue("$look S$i", contrast(fill, on) >= 4.5f && contrast(elapsedShade(fill, on), on) >= 4.5f)
+        }
+    }
+
     @Test fun profileIsParsedAndTrimmed() {
         val p = snap(extra = ""","profile":"  Muster-Gymnasium · 6B  """", lessons = lesson)
         assertEquals("Muster-Gymnasium · 6B", p.profile)

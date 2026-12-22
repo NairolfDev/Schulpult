@@ -290,7 +290,7 @@ internal fun NativeSearchScreen(
         val dates = (0 until dayCount).map { unitWeek.plusDays(it.toLong()) }
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(shownEntity.longName.ifBlank { shownEntity.name }, "${shownEntity.name} · ${t("KW", "CW")} ${unitWeek.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}" + standText(entry.snapshot?.at, text)?.let { " · $it" }.orEmpty()) {
-                IconButton({ selectedEntity = null }) { Icon(Ico.close, t("Schließen", "Close"), tint = sp.text1) }
+                IconButton({ selectedEntity = null }) { Icon(Ico.close, t("Schließen", "Close"), tint = sp.onHeader) }
                 IconButton({ loadUnit(shownEntity, unitWeek.minusWeeks(1)) }) { Icon(Ico.back, t("Vorherige Woche", "Previous week")) }
                 IconButton({ loadUnit(shownEntity, unitWeek.plusWeeks(1)) }) { Icon(Ico.next, t("Nächste Woche", "Next week")) }
             }
@@ -313,25 +313,25 @@ internal fun NativeSearchScreen(
             options = listOf(t("Suche", "Search"), t("Freie Räume", "Free rooms"), t("Pläne", "Timetables")),
             selectedIndex = mode,
             onSelect = { mode = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(sp.page(top = 8.dp, bottom = 4.dp)),
             expand = true,
         )
         Spacer(Modifier.height(6.dp))
 
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp, bottom = 16.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (mode) {
                 0 -> {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(t("Fächer, Lehrkräfte, Aufgaben, Räume …", "Subjects, teachers, tasks, rooms …"), color = sp.text3) },
+                        placeholder = { Text(t("Fächer, Lehrkräfte, Aufgaben, Räume …", "Subjects, teachers, tasks, rooms …"), color = sp.text2) },
                         singleLine = true,
                         leadingIcon = { Icon(Ico.search, null, tint = sp.text2) },
                         trailingIcon = if (query.isNotEmpty()) {
                             { IconButton(onClick = { query = "" }) { Icon(Ico.close, t("Löschen", "Clear"), tint = sp.text2) } }
                         } else null,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = sp.controlShape,
                         colors = spFieldColors(),
                     )
                     val hits = remember(query, sources) { NativeSearch.search(query, sources) }
@@ -342,13 +342,13 @@ internal fun NativeSearchScreen(
                                 sources.shortcuts.forEachIndexed { idx, s ->
                                     if (idx > 0) HorizontalDivider(color = sp.border, thickness = 1.dp, modifier = Modifier.padding(start = 48.dp))
                                     Row(
-                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(NativeSearch.Hit(NativeSearch.Kind.SETTING, s.title, "", 1, s.target)) }.padding(horizontal = 6.dp, vertical = 10.dp),
+                                        Modifier.fillMaxWidth().clip(sp.controlShape).clickable { onOpen(NativeSearch.Hit(NativeSearch.Kind.SETTING, s.title, "", 1, s.target)) }.padding(horizontal = 6.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         IconBadge(Ico.bolt, sp.accent, 36.dp)
                                         Text(s.title, Modifier.weight(1f), color = sp.text1, fontWeight = FontWeight.Medium)
-                                        Icon(Ico.next, null, tint = sp.text3)
+                                        Icon(Ico.next, null, tint = sp.text2)
                                     }
                                 }
                             }
@@ -366,7 +366,7 @@ internal fun NativeSearchScreen(
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(sp.controlShape)
                                             .background(if (isTop) sp.accent.copy(alpha = if (sp.dark) 0.18f else 0.10f) else androidx.compose.ui.graphics.Color.Transparent)
                                             .clickable { onOpen(hit) }
                                             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -501,7 +501,7 @@ internal fun NativeSearchScreen(
                                             Text(entity.name, style = MaterialTheme.typography.titleMedium, color = sp.text1)
                                             if (entity.longName.isNotBlank() && entity.longName != entity.name) Text(entity.longName, style = MaterialTheme.typography.bodySmall, color = sp.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
-                                        Icon(Ico.next, null, tint = sp.text3)
+                                        Icon(Ico.next, null, tint = sp.text2)
                                     }
                                 }
                             }

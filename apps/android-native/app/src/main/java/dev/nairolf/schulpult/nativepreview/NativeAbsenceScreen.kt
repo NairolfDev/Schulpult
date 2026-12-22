@@ -80,11 +80,11 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
     val schoolYearLabel = t("Schuljahr ${calendar.start.year}/${calendar.end.year}", "School year ${calendar.start.year}/${calendar.end.year}")
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(t("Fehlzeiten", "Absences"), listOfNotNull(schoolYearLabel, standText(entry.snapshot?.at, text)).joinToString(" · ")) {
-            IconButton(onClick = { showSettings = true }) { Icon(Ico.tune, t("Grenze und Frist", "Limit and deadline"), tint = sp.text1) }
-            if (rows != null) IconButton(onClick = { showExport = true }) { Icon(Ico.print, t("Drucken / Export", "Print / Export"), tint = sp.text1) }
-            IconButton(onClick = { scope.launch { session.absences(force = true) } }) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.text1) }
+            IconButton(onClick = { showSettings = true }) { Icon(Ico.tune, t("Grenze und Frist", "Limit and deadline"), tint = sp.onHeader) }
+            if (rows != null) IconButton(onClick = { showExport = true }) { Icon(Ico.print, t("Drucken / Export", "Print / Export"), tint = sp.onHeader) }
+            IconButton(onClick = { scope.launch { session.absences(force = true) } }) { Icon(Ico.refresh, t("Aktualisieren", "Refresh"), tint = sp.onHeader) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = sp.page(top = 12.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (entry.failure == LoadFailure.NETWORK && rows != null) item { Banner(t("Aktualisierung fehlgeschlagen.", "Refresh failed."), error = true) }
             if (rows != null) {
                 item {
@@ -95,7 +95,7 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
                     val overdue = displayed.count { (e, _) -> e.status == NativeAbsenceStats.Status.OPEN && NativeAbsenceStats.daysLeft(e.deadline ?: e.end.plusDays(deadlineDays.toLong()), today) < 0 }
                     val level = NativeAbsenceStats.severity(open, limit)
                     val warn = level >= 3
-                    val tint = Color(NativeAbsenceStats.severityColor(open, limit))
+                    val tint = severityTint(level)
 
                     SpCard(Modifier.fillMaxWidth(), border = if (warn) tint.copy(alpha = 0.55f) else sp.border) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -142,9 +142,9 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
                             if (calendar.yearFallback || calendar.slots.isEmpty() || calendar.holidaysMissing) {
                                 Spacer(Modifier.height(10.dp))
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    if (calendar.yearFallback) Text(t("Geschätztes Schuljahr", "Estimated school year"), style = MaterialTheme.typography.bodySmall, color = sp.text3, textAlign = TextAlign.Center)
-                                    if (calendar.slots.isEmpty()) Text(t("Fehlstunden geschätzt: 50 Min. zwischen 8 und 17 Uhr.", "Periods estimated in 50-min units between 08:00 and 17:00."), style = MaterialTheme.typography.bodySmall, color = sp.text3, textAlign = TextAlign.Center)
-                                    if (calendar.holidaysMissing) Text(t("Ferientermine fehlen beim Berechnen.", "School holidays are unavailable for this calculation."), style = MaterialTheme.typography.bodySmall, color = sp.text3, textAlign = TextAlign.Center)
+                                    if (calendar.yearFallback) Text(t("Geschätztes Schuljahr", "Estimated school year"), style = MaterialTheme.typography.bodySmall, color = sp.text2, textAlign = TextAlign.Center)
+                                    if (calendar.slots.isEmpty()) Text(t("Fehlstunden geschätzt: 50 Min. zwischen 8 und 17 Uhr.", "Periods estimated in 50-min units between 08:00 and 17:00."), style = MaterialTheme.typography.bodySmall, color = sp.text2, textAlign = TextAlign.Center)
+                                    if (calendar.holidaysMissing) Text(t("Ferientermine fehlen beim Berechnen.", "School holidays are unavailable for this calculation."), style = MaterialTheme.typography.bodySmall, color = sp.text2, textAlign = TextAlign.Center)
                                 }
                             }
                             Spacer(Modifier.height(20.dp))
@@ -160,7 +160,7 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
                             Text(
                                 t("Grenze und Frist änderst du in den Einstellungen.", "Change limit and deadline in settings."),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = sp.text3,
+                                color = sp.text2,
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -191,7 +191,7 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
                             Box(
                                 Modifier
                                     .size(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(sp.controlShape)
                                     .background(badgeColor.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -222,7 +222,7 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
                                     val units = NativeAbsenceStats.units(entry, calendar)
                                     val range = if (entry.start == entry.end) "%02d:%02d–%02d:%02d".format(Locale.ROOT, entry.from / 60, entry.from % 60, entry.until / 60 % 24, entry.until % 60)
                                     else "${entry.start.format(format)} – ${entry.end.format(format)}"
-                                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(sp.nested).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Column(Modifier.fillMaxWidth().clip(sp.controlShape).background(sp.nested).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Text(range, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = sp.text1)
                                             StatusPill("${label(entry.status)} · $units", statusColor(entry.status))
@@ -285,7 +285,7 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
                     PlatformHooks.refreshWidgets(context)
                     showSettings = false
                 }
-            }) { Text(t("Speichern", "Save"), color = if (hours != null && days != null) sp.accent else sp.text3) }
+            }) { Text(t("Speichern", "Save"), color = if (hours != null && days != null) sp.accent else sp.text2) }
         }, dismissButton = { TextButton(onClick = { showSettings = false }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
     }
 }
@@ -294,14 +294,18 @@ internal fun NativeAbsenceScreen(session: SchoolSession, english: Boolean, openE
 private fun AbsenceStatColumn(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = sp.text1)
-        Text(label, fontSize = 12.sp, color = sp.text2, maxLines = 1)
+        Text(label, fontSize = 13.sp, color = sp.text2, maxLines = 1)
     }
 }
+
+/** Farbe zur Warnstufe aus NativeAbsenceStats.severity; die Zahl steht immer dabei. */
+@Composable
+private fun severityTint(level: Int): Color = when (level) { 0, 1 -> sp.success; 2 -> sp.roomChange; 3 -> sp.substitution; else -> sp.cancelled }
 
 /** Zentrierter 270°-Verlaufsring „X / Grenze“ wie in de-5-absences.png. */
 @Composable
 private fun AbsenceRing(hours: Int, limit: Int, tint: Color) {
-    val track = sp.nested
+    val track = sp.nested; val scale = sp
     val ratio = if (limit <= 0) 0f else (hours.toFloat() / limit).coerceIn(0f, 1f)
     Box(Modifier.size(182.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -311,14 +315,7 @@ private fun AbsenceRing(hours: Int, limit: Int, tint: Color) {
             val box = Size(size.width - 2 * inset, size.height - 2 * inset)
             drawArc(track, 135f, 270f, false, Offset(inset, inset), box, style = stroke)
             if (ratio > 0f) {
-                val sweepBrush = Brush.sweepGradient(
-                    0.0f to Color(0xFF16A34A),
-                    0.30f to Color(0xFFEAB308),
-                    0.56f to Color(0xFFF97316),
-                    0.75f to Color(0xFFDC2626),
-                    1.0f to Color(0xFFDC2626),
-                    center = Offset(size.width / 2f, size.height / 2f),
-                )
+                val sweepBrush = Brush.sweepGradient(0.0f to scale.success, 0.30f to scale.roomChange, 0.56f to scale.substitution, 0.75f to scale.cancelled, 1.0f to scale.cancelled, center = Offset(size.width / 2f, size.height / 2f))
                 rotate(degrees = 135f, pivot = Offset(size.width / 2f, size.height / 2f)) {
                     drawArc(sweepBrush, 0f, 270f * ratio, false, Offset(inset, inset), box, style = stroke)
                 }
@@ -336,7 +333,7 @@ private fun AbsenceRing(hours: Int, limit: Int, tint: Color) {
                 "/ $limit",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = sp.text3,
+                color = sp.text2,
             )
         }
     }

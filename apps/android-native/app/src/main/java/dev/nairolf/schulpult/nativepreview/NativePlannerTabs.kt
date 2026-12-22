@@ -51,7 +51,7 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
         val text = NativeStudyPlan.shareText(exam, subjectNames[exam.subject.uppercase()].orEmpty(), english)
         runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null)) }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp, bottom = 16.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (upcoming.isEmpty() && past.isEmpty()) {
             EmptyStateCard(Ico.exam, t("Keine Prüfungen", "No exams"), t("Es sind keine Prüfungen eingetragen.", "No exams are scheduled."))
         }
@@ -59,24 +59,24 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
         upcoming.firstOrNull()?.let { next ->
             val days = ChronoUnit.DAYS.between(today, next.date)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brand.gradient).padding(20.dp),
+                Modifier.fillMaxWidth().clip(sp.cardShape).background(sp.accent).padding(20.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.2f)),
+                    Modifier.widthIn(min = 64.dp).heightIn(min = 64.dp).clip(sp.controlShape).background(sp.onAccent.copy(alpha = 0.12f)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(if (days <= 0) "!" else "$days", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    if (days > 0) Text(if (days == 1L) t("Tag", "day") else t("Tage", "days"), fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f))
+                    Text(if (days <= 0) "!" else "$days", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = sp.onAccent)
+                    if (days > 0) Text(if (days == 1L) t("Tag", "day") else t("Tage", "days"), fontSize = 13.sp, color = sp.onAccent)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(t("NÄCHSTE PRÜFUNG", "NEXT EXAM"), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Color.White.copy(alpha = 0.85f))
-                    Text(next.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(shortDate(next.date), next.start.takeIf { it > 0 }?.let(::clock), next.rooms.takeIf { it.isNotBlank() }).joinToString(" · "), fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
+                    Text(t("NÄCHSTE PRÜFUNG", "NEXT EXAM"), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = sp.onAccent)
+                    Text(next.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleLarge, color = sp.onAccent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(shortDate(next.date), next.start.takeIf { it > 0 }?.let(::clock), next.rooms.takeIf { it.isNotBlank() }).joinToString(" · "), fontSize = 13.sp, color = sp.onAccent)
                 }
-                IconButton(onClick = { share(next) }) { Icon(Ico.share, t("Teilen", "Share"), tint = Color.White) }
+                IconButton(onClick = { share(next) }) { Icon(Ico.share, t("Teilen", "Share"), tint = sp.onAccent) }
             }
         }
         upcoming.forEach { exam ->
@@ -122,10 +122,10 @@ internal fun PlannerExamsTab(store: NativePlannerStore, exams: List<NativeStudyP
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(exam.title.ifBlank { t("Prüfung", "Exam") }, style = MaterialTheme.typography.titleSmall, color = sp.text1)
-                            Text(shortDate(exam.date), style = MaterialTheme.typography.bodySmall, color = sp.text3)
+                            Text(shortDate(exam.date), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                         }
                         if (prompt != null) SoftButton(t("Bewerten", "Rate"), { rating = exam.id })
-                        else if (grade != null) StatusPill(String.format(if (english) Locale.UK else Locale.GERMANY, "%.1f", grade), gradeColor(grade, sp.dark))
+                        else if (grade != null) StatusPill(String.format(if (english) Locale.UK else Locale.GERMANY, "%.1f", grade), gradeColor(grade, sp))
                     }
                 }
             }
@@ -165,7 +165,7 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = sp.text2)
                 }
                 if (a.submitted) StatusPill(t("Abgegeben", "Submitted"), sp.success)
-                else Icon(Ico.next, null, tint = sp.text3)
+                else Icon(Ico.next, null, tint = sp.text2)
             }
         }
     }
@@ -186,11 +186,11 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
                         if (long.isNotBlank()) "$long (${item.subject})" else item.subject,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (item.done) sp.text3 else sp.text1,
+                        color = if (item.done) sp.text2 else sp.text1,
                         textDecoration = if (item.done) TextDecoration.LineThrough else null,
                     )
                     if (item.text.isNotBlank()) {
-                        Text(item.text, style = MaterialTheme.typography.bodyMedium, color = if (item.done) sp.text3 else sp.text1)
+                        Text(item.text, style = MaterialTheme.typography.bodyMedium, color = if (item.done) sp.text2 else sp.text1)
                     }
                     if (item.remark.isNotBlank()) {
                         Text(item.remark, style = MaterialTheme.typography.bodySmall, color = sp.text2)
@@ -200,7 +200,7 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
                             t("fällig ", "due ") + prettyDueDate(item.due, english),
                             item.teacher.takeIf { it.isNotBlank() }?.let { t("von $it", "by $it") },
                         ).joinToString(" · ")
-                        Text(meta, style = MaterialTheme.typography.bodySmall, color = if (overdue) sp.cancelled else sp.text3, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(meta, style = MaterialTheme.typography.bodySmall, color = if (overdue) sp.cancelled else sp.text2, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (overdue) StatusPill(t("Überfällig", "Overdue"), sp.cancelled)
                         else if (item.done) StatusPill(t("Erledigt", "Done"), sp.success)
                     }
@@ -210,7 +210,7 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
     }
 
     @Composable fun row(r: NativeHomework.Row) { r.web?.let { tile(it) }; r.edu?.let { eduTile(it) } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp, bottom = 16.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (items.isEmpty() && (!eduConnected || edu.isEmpty())) {
             EmptyStateCard(Ico.homework, t("Keine Hausübungen", "No homework"), t("Es sind keine Hausübungen eingetragen.", "No homework is entered."))
         } else {
@@ -241,7 +241,7 @@ internal fun PlannerHomeworkTab(store: NativePlannerStore, rows: org.json.JSONAr
 @Composable
 internal fun PlannerClassbookTab(entries: List<NativeStudyPlan.ClassbookEntry>, english: Boolean) {
     fun t(de: String, en: String) = if (english) en else de
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp, bottom = 16.dp)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (entries.isEmpty()) {
             EmptyStateCard(Ico.classbook, t("Keine Klassenbucheinträge", "No class register entries"), t("Im Klassenbuch gibt es für dich gerade keine Einträge.", "There are no class register entries for you right now."))
         }
@@ -252,7 +252,7 @@ internal fun PlannerClassbookTab(entries: List<NativeStudyPlan.ClassbookEntry>, 
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(listOf(e.category, e.subject).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { t("Eintrag", "Entry") }, style = MaterialTheme.typography.titleSmall, color = sp.text1)
                         if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodyMedium, color = sp.text1)
-                        Text(shortDate(e.date), style = MaterialTheme.typography.bodySmall, color = sp.text3)
+                        Text(shortDate(e.date), style = MaterialTheme.typography.bodySmall, color = sp.text2)
                     }
                 }
             }
@@ -272,8 +272,8 @@ internal fun LessonNoteDialog(store: NativePlannerStore, lesson: Lesson, english
     var subjectText by remember(lesson) { mutableStateOf(if (hasSubject) store.noteFor(subjectKey) else "") }
     SpDialog(onDismissRequest = { onDone(false) }, title = { Text(lesson.longName.ifBlank { lesson.subject }) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(lessonText, { lessonText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zur Stunde", "Lesson note")) }, minLines = 2, shape = RoundedCornerShape(14.dp), colors = spFieldColors())
-            if (hasSubject) OutlinedTextField(subjectText, { subjectText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zum Fach", "Subject note")) }, minLines = 2, shape = RoundedCornerShape(14.dp), colors = spFieldColors())
+            OutlinedTextField(lessonText, { lessonText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zur Stunde", "Lesson note")) }, minLines = 2, shape = sp.controlShape, colors = spFieldColors())
+            if (hasSubject) OutlinedTextField(subjectText, { subjectText = it }, Modifier.fillMaxWidth(), label = { Text(t("Notiz zum Fach", "Subject note")) }, minLines = 2, shape = sp.controlShape, colors = spFieldColors())
         }
     }, confirmButton = {
         TextButton(onClick = {
@@ -290,7 +290,7 @@ internal fun LessonNoteDialog(store: NativePlannerStore, lesson: Lesson, english
 internal fun PlannerMaterialsTab(materials: List<Pair<SchoolEntry, List<EduvidualItem>>>, english: Boolean, subjectNames: Map<String, String> = emptyMap()) {
     fun t(de: String, en: String) = if (english) en else de
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(sp.page(top = 12.dp, bottom = 16.dp)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (materials.all { it.second.isEmpty() }) {
             EmptyStateCard(Ico.file, t("Noch keine Unterlagen", "No materials yet"), t("Öffne in Eduvidual einen Kurs und wähle „Unterlagen“, um sie zu laden.", "Open a course in Eduvidual and choose “Materials” to load them."))
         }

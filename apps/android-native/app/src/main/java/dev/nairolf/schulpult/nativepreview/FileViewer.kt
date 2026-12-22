@@ -56,10 +56,10 @@ internal fun FileViewer(file: File, text: Copy, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(file.name) {
-            IconButton(onClose) { Icon(Ico.back, text("Zurück", "Back"), tint = sp.text1) }
-            IconButton({ noApp = !openWithOtherApp(context, file) }) { Icon(Ico.openInNew, text("Mit anderer App öffnen", "Open in another app"), tint = sp.text1) }
+            IconButton(onClose) { Icon(Ico.back, text("Zurück", "Back"), tint = sp.onHeader) }
+            IconButton({ noApp = !openWithOtherApp(context, file) }) { Icon(Ico.openInNew, text("Mit anderer App öffnen", "Open in another app"), tint = sp.onHeader) }
         }
-        if (noApp) Banner(text("Keine passende App gefunden.", "No matching app found."), error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (noApp) Banner(text("Keine passende App gefunden.", "No matching app found."), error = true, modifier = Modifier.padding(sp.page(top = 8.dp, bottom = 4.dp)))
         when (FileKind.of(file.name)) {
             FileKind.PDF -> PdfPages(file, text)
             FileKind.IMAGE -> {

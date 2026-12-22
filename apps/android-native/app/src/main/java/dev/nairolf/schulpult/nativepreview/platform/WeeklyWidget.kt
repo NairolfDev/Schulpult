@@ -69,6 +69,7 @@ class WeeklyWidget : AppWidgetProvider() {
             val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(strings.resources.configuration.locales[0])
             view.setTextViewText(R.id.weekly_title, strings.getString(R.string.widget_week_title, monday.format(date), monday.plusDays(6).format(date)))
+            WidgetLook(context).paintList(view, R.id.weekly_root, R.id.weekly_title, R.id.weekly_updated)
             WidgetListService.attach(context, view, WidgetListService.WEEK)
             view.setTextViewText(R.id.weekly_updated, updated(PlatformHooks.cachedWeeklyTimetable(context)?.optString("at"), strings))
             val launch = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

@@ -113,7 +113,7 @@ internal fun NativeAbsenceReportDialog(session: SchoolSession, english: Boolean,
             }
         }
     }, confirmButton = {
-        if (result == null && !sending) TextButton(enabled = report != null, onClick = { confirmation = true }) { Text(t("Weiter", "Continue"), color = if (report != null) sp.accent else sp.text3) }
+        if (result == null && !sending) TextButton(enabled = report != null, onClick = { confirmation = true }) { Text(t("Weiter", "Continue"), color = if (report != null) sp.accent else sp.text2) }
         else if (!sending) TextButton(onClick = { onDismiss(result == NativeAbsenceReport.Result.SENT || result == NativeAbsenceReport.Result.UNCERTAIN) }) { Text(t("Schließen", "Close"), color = sp.accent) }
     }, dismissButton = { if (result == null && !sending) TextButton(onClick = { onDismiss(false) }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
 }

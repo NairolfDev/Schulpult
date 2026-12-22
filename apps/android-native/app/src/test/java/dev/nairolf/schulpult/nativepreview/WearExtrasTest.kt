@@ -78,4 +78,16 @@ class WearExtrasTest {
         WearExtras.carryOver(previous, own, LocalDate.of(2026, 12, 14))
         assertEquals(9, own.getJSONObject("abs").getInt("h"))
     }
+
+    @Test fun everyWatchMessageCarriesTheLookAndLeavesTheStoredCopyAlone() {
+        val stored = PlatformHooks.emptyWearPayload("de", java.time.LocalDateTime.of(2026, 12, 22, 8, 0), off = false)
+        for (look in Look.entries) {
+            val sent = PlatformHooks.withLook(stored, look)
+            assertEquals(look.key, sent.getString("look"))
+            // Alles Bisherige bleibt, eine ältere Uhr liest die Nachricht wie zuvor.
+            sent.remove("look")
+            assertEquals(stored.toString(), sent.toString())
+        }
+        assertFalse(stored.has("look"))
+    }
 }

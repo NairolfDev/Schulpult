@@ -1,5 +1,7 @@
 package dev.nairolf.schulpult.nativepreview.wear
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
@@ -43,35 +45,33 @@ class NowNextTileService : TileService() {
     private fun timeline(payload: WearPayload?, now: Long): TimelineBuilders.Timeline {
         val builder = TimelineBuilders.Timeline.Builder()
         if (payload == null) {
-            builder.addTimelineEntry(entry(empty("Schulpult", WearTexts("").openPhone), BORDER_DEFAULT, null, null))
+            builder.addTimelineEntry(entry(empty(Look.LINIE, WearTexts("").openPhone), null, null))
             return builder.build()
         }
         if (payload.transferOff) {
-            builder.addTimelineEntry(entry(empty("Schulpult", payload.texts.transferOff), BORDER_DEFAULT, null, null))
+            builder.addTimelineEntry(entry(empty(payload.look, payload.texts.transferOff), null, null))
             return builder.build()
         }
         if (payload.isCleared) {
-            builder.addTimelineEntry(entry(empty("Schulpult", payload.texts.openPhone), BORDER_DEFAULT, null, null))
+            builder.addTimelineEntry(entry(empty(payload.look, payload.texts.openPhone), null, null))
             return builder.build()
         }
         val boundaries = payload.boundariesAfter(now, MAX_ENTRIES)
         var from = now
         for (until in boundaries + listOf<Long?>(null)) {
-            val (root, border) = layout(payload, from, now)
-            builder.addTimelineEntry(entry(root, border, from, until))
+            builder.addTimelineEntry(entry(layout(payload, from, now), from, until))
             if (until != null) from = until
         }
         return builder.build()
     }
 
     private fun entry(
-        root: LayoutElementBuilders.LayoutElement,
-        borderColor: Int,
+        panel: Panel,
         from: Long?,
         until: Long?,
     ): TimelineBuilders.TimelineEntry {
         val entry = TimelineBuilders.TimelineEntry.Builder()
-            .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(clickable(root, borderColor)).build())
+            .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(clickable(panel)).build())
         if (from != null || until != null) {
             val interval = TimelineBuilders.TimeInterval.Builder()
             if (from != null) interval.setStartMillis(from)
@@ -81,73 +81,52 @@ class NowNextTileService : TileService() {
         return entry.build()
     }
 
-    /** What the tile shows from [time] on, paired with the card border color. */
-    private fun layout(
-        payload: WearPayload,
-        time: Long,
-        now: Long,
-    ): Pair<LayoutElementBuilders.LayoutElement, Int> {
+    /** What the tile shows from [time] on, on the look's now colour. */
+    private fun layout(payload: WearPayload, time: Long, now: Long): Panel {
         val texts = payload.texts
         val state = payload.at(time)
-        val current = state.current
-        val next = state.next
-        val featured = current ?: next
+        val lesson = state.current ?: state.next
         val allCancelled = payload.allCancelledToday(time)
-        val accent = if (current == null && allCancelled) CANCELLED else accentColor(featured)
-        val border = if (current == null && allCancelled) BORDER_CANCELLED else borderFor(featured)
-        val column = LayoutElementBuilders.Column.Builder()
-            .setWidth(expand())
-            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        when {
-            current != null -> {
-                column.addContent(label(texts.now, accent))
-                column.addContent(title(current.subject.ifEmpty { current.label }))
-                column.addContent(detail(listOf(current.room, current.teacher)))
-                column.addContent(detail(listOf(texts.until(payload.time(current.end))), SECONDARY, 12f))
-                if (next != null) {
-                    column.addContent(gap(8f))
-                    column.addContent(label(texts.then, SECONDARY))
-                    column.addContent(detail(listOf(payload.nextSummary(next, time)), PRIMARY, 14f))
-                }
-            }
-            next != null -> {
-                val today = payload.day(time)
-                val day = payload.day(next.start)
-                val heading = if (day == today) texts.next else texts.dayLabel(day, today).uppercase()
-                column.addContent(label(heading, accent))
-                column.addContent(title(next.subject.ifEmpty { next.label }))
-                val place = listOf(next.room, next.teacher).filter(String::isNotEmpty)
-                if (place.isNotEmpty()) column.addContent(detail(place))
-                column.addContent(detail(listOf(texts.from(payload.time(next.start))), SECONDARY, 12f))
-                if (allCancelled) {
-                    column.addContent(gap(4f))
-                    column.addContent(detail(listOf("${texts.today}: ${texts.allCancelled}"), CANCELLED, 11f))
-                }
-            }
-            else -> {
-                val heading = if (allCancelled) texts.today else "Schulpult"
-                val color = if (allCancelled) CANCELLED else ACCENT
-                val cardBorder = if (allCancelled) BORDER_CANCELLED else BORDER_DEFAULT
-                return empty(heading, payload.emptyDayMessage(time), color) to cardBorder
-            }
+        val c = watchColors(payload.look)
+        val (fill, on) = nowPair(c, lesson)
+        // Das Etikett im Schulheft steht auf Papier, alles andere direkt auf der Farbe.
+        val lines = mutableListOf<LayoutElementBuilders.LayoutElement>()
+        val below = mutableListOf<LayoutElementBuilders.LayoutElement>()
+        val ink = if (c.look == Look.HEFT && lesson != null) c.text1 else on
+        if (lesson != null) {
+            val today = payload.day(time)
+            val day = payload.day(lesson.start)
+            val heading = if (state.current != null) texts.now else if (day == today) texts.next else texts.dayLabel(day, today)
+            lines += label(heading, ink)
+            lines += title(lesson.subject.ifEmpty { lesson.label }, ink)
+            detail(listOf(lesson.room, lesson.teacher), ink)?.let(lines::add)
+            detail(listOf(texts.state(lesson.state)), ink)?.let(lines::add)
+            detail(listOf(if (state.current != null) texts.until(payload.time(lesson.end)) else texts.from(payload.time(lesson.start))), on)?.let(below::add)
+            if (state.current != null) state.next?.let { next -> detail(listOf(texts.thenLine(payload.nextSummary(next, time))), on, maxLines = 2)?.let(below::add) }
+            else if (allCancelled) detail(listOf("${texts.today}: ${texts.allCancelled}"), on)?.let(below::add)
+        } else {
+            lines += title(texts.free, on)
+            detail(listOf(payload.emptyDayMessage(time)), on, maxLines = 3)?.let(lines::add)
         }
-        // Highlight saved/offline snapshot in amber so it matches the watch app footer.
-        texts.badge(payload.status(now, WearPayload.phoneConnected(this)))?.let { badge ->
-            column.addContent(gap(6f))
-            column.addContent(detail(listOf(badge), CHANGED, 11f))
-        }
-        return column.build() to border
+        texts.badge(payload.status(now, WearPayload.phoneConnected(this)))?.let { badge -> detail(listOf(badge), on)?.let(below::add) }
+        val content = column(if (c.look == Look.HEFT && lesson != null) listOf(box(column(lines), c.surface, 5f, 6f, c.text1), gap(4f)) + below else lines + below)
+        return Panel(content, fill, c.look)
     }
 
-    private fun empty(heading: String, body: String, headingColor: Int = ACCENT) = LayoutElementBuilders.Column.Builder()
+    private class Panel(val content: LayoutElementBuilders.LayoutElement, val fill: Color, val look: Look)
+
+    private fun column(items: List<LayoutElementBuilders.LayoutElement>) = LayoutElementBuilders.Column.Builder()
         .setWidth(expand())
         .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        .addContent(label(heading.uppercase(), headingColor))
-        .addContent(gap(4f))
-        .addContent(detail(listOf(body), SECONDARY, 14f, maxLines = 3))
+        .apply { items.forEach { addContent(it) } }
         .build()
 
-    private fun clickable(content: LayoutElementBuilders.LayoutElement, borderColor: Int) =
+    private fun empty(look: Look, body: String): Panel {
+        val c = watchColors(look)
+        return Panel(column(listOfNotNull(label("Schulpult", c.onNow), gap(4f), detail(listOf(body), c.onNow, maxLines = 3))), c.now, look)
+    }
+
+    private fun clickable(panel: Panel) =
         LayoutElementBuilders.Box.Builder()
             .setWidth(expand())
             .setHeight(expand())
@@ -179,63 +158,38 @@ class NowNextTileService : TileService() {
                     )
                     .build(),
             )
-            .addContent(card(content, borderColor))
+            .addContent(box(panel.content, panel.fill, panel.look.card.toFloat(), 12f))
             .build()
 
-    /** Dark rounded card matching the watch app's JETZT card on pure black AMOLED. */
-    private fun card(content: LayoutElementBuilders.LayoutElement, borderColor: Int) =
+    private fun box(content: LayoutElementBuilders.LayoutElement, fill: Color, radius: Float, padding: Float, border: Color? = null) =
         LayoutElementBuilders.Box.Builder()
             .setWidth(expand())
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
                     .setBackground(
                         ModifiersBuilders.Background.Builder()
-                            .setColor(argb(SURFACE))
-                            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(22f)).build())
+                            .setColor(argb(fill.toArgb()))
+                            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(radius)).build())
                             .build(),
                     )
-                    .setBorder(
-                        ModifiersBuilders.Border.Builder()
-                            .setWidth(dp(1f))
-                            .setColor(argb(borderColor))
-                            .build(),
-                    )
-                    .setPadding(ModifiersBuilders.Padding.Builder().setAll(dp(10f)).build())
+                    .apply { if (border != null) setBorder(ModifiersBuilders.Border.Builder().setWidth(dp(1.5f)).setColor(argb(border.toArgb())).build()) }
+                    .setPadding(ModifiersBuilders.Padding.Builder().setAll(dp(padding)).build())
                     .build(),
             )
             .addContent(content)
             .build()
 
-    private fun accentColor(lesson: WearLesson?): Int = when (lesson?.state) {
-        "cancelled" -> CANCELLED
-        "exam" -> EXAM
-        "changed" -> CHANGED
-        "extra" -> EXTRA
-        else -> ACCENT
-    }
+    private fun label(text: String, color: Color) = text(text, color, 13f, bold = true)
 
-    private fun borderFor(lesson: WearLesson?): Int = when (lesson?.state) {
-        "cancelled" -> BORDER_CANCELLED
-        "exam" -> 0x59F472B6
-        "changed" -> 0x59FBBF24
-        "extra" -> 0x59FACC15
-        else -> BORDER_DEFAULT
-    }
+    private fun title(text: String, color: Color) = text(text, color, 26f, bold = true)
 
-    private fun label(text: String, color: Int) = text(text, color, 11f, bold = true)
-
-    private fun title(text: String) = text(text, PRIMARY, 25f, bold = true, maxLines = 1)
-
-    private fun detail(
-        parts: List<String>,
-        color: Int = SECONDARY,
-        size: Float = 13f,
-        maxLines: Int = 1,
-    ) = text(parts.filter { it.isNotEmpty() }.joinToString(" · "), color, size, maxLines = maxLines)
+    /** Null, wenn nichts dasteht: Eine leere Zeile nähme nur Platz weg. */
+    private fun detail(parts: List<String>, color: Color, maxLines: Int = 1) =
+        parts.filter { it.isNotEmpty() }.joinToString(" · ").takeIf { it.isNotEmpty() }?.let { text(it, color, 13f, maxLines = maxLines) }
 
     private fun text(
         text: String,
-        color: Int,
+        color: Color,
         size: Float,
         bold: Boolean = false,
         maxLines: Int = 1,
@@ -247,7 +201,7 @@ class NowNextTileService : TileService() {
         .setFontStyle(
             LayoutElementBuilders.FontStyle.Builder()
                 .setSize(sp(size))
-                .setColor(argb(color))
+                .setColor(argb(color.toArgb()))
                 .setWeight(
                     if (bold) LayoutElementBuilders.FONT_WEIGHT_BOLD
                     else LayoutElementBuilders.FONT_WEIGHT_NORMAL,
@@ -272,17 +226,5 @@ class NowNextTileService : TileService() {
         private const val RESOURCES_VERSION = "2"
         private const val FRESHNESS = 2L * 60 * 60 * 1000
         private const val MAX_ENTRIES = 24
-
-        // The watch app's colors (apps/wear/lib/src/theme.dart — zero purple/violet).
-        private const val ACCENT = 0xFF93C5FD.toInt()
-        private const val SURFACE = 0xFF161A26.toInt()
-        private const val BORDER_DEFAULT = 0x592563EB
-        private const val BORDER_CANCELLED = 0x59F87171
-        private const val PRIMARY = 0xFFF2F3F8.toInt()
-        private const val SECONDARY = 0xFFA2A8BA.toInt()
-        private const val CANCELLED = 0xFFF87171.toInt()
-        private const val CHANGED = 0xFFFBBF24.toInt()
-        private const val EXAM = 0xFFF472B6.toInt()
-        private const val EXTRA = 0xFFFACC15.toInt()
     }
 }
