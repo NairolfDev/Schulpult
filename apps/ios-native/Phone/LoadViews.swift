@@ -67,8 +67,10 @@ struct LoadNotice: View {
             VStack(spacing: 10) {
                 Image(systemName: state == .forbidden ? "lock" : "exclamationmark.triangle").font(Theme.font(.title2)).foregroundStyle(Theme.substitution)
                 Text(message).font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
-                Button(tr("Erneut versuchen", "Try again"), action: retry)
-                    .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.accent)
+                Button(action: retry) {
+                    Text(tr("Erneut versuchen", "Try again")).font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }.frame(maxWidth: .infinity).padding(.vertical, 20).schulpultCard()
         }
     }

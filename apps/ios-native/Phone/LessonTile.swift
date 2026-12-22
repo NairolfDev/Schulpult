@@ -45,7 +45,7 @@ struct LessonTile: View {
             Station(fill: cancelled ? paint.mark : (word == nil ? paint.canvas : paint.header), ring: paint.text1, size: station, line: 3)
                 .frame(width: narrow ? 12 : 18)
             content(ink: ink, soft: past && !current ? paint.text2 : paint.text1) { word in
-                Text(word).font(paint.text(13, 700, relativeTo: .caption)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(word).font(paint.text(13, 700, relativeTo: .caption)).lineLimit(2).minimumScaleFactor(0.8)
                     .foregroundStyle(badge?.color(paint) ?? ink)
             }
             Spacer(minLength: 0)
@@ -62,7 +62,7 @@ struct LessonTile: View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: paint.tile, topTrailingRadius: paint.tile)
         let ink = cancelled ? paint.cancelled : (past ? paint.onPast : color.on)
         return content(ink: ink, soft: ink) { word in
-            Text(word).font(paint.text(13, 700, relativeTo: .caption)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(word).font(paint.text(13, 700, relativeTo: .caption)).lineLimit(2).minimumScaleFactor(0.8)
                 .foregroundStyle(cancelled ? paint.cancelled : paint.onNote)
                 .padding(.horizontal, cancelled ? 0 : 4).padding(.vertical, 1)
                 .background(cancelled ? Color.clear : paint.note)
@@ -90,7 +90,7 @@ struct LessonTile: View {
         let fill = cancelled ? paint.canvas : (past ? paint.past : color.fill)
         return content(ink: ink, soft: ink) { word in
             if cancelled {
-                Text(word).font(paint.text(13, 600, relativeTo: .caption)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(ink)
+                Text(word).font(paint.text(13, 600, relativeTo: .caption)).lineLimit(2).minimumScaleFactor(0.8).foregroundStyle(ink)
             } else {
                 WordPill(text: word, ink: fill, fill: ink, paint: paint)
             }

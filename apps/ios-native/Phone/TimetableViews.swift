@@ -32,13 +32,13 @@ enum LessonBadge {
         }
     }
 
-    /// Für die schmalen Kacheln des Wochenrasters.
+    /// Für die schmalen Kacheln des Wochenrasters, mit Trennstelle.
     func shortWord(_ language: String) -> String {
         let en = language == "en"
         switch self {
-        case .cancelled: return en ? "off" : "entfällt"
-        case .substitution: return en ? "Sub" : "Suppl."
-        case .exam: return "Test"
+        case .cancelled: return en ? "off" : "ent\u{00AD}fällt"
+        case .substitution: return en ? "Subst." : "Suppl."
+        case .exam: return en ? "Exam" : "Test"
         case .homework: return en ? "HW" : "HÜ"
         }
     }

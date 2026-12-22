@@ -116,6 +116,7 @@ struct FilterView: View {
             if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSecondary)
+                        .frame(width: 44, height: 44).contentShape(Rectangle()).padding(.vertical, -12).padding(.trailing, -12)
                 }.buttonStyle(.plain).accessibilityLabel(tr("Suche löschen", "Clear search"))
             }
         }
@@ -207,11 +208,11 @@ struct FilterView: View {
                     .background(Theme.control.fill(Theme.accent.opacity(validRange && !rooms.isEmpty && !scanning ? 1 : 0.45)))
                 }.buttonStyle(.plain).disabled(!validRange || rooms.isEmpty || scanning)
                 if scanning {
-                    Button(tr("Stopp", "Stop")) { scanTask?.cancel(); scanning = false }
-                        .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.cancelled)
-                        .padding(.horizontal, 14).padding(.vertical, 12)
-                        .background(Theme.control.fill(Theme.nested))
-                        .buttonStyle(.plain)
+                    Button { scanTask?.cancel(); scanning = false } label: {
+                        Text(tr("Stopp", "Stop")).font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.cancelled)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Theme.control.fill(Theme.nested)).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
             }
             if !validRange {
