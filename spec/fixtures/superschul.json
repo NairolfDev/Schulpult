@@ -1,0 +1,87 @@
+{
+  "_": "Etappe 3. Synthetisch, keine echten Personen. Feldnamen nach Moodle 4.5 bzw. öffentlichen WebUntis-Clients; an echten Schulkonten ungeprüft.",
+  "untisMessages": {
+    "response": {
+      "incomingMessages": [
+        { "id": 11, "subject": "Wandertag", "contentPreview": "Treffpunkt 8 Uhr", "sender": { "userId": 5, "displayName": "Huber" }, "sentDateTime": "2026-12-14T08:00:00", "isMessageRead": true, "hasAttachments": true, "isReplyAllowed": true }
+      ],
+      "readConfirmationMessages": [
+        { "id": 12, "subject": "Elternbrief", "contentPreview": "Bitte bestätigen", "sender": { "userId": 6, "displayName": "Direktion" }, "sentDateTime": "2026-12-15T07:30:00", "isMessageRead": false, "hasAttachments": false, "isReplyAllowed": false }
+      ]
+    },
+    "expected": [
+      { "id": 12, "subject": "Elternbrief", "needsConfirmation": true, "read": false, "canReply": false },
+      { "id": 11, "subject": "Wandertag", "needsConfirmation": false, "read": true, "canReply": true }
+    ]
+  },
+  "untisPermissions": {
+    "student": { "response": { "recipientOptions": ["TEACHER"], "allowRequestReadConfirmation": false, "showDraftsTab": false, "showSentTab": true, "maxFileSize": 26214400, "maxFileCount": 5 }, "expected": { "canWrite": true, "showSent": true, "showDrafts": false } },
+    "readOnly": { "response": { "recipientOptions": [], "showDraftsTab": false, "showSentTab": false }, "expected": { "canWrite": false, "showSent": false, "showDrafts": false } }
+  },
+  "untisRecipients": {
+    "response": [
+      { "type": "TEACHER", "persons": [{ "userId": 5, "displayName": "Huber", "className": "", "tags": ["Deutsch"] }] },
+      { "type": "STAFF", "persons": [] }
+    ],
+    "expected": [{ "type": "TEACHER", "userId": 5, "name": "Huber", "detail": "Deutsch" }]
+  },
+  "untisSend": {
+    "path": "/WebUntis/api/rest/view/v2/messages/users",
+    "multipartJsonField": "request",
+    "multipartFileField": "attachments",
+    "body": { "subject": "Frage", "content": "Wann ist der Test?", "requestConfirmation": false, "recipientUserIds": [5], "oneDriveAttachments": [], "forbidReply": false }
+  },
+  "untisReply": { "path": "/WebUntis/api/rest/view/v2/messages/11/reply", "body": { "subject": "Re: Wandertag", "content": "Danke!", "oneDriveAttachments": [] } },
+  "officeHours": {
+    "classes": { "data": [{ "id": 7, "label": "5A" }] },
+    "hours": { "data": [
+      { "teacherName": "Huber", "dayName": "Dienstag", "startTime": 955, "endTime": 1045, "room": "112", "email": "" },
+      { "displayNameTeacher": "Mayr", "startDateTime": "2026-12-16T10:45", "endDateTime": "2026-12-16T11:35", "displayNameRooms": "201", "email": "mayr@school.example" },
+      { "unbekannt": 1 }
+    ] },
+    "expected": [
+      { "teacher": "Huber", "when": "Dienstag", "start": "09:55", "end": "10:45", "room": "112" },
+      { "teacher": "Mayr", "when": "2026-12-16", "start": "10:45", "end": "11:35", "room": "201", "email": "mayr@school.example" }
+    ]
+  },
+  "courseContents": {
+    "response": [
+      { "id": 1, "name": "Woche 1", "summary": "<p>Einstieg</p>", "modules": [
+        { "id": 100, "instance": 40, "name": "Aufsatz", "modname": "assign", "uservisible": true, "completion": 2, "completiondata": { "state": 0 } },
+        { "id": 101, "instance": 8, "name": "Fragen", "modname": "forum", "uservisible": true, "completion": 0 },
+        { "id": 102, "instance": 30, "name": "Test 1", "modname": "quiz", "uservisible": true, "completion": 0 },
+        { "id": 103, "instance": 51, "name": "Merkblatt", "modname": "page", "uservisible": true, "completion": 1, "completiondata": { "state": 1 } },
+        { "id": 104, "instance": 0, "name": "Hinweis", "modname": "label", "description": "<p>Bitte lesen</p>", "uservisible": true, "completion": 0 },
+        { "id": 105, "instance": 60, "name": "Übung", "modname": "h5pactivity", "url": "https://www.eduvidual.at/mod/h5pactivity/view.php?id=105", "uservisible": true, "completion": 0 },
+        { "id": 106, "instance": 61, "name": "Gesperrt", "modname": "assign", "uservisible": false, "availabilityinfo": "Ab Montag", "completion": 0 }
+      ] }
+    ],
+    "expected": [
+      { "id": 100, "opens": "assign", "tick": "auto", "done": false },
+      { "id": 101, "opens": "forum", "tick": "none" },
+      { "id": 102, "opens": "quiz", "tick": "none" },
+      { "id": 103, "opens": "page", "tick": "manual", "done": true },
+      { "id": 104, "opens": "text", "tick": "none" },
+      { "id": 105, "opens": "web", "tick": "none" },
+      { "id": 106, "opens": "locked", "tick": "none", "hint": "Ab Montag" }
+    ]
+  },
+  "quizGate": {
+    "nativeTypes": ["multichoice", "truefalse", "shortanswer", "numerical", "calculated", "calculatedsimple", "calculatedmulti", "match", "randomsamatch", "essay", "gapselect", "multianswer", "description"],
+    "nativeRules": ["quizaccess_numattempts", "quizaccess_openclosedate", "quizaccess_timelimit", "quizaccess_delaybetweenattempts", "quizaccess_password", "quizaccess_ipaddress", "quizaccess_offlineattempts"],
+    "cases": [
+      { "qtypes": ["multichoice", "essay"], "rules": ["quizaccess_timelimit"], "can": true, "prevent": [], "expected": "app" },
+      { "qtypes": ["multichoice", "ddwtos"], "rules": [], "can": true, "prevent": [], "expected": "browser" },
+      { "qtypes": ["truefalse"], "rules": ["quizaccess_seb"], "can": true, "prevent": [], "expected": "browser" },
+      { "qtypes": ["truefalse"], "rules": [], "can": true, "prevent": ["Keine weiteren Versuche"], "expected": "blocked" },
+      { "qtypes": ["truefalse"], "rules": [], "can": false, "prevent": [], "expected": "blocked" },
+      { "qtypes": [], "rules": [], "can": true, "prevent": [], "expected": "browser" }
+    ]
+  },
+  "quizPage": {
+    "html": "<div class='que'><input type='hidden' name='q9:1_:sequencecheck' value='1'><input type='hidden' name='q9:1_:flagged' value='0'><input type='checkbox' name='q9:1_:flagged' value='1'><input type='radio' name='q9:1_answer' value='0'><input type='radio' name='q9:1_answer' value='1' checked><input type='radio' name='q9:1_answer' value='-1'></div><div class='que'><input type='hidden' name='q9:2_:sequencecheck' value='2'><input type='hidden' name='q9:2_choice0' value='0'><input type='checkbox' name='q9:2_choice0' value='1' checked><input type='hidden' name='q9:2_choice1' value='0'><input type='checkbox' name='q9:2_choice1' value='1'><select name='q9:2_sub0'><option value='0'>…</option><option value='3' selected>Wien</option></select><textarea name='q9:3_answer'>Mein Text</textarea><input type='submit' name='q9:2_-submit' value='Prüfen'></div>",
+    "expected": [["q9:1_:sequencecheck", "1"], ["q9:1_answer", "1"], ["q9:2_:sequencecheck", "2"], ["q9:2_choice0", "1"], ["q9:2_choice1", "0"], ["q9:2_sub0", "3"], ["q9:3_answer", "Mein Text"]]
+  },
+  "ssoLink": { "site": "https://www.eduvidual.at", "passport": "abc123", "token": "tok0000", "scheme": "moodlemobile" },
+  "choice": { "response": { "options": [{ "id": 1, "text": "Montag", "maxanswers": 0, "countanswers": 3, "checked": false, "disabled": false }, { "id": 2, "text": "Dienstag", "maxanswers": 2, "countanswers": 2, "checked": false, "disabled": true }] }, "expected": [[1, "Montag", true], [2, "Dienstag", false]] }
+}
