@@ -119,7 +119,7 @@ internal fun TimetableScreen(
     val parallel = remember(weekLessons) { WeekLayout.rows(weekLessons).let { rows -> dates.maxOf { d -> WeekLayout.layoutDay(weekLessons.filter { lessonDay(it) == d }, rows).maxOfOrNull { it.columns } ?: 1 } } }
     val dayMode = chosenMode ?: !weekFits(sp.look, dates.size, parallel, maxWidth.value - if (wide) 312f else 0f, LocalDensity.current.fontScale)
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(text("Stundenplan", "Timetable"), "${text("KW", "CW")} ${weekNumber(week)} · ${weekRange(week, end, text)}") {
+        ScreenHeader(text("Stundenplan", "Timetable"), "${text("KW", "CW")} ${weekNumber(week)}, ${weekRange(week, end, text)}") {
             IconButton({ onWeek(week.minusWeeks(1)) }) { Icon(Ico.back, text("Vorherige Woche", "Previous week"), tint = sp.onHeader) }
             IconButton({ onWeek(week.plusWeeks(1)) }) { Icon(Ico.next, text("Nächste Woche", "Next week"), tint = sp.onHeader) }
             if (wide) SegmentedPill(

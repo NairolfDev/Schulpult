@@ -74,18 +74,17 @@ private fun LineDay(text: Copy, lessons: List<Lesson>, now: LocalDateTime, hasNo
     val taking = lessons.filter { it.status != "cancelled" }
     val here = if (!isToday || taking.none { it.start <= clock } || taking.none { it.end > clock }) -1
         else lessons.indexOfFirst { isCurrent(it, now) }.takeIf { it >= 0 } ?: lessons.indexOfLast { it.status != "cancelled" && it.start <= clock }
+    fun track(l: Lesson) = if (l.status == "cancelled") c.cancelled else if (isPast(l, now)) c.past else subjectPair(c.look, c.dark, subjectKey(l), null).first
     lessons.forEachIndexed { i, l ->
-        val color = subjectPair(c.look, c.dark, subjectKey(l), null).first
         val before = lessons.getOrNull(i - 1)
-        val beforeColor = before?.let { subjectPair(c.look, c.dark, subjectKey(it), null).first }
         val cancelled = l.status == "cancelled"
         val past = isPast(l, now)
         val main = if (past || cancelled) c.text2 else c.text1
         Column(
             Modifier.fillMaxWidth().tappable(onLesson?.let { open -> { open(l) } }).drawBehind {
                 val x = 20.dp.toPx(); val y = STATION.toPx()
-                if (before != null) rail(if (before.status == "cancelled") c.cancelled else beforeColor!!, 0f, y, 14.dp, before.status == "cancelled", x)
-                rail(if (cancelled) c.cancelled else color, y, size.height, 14.dp, cancelled, x)
+                if (before != null) rail(track(before), 0f, y, 14.dp, before.status == "cancelled", x)
+                rail(track(l), y, size.height, 14.dp, cancelled, x)
                 station(c.canvas, if (cancelled) c.cancelled else c.text1, x, y, 11.dp, 4.dp)
             }.padding(bottom = 18.dp),
         ) {
@@ -115,12 +114,11 @@ private fun LineDay(text: Copy, lessons: List<Lesson>, now: LocalDateTime, hasNo
     }
     val last = lessons.last()
     val end = taking.maxOfOrNull { it.end } ?: return
-    val lastColor = if (last.status == "cancelled") c.cancelled else subjectPair(c.look, c.dark, subjectKey(last), null).first
     Text(
         "${clockText(end)} ${text("Schulschluss", "School ends")}",
         Modifier.fillMaxWidth().drawBehind {
             val x = 20.dp.toPx(); val y = STATION.toPx()
-            rail(lastColor, 0f, y, 14.dp, last.status == "cancelled", x)
+            rail(track(last), 0f, y, 14.dp, last.status == "cancelled", x)
             drawCircle(c.text1, 13.dp.toPx(), Offset(x, y))
         }.padding(start = RAIL, top = 4.dp, bottom = 8.dp),
         color = c.text1, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = c.look.strong,
