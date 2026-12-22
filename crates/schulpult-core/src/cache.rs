@@ -34,6 +34,33 @@ impl SnapshotStore {
         Ok(())
     }
 
+    pub fn remove(&self, scope: &str, key: &str) -> io::Result<()> {
+        match fs::remove_file(self.snapshot_path(scope, key)) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
+    }
+
+    /// Belegter Platz aller Bereiche in Bytes.
+    pub fn size(&self) -> io::Result<u64> {
+        fn size(directory: &Path) -> io::Result<u64> {
+            let mut sum = 0;
+            for entry in fs::read_dir(directory)? {
+                let entry = entry?;
+                sum += if entry.file_type()?.is_dir() {
+                    size(&entry.path())?
+                } else {
+                    entry.metadata()?.len()
+                };
+            }
+            Ok(sum)
+        }
+        match size(&self.root) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
+            result => result,
+        }
+    }
+
     pub fn clear_scope(&self, scope: &str) -> io::Result<()> {
         let directory = self.scope_directory(scope);
         match fs::remove_dir_all(directory) {
@@ -115,5 +142,22 @@ mod tests {
         );
         snapshots.clear_scope(scope).unwrap();
         assert_eq!(snapshots.load(scope, "planner").unwrap(), None);
+    }
+
+    #[test]
+    fn removes_single_entries_measures_and_ignores_corrupt_ones() {
+        let directory = tempfile::tempdir().unwrap();
+        let snapshots = SnapshotStore::new(directory.path().join("cache"));
+        assert_eq!(snapshots.size().unwrap(), 0);
+        let data = serde_json::json!({"at": 1, "value": [1]});
+        let data = data.as_object().unwrap();
+        snapshots.save("a", "week", data).unwrap();
+        snapshots.save("a", "master", data).unwrap();
+        assert!(snapshots.size().unwrap() > 0);
+        snapshots.remove("a", "week").unwrap();
+        snapshots.remove("a", "week").unwrap();
+        assert_eq!(snapshots.load("a", "week").unwrap(), None);
+        fs::write(snapshots.snapshot_path("a", "master"), "{kaputt").unwrap();
+        assert_eq!(snapshots.load("a", "master").unwrap(), None);
     }
 }

@@ -6,6 +6,7 @@ import { SCHOOL_GATEWAY, SchoolShell, lessonRange, parseSchools } from "@schulpu
 import type {
   AbsenceReport,
   AbsenceContext,
+  CacheStore,
   SchoolGateway,
   UntisLogin,
   SchoolSummary,
@@ -19,9 +20,25 @@ import type {
   MasterData,
   PlannerData,
   LessonInfo,
+  MessageDetail,
+  Saved,
+  SavedLogin,
 } from "@schulpult/ui";
 
+/** Lokaler Speicher als Dateien im App-Ordner; Passwörter bleiben im Schlüsselspeicher. */
+const cacheStore: CacheStore = {
+  get: (scope, key) => invoke<Saved | null>("cache_get", { scope, key }),
+  set: (scope, key, entry) => invoke<void>("cache_set", { scope, key, entry }),
+  delete: (scope, key) => invoke<void>("cache_delete", { scope, key }),
+  clear: (scope) => invoke<void>("cache_clear", { scope }),
+  size: () => invoke<number>("cache_size"),
+};
+const eduCourse = (id: number) =>
+  invoke<{ sections: CourseSection[]; files: EduMaterial[] }>("edu_course", { id });
+
 const gateway: SchoolGateway = {
+  cacheStore,
+  savedLogin: () => invoke<SavedLogin | null>("saved_login"),
   searchSchools: async (query: string) => parseSchools(await invoke<unknown>("search_schools", { query })),
   connect: (login: UntisLogin, remember = false) =>
     invoke<void>("connect", { login, remember }),
@@ -43,6 +60,7 @@ const gateway: SchoolGateway = {
   reportAbsence: (report: AbsenceReport) =>
     invoke<void>("report_absence", { report }),
   messages: () => invoke<SchoolItem[]>("messages"),
+  messageDetail: (id: number) => invoke<MessageDetail>("message_detail", { id }),
   news: (date: number) => invoke<SchoolItem[]>("news", { date }),
   lessonInfo: (lesson) => {
     const { start, end } = lessonRange(lesson);
@@ -62,10 +80,9 @@ const gateway: SchoolGateway = {
       "restore_eduvidual",
     ),
   disconnectEduvidual: () => invoke<void>("disconnect_eduvidual"),
-  courseContents: (id: number) =>
-    invoke<CourseSection[]>("course_contents", { id }),
-  eduCourseFiles: (id: number) =>
-    invoke<EduMaterial[]>("edu_course_files", { id }),
+  courseContents: async (id: number) => (await eduCourse(id)).sections,
+  eduCourseFiles: async (id: number) => (await eduCourse(id)).files,
+  eduCourse,
   eduFile: async (courseId, moduleId, index) =>
     new Uint8Array(
       await invoke<ArrayBuffer>("edu_file", { courseId, moduleId, index }),

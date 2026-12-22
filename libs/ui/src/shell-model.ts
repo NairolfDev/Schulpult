@@ -43,6 +43,9 @@ export interface GridLesson {
   /** 1-based grid row of the first period. */
   row: number;
   span: number;
+  /** Nur bei gleichzeitigen Stunden: 0-basierte Spur und Anzahl der Spuren nebeneinander. */
+  lane?: number;
+  lanes?: number;
 }
 
 export interface GridLayout {
@@ -56,14 +59,35 @@ export interface GridLayout {
 export function layoutWeek(days: Lesson[][]): GridLayout {
   const slots = [...new Set(days.flat().map((l) => l.startTime))].sort((a, b) => a - b);
   const columns = days.map((day) =>
-    day.map((lesson) => {
+    sideBySide(day.map((lesson) => {
       const first = slots.indexOf(lesson.startTime);
       let span = 0;
       for (let i = first; i < slots.length && slots[i] < lesson.endTime; i++) span++;
       return { lesson, row: first + 1, span: Math.max(1, span) };
-    }),
+    })),
   );
   return { slots, columns };
+}
+
+/** Verteilt Stunden, die sich überschneiden, auf Spuren nebeneinander. */
+function sideBySide(day: GridLesson[]): GridLesson[] {
+  let group: GridLesson[] = [];
+  let ends: number[] = [];
+  const close = () => {
+    if (ends.length > 1) for (const item of group) item.lanes = ends.length;
+    else for (const item of group) delete item.lane;
+    group = [];
+    ends = [];
+  };
+  for (const item of [...day].sort((a, b) => a.row - b.row || b.span - a.span)) {
+    if (ends.every((end) => end <= item.row)) close();
+    const free = ends.findIndex((end) => end <= item.row);
+    item.lane = free < 0 ? ends.length : free;
+    ends[item.lane] = item.row + item.span;
+    group.push(item);
+  }
+  close();
+  return day;
 }
 
 /** 0..1 share of the lesson that is over at `now`; null when it is not running. */

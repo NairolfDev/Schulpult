@@ -1,4 +1,5 @@
 import { InjectionToken } from "@angular/core";
+import type { CacheStore } from "./school-cache";
 
 export interface UntisLogin {
   server: string;
@@ -22,6 +23,8 @@ export interface SchoolItem {
   isRead?: boolean;
   /** Eduvidual courses: completion progress 0 to 100, when tracked. */
   progress?: number;
+  /** Messages: who sent it. */
+  sender?: string;
 }
 
 /** Teacher, room or class of a lesson; `orgName` is the planned entry that was replaced. */
@@ -61,7 +64,27 @@ export interface SchoolSummary {
   lessons: Lesson[];
   exams: SchoolItem[];
   homeworks: SchoolItem[];
+  /** The school does not allow these parts. */
   unavailable?: ("exams" | "homeworks")[];
+  /** These parts could not be loaded this time (network, server); never "empty". */
+  failed?: ("exams" | "homeworks")[];
+  /** Set by the cache: load time of parts kept from an earlier answer. */
+  savedAt?: { exams?: number; homeworks?: number };
+}
+
+/** Full text of one message; opening it marks it as read at the school. */
+export interface MessageDetail {
+  text: string;
+  sender: string;
+  attachments: string[];
+}
+
+/** Saved login without its password (desktop). */
+export interface SavedLogin {
+  id: string;
+  server: string;
+  school: string;
+  username: string;
 }
 
 /** Raw WebUntis answers for the planner; a part is `null` when the school does not allow it. */
@@ -183,6 +206,10 @@ export interface SchoolGateway {
   searchSchools?(query: string): Promise<SchoolHit[]>;
   connect(login: UntisLogin, remember?: boolean): Promise<void>;
   connectSaved?(): Promise<boolean>;
+  /** Desktop: who signs in automatically; known before the school server answers. */
+  savedLogin?(): Promise<SavedLogin | null>;
+  /** Where saved school data lives; the browser uses IndexedDB when missing. */
+  readonly cacheStore?: CacheStore;
   profileId(): Promise<string | null>;
   /** `keepSaved` (desktop): keeps the saved logins of the profiles for a later switch. */
   disconnect(keepSaved?: boolean): Promise<void>;
@@ -201,6 +228,7 @@ export interface SchoolGateway {
   absenceContext(): Promise<AbsenceContext>;
   reportAbsence(report: AbsenceReport): Promise<void>;
   messages(): Promise<SchoolItem[]>;
+  messageDetail?(id: number): Promise<MessageDetail>;
   /** "News of the day" of the school for a `yyyymmdd` day: title is the subject, description the text (may hold HTML). */
   news?(date: number): Promise<SchoolItem[]>;
   /** Topic, homework and attachments of a lesson; null when the school does not offer them. */
@@ -218,6 +246,8 @@ export interface SchoolGateway {
   /** Browser: the token was rejected; drop it from memory (nothing else is removed). */
   eduSessionEnded?(): Promise<void>;
   courseContents(id: number): Promise<CourseSection[]>;
+  /** Sections and files of a course from one single request. */
+  eduCourse?(id: number): Promise<{ sections: CourseSection[]; files: EduMaterial[] }>;
   eduDetail(kind: EduDetail, id: number): Promise<unknown>;
   eduCourseFiles?(courseId: number): Promise<EduMaterial[]>;
   /** Raw file content, at most 25 MiB. */

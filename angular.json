@@ -16,7 +16,11 @@
             "tsConfig": "apps/web/tsconfig.app.json",
             "outputPath": "apps/web/dist",
             "styles": ["libs/ui/src/global.css"],
-            "assets": [{ "glob": "app_icon.png", "input": "assets/brand", "output": "." }]
+            "assets": [
+              { "glob": "app_icon.png", "input": "assets/brand", "output": "." },
+              { "glob": "Icon-*.png", "input": "web/icons", "output": "icons" },
+              { "glob": "**/*", "input": "apps/web/src/pwa", "output": "." }
+            ]
           },
           "configurations": {
             "development": { "optimization": false, "sourceMap": true },

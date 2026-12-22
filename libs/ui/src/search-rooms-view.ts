@@ -1,6 +1,7 @@
 import { CommonModule } from "@angular/common";
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
+import type { DayPlan, Live, LiveData, SchoolResources } from "./cached-gateway";
 import type { Lesson, MasterData, MasterEntity, SchoolGateway, TimegridSlot } from "./gateway";
 import { grouped, search, type SearchHit, type SearchKind, type SearchSources } from "./search";
 import { isoWeek, layoutWeek, subjectColors } from "./shell-model";
@@ -25,7 +26,14 @@ const labels = {
     period: "Stunde",
     noRooms: "Keine Räume gefunden.",
     noEntries: "Keine Einträge gefunden.",
-    derivedHint: "Räume und Belegung aus den geladenen Stundenplänen.",
+    derivedHint: "Nur aus deinem eigenen Stundenplan. Ob ein Raum wirklich frei ist, lässt sich so nicht sagen.",
+    missingPlans: (n: number) => (n === 1 ? "Ein Stundenplan fehlt" : `${n} Stundenpläne fehlen`) + ", die Angaben können unvollständig sein.",
+    unknown: "Unbekannt",
+    failed: "Konnte nicht geladen werden.",
+    forbidden: "Von der Schule nicht freigegeben.",
+    offline: "Noch nichts gespeichert. Zum Laden bitte anmelden.",
+    stale: "Nicht aktualisiert",
+    asOf: "Stand",
     weekHint: (kw: number, range: string) => `KW ${kw} · ${range}`,
     backToRooms: "Zurück zu Räumen",
     backToList: "Zurück zur Liste",
@@ -73,7 +81,14 @@ const labels = {
     period: "Period",
     noRooms: "No rooms found.",
     noEntries: "No entries found.",
-    derivedHint: "Rooms and occupancy derived from loaded timetables.",
+    derivedHint: "Only from your own timetable. It cannot tell whether a room is really free.",
+    missingPlans: (n: number) => (n === 1 ? "One timetable is missing" : `${n} timetables are missing`) + ", so this may be incomplete.",
+    unknown: "Unknown",
+    failed: "Could not be loaded.",
+    forbidden: "Not made available by the school.",
+    offline: "Nothing saved yet. Please sign in to load it.",
+    stale: "Not refreshed",
+    asOf: "Updated",
     weekHint: (kw: number, range: string) => `Week ${kw} · ${range}`,
     backToRooms: "Back to rooms",
     backToList: "Back to list",
@@ -137,7 +152,8 @@ function fmtTime(hhmm: number): string {
 
 interface RoomRow {
   entity: MasterEntity;
-  free: boolean;
+  /** null: unbekannt, weil die Pläne der anderen Klassen fehlen. */
+  free: boolean | null;
   lesson?: Lesson;
 }
 
@@ -170,9 +186,9 @@ interface RoomRow {
 
       <!-- ENTITY WEEK PLAN -->
       <ng-container *ngIf="selectedEntity; else tabsContent">
-        <div *ngIf="planLoading" class="card empty-card"><p>{{ text.loading }}</p></div>
-        <div *ngIf="!planLoading && !planGrid.slots.length" class="card empty-card"><p>{{ text.emptyPlan }}</p></div>
-        <div *ngIf="!planLoading && planGrid.slots.length" class="card plan-card">
+        <ng-container *ngTemplateOutlet="loadNote; context: { $implicit: planLive }"></ng-container>
+        <div *ngIf="(!planLive || planLive.value) && !planGrid.slots.length" class="card empty-card"><p>{{ text.emptyPlan }}</p></div>
+        <div *ngIf="planGrid.slots.length" class="card plan-card" [style.--days]="planDays.length">
           <div class="week-head">
             <span></span>
             <div *ngFor="let day of planDays" class="wh" [class.today]="isToday(day)">
@@ -194,6 +210,8 @@ interface RoomRow {
                 [style]="tintStyle(item.lesson)"
                 [style.grid-row]="item.row + ' / span ' + item.span"
                 [style.grid-column]="d + 2"
+                [style.width]="item.lanes ? 'calc(' + 100 / item.lanes + '% - 2px)' : null"
+                [style.margin-left.%]="item.lanes ? (item.lane! * 100) / item.lanes : null"
                 (click)="lessonSelected.emit(item.lesson)"
               >
                 <b class="t-sub">{{ item.lesson.subjects[0]?.name || '—' }}</b>
@@ -267,7 +285,7 @@ interface RoomRow {
             <div class="filter-row">
               <label class="date-label">
                 <span>{{ text.date }}</span>
-                <input type="date" [(ngModel)]="roomDateIso" />
+                <input type="date" [(ngModel)]="roomDateIso" (ngModelChange)="loadDay()" />
               </label>
               <label class="room-search">
                 <span>{{ text.rooms }}</span>
@@ -291,32 +309,33 @@ interface RoomRow {
               </button>
             </div>
             <div class="rooms-summary">
-              <span>{{ text.freeCount(freeRoomCount, allRoomRows.length) }}</span>
-              <small *ngIf="!hasMasterRooms">{{ text.derivedHint }}</small>
+              <span *ngIf="dayLive?.value">{{ text.freeCount(freeRoomCount, allRoomRows.length) }}</span>
+              <small *ngIf="dayLive?.value?.missing as missing">{{ text.missingPlans(missing) }}</small>
+              <small *ngIf="!dayLive || dayLive.failure && !dayLive.value">{{ text.derivedHint }}</small>
             </div>
           </section>
 
-          <p *ngIf="masterLoading" class="card empty-card">{{ text.loading }}</p>
-          <p *ngIf="!masterLoading && !filteredRoomRows.length" class="card empty-card">{{ text.noRooms }}</p>
+          <ng-container *ngTemplateOutlet="loadNote; context: { $implicit: masterLive?.value ? dayLive : masterLive }"></ng-container>
+          <p *ngIf="(!masterLive || masterLive.value) && !filteredRoomRows.length" class="card empty-card">{{ text.noRooms }}</p>
 
-          <div *ngIf="!masterLoading && filteredRoomRows.length" class="room-grid">
+          <div *ngIf="filteredRoomRows.length" class="room-grid">
             <button
               *ngFor="let row of filteredRoomRows"
               type="button"
               class="card room-card"
-              [class.free]="row.free"
-              [class.occupied]="!row.free"
+              [class.free]="row.free === true"
+              [class.occupied]="row.free === false"
               (click)="openEntity(row.entity)"
             >
               <div class="room-head">
-                <div class="room-icon" [class.free]="row.free">
+                <div class="room-icon" [class.free]="row.free === true">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14M3 20h18M6 20V6a2 2 0 0 1 2-2h5v16"/><circle cx="11" cy="12" r="0.8" fill="currentColor"/></svg>
                 </div>
                 <div class="room-title">
                   <strong>{{ row.entity.name }}</strong>
                   <small *ngIf="row.entity.longName">{{ row.entity.longName }}</small>
                 </div>
-                <span class="status-pill" [class.free]="row.free">{{ row.free ? text.free : text.occupied }}</span>
+                <span class="status-pill" [class.free]="row.free === true">{{ row.free === null ? text.unknown : row.free ? text.free : text.occupied }}</span>
               </div>
               <div *ngIf="row.lesson as l" class="room-lesson">
                 <span>{{ l.subjects[0]?.longName || l.subjects[0]?.name || '—' }}</span>
@@ -338,7 +357,8 @@ interface RoomRow {
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
             <input type="search" [(ngModel)]="planQuery" [placeholder]="text.filterPlans" />
           </div>
-          <p *ngIf="!planEntities.length" class="card empty-card" style="margin-top: 14px">{{ text.noEntries }}</p>
+          <ng-container *ngTemplateOutlet="loadNote; context: { $implicit: masterLive }"></ng-container>
+          <p *ngIf="(!masterLive || masterLive.value) && !planEntities.length" class="card empty-card" style="margin-top: 14px">{{ text.noEntries }}</p>
           <section *ngIf="planEntities.length" class="card group-card" style="margin-top: 14px">
             <button *ngFor="let e of planEntities" type="button" class="hit-row" (click)="openEntity(e)">
               <div class="hit-text">
@@ -348,6 +368,20 @@ interface RoomRow {
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
             </button>
           </section>
+        </ng-container>
+      </ng-template>
+      <ng-template #loadNote let-shown>
+        <ng-container *ngIf="shown">
+          <p *ngIf="shown.state === 'firstLoad'" class="muted-hint" role="status">{{ text.loading }}</p>
+          <p *ngIf="shown.state === 'forbidden'" class="muted-hint" role="status">{{ text.forbidden }}</p>
+          <p *ngIf="shown.state === 'failed'" class="muted-hint" role="alert">
+            {{ shown.failure === 'auth' ? text.offline : text.failed }}
+            <button *ngIf="shown.failure !== 'auth'" type="button" class="chip" (click)="shown.retry()">{{ retryLabel }}</button>
+          </p>
+          <p *ngIf="shown.value" class="muted-hint">
+            <ng-container *ngIf="shown.failure">{{ text.stale }} · </ng-container>{{ text.asOf }} {{ shown.at | date: "dd.MM. HH:mm" }}
+            <button *ngIf="shown.failure" type="button" class="chip" (click)="shown.retry()">{{ retryLabel }}</button>
+          </p>
         </ng-container>
       </ng-template>
     </div>
@@ -422,7 +456,7 @@ interface RoomRow {
     .room-lesson small { color: var(--muted); }
 
     .plan-card { padding: 16px; overflow-x: auto; }
-    .week-head, .week-body { display: grid; grid-template-columns: 50px repeat(5, minmax(0, 1fr)); column-gap: 6px; min-width: 440px; }
+    .week-head, .week-body { display: grid; grid-template-columns: 50px repeat(var(--days, 5), minmax(0, 1fr)); column-gap: 6px; min-width: 440px; }
     .week-head { padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
     .wh { display: flex; flex-direction: column; align-items: center; gap: 3px; }
     .wh small { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--tertiary); }
@@ -443,6 +477,10 @@ export class SearchRoomsView implements OnChanges, OnInit {
   @Input({ required: true }) sources!: SearchSources;
   @Input({ required: true }) lessons: Lesson[] = [];
   @Input() gateway?: SchoolGateway;
+  /** Gespeichertes zuerst; jeder Plan und jeder Tag hat seinen eigenen Datensatz. */
+  @Input({ required: true }) data!: LiveData;
+  @Input({ required: true }) resources!: SchoolResources;
+  @Input() retryLabel = "";
   @Input() dark = false;
   @Input() nowDate = new Date();
   @Output() readonly hitSelected = new EventEmitter<SearchHit>();
@@ -458,14 +496,8 @@ export class SearchRoomsView implements OnChanges, OnInit {
   planQuery = "";
 
   private readonly cdr = inject(ChangeDetectorRef);
-  master?: MasterData;
-  masterLoading = false;
-  private masterRequested = false;
-
   selectedEntity?: MasterEntity;
   planMonday = mondayOf(new Date());
-  planLessons: Lesson[] = [];
-  planLoading = false;
 
   ngOnInit(): void {
     if (this.tab === "rooms" || this.tab === "plans") void this.loadMaster();
@@ -478,8 +510,27 @@ export class SearchRoomsView implements OnChanges, OnInit {
   get text() {
     return labels[this.language];
   }
-  get hasMasterRooms(): boolean {
-    return (this.master?.rooms.length ?? 0) > 0;
+  get masterLive(): Live<MasterData> | undefined {
+    return this.gateway?.masterData && this.data.live("master");
+  }
+  get master(): MasterData | undefined {
+    return this.masterLive?.value;
+  }
+  /** Alle Stunden der Schule am gewählten Tag. */
+  get dayLive(): Live<DayPlan> | undefined {
+    return this.gateway?.masterData && this.gateway.timetableFor && this.data.live(`day:${this.targetDateStamp}`);
+  }
+  /** Plan der gewählten Lehrkraft, Klasse oder des Raums; undefined heißt: nur aus dem eigenen Plan. */
+  get planLive(): Live<Lesson[]> | undefined {
+    const e = this.selectedEntity;
+    return e && e.id > 0 && this.gateway?.timetableFor
+      ? this.data.live(this.resources.plan(e.type, e.id, stampOf(this.planMonday)).key)
+      : undefined;
+  }
+  get planLessons(): Lesson[] {
+    const e = this.selectedEntity;
+    if (!e) return [];
+    return this.planLive ? (this.planLive.value ?? []) : this.filterLocalLessons(e, stampOf(this.planMonday), stampOf(addDays(this.planMonday, 6)));
   }
   get slots(): TimegridSlot[] {
     if (this.master?.timegrid.length) return this.master.timegrid;
@@ -501,17 +552,15 @@ export class SearchRoomsView implements OnChanges, OnInit {
   }
 
   private async loadMaster(): Promise<void> {
-    if (this.masterRequested || !this.gateway?.masterData) return;
-    this.masterRequested = true;
-    this.masterLoading = true;
-    try {
-      this.master = await this.gateway.masterData();
-    } catch {
-      // Fallback smoothly to timetable-derived entities.
-    } finally {
-      this.masterLoading = false;
-      this.cdr.markForCheck();
-    }
+    if (!this.gateway?.masterData) return;
+    await this.data.show(this.resources.master());
+    this.cdr.markForCheck();
+    if (this.tab === "rooms") await this.loadDay();
+  }
+  async loadDay(): Promise<void> {
+    if (!this.master || !this.dayLive) return;
+    await this.data.show(this.resources.day(this.master, this.targetDateStamp));
+    this.cdr.markForCheck();
   }
 
   get searchHits(): SearchHit[] {
@@ -523,13 +572,13 @@ export class SearchRoomsView implements OnChanges, OnInit {
 
   private derivedEntities(type: 1 | 2 | 3 | 4): MasterEntity[] {
     const seen = new Map<string, MasterEntity>();
-    let seq = 1;
+    let seq = 0; // Negativ: keine Kennung der Schule, also auch keine Anfrage damit.
     for (const l of this.lessons) {
       const list = type === 4 ? l.rooms : type === 2 ? l.teachers : type === 1 ? (l.classes ?? []) : l.subjects;
       for (const item of list) {
         const key = item.name.trim();
         if (!key || seen.has(key)) continue;
-        seen.set(key, { id: seq++, name: key, longName: item.longName && item.longName !== key ? item.longName : undefined, type });
+        seen.set(key, { id: --seq, name: key, longName: item.longName && item.longName !== key ? item.longName : undefined, type });
       }
     }
     return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, this.language));
@@ -550,16 +599,17 @@ export class SearchRoomsView implements OnChanges, OnInit {
   get allRoomRows(): RoomRow[] {
     const date = this.targetDateStamp;
     const at = this.targetClock;
-    const activeLessons = this.lessons.filter(
+    const plan = this.dayLive?.value;
+    const activeLessons = (plan?.lessons ?? this.lessons).filter(
       (l) => l.code !== "cancelled" && l.date === date && l.startTime <= at && at < l.endTime,
     );
     return this.roomsList().map((entity) => {
       const lesson = activeLessons.find((l) => l.rooms.some((r) => r.name === entity.name));
-      return { entity, free: !lesson, lesson };
+      return { entity, free: lesson ? false : plan ? true : null, lesson };
     });
   }
   get freeRoomCount(): number {
-    return this.allRoomRows.filter((r) => r.free).length;
+    return this.allRoomRows.filter((r) => r.free === true).length;
   }
   get filteredRoomRows(): RoomRow[] {
     const q = this.roomQuery.trim().toLowerCase();
@@ -589,7 +639,6 @@ export class SearchRoomsView implements OnChanges, OnInit {
   }
   closePlan(): void {
     this.selectedEntity = undefined;
-    this.planLessons = [];
   }
   async shiftWeek(offset: number): Promise<void> {
     this.planMonday = addDays(this.planMonday, offset * 7);
@@ -601,22 +650,8 @@ export class SearchRoomsView implements OnChanges, OnInit {
   }
   private async loadPlan(): Promise<void> {
     const e = this.selectedEntity;
-    if (!e) return;
-    const start = stampOf(this.planMonday);
-    const end = stampOf(addDays(this.planMonday, 6));
-    this.planLoading = true;
-    try {
-      if (this.gateway?.timetableFor && e.id > 0) {
-        this.planLessons = await this.gateway.timetableFor(e.type, e.id, start, end);
-      } else {
-        this.planLessons = this.filterLocalLessons(e, start, end);
-      }
-    } catch {
-      this.planLessons = this.filterLocalLessons(e, start, end);
-    } finally {
-      this.planLoading = false;
-      this.cdr.markForCheck();
-    }
+    if (e && this.planLive) await this.data.show(this.resources.plan(e.type, e.id, stampOf(this.planMonday)));
+    this.cdr.markForCheck();
   }
   private filterLocalLessons(e: MasterEntity, start: number, end: number): Lesson[] {
     return this.lessons.filter((l) => {
@@ -628,7 +663,9 @@ export class SearchRoomsView implements OnChanges, OnInit {
     });
   }
   get planDays(): Date[] {
-    return Array.from({ length: 5 }, (_, i) => addDays(this.planMonday, i));
+    const saturday = stampOf(addDays(this.planMonday, 5));
+    const last = Math.max(0, ...this.planLessons.map((lesson) => lesson.date));
+    return Array.from({ length: last > saturday ? 7 : last === saturday ? 6 : 5 }, (_, i) => addDays(this.planMonday, i));
   }
   get planGrid() {
     return layoutWeek(

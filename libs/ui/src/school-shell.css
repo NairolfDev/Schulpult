@@ -498,7 +498,7 @@ button.home-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var
 .seg button.on { background: var(--accent-soft); color: var(--accent); }
 .plan-layout { display: grid; gap: 16px; align-items: start; }
 .plan-main { min-width: 0; padding-bottom: 56px; }
-.plan-main.busy { opacity: 0.6; transition: opacity 0.2s; }
+.load-note { margin: 0 0 12px; }
 .week { --time-w: 48px; }
 .week-head, .week-body { display: grid; grid-template-columns: var(--time-w) repeat(var(--days, 5), minmax(0, 1fr)); column-gap: 6px; }
 .week-head { padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }

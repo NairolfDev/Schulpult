@@ -4,13 +4,14 @@ mod doc_settings;
 mod documents;
 mod eduvidual_vault;
 use schulpult_core::{
+    cache::SnapshotStore,
     eduvidual::{course_progress, post_attachment, strip_post_urls, EduvidualClient, ErrorKind as EduErrorKind},
     sync::profile_document_id,
-    webuntis::{self, WebUntisClient},
+    webuntis::{self, HttpTransport, Transport, WebUntisClient},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use std::sync::Arc;
+use serde_json::{json, Map, Value};
+use std::{collections::HashMap, future::Future, ops::Deref, pin::Pin, sync::Arc};
 use tauri::{
     menu::{AboutMetadataBuilder, Menu, MenuBuilder, MenuItem, MenuItemBuilder, SubmenuBuilder},
     tray::TrayIconBuilder,
@@ -19,14 +20,69 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OnceCell, Semaphore};
+
+/// Höchstens vier Anfragen gleichzeitig, WebUntis und Eduvidual zusammen.
+static REQUESTS: Semaphore = Semaphore::const_new(4);
+
+#[derive(Clone, Default)]
+struct LimitedTransport(HttpTransport);
+impl Transport for LimitedTransport {
+    fn send<'a>(
+        &'a self,
+        request: webuntis::Request,
+    ) -> Pin<Box<dyn Future<Output = Result<webuntis::Response, webuntis::Error>> + Send + 'a>> {
+        Box::pin(async move {
+            let _slot = REQUESTS.acquire().await;
+            self.0.send(request).await
+        })
+    }
+}
+type Untis = WebUntisClient<LimitedTransport>;
+
+/// Eduvidual-Verbindung samt dem, was sich während der Verbindung nicht ändert.
+struct EduSession {
+    client: EduvidualClient,
+    user: OnceCell<i64>,
+    /// Rohe Kursinhalte nur im Arbeitsspeicher: Dateiadressen verlassen das Backend nie.
+    contents: Mutex<HashMap<i64, Arc<Value>>>,
+}
+impl Deref for EduSession {
+    type Target = EduvidualClient;
+    fn deref(&self) -> &EduvidualClient {
+        &self.client
+    }
+}
+impl EduSession {
+    fn new() -> Result<Self, String> {
+        Ok(Self {
+            client: EduvidualClient::new("https://www.eduvidual.at").map_err(edu_error)?,
+            user: OnceCell::new(),
+            contents: Mutex::default(),
+        })
+    }
+    async fn user(&self) -> Result<i64, String> {
+        self.user
+            .get_or_try_init(|| async {
+                let info = self.site_info().await.map_err(edu_error)?;
+                moodle_id(&info["userid"]).ok_or_else(|| "edu_failure".to_owned())
+            })
+            .await
+            .copied()
+    }
+    async fn load_contents(&self, course: i64) -> Result<Arc<Value>, String> {
+        let data = Arc::new(self.course_contents(course).await.map_err(edu_error)?);
+        self.contents.lock().await.insert(course, data.clone());
+        Ok(data)
+    }
+}
 
 #[derive(Default)]
 struct SchoolState {
     authentication: Mutex<()>,
-    untis: Mutex<Option<WebUntisClient>>,
+    untis: Mutex<Option<Untis>>,
     profile_id: Mutex<Option<String>>,
-    eduvidual: Mutex<Option<Arc<EduvidualClient>>>,
+    eduvidual: Mutex<Option<Arc<EduSession>>>,
     documents: Mutex<()>,
     edu_writes: Mutex<()>,
 }
@@ -39,6 +95,24 @@ struct UntisLogin {
 }
 fn safe_error<T>(_: T) -> String {
     "Die Verbindung konnte nicht hergestellt oder aktualisiert werden.".into()
+}
+/// Fehlerkennung für die Oberfläche: abgelaufene Sitzung, fehlende Freigabe oder Netz.
+fn school_error(error: webuntis::Error) -> String {
+    match error {
+        webuntis::Error::Authentication => "auth",
+        webuntis::Error::Permission | webuntis::Error::NotAvailable => "permission",
+        webuntis::Error::Network => "network",
+        _ => "response",
+    }
+    .into()
+}
+/// Eigene Kopie der Sitzung: Die Sperre gilt nur fürs Kopieren, Anfragen laufen gleichzeitig.
+async fn untis(state: &SchoolState) -> Result<Untis, String> {
+    let client = state.untis.lock().await.clone();
+    Ok(client.ok_or("auth")?.latest().await)
+}
+async fn eduvidual(state: &SchoolState) -> Result<Arc<EduSession>, String> {
+    state.eduvidual.lock().await.clone().ok_or_else(|| "edu_auth".into())
 }
 fn records<'a>(value: &'a Value, keys: &[&str]) -> Result<&'a Vec<Value>, String> {
     let value = value.get("data").filter(|v| !v.is_null()).unwrap_or(value);
@@ -84,23 +158,24 @@ async fn establish(login: &UntisLogin, state: &SchoolState) -> Result<(), String
     {
         return Err("Für die Anmeldung ist eine HTTPS-Verbindung erforderlich.".into());
     }
-    let mut client = WebUntisClient::new(&login.server, &login.school).map_err(safe_error)?;
+    let mut client =
+        WebUntisClient::with_transport(&login.server, &login.school, LimitedTransport::default())
+            .map_err(school_error)?;
     client
         .login_password(&login.username, &login.password)
         .await
-        .map_err(safe_error)?;
+        .map_err(school_error)?;
     let _edu_operation = state.edu_writes.lock().await;
     *state.eduvidual.lock().await = None;
-    let mut current = state.untis.lock().await;
-    if let Some(mut previous) = current.take() {
-        previous.logout().await;
-    }
-    *current = Some(client);
+    let previous = state.untis.lock().await.replace(client);
     *state.profile_id.lock().await = Some(profile_document_id(
         &login.server,
         &login.school,
         &login.username,
     ));
+    if let Some(mut previous) = previous {
+        previous.logout().await;
+    }
     Ok(())
 }
 #[tauri::command]
@@ -131,7 +206,8 @@ async fn connect(
         .map_err(safe_error)
         .and_then(|result| result)
     {
-        if let Some(mut client) = state.untis.lock().await.take() {
+        let client = state.untis.lock().await.take();
+        if let Some(mut client) = client {
             client.logout().await;
         }
         *state.profile_id.lock().await = None;
@@ -154,6 +230,63 @@ async fn connect_saved(
     };
     establish(&login, &state).await?;
     Ok(true)
+}
+/// Gespeicherte Anmeldung ohne Passwort: Die Oberfläche öffnet damit den lokalen Stand vor der Verbindung.
+#[tauri::command]
+async fn saved_login(app: tauri::AppHandle) -> Result<Option<Value>, String> {
+    let vault = credential_vault::Vault::new(&app)?;
+    let login = tauri::async_runtime::spawn_blocking(move || vault.load())
+        .await
+        .map_err(safe_error)??;
+    Ok(login.map(|login| public_login(&login)))
+}
+fn public_login(login: &UntisLogin) -> Value {
+    json!({
+        "id": profile_document_id(&login.server, &login.school, &login.username),
+        "server": login.server,
+        "school": login.school,
+        "username": login.username,
+    })
+}
+/// Zugriff auf den lokalen Zwischenspeicher, ohne die Oberfläche aufzuhalten.
+async fn with_cache<R: Send + 'static>(
+    app: &tauri::AppHandle,
+    work: impl FnOnce(SnapshotStore) -> std::io::Result<R> + Send + 'static,
+) -> Result<R, String> {
+    let store = SnapshotStore::new(app.path().app_data_dir().map_err(safe_error)?.join("cache"));
+    tauri::async_runtime::spawn_blocking(move || work(store))
+        .await
+        .map_err(safe_error)?
+        .map_err(safe_error)
+}
+#[tauri::command]
+async fn cache_get(
+    scope: String,
+    key: String,
+    app: tauri::AppHandle,
+) -> Result<Option<Map<String, Value>>, String> {
+    with_cache(&app, move |store| store.load(&scope, &key)).await
+}
+#[tauri::command]
+async fn cache_set(
+    scope: String,
+    key: String,
+    entry: Map<String, Value>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    with_cache(&app, move |store| store.save(&scope, &key, &entry)).await
+}
+#[tauri::command]
+async fn cache_delete(scope: String, key: String, app: tauri::AppHandle) -> Result<(), String> {
+    with_cache(&app, move |store| store.remove(&scope, &key)).await
+}
+#[tauri::command]
+async fn cache_clear(scope: String, app: tauri::AppHandle) -> Result<(), String> {
+    with_cache(&app, move |store| store.clear_scope(&scope)).await
+}
+#[tauri::command]
+async fn cache_size(app: tauri::AppHandle) -> Result<u64, String> {
+    with_cache(&app, |store| store.size()).await
 }
 /// Signs in with the login saved for this profile; `false` when none is saved.
 #[tauri::command]
@@ -243,7 +376,25 @@ fn optional_school_data(
             unavailable.push(name);
             Ok(json!([]))
         }
-        Err(error) => Err(safe_error(error)),
+        Err(error) => Err(school_error(error)),
+    }
+}
+/// Ein Fehler bei Prüfungen oder Hausübungen lässt den Stundenplan nicht scheitern; nur eine
+/// abgelaufene Sitzung betrifft alles.
+fn week_part(
+    result: Result<Value, webuntis::Error>,
+    name: &'static str,
+    unavailable: &mut Vec<&'static str>,
+    failed: &mut Vec<&'static str>,
+) -> Result<Value, String> {
+    match result {
+        Err(
+            webuntis::Error::Network | webuntis::Error::InvalidResponse | webuntis::Error::Api(_),
+        ) => {
+            failed.push(name);
+            Ok(json!([]))
+        }
+        result => optional_school_data(result, name, unavailable),
     }
 }
 #[tauri::command]
@@ -251,25 +402,23 @@ async fn week(start: i64, end: i64, state: tauri::State<'_, SchoolState>) -> Res
     if start > end {
         return Err("Ungültiger Zeitraum.".into());
     }
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
-    let session = client.session.clone().ok_or("Bitte zuerst anmelden.")?;
+    let mut client = untis(&state).await?;
+    let session = client.session.clone().ok_or("auth")?;
     let person_type = if session.person_type == 0 {
         5
     } else {
         session.person_type
     };
-    let timetable = client
-        .timetable(session.person_id, person_type, start, end)
-        .await
-        .map_err(safe_error)?;
-    let mut unavailable = Vec::new();
-    let exams = optional_school_data(client.exams(start, end).await, "exams", &mut unavailable)?;
-    let homework = optional_school_data(
-        client.homework(start, end).await,
-        "homeworks",
-        &mut unavailable,
-    )?;
+    let (mut second, mut third) = (client.clone(), client.clone());
+    let (timetable, exams, homework) = tokio::join!(
+        client.timetable(session.person_id, person_type, start, end),
+        second.exams(start, end),
+        third.homework(start, end),
+    );
+    let timetable = timetable.map_err(school_error)?;
+    let (mut unavailable, mut failed) = (Vec::new(), Vec::new());
+    let exams = week_part(exams, "exams", &mut unavailable, &mut failed)?;
+    let homework = week_part(homework, "homeworks", &mut unavailable, &mut failed)?;
     let exams: Vec<Value> = webuntis::normalize_exams(&exams)
         .iter()
         .map(|x| school_item(x, &["subject", "name"], &["date"], &["text"]))
@@ -279,7 +428,7 @@ async fn week(start: i64, end: i64, state: tauri::State<'_, SchoolState>) -> Res
         .map(|x| school_item(x, &["subject"], &["dueDate", "date"], &["text"]))
         .collect();
     Ok(
-        json!({"lessons": webuntis::normalize_timetable(&timetable), "exams": exams, "homeworks": homeworks, "unavailable": unavailable}),
+        json!({"lessons": webuntis::normalize_timetable(&timetable), "exams": exams, "homeworks": homeworks, "unavailable": unavailable, "failed": failed}),
     )
 }
 fn normalize_master_entities(value: &Value, entity_type: i64) -> Vec<Value> {
@@ -364,18 +513,21 @@ fn master_part(result: Result<Value, webuntis::Error>) -> Result<Value, String> 
             | webuntis::Error::InvalidResponse
             | webuntis::Error::Api(_),
         ) => Ok(json!([])),
-        Err(error) => Err(safe_error(error)),
+        Err(error) => Err(school_error(error)),
     }
 }
 #[tauri::command]
 async fn master_data(state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
-    let rooms = master_part(client.rooms().await)?;
-    let teachers = master_part(client.teachers().await)?;
-    let classes = master_part(client.classes().await)?;
-    let subjects = master_part(client.subjects().await)?;
-    let timegrid = master_part(client.timegrid().await)?;
+    let mut client = untis(&state).await?;
+    let (mut b, mut c, mut d, mut e) =
+        (client.clone(), client.clone(), client.clone(), client.clone());
+    let (rooms, teachers, classes, subjects, timegrid) =
+        tokio::join!(client.rooms(), b.teachers(), c.classes(), d.subjects(), e.timegrid());
+    let rooms = master_part(rooms)?;
+    let teachers = master_part(teachers)?;
+    let classes = master_part(classes)?;
+    let subjects = master_part(subjects)?;
+    let timegrid = master_part(timegrid)?;
     Ok(json!({
         "rooms": normalize_master_entities(&rooms, 4),
         "teachers": normalize_master_entities(&teachers, 2),
@@ -395,12 +547,11 @@ async fn timetable_for(
     if !(1..=4).contains(&element_type) || element_id <= 0 || start > end {
         return Err("Ungültige Anfrage.".into());
     }
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
+    let mut client = untis(&state).await?;
     let data = client
         .timetable(element_id, element_type, start, end)
         .await
-        .map_err(safe_error)?;
+        .map_err(school_error)?;
     Ok(json!(webuntis::normalize_timetable(&data)))
 }
 /// A planner part the school does not allow stays `null`; login and network errors still fail.
@@ -413,7 +564,7 @@ fn planner_part(result: Result<Value, webuntis::Error>) -> Result<Value, String>
             | webuntis::Error::InvalidResponse
             | webuntis::Error::Api(_),
         ) => Ok(Value::Null),
-        Err(error) => Err(safe_error(error)),
+        Err(error) => Err(school_error(error)),
     }
 }
 #[tauri::command]
@@ -425,21 +576,25 @@ async fn planner_data(
     if start > end {
         return Err("Ungültiger Zeitraum.".into());
     }
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
-    let exams = planner_part(client.exams(start, end).await)?;
-    let grades = planner_part(client.grades(start, end).await)?;
-    let classbook = planner_part(client.class_register_events(start, end).await)?;
+    let mut client = untis(&state).await?;
+    let (mut second, mut third) = (client.clone(), client.clone());
+    let (exams, grades, classbook) = tokio::join!(
+        client.exams(start, end),
+        second.grades(start, end),
+        third.class_register_events(start, end),
+    );
+    let exams = planner_part(exams)?;
+    let grades = planner_part(grades)?;
+    let classbook = planner_part(classbook)?;
     Ok(json!({"exams": exams, "grades": grades, "classbook": classbook}))
 }
 #[tauri::command]
 async fn absence_context(state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
-    let school_year = client.schoolyear().await.ok();
-    let timegrid = client.timegrid().await.ok();
-    let holidays = client.holidays().await.ok();
-    Ok(json!({"schoolYear": school_year, "timegrid": timegrid, "holidays": holidays}))
+    let mut client = untis(&state).await?;
+    let (mut second, mut third) = (client.clone(), client.clone());
+    let (school_year, timegrid, holidays) =
+        tokio::join!(client.schoolyear(), second.timegrid(), third.holidays());
+    Ok(json!({"schoolYear": school_year.ok(), "timegrid": timegrid.ok(), "holidays": holidays.ok()}))
 }
 #[tauri::command]
 async fn absences(
@@ -450,9 +605,8 @@ async fn absences(
     if start > end {
         return Err("Ungültiger Zeitraum.".into());
     }
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
-    let data = client.absences(start, end).await.map_err(safe_error)?;
+    let mut client = untis(&state).await?;
+    let data = client.absences(start, end).await.map_err(school_error)?;
     Ok(records(&data, &["absences", "items", "rows"])?
         .iter()
         .map(|x| {
@@ -545,8 +699,7 @@ async fn report_absence(
     if !valid_absence_report(&report) {
         return Err("input".into());
     }
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("auth")?;
+    let mut client = untis(&state).await?;
     if client.session.as_ref().map_or(true, |s| s.person_id <= 0) {
         return Err("auth".into());
     }
@@ -579,22 +732,76 @@ async fn search_schools(query: String) -> Result<Value, String> {
 }
 #[tauri::command]
 async fn messages(state: tauri::State<'_, SchoolState>) -> Result<Vec<Value>, String> {
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
-    let data = client.messages().await.map_err(safe_error)?;
-    Ok(
-        records(&data, &["incomingMessages", "messages", "items", "rows"])?
-            .iter()
-            .map(|x| {
-                school_item(
-                    x,
-                    &["subject", "title"],
-                    &["sentDateTime", "date", "sentDate"],
-                    &["content", "body", "contentPreview", "text"],
-                )
-            })
-            .collect(),
-    )
+    let mut client = untis(&state).await?;
+    let data = client.messages().await.map_err(school_error)?;
+    message_items(&data)
+}
+fn message_sender(value: &Value) -> &str {
+    value["sender"]
+        .as_str()
+        .or_else(|| value["sender"]["displayName"].as_str())
+        .or_else(|| value["sender"]["name"].as_str())
+        .unwrap_or("")
+        .trim()
+}
+/// Posteingang samt der Nachrichten, die eine Lesebestätigung verlangen; diese stehen in einem eigenen Feld.
+fn message_items(data: &Value) -> Result<Vec<Value>, String> {
+    let confirm = data
+        .get("data")
+        .filter(|v| !v.is_null())
+        .unwrap_or(data)
+        .get("readConfirmationMessages")
+        .and_then(Value::as_array);
+    let inbox = match records(data, &["incomingMessages", "messages", "items", "rows"]) {
+        Ok(rows) => rows.as_slice(),
+        Err(_) if confirm.is_some() => &[],
+        Err(error) => return Err(error),
+    };
+    let mut items: Vec<Value> = Vec::new();
+    for x in inbox.iter().chain(confirm.into_iter().flatten()) {
+        let mut item = school_item(
+            x,
+            &["subject", "title"],
+            &["sentDateTime", "date", "sentDate"],
+            &["content", "body", "contentPreview", "text"],
+        );
+        if items.iter().any(|known| known["id"] == item["id"]) {
+            continue;
+        }
+        let sender = message_sender(x);
+        if !sender.is_empty() {
+            item["sender"] = json!(sender);
+        }
+        items.push(item);
+    }
+    if confirm.is_some() {
+        items.sort_by(|a, b| b["date"].as_str().unwrap_or("").cmp(a["date"].as_str().unwrap_or("")));
+    }
+    Ok(items)
+}
+/// Voller Text; der Server markiert die Nachricht dabei als gelesen.
+#[tauri::command]
+async fn message_detail(id: i64, state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
+    if id <= 0 {
+        return Err("input".into());
+    }
+    let data = untis(&state).await?.message_detail(id).await.map_err(school_error)?;
+    Ok(message_text(&data))
+}
+/// Nur Anzeigedaten; Adressen von Anhängen verlassen das Backend nicht.
+fn message_text(data: &Value) -> Value {
+    let attachments: Vec<&str> = data["attachments"]
+        .as_array()
+        .or_else(|| data["storageAttachments"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|file| ["name", "fileName", "displayName"].iter().find_map(|k| file[*k].as_str()))
+        .collect();
+    json!({
+        "text": data["content"].as_str().or_else(|| data["body"].as_str()).unwrap_or(""),
+        "sender": message_sender(data),
+        "attachments": attachments,
+    })
 }
 /// News items (subject as title, text as description); empty ones are dropped.
 fn news_items(data: &Value) -> Result<Vec<Value>, String> {
@@ -614,9 +821,8 @@ async fn news(date: i64, state: tauri::State<'_, SchoolState>) -> Result<Vec<Val
     if !(20000101..=29991231).contains(&date) {
         return Err("Ungueltiges Datum.".into());
     }
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
-    let data = client.news(date).await.map_err(safe_error)?;
+    let mut client = untis(&state).await?;
+    let data = client.news(date).await.map_err(school_error)?;
     news_items(&data)
 }
 /// Topic, homework and attachments of one lesson; `null` when the school has no entry.
@@ -639,9 +845,8 @@ async fn lesson_info(
     if !valid(&start) || !valid(&end) {
         return Err("Ungueltige Zeit.".into());
     }
-    let mut guard = state.untis.lock().await;
-    let client = guard.as_mut().ok_or("Bitte zuerst anmelden.")?;
-    let data = client.lesson_details(&start, &end).await.map_err(safe_error)?;
+    let mut client = untis(&state).await?;
+    let data = client.lesson_details(&start, &end).await.map_err(school_error)?;
     Ok(webuntis::normalize_lesson_info(&data))
 }
 fn edu_error(error: schulpult_core::eduvidual::Error) -> String {
@@ -685,7 +890,7 @@ async fn connect_eduvidual(
     let _operation = state.edu_writes.lock().await;
     let profile = state.profile_id.lock().await.clone().ok_or("edu_auth")?;
     let vault = eduvidual_vault::EduVault::new(&app, &profile)?;
-    let client = Arc::new(EduvidualClient::new("https://www.eduvidual.at").map_err(edu_error)?);
+    let client = Arc::new(EduSession::new()?);
     client
         .login_password(&username, &password)
         .await
@@ -727,7 +932,7 @@ async fn restore_eduvidual(
     if credentials.profile_id != profile {
         return Err("vault_unavailable".into());
     }
-    let client = Arc::new(EduvidualClient::new("https://www.eduvidual.at").map_err(edu_error)?);
+    let client = Arc::new(EduSession::new()?);
     if let Err(error) = client
         .login_password(&credentials.username, &credentials.password)
         .await
@@ -823,16 +1028,16 @@ fn course_file_url(data: &Value, module: i64, index: usize) -> Option<(String, i
     ))
 }
 const MAX_MATERIAL_BYTES: usize = 25 * 1024 * 1024;
+/// Abschnitte und Dateien eines Kurses aus einem einzigen Aufruf.
 #[tauri::command]
-async fn edu_course_files(
-    id: i64,
-    state: tauri::State<'_, SchoolState>,
-) -> Result<Vec<Value>, String> {
+async fn edu_course(id: i64, state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
     if id <= 0 {
         return Err("Ungültiger Kurs.".into());
     }
-    let client = state.eduvidual.lock().await.clone().ok_or("Bitte zuerst Eduvidual verbinden.")?;
-    Ok(course_file_list(&client.course_contents(id).await.map_err(safe_error)?))
+    let client = eduvidual(&state).await?;
+    let _slot = REQUESTS.acquire().await;
+    let data = client.load_contents(id).await?;
+    Ok(json!({"sections": course_sections(&data)?, "files": course_file_list(&data)}))
 }
 #[tauri::command]
 async fn edu_file(
@@ -844,33 +1049,22 @@ async fn edu_file(
     if course_id <= 0 {
         return Err("Ungültiger Kurs.".into());
     }
-    let client = state.eduvidual.lock().await.clone().ok_or("Bitte zuerst Eduvidual verbinden.")?;
-    let data = client.course_contents(course_id).await.map_err(safe_error)?;
-    let (url, size) = course_file_url(&data, module_id, index).ok_or("Datei nicht gefunden.")?;
+    let client = eduvidual(&state).await?;
+    let _slot = REQUESTS.acquire().await;
+    let known = client.contents.lock().await.get(&course_id).cloned();
+    let file = match known.and_then(|data| course_file_url(&data, module_id, index)) {
+        Some(file) => Some(file),
+        None => course_file_url(&*client.load_contents(course_id).await?, module_id, index),
+    };
+    let (url, size) = file.ok_or("Datei nicht gefunden.")?;
     if size > MAX_MATERIAL_BYTES as i64 {
         return Err("Datei ist zu groß.".into());
     }
     let bytes = client
         .download_file_bounded(&url, MAX_MATERIAL_BYTES)
         .await
-        .map_err(safe_error)?;
+        .map_err(edu_error)?;
     Ok(tauri::ipc::Response::new(bytes))
-}
-#[tauri::command]
-async fn course_contents(
-    id: i64,
-    state: tauri::State<'_, SchoolState>,
-) -> Result<Vec<Value>, String> {
-    if id <= 0 {
-        return Err("Ungültiger Kurs.".into());
-    }
-    let client = state
-        .eduvidual
-        .lock()
-        .await
-        .clone()
-        .ok_or("Bitte zuerst Eduvidual verbinden.")?;
-    course_sections(&client.course_contents(id).await.map_err(safe_error)?)
 }
 
 #[tauri::command]
@@ -882,12 +1076,8 @@ async fn edu_detail(
     if id <= 0 {
         return Err("Ungueltige Kennung.".into());
     }
-    let client = state
-        .eduvidual
-        .lock()
-        .await
-        .clone()
-        .ok_or("Bitte zuerst Eduvidual verbinden.")?;
+    let client = eduvidual(&state).await?;
+    let _slot = REQUESTS.acquire().await;
     let result = match kind.as_str() {
         "assignments" => client.assignments(&[id]).await,
         "submission" => client.submission_status(id).await,
@@ -898,17 +1088,12 @@ async fn edu_detail(
         "quizzes" => client.quizzes(&[id]).await,
         "attempts" => client.quiz_attempts(id).await,
         "grades" => {
-            let info = client.site_info().await.map_err(safe_error)?;
-            let user = info
-                .get("userid")
-                .and_then(Value::as_i64)
-                .filter(|x| *x > 0)
-                .ok_or("Benutzerkennung fehlt.")?;
+            let user = client.user().await?;
             client.grade_items(id, user).await
         }
         _ => return Err("Unbekannter Bereich.".into()),
     };
-    let mut result = result.map_err(safe_error)?;
+    let mut result = result.map_err(edu_error)?;
     if kind == "submission" {
         redact_file_urls(&mut result);
     }
@@ -928,8 +1113,9 @@ async fn edu_post_file(
     if discussion_id <= 0 || post_id <= 0 {
         return Err("Ungueltige Kennung.".into());
     }
-    let client = state.eduvidual.lock().await.clone().ok_or("Bitte zuerst Eduvidual verbinden.")?;
-    let posts = client.posts(discussion_id).await.map_err(safe_error)?;
+    let client = eduvidual(&state).await?;
+    let _slot = REQUESTS.acquire().await;
+    let posts = client.posts(discussion_id).await.map_err(edu_error)?;
     let (url, size) = post_attachment(&posts, post_id, index).ok_or("Datei nicht gefunden.")?;
     if size > MAX_MATERIAL_BYTES as i64 {
         return Err("Datei ist zu groß.".into());
@@ -937,7 +1123,7 @@ async fn edu_post_file(
     let bytes = client
         .download_file_bounded(&url, MAX_MATERIAL_BYTES)
         .await
-        .map_err(safe_error)?;
+        .map_err(edu_error)?;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -1056,10 +1242,10 @@ async fn edu_post_forum(
 
 #[tauri::command]
 async fn edu_notifications(state: tauri::State<'_, SchoolState>) -> Result<Value, String> {
-    let client = state.eduvidual.lock().await.clone().ok_or("auth")?;
-    let info = client.site_info().await.map_err(safe_error)?;
-    let user = moodle_id(&info["userid"]).ok_or("auth")?;
-    client.notifications(user, 50).await.map_err(safe_error)
+    let client = eduvidual(&state).await?;
+    let _slot = REQUESTS.acquire().await;
+    let user = client.user().await?;
+    client.notifications(user, 50).await.map_err(edu_error)
 }
 
 #[tauri::command]
@@ -1844,9 +2030,15 @@ fn main() {
             connect_eduvidual,
             restore_eduvidual,
             disconnect_eduvidual,
-            course_contents,
-            edu_course_files,
+            edu_course,
             edu_file,
+            saved_login,
+            cache_get,
+            cache_set,
+            cache_delete,
+            cache_clear,
+            cache_size,
+            message_detail,
             connect_profile,
             forget_profile,
             edu_detail,
@@ -1971,6 +2163,55 @@ mod tests {
                 .is_err()
         );
         assert_eq!(unavailable, vec!["exams"]);
+    }
+    #[test]
+    fn failing_exams_or_homework_keep_the_timetable() {
+        let (mut unavailable, mut failed) = (Vec::new(), Vec::new());
+        for (name, error) in [
+            ("exams", webuntis::Error::Network),
+            ("homeworks", webuntis::Error::Api(500)),
+        ] {
+            assert_eq!(week_part(Err(error), name, &mut unavailable, &mut failed).unwrap(), json!([]));
+        }
+        assert_eq!(failed, ["exams", "homeworks"]);
+        assert!(unavailable.is_empty());
+        week_part(Err(webuntis::Error::Permission), "exams", &mut unavailable, &mut failed).unwrap();
+        assert_eq!(unavailable, ["exams"]);
+        assert_eq!(
+            week_part(Err(webuntis::Error::Authentication), "exams", &mut unavailable, &mut failed),
+            Err("auth".into())
+        );
+    }
+    #[test]
+    fn messages_include_senders_and_those_needing_confirmation() {
+        let data = json!({
+            "incomingMessages": [{"id": 1, "subject": "Alt", "sentDateTime": "2026-12-01T08:00", "sender": {"displayName": "Fr. Berger"}}],
+            "readConfirmationMessages": [
+                {"id": 2, "subject": "Neu", "sentDateTime": "2026-12-10T08:00", "sender": "Direktion"},
+                {"id": 1, "subject": "Alt", "sentDateTime": "2026-12-01T08:00"}
+            ]
+        });
+        let items = message_items(&data).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!((&items[0]["id"], &items[0]["sender"]), (&json!(2), &json!("Direktion")));
+        assert_eq!(items[1]["sender"], "Fr. Berger");
+        assert!(message_items(&json!({"x": 1})).is_err());
+        assert_eq!(
+            message_text(&json!({"body": "Text", "sender": {"name": "H"}, "storageAttachments": [{"fileName": "a.pdf", "url": "https://x.invalid/?token=t"}]})),
+            json!({"text": "Text", "sender": "H", "attachments": ["a.pdf"]})
+        );
+    }
+    #[test]
+    fn saved_login_never_contains_the_password() {
+        let login = UntisLogin {
+            server: "demo.webuntis.com".into(),
+            school: "demo".into(),
+            username: "max".into(),
+            password: "geheim".into(),
+        };
+        let shown = public_login(&login);
+        assert!(!shown.to_string().contains("geheim"));
+        assert_eq!(shown["id"], profile_document_id("demo.webuntis.com", "demo", "max"));
     }
     #[test]
     fn planner_parts_hide_only_missing_permission() {
