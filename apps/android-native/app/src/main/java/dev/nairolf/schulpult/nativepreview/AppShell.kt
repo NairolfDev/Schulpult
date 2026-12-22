@@ -110,7 +110,7 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
                     ) {
                         NavIcon(item.icon, null, if (item.section == SchoolSection.MORE) unread else 0, tint = fg)
                         // Verkleinert sich bei großer Schrift, statt die Nachbarn zu verdrängen.
-                        Text(text(item.de, item.en), color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(with(LocalDensity.current) { 10.dp.toSp() }, 13.sp, 0.5.sp), lineHeight = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold)
+                        Text(text(item.de, item.en), color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(with(LocalDensity.current) { 13.dp.toSp() }, 13.1.sp, 0.1.sp), lineHeight = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold)
                     }
                 }
             }

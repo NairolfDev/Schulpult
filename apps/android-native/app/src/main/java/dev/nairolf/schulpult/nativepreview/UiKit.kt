@@ -135,7 +135,7 @@ internal fun SegmentedPill(
                     label,
                     color = if (selected) sp.onAccent else sp.text1,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    autoSize = TextAutoSize.StepBased(with(LocalDensity.current) { 11.dp.toSp() }, 15.sp, 0.5.sp),
+                    autoSize = TextAutoSize.StepBased(with(LocalDensity.current) { 13.dp.toSp() }, 15.sp, 0.5.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

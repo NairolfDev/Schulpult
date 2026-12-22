@@ -54,7 +54,7 @@ internal fun WeekGrid(text: Copy, dates: List<LocalDate>, lessons: List<Lesson>,
     val rows = remember(lessons) { WeekLayout.rows(lessons) }
     // Zeilen wachsen mit der Systemschrift, damit drei Textzeilen immer in eine Stunde passen.
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val rowH = (if (wide) 76f else 64f) * scale
+    val rowH = ((if (wide) 76f else 64f) + if (lessons.any(::longKey)) 16f else 0f) * scale
     // Linien und Farbflächen stoßen aneinander, nur die Hefte liegen mit Abstand auf dem Karo.
     val gap = if (c.look == Look.HEFT) 6f else 0f
     val inset = if (c.look == Look.HEFT) 2.dp else 0.dp
@@ -117,14 +117,27 @@ private fun LessonTile(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Boole
     }
 }
 
+/** Solche Kürzel brechen in der Kachel um, die Zeilen werden dafür höher. */
+private fun longKey(l: Lesson) = subjectKey(l).length > 4
+
 @Composable
 private fun TileText(l: Lesson, on: Color, compact: Boolean, title: FontFamily?, weight: FontWeight, size: Int, showRoom: Boolean = true) {
     val cancelled = l.status == "cancelled"
-    // Ein Kürzel wird eher kleiner als abgeschnitten; in halben Kacheln bricht der Raum um.
-    val largest = if (compact) 13 else size
-    Text(subjectKey(l), color = on, fontFamily = title, fontWeight = weight, autoSize = TextAutoSize.StepBased(9.sp, largest.sp, 0.5.sp), lineHeight = (largest + 3).sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textDecoration = if (cancelled) TextDecoration.LineThrough else null)
-    if (showRoom && l.room.isNotBlank()) Text(l.room, color = on, fontSize = 13.sp, lineHeight = 16.sp, maxLines = if (compact) 2 else 1, softWrap = compact, overflow = TextOverflow.Ellipsis)
+    // Kurze Kürzel werden eher kleiner (nie unter 13 dp), lange brechen um; in halben Kacheln bricht auch der Raum um.
+    val long = longKey(l)
+    val largest = if (compact) 13 else if (long) 15 else size
+    Text(
+        subjectKey(l), color = on, fontFamily = title, fontWeight = weight, lineHeight = (largest + 3).sp,
+        autoSize = TextAutoSize.StepBased(with(LocalDensity.current) { 13.dp.toSp() }, (largest + 0.1f).sp, 0.25.sp),
+        maxLines = if (long) 2 else 1, softWrap = long, overflow = TextOverflow.Ellipsis, textDecoration = if (cancelled) TextDecoration.LineThrough else null,
+    )
+    if (showRoom && l.room.isNotBlank()) SmallText(l.room, on, lines = if (compact) 2 else 1)
 }
+
+/** Raum, Lehrkraft und Status: bei großer Systemschrift eher wieder 13 dp als abgeschnitten. */
+@Composable
+private fun SmallText(value: String, color: Color, weight: FontWeight? = null, lines: Int = 1) =
+    Text(value, color = color, fontWeight = weight, lineHeight = 16.sp, autoSize = TextAutoSize.StepBased(with(LocalDensity.current) { 13.dp.toSp() }, 13.1.sp, 0.25.sp), maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis)
 
 /** Station am Stundenbeginn, Linie bis zur nächsten, Kürzel und Raum rechts daneben. */
 @Composable
@@ -142,12 +155,14 @@ private fun LineTile(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Boolean
             val r = (if (compact) 6.dp else if (word != null) 9.dp else 7.dp).toPx()
             drawCircle(if (cancelled) c.cancelled else if (word != null) c.now else c.canvas, r, Offset(x, y))
             drawCircle(if (cancelled || word == null) c.text1 else c.onNow, r, Offset(x, y), style = Stroke((if (compact) 2.dp else 3.dp).toPx()))
-        }.padding(start = if (compact) 18.dp else 23.dp).clipToBounds(),
+        }.padding(start = if (compact) 1.dp else 23.dp, top = if (compact) 20.dp else 0.dp).clipToBounds(),
     ) {
-        // Neben der Linie bleibt in halben Kacheln nur Platz für Kürzel und Status.
-        TileText(l, on, compact, null, c.look.strong, 15, showRoom = !compact)
-        if (word != null) Text(if (compact && cancelled) text("entf.", "off") else word, color = if (cancelled) c.cancelled else c.text1, autoSize = TextAutoSize.StepBased(8.sp, 13.sp, 0.5.sp), lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        else if (!compact && l.teacher.isNotBlank()) Text(l.teacher, color = c.text2, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        // In halben Kacheln ist neben der Linie kein Platz: Der Text steht als Schild unter der Station.
+        Column(if (compact) Modifier.background(c.canvas).padding(bottom = 1.dp) else Modifier) {
+            TileText(l, on, compact, null, c.look.strong, 15, showRoom = !(compact && word != null))
+            if (word != null) SmallText(if (compact && cancelled) text("entf.", "off") else word, if (cancelled) c.cancelled else c.text1, FontWeight.SemiBold)
+            else if (!compact && l.teacher.isNotBlank()) SmallText(l.teacher, c.text2)
+        }
         if (hasNote) Icon(Ico.note, text("Notiz", "Note"), Modifier.size(14.dp), tint = c.homework)
     }
 }
@@ -167,10 +182,10 @@ private fun BookTile(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Boolean
             else drawRect(darker(fill, 0.24f), size = Size(4.dp.toPx(), size.height))
         },
     ) {
-        Column(Modifier.padding(start = if (compact) 6.dp else 8.dp, top = 4.dp, end = if (compact) 0.dp else 3.dp)) {
-            TileText(l, on, compact, c.look.titleFont, FontWeight.Bold, 15, showRoom = !cancelled)
-            if (cancelled) Text(if (compact) text("entf.", "off") else word.orEmpty(), color = on, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            else if (word == null && !compact && l.teacher.isNotBlank()) Text(l.teacher, color = on, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.padding(start = if (compact) 5.dp else 8.dp, top = 4.dp, end = if (compact) 0.dp else 3.dp)) {
+            TileText(l, on, compact, if (compact) null else c.look.titleFont, FontWeight.Bold, 15, showRoom = !cancelled)
+            if (cancelled) SmallText(if (compact) text("entf.", "off") else word.orEmpty(), on)
+            else if (word == null && !compact && l.teacher.isNotBlank()) SmallText(l.teacher, on)
         }
         if (word != null && !cancelled) Text(word, Modifier.align(Alignment.BottomStart).fillMaxWidth().background(c.note).padding(horizontal = if (compact) 3.dp else 6.dp), color = c.onNote, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         if (hasNote) Icon(Ico.note, text("Notiz", "Note"), Modifier.align(Alignment.TopEnd).padding(2.dp).size(14.dp), tint = on)
@@ -187,10 +202,10 @@ private fun BlockTile(text: Copy, l: Lesson, now: LocalDateTime, hasNote: Boolea
     Box(
         modifier.background(fill).then(if (cancelled) Modifier.border(2.dp, c.cancelled) else if (isCurrent(l, now)) Modifier.border(4.dp, on) else Modifier),
     ) {
-        Column(Modifier.padding(start = if (compact) 5.dp else 7.dp, top = 6.dp, end = if (compact) 0.dp else 3.dp)) {
+        Column(Modifier.padding(start = if (compact) 4.dp else 7.dp, top = if (word != null && !cancelled) 2.dp else 6.dp, end = if (compact) 0.dp else 3.dp)) {
             TileText(l, on, compact, null, c.look.strong, 17, showRoom = !cancelled)
-            if (cancelled) Text(if (compact) text("entf.", "off") else word.orEmpty(), color = on, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            else if (word == null && !compact && l.teacher.isNotBlank()) Text(l.teacher, color = on, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            if (cancelled) SmallText(if (compact) text("entf.", "off") else word.orEmpty(), on)
+            else if (word == null && !compact && l.teacher.isNotBlank()) SmallText(l.teacher, on)
         }
         if (word != null && !cancelled) DarkPill(word, Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp, end = 2.dp))
         if (hasNote) Icon(Ico.note, text("Notiz", "Note"), Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp), tint = on)

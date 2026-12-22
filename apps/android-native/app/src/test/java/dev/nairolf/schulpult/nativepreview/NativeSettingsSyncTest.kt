@@ -87,6 +87,18 @@ class NativeSettingsSyncTest {
         assertEquals(e(2000, "\"linie\""), chosen["look"])
     }
 
+    @Test fun uploadingTheLookLeavesTheAccentColorOfOtherDevicesAlone() {
+        fun field(t: Long, v: String) = org.json.JSONObject().put("mapValue", org.json.JSONObject().put("fields", org.json.JSONObject()
+            .put("t", org.json.JSONObject().put("integerValue", t.toString())).put("v", org.json.JSONObject().put("stringValue", v))))
+        val doc = org.json.JSONObject().put("fields", org.json.JSONObject().put("accentColor", field(9, "\"teal\"")).put("look", field(9, "\"linie\"")))
+        val remote = NativeProfileSync.read(doc, NativeSettingsSync::accepts)
+        assertEquals(setOf("look"), remote.keys)
+        val merged = NativeProfileSync.merge(mapOf("look" to e(10, "\"heft\"")), remote)
+        val write = NativeProfileSync.commit("users/u/schulpult/settings", doc, merged, remote, NativeSettingsSync::accepts)!!.getJSONArray("writes").getJSONObject(0)
+        // Nur dieses Feld wird geschrieben, der Rest des Dokuments bleibt, wie er ist.
+        assertEquals("[\"`look`\"]", write.getJSONObject("updateMask").getJSONArray("fieldPaths").toString())
+    }
+
     @Test fun entriesSurviveEncoding() {
         val entries = mapOf("remindExamDays" to e(5, "2"), "unknown" to e(1, "x"))
         assertEquals(mapOf("remindExamDays" to e(5, "2")), NativeSettingsSync.decode(NativeSettingsSync.encode(entries)))

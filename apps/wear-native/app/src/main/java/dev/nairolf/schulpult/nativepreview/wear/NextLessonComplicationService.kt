@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.Icon
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationText
@@ -169,11 +170,19 @@ class NextLessonComplicationService : ComplicationDataSourceService() {
 
     /** Zeichen in den Farben des Looks. Text und einfarbiges Zeichen färbt immer das Zifferblatt, dieses Bild nicht. */
     private fun badge(look: Look, lesson: WearLesson?): SmallImage {
-        val (fill, on) = nowPair(watchColors(look), lesson)
-        val size = 96
+        val pair = nowPair(watchColors(look), lesson)
+        return badges.getOrPut(look to pair) { drawBadge(look, pair) }
+    }
+
+    /** Je Farbe nur ein Bild, auch wenn die Zeitleiste viele Einträge hat. */
+    private val badges = mutableMapOf<Any, SmallImage>()
+
+    private fun drawBadge(look: Look, pair: Pair<Color, Color>): SmallImage {
+        val (fill, on) = pair
+        val size = 48
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val radius = look.card * 2f
+        val radius = look.card.toFloat()
         canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() })
         getDrawable(R.drawable.ic_complication_units)?.mutate()?.apply {
             setTint(on.toArgb())
