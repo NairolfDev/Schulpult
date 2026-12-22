@@ -891,7 +891,10 @@ mod tests {
             use std::sync::atomic::Ordering::SeqCst;
             Box::pin(async move {
                 tokio::time::sleep(Duration::from_millis(5)).await;
-                let login = r.body.as_ref().is_some_and(|b| b["method"] == "authenticate");
+                let login = r
+                    .body
+                    .as_ref()
+                    .is_some_and(|b| b["method"] == "authenticate");
                 let (status, body) = if login {
                     let n = self.logins.fetch_add(1, SeqCst) + 1;
                     if self.reject.load(SeqCst) {
@@ -901,9 +904,7 @@ mod tests {
                     }
                 } else if r.url.contains("token/new") {
                     (404, String::new())
-                } else if self.locked
-                    || r.headers["Cookie"] != "JSESSIONID=s2"
-                {
+                } else if self.locked || r.headers["Cookie"] != "JSESSIONID=s2" {
                     (401, String::new())
                 } else {
                     (200, r#"{"ok":true}"#.into())
@@ -953,7 +954,10 @@ mod tests {
         school.reject.store(true, SeqCst);
         let (mut a, mut b) = (c.clone(), c.clone());
         let (a, b) = tokio::join!(a.messages(), b.messages());
-        assert_eq!((a, b), (Err(Error::Authentication), Err(Error::Authentication)));
+        assert_eq!(
+            (a, b),
+            (Err(Error::Authentication), Err(Error::Authentication))
+        );
         assert_eq!(school.logins.load(SeqCst), 2);
 
         let locked = School {
