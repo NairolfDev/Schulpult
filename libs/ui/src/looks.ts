@@ -122,6 +122,8 @@ export function lookVars(look: Look, mode: LookMode): Record<string, string> {
     ...vars,
     // Eine dritte, blassere Textfarbe gibt es nicht mehr.
     "--tertiary": colors["text2"],
+    // Rote Marke am gelben Lineal, auch im Dunkeln das kräftige Rot.
+    "--ruler-mark": lookColors(look, "light")["cancelled"],
     "--k-additional": colors["accent"],
     "--k-special": colors["accent"],
     "--r-card": `${radius.card}px`,

@@ -47,7 +47,7 @@ async function updateShell() {
       await cache.put(url, file);
     }),
   );
-  const fonts = await saveFonts(cache, files);
+  const fonts = await saveFonts(cache, files).catch(() => []);
   const old = await cache.match(SHELL);
   await cache.put(SHELL, response);
   if (!old) return;

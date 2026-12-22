@@ -18,7 +18,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 
 // --- Erfundene Daten
 
-const SUBJECTS = [[1, "D", "Deutsch"], [2, "E", "Englisch"], [3, "AM", "Angewandte Mathematik"], [4, "DBI", "Datenbanken"], [5, "NVS", "Netzwerktechnik und Betriebssystemadministration"], [6, "BSP", "Bewegung und Sport"], [7, "RK", "Religion"]];
+const SUBJECTS = [[1, "D", "Deutsch"], [2, "E", "Englisch"], [3, "AM", "Angewandte Mathematik"], [4, "DBI", "Datenbanken"], [5, "NVS", "Netzwerke"], [6, "BSP", "Bewegung und Sport"], [7, "RK", "Reparaturwerkstätte und Konstruktionsübungen"]];
 const TEACHERS = [[1, "BERG", "Berger"], [2, "HUBE", "Huber"], [3, "LANG", "Langer"], [4, "MOSE", "Moser"], [5, "WINK", "Winkler"]];
 const ROOMS = [[1, "R101"], [2, "R102"], [3, "R203"], [4, "EDV1", "Computersaal 1"], [5, "TS", "Turnsaal"], [6, "R204"]];
 const CLASSES = [[1, "3AHIT"], [2, "3BHIT"], [3, "4AHIT"]];
@@ -180,7 +180,7 @@ export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST }
 <ul><li><a href="/__fake/offline?on=1">Netz aus</a> / <a href="/__fake/offline?on=0">Netz an</a>
 <li><a href="/__fake/delay?ms=0">0 ms</a>, <a href="/__fake/delay?ms=3000">3 s</a>, <a href="/__fake/delay?ms=10000">10 s</a> je Anfrage
 <li><a href="/__fake/expire?what=token">Token ablaufen lassen</a> (App erneuert still) / <a href="/__fake/expire?what=session">Sitzung beenden</a> (App fragt nach der Anmeldung)
-<li>Uhr: <a href="/__fake/clock?at=2026-12-15T10:20">Dienstag 10:20</a>, <a href="/__fake/clock?at=2026-12-17T11:00">zwei Gruppen</a>, <a href="/__fake/clock?at=2026-12-28T09:00">Ferien</a>, <a href="/__fake/clock">echt</a> (danach App neu laden)
+<li>Uhr: <a href="/__fake/clock?at=2026-12-15T10:20">Dienstag 10:20</a>, <a href="/__fake/clock?at=2026-12-17T11:00">zwei Gruppen</a>, <a href="/__fake/clock?at=2026-12-28T09:00">Ferien</a>, <a href="/__fake/clock">echt</a> (danach App zweimal neu laden: der Service Worker zeigt zuerst die gespeicherte Startseite)
 <li><a href="/__fake/reset">Protokoll leeren</a></ul><pre>${state.log.join("\n")}</pre>`;
 
   const server = createServer(async (request, response) => {

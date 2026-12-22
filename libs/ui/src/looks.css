@@ -34,6 +34,9 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 /* Kopf jedes Screens. Der Linienplan malt ihn gelb über die volle Breite bis unter die Statusleiste. */
 .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; color: var(--on-header); }
 .page-heading > div:first-child { min-width: 0; }
+/* Hier stehen breite Knöpfe neben dem Titel: schmal rutschen sie darunter, statt das Fach zu zerhacken. */
+:is(grades-view, search-rooms-view) .page-heading { flex-wrap: wrap; }
+:is(grades-view, search-rooms-view) .page-heading > div:first-child { flex: 1 1 15rem; }
 .page-heading h1 { margin: 0; font: var(--w-title) min(10vw, clamp(1.6875rem, 4vw, 2rem)) / 1.12 var(--font-title); overflow-wrap: anywhere; hyphens: auto; }
 .page-heading p { color: var(--muted); font-size: 0.9375rem; margin: 6px 0 0; }
 :root[data-look="linie"] .page-heading,
@@ -59,6 +62,7 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 
 /* Auf Papier, Weiß und Gelb muss die Scheibe zu sehen sein. */
 :root .page-heading .avatar { background: var(--nav); color: var(--on-nav); }
+:root.dark:not([data-look="linie"]) .page-heading .avatar { background: var(--nav-active); color: var(--on-nav-active); }
 
 /* Bei „Jetzt“ zählt die Stunde, nicht der Gruß. */
 :root .now.joined .page-heading h1 { font: 600 1.0625rem / 1.3 var(--font-body); letter-spacing: 0; }
@@ -100,7 +104,7 @@ label:has(> input[type="checkbox"]) { min-height: 44px; }
 .ruler-past { left: 0; height: 100%; background: var(--ruler-past); }
 .ruler-ticks { left: 0; width: 100%; height: 18px; }
 .ruler-ticks path { stroke: var(--on-ruler); stroke-width: 1.5; fill: none; }
-.ruler-now { width: 3px; height: 100%; margin-left: -1.5px; background: var(--ruler-mark); --ruler-mark: color-mix(in srgb, red 78%, #000); }
+.ruler-now { width: 3px; height: 100%; margin-left: -1.5px; background: var(--ruler-mark); }
 .ruler-number { position: absolute; bottom: 5px; transform: translateX(-50%); font-size: 0.8125rem; line-height: 1; }
 .ruler-number.first { transform: translateX(5px); }
 .ruler-number.last { transform: translateX(calc(-100% - 5px)); }
