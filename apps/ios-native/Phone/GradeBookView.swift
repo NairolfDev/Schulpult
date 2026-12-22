@@ -121,7 +121,7 @@ struct GradeBookView: View {
                     default: statsContent
                     }
                 } else if !failed {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 32)
+                    PlaceholderRows(language: language)
                 }
             }
             .padding(.horizontal, Theme.pagePadding)

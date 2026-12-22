@@ -28,7 +28,7 @@ struct StorageRow: View {
     }
 
     private func refresh() {
-        dataBytes = EduvidualCache().byteCount(profile: profile)
+        dataBytes = SchoolStore.shared.byteCount(scope: SchoolStore.eduvidualScope(profile))
         fileBytes = MaterialStore().totalBytes(profile: profile)
     }
 }

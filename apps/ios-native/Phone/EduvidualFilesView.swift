@@ -52,7 +52,11 @@ struct EduvidualFilesView: View {
                 filesSection
                 if let status, status.canEdit || status.canSubmit { actionsSection }
             }
-            if busy { ProgressView() }
+            if busy, status == nil {
+                PlaceholderRows(rows: 1, language: language)
+            } else if busy {
+                Text(tr("Einen Moment …", "One moment…")).font(.caption).foregroundStyle(.secondary)
+            }
             if let notice { Text(notice).foregroundStyle(.secondary) }
             if let error { Text(error).foregroundStyle(.red) }
             Button(tr("Status neu laden", "Reload status")) { Task { await load() } }.disabled(busy)

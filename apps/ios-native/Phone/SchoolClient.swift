@@ -7,11 +7,12 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 }
 
 actor SchoolClient {
-    enum ClientError: Error { case invalidServer, invalidResponse, requestFailed, notSignedIn, paginationLimit }
+    enum ClientError: Error { case invalidServer, invalidResponse, requestFailed, notSignedIn, paginationLimit, credentialsRejected }
     private var login: SchoolLogin?
     private var sessionID: String?
     private var untisBearer: String?
     private var untisGeneration = 0
+    private var untisRenewal: (id: UUID, task: Task<Void, Error>)?
     private var personID = 0
     private var personType = 5
     enum EduvidualError: Error, Equatable {
@@ -110,11 +111,57 @@ actor SchoolClient {
     }
 
     func signIn(_ login: SchoolLogin) async throws {
+        resetUntis()
+        try await authenticate(login)
+    }
+
+    /// Merkt sich eine gespeicherte Anmeldung ohne Netz. Die erste Anfrage meldet an, gleichzeitige warten auf dieselbe Anmeldung.
+    func resume(_ login: SchoolLogin) {
+        resetUntis()
+        self.login = login
+    }
+
+    /// Falsch, sobald WebUntis die Anmeldung abgelehnt hat oder keine hinterlegt ist.
+    var hasLogin: Bool { login != nil }
+
+    private func resetUntis() {
         untisGeneration += 1
-        let generation = untisGeneration
-        self.login = nil
+        untisRenewal?.task.cancel()
+        untisRenewal = nil
+        login = nil
         sessionID = nil
         untisBearer = nil
+        personID = 0
+        personType = 5
+    }
+
+    /// Gültige Sitzung. `expired` ist die Sitzung, mit der eine Anfrage gerade scheiterte: Nur die erste meldet neu an, alle anderen
+    /// warten auf dasselbe Ergebnis oder übernehmen die inzwischen erneuerte Sitzung.
+    private func untisSession(replacing expired: String? = nil) async throws -> (login: SchoolLogin, id: String) {
+        guard let login else { throw ClientError.notSignedIn }
+        if let sessionID, sessionID != expired { return (login, sessionID) }
+        let generation = untisGeneration
+        let renewal: (id: UUID, task: Task<Void, Error>)
+        if let pending = untisRenewal {
+            renewal = pending
+        } else {
+            renewal = (UUID(), Task { try await self.authenticate(login) })
+            untisRenewal = renewal
+        }
+        let renewed = await renewal.task.result
+        guard generation == untisGeneration else { throw ClientError.notSignedIn }
+        if untisRenewal?.id == renewal.id {
+            untisRenewal = nil
+            // Abgelehnte Zugangsdaten nicht bei jeder Anfrage erneut senden (Kontosperre).
+            if case .failure(let error) = renewed, (error as? ClientError) == .credentialsRejected { self.login = nil; sessionID = nil }
+        }
+        try renewed.get()
+        guard let current = sessionID else { throw ClientError.notSignedIn }
+        return (login, current)
+    }
+
+    private func authenticate(_ login: SchoolLogin) async throws {
+        let generation = untisGeneration
         if let secret = login.secret, !secret.isEmpty {
             guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
             url.path = "/WebUntis/jsonrpc_intern.do"
@@ -129,8 +176,9 @@ actor SchoolClient {
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], object["error"] == nil,
-                  let result = object["result"] as? [String: Any] else { throw ClientError.requestFailed }
+                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ClientError.requestFailed }
+            guard object["error"] == nil else { throw ClientError.credentialsRejected }
+            guard let result = object["result"] as? [String: Any] else { throw ClientError.requestFailed }
             let headers = http.allHeaderFields.reduce(into: [String: String]()) { out, item in
                 if let key = item.key as? String, let value = item.value as? String { out[key] = value }
             }
@@ -148,17 +196,20 @@ actor SchoolClient {
             guard generation == untisGeneration else { throw ClientError.notSignedIn }
             self.login = login
             sessionID = cookie.value
+            untisBearer = nil
             personID = id
             personType = type == 0 ? 5 : type
             return
         }
         let object = try await rpc("authenticate", params: ["user": login.username, "password": login.password, "client": "Schulpult"], login: login, sessionID: nil)
-        guard object["error"] == nil, let result = object["result"] as? [String: Any],
+        guard object["error"] == nil else { throw ClientError.credentialsRejected }
+        guard let result = object["result"] as? [String: Any],
               let sessionID = result["sessionId"] as? String, !sessionID.isEmpty,
               let personID = result["personId"] as? Int, personID > 0 else { throw ClientError.requestFailed }
         guard generation == untisGeneration else { throw ClientError.notSignedIn }
         self.login = login
         self.sessionID = sessionID
+        untisBearer = nil
         self.personID = personID
         let type = result["personType"] as? Int ?? 5
         self.personType = type == 0 ? 5 : type
@@ -166,27 +217,39 @@ actor SchoolClient {
 
     /// Wochenplan der eigenen Person oder (mit `element`) einer Lehrkraft, Klasse, eines Raums oder Fachs.
     func timetable(from: Int, through: Int, element: UntisEntity? = nil) async throws -> [SchoolLesson] {
-        guard let login = login, let sessionID = sessionID else { throw ClientError.notSignedIn }
-        func options() -> [String: Any] {
-            ["element": ["id": element?.id ?? personID, "type": element?.type ?? personType], "startDate": from, "endDate": through,
-             "showInfo": true, "showSubstText": true, "subjectFields": ["id", "name", "longname"],
-             "roomFields": ["id", "name", "longname"], "teacherFields": ["id", "name", "longname"]]
-        }
-        var response = try await rpc("getTimetable", params: ["options": options()], login: login, sessionID: sessionID)
-        if let error = response["error"] as? [String: Any], error["code"] as? Int == -8520 {
-            try await signIn(login)
-            response = try await rpc("getTimetable", params: ["options": options()], login: login, sessionID: self.sessionID)
-        }
+        _ = try await untisSession() // legt `personID` fest
+        let options: [String: Any] = [
+            "element": ["id": element?.id ?? personID, "type": element?.type ?? personType], "startDate": from, "endDate": through,
+            "showInfo": true, "showSubstText": true, "subjectFields": ["id", "name", "longname"],
+            "roomFields": ["id", "name", "longname"], "teacherFields": ["id", "name", "longname"],
+        ]
+        let response = try await untisCall("getTimetable", params: ["options": options])
         return try SchoolModels.lessons(from: JSONSerialization.data(withJSONObject: response))
     }
 
-    /// Stammdatenliste (`getTeachers` u. a.); ohne Berechtigung oder Netz leer.
-    func untisEntities(_ kind: EntityKind) async -> [UntisEntity] {
-        guard let login = login, let sessionID = sessionID else { return [] }
+    /// JSON-RPC in der laufenden Sitzung; bei abgelaufener Sitzung (−8520) einmal mit der gemeinsamen Neuanmeldung.
+    private func untisCall(_ method: String, params: [String: Any] = [:]) async throws -> [String: Any] {
         let generation = untisGeneration
-        let reply = try? await rpc(kind.method, params: [:], login: login, sessionID: sessionID)
-        guard generation == untisGeneration else { return [] }
-        return MasterData.entities(from: reply?["result"], kind: kind)
+        let session = try await untisSession()
+        var response = try await rpc(method, params: params, login: session.login, sessionID: session.id)
+        func errorCode() -> Int? { (response["error"] as? [String: Any]).map { $0["code"] as? Int ?? 0 } }
+        guard generation == untisGeneration else { throw ClientError.notSignedIn }
+        if errorCode() == -8520 {
+            let renewed = try await untisSession(replacing: session.id)
+            response = try await rpc(method, params: params, login: renewed.login, sessionID: renewed.id)
+            guard generation == untisGeneration else { throw ClientError.notSignedIn }
+        }
+        switch errorCode() {
+        case nil: return response
+        case .some(-8520): throw UntisModuleError.sessionExpired
+        case .some(-8509): throw UntisModuleError.permission
+        default: throw UntisModuleError.unavailable
+        }
+    }
+
+    /// Stammdatenliste (`getTeachers` u. a.).
+    func untisEntities(_ kind: EntityKind) async throws -> [UntisEntity] {
+        MasterData.entities(from: try await untisCall(kind.method)["result"], kind: kind)
     }
 
     enum UntisModuleError: Error { case permission, unavailable, sessionExpired }
@@ -199,19 +262,23 @@ actor SchoolClient {
         try AbsenceStats.entries(from: try await untisModuleData(.absences, from: from, through: through))
     }
 
-    /// Zeitraster und Ferien der Schule. Fehlt eines davon (Berechtigung, Netz), gilt die 50-Minuten-Näherung bzw. keine Ferien.
-    func untisSchoolCalendar() async -> SchoolCalendar {
-        guard let login = login, let sessionID = sessionID else { return SchoolCalendar() }
-        let generation = untisGeneration
-        let grid = try? await rpc("getTimegridUnits", params: [:], login: login, sessionID: sessionID)
-        let holidays = try? await rpc("getHolidays", params: [:], login: login, sessionID: sessionID)
-        let year = try? await rpc("getCurrentSchoolyear", params: [:], login: login, sessionID: sessionID)
-        guard generation == untisGeneration else { return SchoolCalendar() }
-        return SchoolCalendar(grid: AbsenceStats.timegrid(from: grid?["result"]), holidays: AbsenceStats.holidays(from: holidays?["result"]),
-                              year: AbsenceStats.schoolYear(from: year?["result"]))
+    /// Zeitraster und Ferien der Schule. Gibt die Schule eines davon nicht frei, gilt die 50-Minuten-Näherung bzw. keine Ferien;
+    /// ein Netzfehler wirft, damit er den gespeicherten Stand nicht ersetzt.
+    func untisSchoolCalendar() async throws -> SchoolCalendar {
+        func part(_ method: String) async throws -> Any? {
+            do { return try await untisCall(method)["result"] }
+            catch UntisModuleError.permission { return nil }
+            catch UntisModuleError.unavailable { return nil }
+        }
+        let grid = try await part("getTimegridUnits")
+        let holidays = try await part("getHolidays")
+        let year = try await part("getCurrentSchoolyear")
+        return SchoolCalendar(grid: AbsenceStats.timegrid(from: grid), holidays: AbsenceStats.holidays(from: holidays),
+                              year: AbsenceStats.schoolYear(from: year))
     }
 
     private func untisModuleData(_ module: UntisModule, from: Int, through: Int) async throws -> Data {
+        _ = try await untisSession() // legt `personID` fest
         var query = [URLQueryItem(name: "startDate", value: String(from)), URLQueryItem(name: "endDate", value: String(through))]
         let path: String
         switch module {
@@ -227,18 +294,15 @@ actor SchoolClient {
 
     /// Freigegebene Noten (`classreg/grade/gradeList`, undokumentiert).
     func untisGrades(from: Int, through: Int) async throws -> [UntisGrade] {
+        _ = try await untisSession() // legt `personID` fest
         let query = [URLQueryItem(name: "personId", value: String(personID)), URLQueryItem(name: "startDate", value: String(from)),
                      URLQueryItem(name: "endDate", value: String(through))]
         return try UntisGradeParser.collect(try await untisRequest(path: "/WebUntis/api/classreg/grade/gradeList", query: query))
     }
 
-    /// Fachkürzel und Langnamen der Schule (`getSubjects`); ohne Netz oder Berechtigung leer.
-    func untisSubjectNames() async -> [String: String] {
-        guard let login = login, let sessionID = sessionID else { return [:] }
-        let generation = untisGeneration
-        let reply = try? await rpc("getSubjects", params: [:], login: login, sessionID: sessionID)
-        guard generation == untisGeneration else { return [:] }
-        return MaterialIndex.longNames(from: reply?["result"])
+    /// Fachkürzel und Langnamen der Schule (`getSubjects`).
+    func untisSubjectNames() async throws -> [String: String] {
+        MaterialIndex.longNames(from: try await untisCall("getSubjects")["result"])
     }
 
     /// Posteingang (`rest/view/v1/messages`).
@@ -268,18 +332,20 @@ actor SchoolClient {
     /// Meldet eine Abwesenheit; 403 und 405 gelten als fehlende Berechtigung.
     func reportAbsence(_ report: AbsenceReport) async throws {
         guard report.isValid else { throw ClientError.requestFailed }
+        _ = try await untisSession() // legt `personID` fest
         _ = try await untisRequest(path: "/WebUntis/api/classreg/absences/students", query: [], body: try report.body(studentID: personID))
     }
 
     private func untisRequest(path: String, query: [URLQueryItem], body: Data? = nil) async throws -> Data {
-        guard let login = login, sessionID != nil else { throw ClientError.notSignedIn }
+        guard let login else { throw ClientError.notSignedIn }
+        let generation = untisGeneration
+        var expired: String?
         guard var url = URLComponents(url: try endpoint(login), resolvingAgainstBaseURL: false) else { throw ClientError.invalidServer }
         url.path = path
         url.queryItems = query.isEmpty ? nil : query
         guard let destination = url.url else { throw ClientError.invalidServer }
         for attempt in 0...1 {
-            guard let cookie = sessionID else { throw ClientError.notSignedIn }
-            let generation = untisGeneration
+            let cookie = try await untisSession(replacing: expired).id
             if untisBearer == nil {
                 var tokenURL = url
                 tokenURL.path = "/WebUntis/api/token/new"
@@ -289,7 +355,7 @@ actor SchoolClient {
                     auth.setValue("JSESSIONID=\(cookie)", forHTTPHeaderField: "Cookie")
                     let result = try? await session.data(for: auth)
                     guard generation == untisGeneration else { throw ClientError.notSignedIn }
-                    if let (bytes, response) = result, (response as? HTTPURLResponse)?.statusCode == 200 {
+                    if let (bytes, response) = result, sessionID == cookie, (response as? HTTPURLResponse)?.statusCode == 200 {
                         untisBearer = try? untisToken(bytes)
                     }
                 }
@@ -308,7 +374,7 @@ actor SchoolClient {
             guard let http = response as? HTTPURLResponse else { throw ClientError.invalidResponse }
             if http.statusCode == 401 {
                 guard attempt == 0 else { throw UntisModuleError.sessionExpired }
-                try await signIn(login)
+                expired = cookie
                 continue
             }
             if http.statusCode == 403 || (body != nil && http.statusCode == 405) { throw UntisModuleError.permission }
@@ -380,12 +446,20 @@ actor SchoolClient {
         _ = try await currentEduvidualToken(generation: generation)
     }
 
+    /// Merkt sich gespeicherte Zugangsdaten ohne Netz; die erste Anfrage holt den Zugang (gemeinsam über `eduvidualRenewal`).
+    func resumeEduvidual(_ credentials: EduvidualCredentials, profile: String) {
+        disconnectEduvidual()
+        eduvidualProfile = profile
+        eduvidualCredentials = credentials
+    }
+
     func replaceEduvidual(_ credentials: EduvidualCredentials, profile: String, persist: Bool, replacingAccount: Bool) async throws -> Bool {
         let generation = eduvidualGeneration
         let candidate = try await requestEduvidualSession(credentials)
         guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
         let clearCache = replacingAccount || !persist || (eduvidualUserID.map { $0 != candidate.userID } ?? false)
-        if clearCache { try EduvidualCache().clear(profile: profile) }
+        if clearCache { await SchoolStore.shared.clear(scope: SchoolStore.eduvidualScope(profile)) }
+        guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
         if persist { try EduvidualVault.save(credentials, profile: profile) }
         else { try EduvidualVault.clear(profile: profile) }
         disconnectEduvidual()
@@ -510,21 +584,14 @@ actor SchoolClient {
         try MoodleModels.submission(await moodleRead("mod_assign_get_submission_status", parameters: ["assignid": String(id)]))
     }
 
-    /// Offene Eduvidual-Abgaben mit Frist aus allen laufenden Kursen (nur lesend, nur die nächsten 45 Tage).
+    /// Offene Fristen aller Kurse der nächsten 45 Tage in einer Anfrage. Bereits Abgegebenes lässt Moodle selbst weg.
+    /// Wie bisher zählen auch bis zu 14 Tage überfällige, solange Moodle sie noch als offen führt.
     func eduvidualOpenDeadlines(now: Date = Date()) async throws -> [EduvidualDeadline] {
-        let generation = eduvidualGeneration
-        let horizon = now.addingTimeInterval(45 * 86_400)
-        var result: [EduvidualDeadline] = []
-        for course in try await eduvidualCourses() {
-            guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
-            let data = try await moodleRead("mod_assign_get_assignments", parameters: ["courseids[0]": String(course.id)])
-            for item in try EduvidualDeadline.parse(data, courseID: course.id, course: course.title) where item.isOpen(at: now) && item.due < horizon {
-                guard generation == eduvidualGeneration else { throw ClientError.notSignedIn }
-                if try await moodleSubmission(id: item.id).state == "submitted" { continue }
-                result.append(item)
-            }
-        }
-        return result
+        let start = now.addingTimeInterval(-14 * 86_400), horizon = now.addingTimeInterval(45 * 86_400)
+        let data = try await moodleRead("core_calendar_get_action_events_by_timesort", parameters: [
+            "timesortfrom": String(Int(start.timeIntervalSince1970)), "timesortto": String(Int(horizon.timeIntervalSince1970)), "limitnum": "50",
+        ])
+        return try EduvidualDeadline.parseEvents(data)
     }
 
     func moodleOnlineTextStatus(courseID: Int, assignmentID: Int) async throws -> EduvidualOnlineTextStatus {
@@ -785,14 +852,9 @@ actor SchoolClient {
     }
     func signOut() async {
         disconnectEduvidual()
-        untisGeneration += 1
         let oldLogin = login
         let oldSession = sessionID
-        login = nil
-        sessionID = nil
-        untisBearer = nil
-        personID = 0
-        personType = 5
+        resetUntis()
         if let oldLogin = oldLogin, let oldSession = oldSession {
             _ = try? await rpc("logout", params: [:], login: oldLogin, sessionID: oldSession)
         }

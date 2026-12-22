@@ -61,7 +61,11 @@ struct EduvidualOnlineTextView: View {
                             "This draft is stored encrypted on this device and is not in Eduvidual. Reload the status online to edit and save it.")).font(.caption)
                 }
             }
-            if busy { ProgressView() }
+            if busy, status == nil {
+                PlaceholderRows(rows: 1, language: language)
+            } else if busy {
+                Text(tr("Einen Moment …", "One moment…")).font(.caption).foregroundStyle(.secondary)
+            }
             if let notice { Text(notice).foregroundStyle(.secondary) }
             if let error { Text(error).foregroundStyle(.red) }
             Button(tr("Status neu laden", "Reload status")) { Task { await load() } }.disabled(busy)

@@ -72,6 +72,20 @@ final class CalendarSyncTests: XCTestCase {
         XCTAssertNil(next["edu-2"], "fehlgeschlagen und nie geschrieben: beim nächsten Mal erneut")
     }
 
+    /// Fristen kommen seit 5.1 mit der Kennung des Termins statt der Aufgabe: nichts doppelt, nichts „abgesagt“.
+    func testDeadlineWithNewIdKeepsItsCalendarEntry() async {
+        let old = entry("edu-9", "Abgabe: Aufsatz"), deleted = entry("edu-8", "Abgabe: Weg")
+        let tracked = ["edu-9": TrackedCalendarEntry(id: "k1", hash: old.hash, entry: old), "edu-8": TrackedCalendarEntry(id: nil, hash: deleted.hash, entry: deleted)]
+        var written: [String] = []
+        let next = await CalendarSync.sync(desired: [entry("edu-512", "Abgabe: Aufsatz"), entry("edu-513", "Abgabe: Weg")], tracked: tracked, now: date(20261214), german: true) { entry, id in
+            written.append(entry.title); return id
+        }
+        XCTAssertEqual(written, [])
+        XCTAssertEqual(Set(next.keys), ["edu-512", "edu-513"])
+        XCTAssertEqual(next["edu-512"]?.id, "k1")
+        XCTAssertNil(next["edu-513"]?.id)
+    }
+
     func testWithdrawnEntriesBecomeCancelledOnlyForKnownSources() async {
         let now = date(20261214)
         let exam = entry("untis-exam-1-20261220", "Prüfung")

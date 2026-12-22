@@ -1,12 +1,14 @@
 import Foundation
 
 /// Offene Eduvidual-Abgabe mit Frist (Moodle `duedate`, `cutoffdate`).
-struct EduvidualDeadline: Equatable, Identifiable {
+struct EduvidualDeadline: Codable, Equatable, Identifiable {
     let id: Int
     let course: String
     let name: String
     let due: Date
     let cutoff: Date?
+    /// Moodle-Modul der Frist (`assign`, `quiz` …).
+    var module = ""
 }
 
 extension EduvidualDeadline {
@@ -23,6 +25,19 @@ extension EduvidualDeadline {
                                          cutoff: cutoff > 0 ? Date(timeIntervalSince1970: cutoff) : nil)
             }
         }
+    }
+
+    /// Alle Fristen aus einer Abfrage (`core_calendar_get_action_events_by_timesort`), früheste zuerst.
+    static func parseEvents(_ data: Data) throws -> [EduvidualDeadline] {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let events = root["events"] as? [[String: Any]] else { throw MoodleModels.ParseError.invalidResponse }
+        return events.compactMap { row -> EduvidualDeadline? in
+            guard let id = row["id"] as? Int, let time = ((row["timesort"] ?? row["timestart"]) as? NSNumber)?.doubleValue, time > 0 else { return nil }
+            let course = (row["course"] as? [String: Any])?["fullname"] as? String ?? ""
+            let activity = row["activityname"] as? String ?? ""
+            return EduvidualDeadline(id: id, course: course, name: activity.isEmpty ? row["name"] as? String ?? "" : activity,
+                                     due: Date(timeIntervalSince1970: time), cutoff: nil, module: row["modulename"] as? String ?? "")
+        }.sorted { ($0.due, $0.id) < ($1.due, $1.id) }
     }
 
     /// Wie Flutter `EduvidualState.open`: Fristen in der Zukunft oder bis 14 Tage überfällig, solange abgebbar.

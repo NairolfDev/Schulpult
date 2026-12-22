@@ -30,7 +30,8 @@ struct SchoolView: View {
     @AppStorage("timeAxisMode") private var timeAxisMode = "time"
     @AppStorage("showLegend") private var showLegend = true
     @AppStorage("haptics") private var haptics = true
-    @State private var timeGrid: [TimegridSlot] = []
+    @AppStorage(FilePrefetch.settingKey) private var filePrefetch = FilePrefetch.standard.rawValue
+    @AppStorage(FilePrefetch.limitKey) private var filePrefetchLimitMb = FilePrefetch.standardLimitMb
     @State private var startTabApplied = false
     @State private var calendarDenied = false
     @State private var server = ""
@@ -40,37 +41,26 @@ struct SchoolView: View {
     @State private var qrLink = ""
     @State private var useQR = false
     @State private var showQRScanner = false
-    @State private var remember = false
+    @State private var remember = true
     @State private var signedIn = false
     @State private var busy = false
     @State private var error: String?
-    @State private var lessons: [SchoolLesson] = []
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var dest = AppDest.home
     @State private var loginStep = 0
     @State private var setupStep: Int?
     @State private var taskSegment = 0
-    @State private var unread = 0
-    @State private var subjectNames: [String: String] = [:]
     @State private var showSearch = false
     @State private var showFilter = false
-    @State private var cachedAt: Date?
-    @State private var connected = false
-    private let timetableCache = TimetableCache()
-    @State private var week = Self.startOfWeek(Date())
-    @State private var courses: [SchoolCourse] = []
+    @State private var week = SchoolData.monday(Date())
     @State private var courseUsername = ""
     @State private var coursePassword = ""
-    @State private var coursesLoaded = false
-    @State private var rememberEduvidual = false
-    @State private var courseCachedAt: Date?
-    @State private var courseSyncedAt: Date?
+    @State private var rememberEduvidual = true
     @State private var courseError: String?
     @State private var linkedCourseUsername: String?
     @State private var courseCacheScope: EduvidualCache.Scope?
     @State private var confirmCourseDisconnect = false
     @State private var courseCacheRevision = 0
-    private let eduvidualCache = EduvidualCache()
     private var eduvidualProfile: String { EduvidualCache.profileKey(server: server, school: school, username: username) }
     @State private var restored = false
     @State private var registry = ProfileRegistry()
@@ -78,7 +68,13 @@ struct SchoolView: View {
     @State private var removeCandidate: ProfileEntry?
     private let registryStore = ProfileRegistryStore()
     private var activeProfileId: String { ProfileSync.profileId(server: server, school: school, user: username) }
-    @State private var client = SchoolClient()
+    /// Alle Schuldaten samt Client; Ansichten lesen sie aus der Umgebung.
+    @State private var data = SchoolData()
+    private var client: SchoolClient { data.client }
+    private var lessons: [SchoolLesson] { data.week(week).value ?? [] }
+    private var knownLessons: [SchoolLesson] { lessons + data.upcomingLessons + promptLessons }
+    private var courses: [SchoolCourse] { data.courses.value ?? [] }
+    private var subjectNames: [String: String] { data.names }
     @State private var settingsSync = FirebaseLanguageClient()
     @State private var syncEmail = ""
     @State private var syncPassword = ""
@@ -89,15 +85,9 @@ struct SchoolView: View {
     @State private var syncStatus: SyncStatus?
     @State private var profileSyncGeneration = UUID()
     @State private var profileSyncRevision = 0
-    @State private var watchRefresh: Task<Void, Never>?
-    @State private var reminderLessons: [SchoolLesson] = []
     /// Vergangene Stunden seit der ältesten offenen Prüfung (für Ergebnisfragen), nicht nur die letzten zwei Wochen.
     @State private var promptLessons: [SchoolLesson] = []
     @State private var schoolReminderStatus: PlannerReminderScheduler.Result?
-    @State private var reminderExams: [UntisModuleItem] = []
-    @State private var reminderHomework: [UntisModuleItem] = []
-    @State private var reminderAbsences: [AbsenceEntry]?
-    @State private var reminderDeadlines: [EduvidualDeadline] = []
     @State private var openPromptCount = 0
     @Environment(\.colorScheme) private var colorScheme
     private var dark: Bool { colorScheme == .dark }
@@ -119,6 +109,7 @@ struct SchoolView: View {
         Group {
             if signedIn && setupStep == nil { mainView } else if signedIn { setupView } else { loginView }
         }
+        .environment(data)
         .task {
             guard !restored else { return }
             restored = true
@@ -140,7 +131,9 @@ struct SchoolView: View {
         }
         .onChange(of: GeneralSettingsStore.read()) { _, _ in if syncConnected { Task { await syncLanguage() } } }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, syncConnected { Task { await syncLanguage() } }
+            guard phase == .active else { return }
+            if signedIn { Task { await refreshData() } }
+            if syncConnected { Task { await syncLanguage() } }
         }
     }
 
@@ -174,8 +167,8 @@ struct SchoolView: View {
             switch setupStep ?? 3 {
             case 3:
                 EduvidualStep(language: resolvedLanguage, username: $courseUsername, password: $coursePassword, remember: $rememberEduvidual,
-                              busy: busy, error: courseError, onConnect: {
-                    Task { await loadCourses(); if courseError == nil, coursesLoaded { setupStep = 4 } }
+                              busy: busy, error: courseErrorText, onConnect: {
+                    Task { await loadCourses(); if courseErrorText == nil, data.courses.value != nil { setupStep = 4 } }
                 }, onSkip: { courseError = nil; setupStep = 4 })
             case 4:
                 AccountStep(language: resolvedLanguage, email: $syncEmail, password: $syncPassword, busy: syncBusy, failed: syncStatus == .signInFailed,
@@ -193,21 +186,15 @@ struct SchoolView: View {
         Group {
             if wide { splitView } else { phoneTabs }
         }
-        .task(id: connected) {
-            guard connected else { return }
-            refreshOpenPromptCount()
-            subjectNames = await client.untisSubjectNames()
-            if let inbox = try? await client.untisMessages() { unread = inbox.filter { !$0.isRead }.count }
-        }
         .onAppear {
             guard !startTabApplied else { return }
             startTabApplied = true
             dest = AppDest(startTab: startTab)
         }
-        .sheet(isPresented: $showFilter) { FilterView(client: client, language: resolvedLanguage, wrapInStack: true, showClose: true) }
+        .sheet(isPresented: $showFilter) { FilterView(language: resolvedLanguage, wrapInStack: true, showClose: true) }
         .sheet(isPresented: $showSearch) {
-            GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage, exams: reminderExams,
-                             homeworks: reminderHomework, courses: courses, lessons: lessons, scope: courseCacheScope, client: client, keepOffline: remember) { dest = AppDest(tag: $0) }
+            GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage,
+                             lessons: lessons + data.upcomingLessons) { dest = AppDest(tag: $0) }
         }
     }
 
@@ -221,21 +208,21 @@ struct SchoolView: View {
                 .tabItem { Label(AppDest.tasks.title(resolvedLanguage), systemImage: AppDest.tasks.symbol) }.tag(AppDest.tasks)
             NavigationStack { destinationView(.grades) }
                 .tabItem { Label(AppDest.grades.title(resolvedLanguage), systemImage: AppDest.grades.symbol) }.tag(AppDest.grades)
-            MoreTab(target: $dest, language: resolvedLanguage, username: username, school: school, unread: unread) { destinationView($0) }
-                .tabItem { Label(AppDest.more.title(resolvedLanguage), systemImage: AppDest.more.symbol) }.badge(unread).tag(AppDest.more)
+            MoreTab(target: $dest, language: resolvedLanguage, username: username, school: school, unread: data.unread) { destinationView($0) }
+                .tabItem { Label(AppDest.more.title(resolvedLanguage), systemImage: AppDest.more.symbol) }.badge(data.unread).tag(AppDest.more)
         }
     }
 
     private var splitView: some View {
         NavigationSplitView {
             SidebarView(selection: Binding(get: { dest == .more ? .home : dest }, set: { dest = $0 }), language: resolvedLanguage,
-                        username: username, unread: unread) { showSearch = true }
+                        username: username, unread: data.unread) { showSearch = true }
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
                 .toolbar(.hidden, for: .navigationBar)
         } detail: {
             Group {
                 if dest == .filter {
-                    FilterView(client: client, language: resolvedLanguage, embedded: true, wrapInStack: true, showClose: false)
+                    FilterView(language: resolvedLanguage, embedded: true, wrapInStack: true, showClose: false)
                 } else {
                     NavigationStack { destinationView(dest == .more ? .home : dest) }
                 }
@@ -247,28 +234,27 @@ struct SchoolView: View {
     @ViewBuilder private func destinationView(_ item: AppDest) -> some View {
         switch item {
         case .home, .more:
-            HomeView(input: homeInput, client: client, language: resolvedLanguage, server: server, schoolName: school, username: username,
-                     keepOffline: remember, openTab: { dest = AppDest(tag: $0) },
+            HomeView(input: homeInput, language: resolvedLanguage, server: server, schoolName: school, username: username,
+                     openTab: { dest = AppDest(tag: $0) },
                      openTasks: { segment in taskSegment = segment; dest = .tasks },
                      promptCount: openPromptCount,
                      onOpenGrades: { dest = .grades },
-                     onUnreadChanged: { unread = $0 },
                      names: subjectNames, wide: wide,
                      hasExam: { lessonHasExam($0) },
                      hasHomework: { lessonHasHomework($0) },
                      lessonBadge: { lessonBadge($0) },
                      onSyncNotes: { Task { await syncLanguage(); await refreshPlannerReminders() } },
-                     onSearch: { showSearch = true }, onRefresh: { Task { if !busy { await loadWeek() } } }, onProfile: { dest = .settings })
+                     onSearch: { showSearch = true }, onRefresh: { await refreshData(.force) }, onProfile: { dest = .settings })
         case .plan:
             timetableView
         case .tasks:
-            TasksScreen(language: resolvedLanguage, counts: taskCounts, segment: $taskSegment) { segment in
+            TasksScreen(language: resolvedLanguage, counts: taskCounts, loaded: data.homework.isKnown && data.exams.isKnown, segment: $taskSegment) { segment in
                 switch segment {
                 case 0:
-                    UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember,
+                    UntisModulesView(language: resolvedLanguage, server: server, schoolName: school, username: username,
                                      profileChanged: { Task { await syncLanguage(); await refreshPlannerReminders() } }, fixed: .homeworks)
                 case 1:
-                    UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember,
+                    UntisModulesView(language: resolvedLanguage, server: server, schoolName: school, username: username,
                                      profileChanged: { Task { await syncLanguage(); await refreshPlannerReminders() } }, fixed: .exams)
                 default:
                     plannerView
@@ -276,17 +262,16 @@ struct SchoolView: View {
             }
         case .grades:
             GradeBookView(server: server, school: school, username: username, language: resolvedLanguage, profileRevision: profileSyncRevision,
-                          lessons: lessons + reminderLessons + promptLessons, subjectNames: subjectNames) { Task { await syncLanguage(); await refreshPlannerReminders() } }
+                          lessons: knownLessons, subjectNames: subjectNames) { Task { await syncLanguage(); await refreshPlannerReminders() } }
         case .absences:
-            UntisModulesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username, keepOffline: remember,
+            UntisModulesView(language: resolvedLanguage, server: server, schoolName: school, username: username,
                              profileChanged: { Task { await syncLanguage(); await refreshPlannerReminders() } }, fixed: .absences, hideNavBar: wide)
         case .filter:
-            FilterView(client: client, language: resolvedLanguage, wrapInStack: false, showClose: false)
+            FilterView(language: resolvedLanguage, wrapInStack: false, showClose: false)
         case .planner:
             plannerView
         case .messages:
-            UntisMessagesView(client: client, language: resolvedLanguage, server: server, schoolName: school, username: username,
-                              keepOffline: remember, onUnreadChanged: { unread = $0 })
+            UntisMessagesView(language: resolvedLanguage)
         case .courses:
             coursesView
         case .settings:
@@ -300,20 +285,20 @@ struct SchoolView: View {
             openPromptCount = 0
             return
         }
-        openPromptCount = book.prompts(lessons: lessons + reminderLessons + promptLessons, now: .now).count
+        openPromptCount = book.prompts(lessons: knownLessons, now: .now).count
     }
 
     private var plannerView: some View {
         PlannerView(server: server, school: school, username: username, language: resolvedLanguage,
-                    profileRevision: profileSyncRevision, lessons: lessons + reminderLessons + promptLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
+                    profileRevision: profileSyncRevision, lessons: knownLessons) { Task { await syncLanguage(); await refreshPlannerReminders() } }
     }
 
     /// Zähler der Aufgaben-Reiter: offene Hausübungen, kommende Prüfungen, offene Planer-Aufgaben.
     private var taskCounts: [Int] {
         let today = Self.dateNumber(Date())
         let planner = (try? PlannerStore().load(server: server, school: school, username: username)) ?? PlannerData()
-        let open = reminderHomework.filter { !$0.completed && !planner.homeworkDone.contains($0.rawID) && $0.date >= today }.count
-        return [open, reminderExams.filter { $0.date >= today }.count, planner.todos.filter { !$0.done }.count]
+        let open = (data.homework.value ?? []).filter { !$0.completed && !planner.homeworkDone.contains($0.rawID) && $0.date >= today }.count
+        return [open, (data.exams.value ?? []).filter { $0.date >= today }.count, planner.todos.filter { !$0.done }.count]
     }
 
     private func sameSubject(_ a: String, _ b: String) -> Bool {
@@ -321,14 +306,14 @@ struct SchoolView: View {
     }
 
     private func lessonHasExam(_ lesson: SchoolLesson) -> Bool {
-        reminderExams.contains { item in
+        (data.exams.value ?? []).contains { item in
             item.date == lesson.date && sameSubject(item.subject, lesson.subject)
                 && (item.startTime == 0 || (item.startTime < lesson.endTime && (item.endTime == 0 || item.endTime > lesson.startTime)))
         }
     }
 
     private func lessonHasHomework(_ lesson: SchoolLesson) -> Bool {
-        reminderHomework.contains { !$0.completed && $0.date == lesson.date && sameSubject($0.subject, lesson.subject) }
+        (data.homework.value ?? []).contains { !$0.completed && $0.date == lesson.date && sameSubject($0.subject, lesson.subject) }
     }
 
     private func lessonBadge(_ lesson: SchoolLesson) -> LessonBadge? {
@@ -337,78 +322,89 @@ struct SchoolView: View {
 
     private var timetableView: some View {
         let context = TimetableContext(language: resolvedLanguage, longTeacher: longTeacherNames, dimPast: dimPastLessons, periods: timeAxisMode == "periods",
-                                       grid: timeGrid, names: subjectNames, badge: { lessonBadge($0) },
+                                       grid: data.school.grid, names: subjectNames, badge: { lessonBadge($0) },
                                        hasExam: { lessonHasExam($0) }, hasHomework: { lessonHasHomework($0) })
-        return TimetableScreen(lessons: shownLessons, week: week, context: context, wide: wide, showLegend: showLegend, busy: busy, error: error, cachedAt: cachedAt,
-                               onMove: { moveWeek($0) }, onToday: { week = Self.startOfWeek(Date()); Task { await loadWeek() } },
-                               onSearch: { showSearch = true }, onFilter: { showFilter = true }, onRefresh: { Task { if !busy { await loadWeek() } } }) { lesson in
+        let entry = data.week(week)
+        return TimetableScreen(lessons: shownLessons, week: week, context: context, wide: wide, showLegend: showLegend,
+                               state: entry.state, message: untisErrorText(entry.error, language: resolvedLanguage), savedAt: entry.savedAt,
+                               onMove: { moveWeek($0) }, onToday: { show(week: SchoolData.monday(Date())) },
+                               onSearch: { showSearch = true }, onFilter: { showFilter = true }, onRefresh: { Task { await refreshData(.force) } }) { lesson in
             LessonNotesView(lesson: lesson, server: server, school: school, username: username, language: resolvedLanguage) { Task { await syncLanguage() } }
-        }
-        .task(id: "\(timeAxisMode)-\(connected)") {
-            if timeAxisMode == "periods", connected, timeGrid.isEmpty { timeGrid = await client.untisSchoolCalendar().grid }
         }
         .toolbar(.hidden, for: .navigationBar)
     }
 
+    private var courseErrorText: String? {
+        courseError ?? data.courses.error.map { eduvidualErrorText($0, language: resolvedLanguage) }
+    }
+
+    /// Ohne Konto oder wenn Eduvidual die gespeicherte Anmeldung nicht mehr annimmt.
+    private var needsEduvidualLogin: Bool {
+        guard linkedCourseUsername != nil else { return true }
+        let error = data.courses.error as? SchoolClient.EduvidualError
+        return error == .credentialsRejected || error == .sessionExpired
+    }
+
     private var coursesView: some View {
         Form {
-            Section {
-                Text(tr("Melde dich bei eduvidual an, um deine Kurse zu laden.", "Sign in to eduvidual to load your courses."))
-                    .foregroundStyle(.secondary)
-                TextField(tr("Benutzername", "Username"), text: $courseUsername)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField(tr("Passwort", "Password"), text: $coursePassword)
-                Toggle(tr("Eduvidual-Anmeldung auf diesem Gerät speichern", "Remember Eduvidual sign-in on this device"), isOn: $rememberEduvidual)
-                Button(tr("Kurse laden", "Load courses")) { Task { await loadCourses() } }
-                    .disabled(busy || courseUsername.isEmpty || coursePassword.isEmpty)
-            } header: { Text("eduvidual") }
-            if busy { ProgressView() }
-            if let courseError { Text(courseError).foregroundStyle(.red) }
+            if needsEduvidualLogin { eduvidualLogin }
+            if let text = courseErrorText { Text(text).foregroundStyle(.red) }
             if let account = linkedCourseUsername {
-                Section {
-                    LabeledContent(tr("Verbundenes Konto", "Linked account"), value: account)
-                    if let date = courseCachedAt ?? courseSyncedAt {
-                        LabeledContent(
-                            courseCachedAt == nil ? tr("Letzter Abgleich", "Last sync") : tr("Offline-Stand", "Offline snapshot"),
-                            value: date.formatted(date: .abbreviated, time: .shortened)
-                        )
-                    }
-                    Button(tr("Jetzt abgleichen", "Sync now")) { Task { await refreshCourses() } }
-                    StorageRow(profile: eduvidualProfile, language: resolvedLanguage, revision: courseCacheRevision)
-                    if courseCacheScope != nil {
-                        Button(tr("Offline-Daten leeren", "Clear offline data")) { clearEduvidualCache() }
-                    }
-                    Button(tr("Eduvidual trennen", "Disconnect Eduvidual"), role: .destructive) {
-                        confirmCourseDisconnect = true
-                    }
-                }.disabled(busy)
-            }
-            if coursesLoaded {
-                Section {
-                    NavigationLink(tr("Benachrichtigungen", "Notifications")) {
-                        MoodleNotificationsView(client: client, language: resolvedLanguage, cacheScope: courseCacheScope)
-                            .id(courseCacheRevision)
-                    }
-                    NavigationLink(tr("Materialien", "Materials")) {
-                        MaterialsView(courses: courses, knownSubjects: Array(Set(lessons.map(\.subject))), client: client, language: resolvedLanguage, cacheScope: courseCacheScope)
-                            .id(courseCacheRevision)
-                    }
-                }
-                Section(tr("Meine Kurse", "My courses")) {
-                    if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }
-                    ForEach(courses, id: \.id) { course in
-                        NavigationLink { CourseContentsView(course: course, client: client, language: resolvedLanguage, cacheScope: courseCacheScope).id(courseCacheRevision) } label: {
-                            Label(course.title, systemImage: "book.closed").foregroundStyle(Theme.accent)
-                        }
-                    }
-                }
+                if data.courses.state == .firstLoad { PlaceholderRows(language: resolvedLanguage) }
+                if data.courses.value != nil { courseList }
+                eduvidualAccount(account)
             }
         }
         .navigationTitle(tr("Kurse", "Courses"))
+        .task(id: data.eduScope) { await data.loadCourses() }
         .refreshable { await refreshCourses() }
         .confirmationDialog(tr("Eduvidual und Offline-Daten entfernen?", "Remove Eduvidual and its offline data?"), isPresented: $confirmCourseDisconnect) {
             Button(tr("Eduvidual trennen", "Disconnect Eduvidual"), role: .destructive) { Task { await disconnectEduvidual() } }
         }
+    }
+
+    private var eduvidualLogin: some View {
+        Section {
+            Text(tr("Melde dich bei eduvidual an, um deine Kurse zu laden.", "Sign in to eduvidual to load your courses."))
+                .foregroundStyle(.secondary)
+            TextField(tr("Benutzername", "Username"), text: $courseUsername)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField(tr("Passwort", "Password"), text: $coursePassword)
+            Toggle(tr("Eduvidual-Anmeldung auf diesem Gerät speichern", "Remember Eduvidual sign-in on this device"), isOn: $rememberEduvidual)
+            Button(busy ? tr("Anmeldung läuft …", "Signing in…") : tr("Kurse laden", "Load courses")) { Task { await loadCourses() } }
+                .disabled(busy || courseUsername.isEmpty || coursePassword.isEmpty)
+        } header: { Text("eduvidual") }
+    }
+
+    @ViewBuilder private var courseList: some View {
+        Section {
+            NavigationLink(tr("Benachrichtigungen", "Notifications")) {
+                MoodleNotificationsView(language: resolvedLanguage).id(courseCacheRevision)
+            }
+            NavigationLink(tr("Materialien", "Materials")) {
+                MaterialsView(courses: courses, knownSubjects: Array(Set(lessons.map(\.subject))), language: resolvedLanguage, cacheScope: courseCacheScope)
+                    .id(courseCacheRevision)
+            }
+        }
+        Section(tr("Meine Kurse", "My courses")) {
+            if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }
+            ForEach(courses, id: \.id) { course in
+                NavigationLink { CourseContentsView(course: course, language: resolvedLanguage, cacheScope: courseCacheScope).id(courseCacheRevision) } label: {
+                    Label(course.title, systemImage: "book.closed").foregroundStyle(Theme.accent)
+                }
+            }
+        }
+    }
+
+    private func eduvidualAccount(_ account: String) -> some View {
+        Section {
+            LabeledContent(tr("Verbundenes Konto", "Linked account"), value: account)
+            if let date = data.courses.savedAt { LabeledContent(tr("Stand", "Updated"), value: standText(date)) }
+            Button(tr("Jetzt abgleichen", "Sync now")) { Task { await refreshCourses() } }
+            StorageRow(profile: eduvidualProfile, language: resolvedLanguage, revision: courseCacheRevision)
+            Button(tr("Offline-Daten leeren", "Clear offline data")) { Task { await clearEduvidualCache() } }
+            Button(tr("Eduvidual trennen", "Disconnect Eduvidual"), role: .destructive) { confirmCourseDisconnect = true }
+        }.disabled(busy)
     }
 
     private func settingsCard<Content: View>(_ title: String, symbol: String, color: Color? = nil, @ViewBuilder content: () -> Content) -> some View {
@@ -476,11 +472,7 @@ struct SchoolView: View {
                     Toggle(tr("Stundenplan an die Uhr senden", "Send timetable to the watch"), isOn: $syncToWatch)
                         .tint(activeAccent)
                         .onChange(of: syncToWatch) { _, enabled in
-                            if enabled, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
-                                refreshUpcoming(currentLessons: lessons, currentWeek: week)
-                            } else if !enabled {
-                                WatchPublisher.shared.clear(language: resolvedLanguage)
-                            }
+                            if enabled { publishWatch() } else { WatchPublisher.shared.clear(language: resolvedLanguage) }
                         }
                 }
                 settingsCard(tr("Darstellung", "Appearance"), symbol: "paintbrush", color: activeAccent) {
@@ -567,6 +559,7 @@ struct SchoolView: View {
                         .font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
                 calendarSettings
+                offlineSettings
             }
             .padding(Theme.pagePadding)
             .frame(maxWidth: 900)
@@ -579,6 +572,28 @@ struct SchoolView: View {
         .confirmationDialog(tr("Profil mit allen Offline-Daten entfernen?", "Remove this profile and its offline data?"),
                             isPresented: Binding(get: { removeCandidate != nil }, set: { if !$0 { removeCandidate = nil } }), titleVisibility: .visible, presenting: removeCandidate) { entry in
             Button(tr("Profil entfernen", "Remove profile"), role: .destructive) { Task { await removeProfile(entry) } }
+        }
+    }
+
+    private var offlineSettings: some View {
+        settingsCard(tr("Offline-Daten", "Offline data"), symbol: "arrow.down.circle", color: Theme.teal) {
+            HStack {
+                Text(tr("Kursdateien vorausladen", "Preload course files")).foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Picker(tr("Kursdateien vorausladen", "Preload course files"), selection: $filePrefetch) {
+                    Text(tr("Nur WLAN", "Wi-Fi only")).tag(FilePrefetch.wifi.rawValue)
+                    Text(tr("Immer", "Always")).tag(FilePrefetch.always.rawValue)
+                    Text(tr("Aus", "Off")).tag(FilePrefetch.off.rawValue)
+                }.labelsHidden()
+            }
+            Stepper(tr("Höchstens", "At most") + ": \(filePrefetchLimitMb) MB", value: $filePrefetchLimitMb, in: 100...5000, step: 100)
+                .font(.subheadline).foregroundStyle(Theme.textPrimary)
+            Divider().overlay(activeBorder)
+            Button(tr("Zwischenspeicher leeren", "Clear cache")) { Task { await clearCache() } }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(activeAccent)
+            Text(tr("Noten, Planer, Notizen, Häkchen und nicht gesendete Entwürfe bleiben erhalten. Diese Einstellungen gelten nur für dieses Gerät.",
+                    "Grades, planner, notes, check marks and unsent drafts are kept. These settings apply to this device only."))
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -610,23 +625,24 @@ struct SchoolView: View {
 
     /// Schreibt Prüfungen, Entfälle, Änderungen und Fristen in den Schulpult-Kalender (nur mit Erlaubnis und Schalter).
     private func refreshCalendar() async {
-        guard signedIn, !signingOut, calendarSync else { return }
-        let current = profileSyncGeneration
-        let names = await client.untisSubjectNames()
-        guard current == profileSyncGeneration, signedIn, calendarSync else { return }
+        // Was nie geladen wurde, darf im Kalender nicht als „abgesagt“ gelten.
+        guard signedIn, !signingOut, calendarSync, scheduleReady,
+              data.eduScope.isEmpty || data.deadlines.isKnown else { return }
+        let upcoming = data.upcomingLessons
         let now = Date()
         let german = resolvedLanguage != "en"
-        let entries = CalendarSync.desired(now: now, german: german, lessons: reminderLessons, exams: reminderExams, homework: reminderHomework,
-                                           deadlines: reminderDeadlines, subjectNames: names)
-        await DeviceCalendar.shared.sync(profile: activeProfileId, desired: entries, now: now, german: german, lessonDays: Set(reminderLessons.map(\.date)))
+        let entries = CalendarSync.desired(now: now, german: german, lessons: upcoming, exams: data.upcomingExams, homework: data.upcomingHomework,
+                                           deadlines: data.deadlines.value ?? [], subjectNames: data.names)
+        await DeviceCalendar.shared.sync(profile: activeProfileId, desired: entries, now: now, german: german, lessonDays: Set(upcoming.map(\.date)))
     }
 
     private var homeInput: HomeInput {
         var seen = Set<String>()
-        let merged = (reminderLessons + lessons).filter { seen.insert("\($0.id)-\($0.date)-\($0.startTime)").inserted }
+        let merged = (data.upcomingLessons + lessons).filter { seen.insert("\($0.id)-\($0.date)-\($0.startTime)").inserted }
         let done = Set((try? PlannerStore().load(server: server, school: school, username: username).homeworkDone) ?? [])
-        return HomeInput(lessons: merged, exams: reminderExams, homework: reminderHomework, homeworkDone: done, absences: reminderAbsences,
-                         absenceLimit: absenceThresholdHours, deadlines: reminderDeadlines)
+        return HomeInput(lessons: merged, exams: data.upcomingExams, homework: data.upcomingHomework, homeworkDone: done, absences: data.absences.value,
+                         absenceLimit: absenceThresholdHours, deadlines: data.deadlines.value ?? [], school: data.school,
+                         messages: data.messages.value ?? [], news: data.news.value ?? [], newsDay: data.newsDay)
     }
 
     private var timetableReminderSettings: some View {
@@ -845,8 +861,8 @@ struct SchoolView: View {
         guard !busy else { return }
         busy = true
         error = nil
-        defer { busy = false; password = ""; qrLink = "" }
         do {
+            defer { busy = false; password = ""; qrLink = "" }
             let login = useQR ? try UntisQR.parse(qrLink) : SchoolLogin(server: server.trimmingCharacters(in: .whitespacesAndNewlines), school: school.trimmingCharacters(in: .whitespacesAndNewlines), username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
             try await client.signIn(login)
             server = login.server; school = login.school; username = login.username
@@ -859,35 +875,45 @@ struct SchoolView: View {
             }
             registryStore.save(registry)
             addingProfile = false
-            connected = true
             setupStep = 3
-            signedIn = true
-            profileSyncGeneration = UUID()
-            PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
-            let eduvidual = prepareEduvidualRestore()
-            await loadWeek()
-            await restoreEduvidual(eduvidual)
-            if syncConnected { await syncLanguage() }
         } catch {
-            connected = false
             self.error = tr("Anmeldung fehlgeschlagen.", "Sign-in failed.")
+            return
         }
+        await openProfile(syncSettings: true)
+    }
+
+    /// Zeigt den gespeicherten Stand des angemeldeten Profils und aktualisiert ihn danach im Hintergrund.
+    private func openProfile(syncSettings: Bool) async {
+        let current = UUID()
+        profileSyncGeneration = current
+        signedIn = true
+        week = SchoolData.monday(Date())
+        PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
+        await data.open(server: server, school: school, username: username, persistent: remember)
+        guard current == profileSyncGeneration else { return }
+        await restoreEduvidual()
+        guard current == profileSyncGeneration else { return }
+        refreshOpenPromptCount()
+        await refreshData()
+        if syncSettings, syncConnected { await syncLanguage() }
     }
 
     /// Beendet die laufende Sitzung, ohne gespeicherte Daten zu löschen (Wechsel, Hinzufügen).
     private func endSession() async {
         profileSyncGeneration = UUID()
-        watchRefresh?.cancel()
         courseCacheScope?.invalidate()
-        reminderLessons = []; promptLessons = []
+        promptLessons = []
         schoolReminderStatus = nil
-        reminderExams = []; reminderHomework = []; reminderAbsences = nil; reminderDeadlines = []
-        await client.signOut()
-        connected = false; cachedAt = nil
+        let (leaving, scope) = (data.client, data.scope)
+        data.close()
         WatchPublisher.shared.clear(language: resolvedLanguage)
         signedIn = false; password = ""; loginStep = 0; setupStep = nil; dest = .home
-        lessons = []; timeGrid = []; error = nil; openPromptCount = 0
+        error = nil; openPromptCount = 0
         resetEduvidualView()
+        if !remember, !scope.isEmpty { await data.store.clear(scope: scope) }
+        // Das Abmelden am Server darf den Wechsel nicht aufhalten.
+        Task { await leaving.signOut() }
     }
 
     /// Öffnet ein gespeichertes Profil; das Passwort kommt erst beim Laden aus dem Schlüsselbund.
@@ -895,13 +921,8 @@ struct SchoolView: View {
         server = entry.server; school = entry.school; username = entry.username
         remember = true
         error = nil
-        profileSyncGeneration = UUID()
-        signedIn = true
-        PlannerReminderScheduler.shared.activate(profile: eduvidualProfile)
-        let eduvidual = prepareEduvidualRestore()
-        await loadWeek()
-        await restoreEduvidual(eduvidual)
-        if syncSettings, syncConnected { await syncLanguage() }
+        if let login = try? CredentialVault.load(profile: activeProfileId) { await client.resume(login) }
+        await openProfile(syncSettings: syncSettings)
     }
 
     private func switchProfile(_ entry: ProfileEntry) async {
@@ -937,7 +958,7 @@ struct SchoolView: View {
         busy = true
         signingOut = wasActive
         do {
-            try eduvidualCache.clear(profile: key)
+            try EduvidualCache().clear(profile: key)
             try MaterialStore().clear(profile: key)
             try DraftKeyVault.store()?.clear(profile: key)
             try EduvidualVault.clear(profile: key)
@@ -947,85 +968,62 @@ struct SchoolView: View {
             busy = false; signingOut = false
             return
         }
-        timetableCache.clear(server: entry.server, school: entry.school, username: entry.username)
+        TimetableCache().clear(server: entry.server, school: entry.school, username: entry.username)
         await PlannerReminderScheduler.shared.clear(profile: key)
         registry.remove(entry.id)
         registryStore.save(registry)
         if wasActive { await endSession() }
+        await data.store.clear(scope: key)
+        try? MaterialStore().clear(profile: key) // falls bis eben noch vorausgeladen wurde
         busy = false; signingOut = false
         if wasActive, let next = registry.active { await openStored(next, syncSettings: true) }
     }
 
-    private func loadWeek() async {
-        busy = true; error = nil
-        let requestedWeek = week
-        let weekNumber = Self.dateNumber(requestedWeek)
-        let snapshot = remember ? timetableCache.load(server: server, school: school, username: username, week: weekNumber) : nil
-        lessons = snapshot?.lessons ?? []; cachedAt = snapshot?.savedAt
-        defer { busy = false }
-        do {
-            if !connected {
-                guard let login = try CredentialVault.load(profile: activeProfileId) else { throw SchoolClient.ClientError.notSignedIn }
-                try await client.signIn(login)
-                connected = true
-            }
-            let end = Calendar.current.date(byAdding: .day, value: 6, to: requestedWeek) ?? requestedWeek
-            let result = try await client.timetable(from: Self.dateNumber(requestedWeek), through: Self.dateNumber(end))
-            guard requestedWeek == week else { return }
-            lessons = result; cachedAt = nil
-            refreshOpenPromptCount()
-            if remember { timetableCache.save(result, server: server, school: school, username: username, week: weekNumber) }
-            if requestedWeek == Self.startOfWeek(Date()) { refreshUpcoming(currentLessons: result, currentWeek: requestedWeek) }
-        } catch {
-            if requestedWeek == week {
-                self.error = snapshot == nil ? tr("Stundenplan konnte nicht geladen werden.", "Could not load the timetable.") : tr("Aktualisierung fehlgeschlagen. Gespeicherter Stand wird angezeigt.", "Update failed. Showing the saved snapshot.")
-            }
+    /// Aktualisiert nach Frist (oder mit `.force` alles) und zieht danach Erinnerungen, Uhr und Kalender nach.
+    private func refreshData(_ mode: LoadMode = .normal) async {
+        let current = profileSyncGeneration
+        if mode == .force, !(await client.hasLogin), let login = try? CredentialVault.load(profile: activeProfileId) {
+            guard current == profileSyncGeneration else { return }
+            await client.resume(login)
         }
+        guard current == profileSyncGeneration else { return }
+        await data.refreshAll(week: week, mode)
+        guard current == profileSyncGeneration else { return }
+        await followUp()
     }
 
-    private func refreshUpcoming(currentLessons: [SchoolLesson], currentWeek: Date) {
-        watchRefresh?.cancel()
-        let calendar = Calendar.current
-        let today = Self.dateNumber(Date())
+    /// Erst mit diesen Daten dürfen Erinnerungen und Kalender den bisherigen Stand ersetzen.
+    private var scheduleReady: Bool {
+        data.week(SchoolData.monday(Date())).value != nil && data.exams.isKnown && data.homework.isKnown
+    }
+
+    private func followUp() async {
+        guard signedIn, !signingOut, !data.scope.isEmpty else { return }
         let current = profileSyncGeneration
-        let visible = currentLessons.filter { $0.date >= today }
-        reminderLessons = visible
-        if syncToWatch { WatchPublisher.shared.publish(lessons: visible, language: resolvedLanguage, merge: mergeDoubleLessons) }
-        watchRefresh = Task {
-            guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: currentWeek),
-                  let nextEnd = calendar.date(byAdding: .day, value: 6, to: nextWeek),
-                  let examsEnd = calendar.date(byAdding: .day, value: 45, to: Date()) else { return }
-            let following = (try? await client.timetable(from: Self.dateNumber(nextWeek), through: Self.dateNumber(nextEnd))) ?? []
-            guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
-            reminderLessons = visible + following
-            await refreshSchoolReminders()
-            // Nur erfolgreich geladene Bereiche ersetzen den bisherigen Stand.
-            let school = await client.untisSchoolCalendar()
-            let year = school.schoolYear(containing: Date(), calendar: calendar)
-            let exams = try? await client.untisModule(.exams, from: today, through: Self.dateNumber(examsEnd))
-            let homework = try? await client.untisModule(.homeworks, from: today, through: Self.dateNumber(examsEnd))
-            let absences = try? await client.untisAbsences(from: year.lowerBound, through: year.upperBound)
-            let deadlines = try? await client.eduvidualOpenDeadlines()
-            let pastExams = try? await client.untisModule(.exams, from: year.lowerBound, through: today)
-            let released = try? await client.untisGrades(from: year.lowerBound, through: today)
-            guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
-            if let exams { reminderExams = exams }
-            if pastExams != nil || released != nil { importGrades(exams: pastExams ?? [], grades: released ?? []) }
-            await loadPromptLessons()
-            if let homework { reminderHomework = homework }
-            if let absences { reminderAbsences = absences }
-            if let deadlines { reminderDeadlines = deadlines }
+        let today = Self.dateNumber(Date())
+        let pastExams = (data.exams.value ?? []).filter { $0.date <= today }
+        importGrades(exams: pastExams, grades: data.grades.value ?? [])
+        refreshOpenPromptCount()
+        publishWatch()
+        if scheduleReady {
             await refreshExtraReminders()
             await refreshSchoolReminders()
             await refreshCalendar()
-            guard !Task.isCancelled, current == profileSyncGeneration, syncToWatch else { return }
-            let summary = AbsenceStats.summary(reminderAbsences ?? [], year: year, calendar: calendar, school: school)
-            let extras = WatchExtras(
-                exam: UntisModuleParser.nextWatchExam(reminderExams, from: today),
-                abs: reminderAbsences == nil ? nil : WatchAbsence(hours: summary.openHours, limit: absenceThresholdHours),
-                due: EduvidualDeadline.nextWatchDue(reminderDeadlines, at: Date(), calendar: calendar))
-            WatchPublisher.shared.publish(lessons: visible + following, language: resolvedLanguage, extras: extras, merge: mergeDoubleLessons)
         }
+        guard current == profileSyncGeneration else { return }
+        await loadPromptLessons()
+    }
+
+    /// Die Uhr zeigt den Sendezeitpunkt als Stand: Nur ein Stand ohne Ladefehler geht hinaus.
+    private func publishWatch() {
+        guard signedIn, syncToWatch, data.week(SchoolData.monday(Date())).state == .content else { return }
+        let calendar = Calendar.current
+        let summary = AbsenceStats.summary(data.absences.value ?? [], year: data.year, calendar: calendar, school: data.school)
+        let extras = WatchExtras(
+            exam: UntisModuleParser.nextWatchExam(data.upcomingExams, from: Self.dateNumber(Date())),
+            abs: data.absences.value == nil ? nil : WatchAbsence(hours: summary.openHours, limit: absenceThresholdHours),
+            due: EduvidualDeadline.nextWatchDue(data.deadlines.value ?? [], at: Date(), calendar: calendar))
+        WatchPublisher.shared.publish(lessons: data.upcomingLessons, language: resolvedLanguage, extras: extras, merge: mergeDoubleLessons)
     }
 
     /// Lädt den Stundenplan seit der ältesten Prüfung, die auf ihr Ergebnis wartet, in Abschnitten (ganzer Stundenplan statt zwei Wochen).
@@ -1035,8 +1033,7 @@ struct SchoolView: View {
               let range = book.resultPromptRange(now: .now) else { promptLessons = []; return }
         var all: [SchoolLesson] = []
         for part in DayRange.chunks(from: range.from, through: range.through) {
-            guard let lessons = try? await client.timetable(from: part.from, through: part.through) else { continue }
-            all += lessons
+            all += await data.pastLessons(from: part.from, through: part.through)
         }
         guard !Task.isCancelled, signedIn, current == profileSyncGeneration else { return }
         promptLessons = all
@@ -1055,13 +1052,14 @@ struct SchoolView: View {
 
     private func briefingExtras() -> BriefingExtras {
         let planner = (try? PlannerStore().load(server: server, school: school, username: username)) ?? PlannerData()
-        return BriefingExtras(exams: reminderExams, homework: reminderHomework, homeworkDone: Set(planner.homeworkDone),
-                              deadlines: reminderDeadlines, todos: planner.todos)
+        return BriefingExtras(exams: data.upcomingExams, homework: data.upcomingHomework, homeworkDone: Set(planner.homeworkDone),
+                              deadlines: data.deadlines.value ?? [], todos: planner.todos)
     }
 
     /// Erinnerungen neu planen, wenn sich Planerdaten ändern (Morgenübersicht und Hausübungen).
     private func refreshPlannerReminders() async {
         refreshOpenPromptCount()
+        guard scheduleReady else { return }
         await refreshSchoolReminders()
         await refreshExtraReminders()
     }
@@ -1069,7 +1067,7 @@ struct SchoolView: View {
     private func refreshSchoolReminders(requestPermission: Bool = false) async {
         guard signedIn, !signingOut else { return }
         let current = profileSyncGeneration
-        let plan = TimetableReminder.plan(reminderLessons, after: .now, language: resolvedLanguage,
+        let plan = TimetableReminder.plan(data.upcomingLessons, after: .now, language: resolvedLanguage,
             briefingMinute: remindBriefing ? remindBriefingMinutes : nil,
             lead: remindNextLesson ? remindNextLessonLead : nil, extras: briefingExtras())
         let result = await PlannerReminderScheduler.shared.refreshTimetable(plan, profile: eduvidualProfile, requestPermission: requestPermission)
@@ -1083,8 +1081,8 @@ struct SchoolView: View {
         let settings = SchoolReminderSettings(exams: remindExams, examDays: remindExamDays, homework: remindHomework,
                                               excuse: remindExcuse, excuseDays: excuseDeadlineDays, eveningMinute: remindEveningMinutes)
         let done = Set((try? PlannerStore().load(server: server, school: school, username: username).homeworkDone) ?? [])
-        let plan = SchoolReminderPlan.plan(exams: reminderExams, homework: reminderHomework, absences: reminderAbsences ?? [],
-                                           deadlines: reminderDeadlines, settings: settings, homeworkDone: done, after: .now, language: resolvedLanguage)
+        let plan = SchoolReminderPlan.plan(exams: data.upcomingExams, homework: data.upcomingHomework, absences: data.absences.value ?? [],
+                                           deadlines: data.deadlines.value ?? [], settings: settings, homeworkDone: done, after: .now, language: resolvedLanguage)
         let result = await PlannerReminderScheduler.shared.refreshExtras(plan, profile: eduvidualProfile, requestPermission: requestPermission)
         guard current == profileSyncGeneration else { return }
         switch result {
@@ -1093,35 +1091,20 @@ struct SchoolView: View {
         }
     }
 
-    private func prepareEduvidualRestore() -> EduvidualCredentials? {
+    /// Öffnet das gespeicherte Eduvidual-Konto ohne Netz; angemeldet wird erst mit der ersten Anfrage.
+    private func restoreEduvidual() async {
         do {
-            guard let credentials = try EduvidualVault.load(profile: eduvidualProfile) else { return nil }
+            guard let credentials = try EduvidualVault.load(profile: eduvidualProfile) else { return }
             rememberEduvidual = true
             courseCacheScope = .init(profile: eduvidualProfile, account: credentials.username)
             courseUsername = credentials.username
             linkedCourseUsername = credentials.username
-            if let snapshot = courseCacheScope?.load([SchoolCourse].self, resource: "courses") {
-                courses = snapshot.value
-                coursesLoaded = true
-                courseCachedAt = snapshot.savedAt
-            }
-            return credentials
-        } catch {
-            courseError = eduvidualErrorText(error, language: resolvedLanguage)
-            return nil
-        }
-    }
-
-    private func restoreEduvidual(_ credentials: EduvidualCredentials?) async {
-        guard !busy, let credentials else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            try await client.connectEduvidual(credentials, profile: eduvidualProfile)
-            try await syncCourses()
+            await client.resumeEduvidual(credentials, profile: eduvidualProfile)
+            await data.openEduvidual(account: credentials.username, persistent: true)
         } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
     }
 
+    /// Verbindet ein Eduvidual-Konto oder ersetzt das bisherige.
     private func loadCourses() async {
         let name = courseUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !name.isEmpty, !coursePassword.isEmpty else { return }
@@ -1129,64 +1112,51 @@ struct SchoolView: View {
         let credentials = EduvidualCredentials(username: name, password: coursePassword)
         let persist = rememberEduvidual
         let profile = eduvidualProfile
+        let current = profileSyncGeneration
         coursePassword = ""
         courseError = nil
         defer { busy = false }
 
         do {
-            // Validate the replacement before changing the prior account or its offline data.
+            // Erst die neue Anmeldung prüfen, dann das bisherige Konto und seine Daten ersetzen.
             let cleared = try await client.replaceEduvidual(
                 credentials, profile: profile, persist: persist, replacingAccount: linkedCourseUsername != name
             )
-            if cleared {
-                courses = []
-                coursesLoaded = false
-                courseCachedAt = nil
-                courseSyncedAt = nil
-                courseCacheRevision += 1
-            }
+            guard current == profileSyncGeneration else { return }
+            if cleared { courseCacheRevision += 1 }
             linkedCourseUsername = name
             courseCacheScope?.invalidate()
             courseCacheScope = persist ? .init(profile: profile, account: name) : nil
-            try await syncCourses()
+            await data.openEduvidual(account: name, persistent: persist)
+            await data.loadCourses(.force)
+            Task { await refreshData() } // Fristen, Erinnerungen, Kalender und Kursinhalte
         } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
     }
 
     private func refreshCourses() async {
-        guard !busy, linkedCourseUsername != nil else { return }
-        busy = true
+        guard linkedCourseUsername != nil else { return }
         courseError = nil
-        defer { busy = false }
-        do { try await syncCourses() }
-        catch {
-            if coursesLoaded { courseCachedAt = courseCachedAt ?? courseSyncedAt }
-            courseError = eduvidualErrorText(error, language: resolvedLanguage)
-        }
+        await data.loadCourses(.force)
+        await data.loadDeadlines(.force)
     }
 
-    private func syncCourses() async throws {
-        let result = try await client.eduvidualCourses()
-        let syncedAt = Date()
-        courses = result
-        coursesLoaded = true
-        courseCachedAt = nil
-        courseSyncedAt = syncedAt
-        courseCacheScope?.save(result, resource: "courses", at: syncedAt)
-    }
-
-    private func clearEduvidualCache() {
+    private func clearEduvidualCache() async {
         do {
-            try eduvidualCache.clear(profile: eduvidualProfile)
+            try EduvidualCache().clear(profile: eduvidualProfile)
             try MaterialStore().clear(profile: eduvidualProfile)
-            courseCacheScope?.invalidate()
-            if let account = linkedCourseUsername { courseCacheScope = .init(profile: eduvidualProfile, account: account) }
-            courseCacheRevision += 1
-            if courseCachedAt != nil {
-                courses = []
-                coursesLoaded = false
-                courseCachedAt = nil
-            }
-        } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
+        } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage); return }
+        await data.store.clear(scope: SchoolStore.eduvidualScope(eduvidualProfile))
+        courseCacheRevision += 1
+        await refreshCourses()
+    }
+
+    /// Leert nur Ladbares; Noten, Planer, Notizen, Häkchen und Entwürfe liegen in eigenen Speichern.
+    private func clearCache() async {
+        guard !data.scope.isEmpty else { return }
+        try? MaterialStore().clear(profile: eduvidualProfile)
+        await data.store.clear(scope: data.scope)
+        courseCacheRevision += 1
+        await refreshData(.force)
     }
 
     private func disconnectEduvidual() async {
@@ -1194,35 +1164,28 @@ struct SchoolView: View {
         busy = true
         defer { busy = false }
         do {
-            try eduvidualCache.clear(profile: eduvidualProfile)
+            try EduvidualCache().clear(profile: eduvidualProfile)
             try MaterialStore().clear(profile: eduvidualProfile)
             try DraftKeyVault.store()?.clear(profile: eduvidualProfile)
             try EduvidualVault.clear(profile: eduvidualProfile)
-            courseCacheScope?.invalidate()
+            data.closeEduvidual()
             await client.disconnectEduvidual()
+            await data.store.clear(scope: SchoolStore.eduvidualScope(eduvidualProfile))
+            try? MaterialStore().clear(profile: eduvidualProfile) // falls bis eben noch vorausgeladen wurde
             resetEduvidualView()
             // Abgaben des getrennten Kontos dürfen weder erinnern noch auf der Uhr stehen bleiben.
-            reminderDeadlines = []
-            await refreshExtraReminders()
-            await refreshSchoolReminders()
-            if syncToWatch, week == Self.startOfWeek(Date()), connected, cachedAt == nil {
-                refreshUpcoming(currentLessons: lessons, currentWeek: week)
-            }
+            await followUp()
         } catch { courseError = eduvidualErrorText(error, language: resolvedLanguage) }
     }
 
     private func resetEduvidualView() {
-        courses = []
-        coursesLoaded = false
         linkedCourseUsername = nil
         courseCacheScope?.invalidate()
         courseCacheScope = nil
         courseUsername = ""
         coursePassword = ""
-        courseCachedAt = nil
-        courseSyncedAt = nil
         courseError = nil
-        rememberEduvidual = false
+        rememberEduvidual = true
         courseCacheRevision += 1
     }
 
@@ -1237,8 +1200,13 @@ struct SchoolView: View {
     private func moveWeek(_ amount: Int) {
         Haptics.tap()
         if let next = Calendar.current.date(byAdding: .day, value: amount * 7, to: week) {
-            week = next; lessons = []; cachedAt = nil; Task { await loadWeek() }
+            show(week: next)
         }
+    }
+
+    private func show(week next: Date) {
+        week = next
+        Task { await data.loadWeek(next) }
     }
 
     private var groupedDates: [Int] { Array(Set(lessons.map(\.date))).sorted() }
@@ -1259,10 +1227,6 @@ struct SchoolView: View {
     private static func dateNumber(_ date: Date) -> Int {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return (parts.year ?? 0) * 10000 + (parts.month ?? 0) * 100 + (parts.day ?? 0)
-    }
-    private static func startOfWeek(_ date: Date) -> Date {
-        var calendar = Calendar.current; calendar.firstWeekday = 2; calendar.minimumDaysInFirstWeek = 4
-        return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 }
 
@@ -1292,81 +1256,68 @@ private func eduvidualErrorText(_ error: Error, language: String) -> String {
     }
 }
 
-private struct EduvidualReadView<Value: Codable, Content: View>: View {
+private struct EduvidualReadView<Value: Codable & Sendable, Content: View>: View {
+    @Environment(SchoolData.self) private var data
     let language: String
-    let scope: EduvidualCache.Scope?
     let resource: String
+    /// Steigt nach einem Schreibvorgang: Dann zählt nur ein neuer Abruf.
     var refreshRevision = 0
-    let fetch: () async throws -> Value
+    let fetch: @Sendable () async throws -> Value
     @ViewBuilder let content: (Value?) -> Content
-    @State private var value: Value?
-    @State private var savedAt: Date?
-    @State private var loadedAt: Date?
-    @State private var failure: String?
-    @State private var loading = false
+    @State private var entry = Entry<Value>()
+    @State private var loadedRevision = 0
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
+        let state = entry.state
         List {
-            if let date = savedAt {
-                LabeledContent(tr("Offline-Stand", "Offline snapshot"), value: date.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption).foregroundStyle(.secondary)
+            if let date = entry.savedAt, state != .forbidden {
+                LabeledContent(tr("Stand", "Updated"), value: standText(date)).font(.caption).foregroundStyle(.secondary)
             }
-            if loading && value == nil { ProgressView() }
-            if let failure {
-                Text(failure).foregroundStyle(.red)
-                if value == nil {
-                    Text(tr("Keine gespeicherten Daten verfügbar.", "No saved data available.")).foregroundStyle(.secondary)
-                }
-                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }.disabled(loading)
+            if state == .firstLoad { PlaceholderRows(language: language) }
+            if let error = entry.error {
+                Text(eduvidualErrorText(error, language: language)).foregroundStyle(.red)
+                Button(tr("Erneut versuchen", "Try again")) { Task { await load(.force) } }
             }
-            content(value)
+            content(state == .forbidden ? nil : entry.value)
         }
-        .task(id: refreshRevision) { await load() }
-        .refreshable { await load() }
+        .task(id: refreshRevision) {
+            let mode: LoadMode = refreshRevision == loadedRevision ? .normal : .afterWrite
+            loadedRevision = refreshRevision
+            await load(mode)
+        }
+        .refreshable { await load(.force) }
     }
 
-    private func load() async {
-        guard !loading else { return }
-        loading = true
-        failure = nil
-        defer { loading = false }
-        if value == nil, let snapshot = scope?.load(Value.self, resource: resource) {
-            value = snapshot.value
-            savedAt = snapshot.savedAt
+    /// Zeigt den gespeicherten Stand und ersetzt ihn, sobald neue Daten da sind; ein Fehler lässt ihn stehen.
+    private func load(_ mode: LoadMode) async {
+        if entry.snapshot == nil {
+            let saved = await data.eduvidual(Value.self, resource, .saved, fetch: fetch)
+            if entry.snapshot == nil { entry.snapshot = saved.snapshot }
         }
-        do {
-            let result = try await fetch()
-            try Task.checkCancellation()
-            let now = Date()
-            value = result
-            savedAt = nil
-            loadedAt = now
-            scope?.save(result, resource: resource, at: now)
-        } catch {
-            guard !Task.isCancelled else { return }
-            savedAt = savedAt ?? loadedAt
-            failure = eduvidualErrorText(error, language: language)
-        }
+        entry.loading = true
+        let next = await data.eduvidual(Value.self, resource, mode, fetch: fetch)
+        guard !Task.isCancelled else { return }
+        entry = next
     }
 }
 
 private struct CourseContentsView: View {
+    @Environment(SchoolData.self) private var data
     let course: SchoolCourse
-    let client: SchoolClient
     let language: String
     let cacheScope: EduvidualCache.Scope?
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
-        EduvidualReadView(language: language, scope: cacheScope, resource: "contents-\(course.id)", fetch: {
-            try await client.eduvidualContents(courseID: course.id)
+        EduvidualReadView(language: language, resource: "contents-\(course.id)", fetch: { [client = data.client, id = course.id] in
+            try await client.eduvidualContents(courseID: id)
         }) { sections in
             Section(tr("Aktivitäten", "Activities")) {
                 NavigationLink(tr("Noten", "Grades")) {
-                    MoodleGradesView(courseID: course.id, client: client, language: language, cacheScope: cacheScope)
+                    MoodleGradesView(courseID: course.id, language: language)
                 }
                 NavigationLink(tr("Aufgaben", "Assignments")) { activityList("assignment") }
                 NavigationLink(tr("Foren", "Forums")) { activityList("forum") }
@@ -1396,7 +1347,7 @@ private struct CourseContentsView: View {
                                 }
                             }
                             ForEach(activity.files ?? []) { file in
-                                MaterialFileRow(file: file, client: client, scope: cacheScope, language: language)
+                                MaterialFileRow(file: file, scope: cacheScope, language: language)
                             }
                         }
                     }
@@ -1406,7 +1357,7 @@ private struct CourseContentsView: View {
     }
 
     private func activityList(_ kind: String) -> some View {
-        MoodleListView(courseID: course.id, client: client, language: language, kind: kind, cacheScope: cacheScope)
+        MoodleListView(courseID: course.id, language: language, kind: kind, cacheScope: cacheScope)
     }
 }
 
@@ -1420,8 +1371,8 @@ private struct MoodleListView: View {
         let subject: String
     }
 
+    @Environment(SchoolData.self) private var data
     let courseID: Int
-    let client: SchoolClient
     let language: String
     let kind: String
     let cacheScope: EduvidualCache.Scope?
@@ -1436,7 +1387,10 @@ private struct MoodleListView: View {
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
-        EduvidualReadView(language: language, scope: cacheScope, resource: "\(kind)-\(courseID)-\(parentID)", fetch: fetch) { items in
+        EduvidualReadView(language: language, resource: "\(kind)-\(courseID)-\(parentID)", refreshRevision: revision, fetch: {
+            [client = data.client, kind = kind, courseID = courseID, parentID = parentID] in
+            try await Self.items(kind, courseID: courseID, parentID: parentID, client: client)
+        }) { items in
             if let confirmedForumID {
                 Text(tr("Eduvidual bestätigt den Beitrag (ID \(confirmedForumID)).", "Eduvidual confirmed the post (ID \(confirmedForumID))."))
                     .foregroundStyle(.secondary)
@@ -1449,12 +1403,12 @@ private struct MoodleListView: View {
                 ForEach(items) { item in
                     if kind == "assignment" {
                         NavigationLink {
-                            MoodleSubmissionView(item: item, courseID: courseID, client: client, language: language, cacheScope: cacheScope)
+                            MoodleSubmissionView(item: item, courseID: courseID, language: language, cacheScope: cacheScope)
                         } label: { row(item) }
                     } else if let childKind {
                         VStack(alignment: .leading, spacing: 8) {
                             NavigationLink {
-                                MoodleListView(courseID: courseID, client: client, language: language, kind: childKind, cacheScope: cacheScope, parentID: item.id)
+                                MoodleListView(courseID: courseID, language: language, kind: childKind, cacheScope: cacheScope, parentID: item.id)
                             } label: { row(item) }
                             if let link = item.link, let url = URL(string: link) {
                                 Link(tr("Test im Browser starten", "Start quiz in browser"), destination: url)
@@ -1471,12 +1425,11 @@ private struct MoodleListView: View {
                 }
             }
         }
-        .id(revision)
         .navigationTitle(title)
         .task(id: revision) { await loadForumPermissions() }
         .sheet(item: $forumTarget) { target in
             if let action = forumAction {
-                EduvidualForumComposer(action: action, client: client, scopeID: forumScopeID, targetID: target.id.target,
+                EduvidualForumComposer(action: action, client: data.client, scopeID: forumScopeID, targetID: target.id.target,
                                        generation: target.id.generation, language: language, draft: forumDraft(for: target)) { id in
                     forumDrafts.removeValue(forKey: target.id)
                     confirmedForumID = id
@@ -1502,7 +1455,7 @@ private struct MoodleListView: View {
     @MainActor private func loadForumPermissions() async {
         guard let action = forumAction else { return }
         do {
-            let permissions = try await client.moodleForumPermissions(action, scopeID: forumScopeID)
+            let permissions = try await data.client.moodleForumPermissions(action, scopeID: forumScopeID)
             try Task.checkCancellation()
             forumPermission = permissions
             forumPermissionOnline = true
@@ -1551,7 +1504,7 @@ private struct MoodleListView: View {
         }
     }
 
-    private func fetch() async throws -> [MoodleItem] {
+    nonisolated private static func items(_ kind: String, courseID: Int, parentID: Int, client: SchoolClient) async throws -> [MoodleItem] {
         switch kind {
         case "assignment": return try await client.moodleAssignments(courseID: courseID)
         case "forum": return try await client.moodleForums(courseID: courseID)
@@ -1564,9 +1517,9 @@ private struct MoodleListView: View {
 }
 
 private struct MoodleSubmissionView: View {
+    @Environment(SchoolData.self) private var data
     let item: MoodleItem
     let courseID: Int
-    let client: SchoolClient
     let language: String
     let cacheScope: EduvidualCache.Scope?
     @State private var submissionRevision = 0
@@ -1574,8 +1527,9 @@ private struct MoodleSubmissionView: View {
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
-        EduvidualReadView(language: language, scope: cacheScope, resource: "submission-\(item.id)", refreshRevision: submissionRevision, fetch: {
-            try await client.moodleSubmission(id: item.id)
+        EduvidualReadView(language: language, resource: "submission-\(item.id)", refreshRevision: submissionRevision, fetch: {
+            [client = data.client, id = item.id] in
+            try await client.moodleSubmission(id: id)
         }) { submission in
             if !item.detail.isEmpty { LabeledContent(tr("Fällig", "Due"), value: item.detail) }
             if let submission {
@@ -1583,16 +1537,24 @@ private struct MoodleSubmissionView: View {
                 if let grade = submission.grade, !grade.isEmpty { LabeledContent(tr("Bewertung", "Grade"), value: grade) }
             }
             NavigationLink(tr("Online-Text", "Online text")) {
-                EduvidualOnlineTextView(client: client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
+                EduvidualOnlineTextView(client: data.client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
                     submissionRevision += 1
                 }
             }
             NavigationLink(tr("Dateien", "Files")) {
-                EduvidualFilesView(client: client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
+                EduvidualFilesView(client: data.client, courseID: courseID, assignmentID: item.id, language: language, scope: cacheScope) {
                     submissionRevision += 1
                 }
             }
-        }.navigationTitle(item.title)
+        }
+        .navigationTitle(item.title)
+        .onChange(of: submissionRevision) { _, _ in
+            // Mit der Abgabe ändern sich auch Fristen und Kursfortschritt.
+            Task {
+                await data.loadDeadlines(.afterWrite)
+                _ = await data.courseContents(courseID, .afterWrite)
+            }
+        }
     }
 
     private func statusText(_ value: String) -> String {
@@ -1607,15 +1569,14 @@ private struct MoodleSubmissionView: View {
 }
 
 private struct MoodleGradesView: View {
+    @Environment(SchoolData.self) private var data
     let courseID: Int
-    let client: SchoolClient
     let language: String
-    let cacheScope: EduvidualCache.Scope?
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
-        EduvidualReadView(language: language, scope: cacheScope, resource: "grades-\(courseID)", fetch: {
+        EduvidualReadView(language: language, resource: "grades-\(courseID)", fetch: { [client = data.client, courseID = courseID] in
             try await client.moodleGrades(courseID: courseID)
         }) { grades in
             if let grades {
@@ -1637,85 +1598,48 @@ private struct MoodleGradesView: View {
 }
 
 private struct MoodleNotificationsView: View {
-    let client: SchoolClient
+    @Environment(SchoolData.self) private var data
     let language: String
-    let cacheScope: EduvidualCache.Scope?
-    private let cacheResource = "notifications"
-    @State private var items: [MoodleNotification] = []
-    @State private var loading = false
-    @State private var loaded = false
-    @State private var failure: String?
-    @State private var cachedAt: Date?
-    @State private var lastResultAt: Date?
+    @State private var revision = 0
+    /// Hier als gelesen markiert; gilt sofort, bis die neue Liste da ist.
+    @State private var marked = Set<Int>()
     @State private var markingID: Int?
     @State private var markFailed = false
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
+
     var body: some View {
-        List {
-            if let cachedAt {
-                LabeledContent(tr("Offline-Stand", "Offline snapshot"), value: cachedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if loading && !loaded { ProgressView() }
-            if let failure {
-                Text(failure).foregroundStyle(.red)
-                Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
-                    .disabled(loading)
-            }
-            if loaded && items.isEmpty {
-                Text(tr("Keine Benachrichtigungen gefunden.", "No notifications found.")).foregroundStyle(.secondary)
-            }
-            if !items.isEmpty {
+        EduvidualReadView(language: language, resource: "notifications", refreshRevision: revision, fetch: { [client = data.client] in
+            try await client.moodleNotifications()
+        }) { items in
+            if let items {
+                if items.isEmpty { Text(tr("Keine Benachrichtigungen gefunden.", "No notifications found.")).foregroundStyle(.secondary) }
                 if markFailed { Text(tr("Die Benachrichtigung konnte nicht als gelesen markiert werden.", "Could not mark the notification as read.")).foregroundStyle(.red) }
-                ForEach(items) { item in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(item.subject).font(.headline)
-                        if !item.text.isEmpty { Text(item.text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)) }
-                        if let created = item.created { Text(created, style: .date).font(.caption).foregroundStyle(.secondary) }
-                        if !item.read {
-                            Button(tr("Als gelesen markieren", "Mark as read")) { Task { await markRead(item.id) } }
-                                .disabled(markingID != nil || loading || cachedAt != nil)
-                        } else { Text(tr("Gelesen", "Read")).font(.caption).foregroundStyle(.secondary) }
-                    }
-                }
+                ForEach(items) { row($0) }
             }
-        }.navigationTitle(tr("Benachrichtigungen", "Notifications")).task { await load() }.refreshable { await load() }
+        }.navigationTitle(tr("Benachrichtigungen", "Notifications"))
     }
-    private func load() async {
-        guard !loading, markingID == nil else { return }
-        loading = true
-        failure = nil
-        defer { loading = false }
-        if !loaded, let snapshot = cacheScope?.load([MoodleNotification].self, resource: cacheResource) {
-            items = snapshot.value
-            loaded = true
-            cachedAt = snapshot.savedAt
-        }
-        do {
-            let result = try await client.moodleNotifications()
-            try Task.checkCancellation()
-            let now = Date()
-            items = result
-            loaded = true
-            lastResultAt = now
-            cachedAt = nil
-            cacheScope?.save(items, resource: cacheResource, at: now)
-        } catch {
-            guard !Task.isCancelled else { return }
-            failure = eduvidualErrorText(error, language: language)
-            cachedAt = cachedAt ?? lastResultAt
+
+    private func row(_ item: MoodleNotification) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(item.subject).font(.headline)
+            if !item.text.isEmpty { Text(item.text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)) }
+            if let created = item.created { Text(created, style: .date).font(.caption).foregroundStyle(.secondary) }
+            if item.read || marked.contains(item.id) {
+                Text(tr("Gelesen", "Read")).font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button(tr("Als gelesen markieren", "Mark as read")) { Task { await markRead(item.id) } }.disabled(markingID != nil)
+            }
         }
     }
+
     private func markRead(_ id: Int) async {
-        guard markingID == nil, !loading, cachedAt == nil else { return }
+        guard markingID == nil else { return }
         markingID = id; markFailed = false
         defer { markingID = nil }
         do {
-            try await client.markMoodleNotificationRead(id: id)
-            if let index = items.firstIndex(where: { $0.id == id }) {
-                items[index].read = true
-                cacheScope?.save(items, resource: cacheResource, at: lastResultAt ?? Date())
-            }
+            try await data.client.markMoodleNotificationRead(id: id)
+            marked.insert(id)
+            revision += 1
         } catch { markFailed = true }
     }
 }

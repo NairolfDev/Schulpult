@@ -3,18 +3,16 @@ import SwiftUI
 /// Startseite mit Startkarten; Reihenfolge und Sichtbarkeit kommen aus `homeCardOrder` und `homeHiddenCards` (Gerätesync).
 struct HomeView: View {
     let input: HomeInput
-    let client: SchoolClient
+    @Environment(SchoolData.self) private var data
     let language: String
     var server = ""
     var schoolName = ""
     var username = ""
-    var keepOffline = false
     /// Wechselt zum Reiter, der zur Karte gehört.
     var openTab: (Int) -> Void = { _ in }
     var openTasks: ((Int) -> Void)? = nil
     var promptCount = 0
     var onOpenGrades: () -> Void = {}
-    var onUnreadChanged: (Int) -> Void = { _ in }
     var names: [String: String] = [:]
     var wide = false
     var hasExam: (SchoolLesson) -> Bool = { _ in false }
@@ -22,31 +20,54 @@ struct HomeView: View {
     var lessonBadge: (SchoolLesson) -> LessonBadge? = { _ in nil }
     var onSyncNotes: () -> Void = {}
     var onSearch: () -> Void = {}
-    var onRefresh: () -> Void = {}
+    var onRefresh: () async -> Void = {}
     var onProfile: () -> Void = {}
     @AppStorage("mergeDoubleLessons") private var mergeDouble = true
     @AppStorage("homeCardOrder") private var orderText = ""
     @AppStorage("homeHiddenCards") private var hiddenText = ""
-    @State private var school = SchoolCalendar()
-    @State private var messages: [UntisMessage] = []
-    @State private var news: [UntisNewsItem] = []
-    @State private var newsDay = 0
     @State private var detailLesson: SchoolLesson?
-    private let cache = TimetableCache()
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     private var cards: [HomeCard] {
         HomeCards.visible(order: HomeCards.decode(orderText) ?? [], hidden: HomeCards.hidden(HomeCards.decode(hiddenText)))
     }
 
-    private var shown: [(HomeCard, [String])] {
-        var data = input
-        data.school = school
-        data.messages = messages
-        data.news = news
-        data.newsDay = newsDay
+    /// Eine Karte mit ihren Zeilen. Ohne je geladene Daten zeigt sie nur ihren Zustand statt „nichts da“.
+    private struct Shown: Identifiable {
+        let card: HomeCard
+        let lines: [String]
+        var state = LoadState.content
+        var id: String { card.id }
+    }
+
+    private var shown: [Shown] {
         let now = Date()
-        return cards.map { ($0, HomeContent.lines($0, data, now: now, language: language)) }.filter { !$0.1.isEmpty }
+        return cards.compactMap { card in
+            let state = self.state(of: card)
+            switch state {
+            case .forbidden: return nil
+            case .firstLoad, .failed: return Shown(card: card, lines: [], state: state)
+            case .content, .contentStale:
+                let lines = HomeContent.lines(card, input, now: now, language: language)
+                return lines.isEmpty ? nil : Shown(card: card, lines: lines)
+            }
+        }
+    }
+
+    /// Zustand der Daten hinter einer Karte; ohne Eduvidual-Konto bleibt dessen Karte verborgen.
+    private func state(of card: HomeCard) -> LoadState {
+        /// Bereiche, die die Schule nicht anbietet, bekommen keine Karte.
+        func state<T>(_ entry: Entry<T>) -> LoadState { entry.notOffered ? .forbidden : entry.state }
+        switch card {
+        case .now, .day, .changes: return data.week(SchoolData.monday(Date())).state
+        case .exams: return state(data.exams)
+        case .homework: return state(data.homework)
+        case .absences: return state(data.absences)
+        case .eduvidual: return data.eduScope.isEmpty ? .forbidden : state(data.deadlines)
+        case .holidays: return state(data.calendar)
+        case .messages: return state(data.messages)
+        case .news: return state(data.news)
+        }
     }
 
     private var firstName: String {
@@ -63,7 +84,7 @@ struct HomeView: View {
     private var context: TimetableContext {
         TimetableContext(
             language: language, longTeacher: false, dimPast: true, periods: false,
-            grid: school.grid, names: names, badge: lessonBadge, hasExam: hasExam, hasHomework: hasHomework
+            grid: data.school.grid, names: names, badge: lessonBadge, hasExam: hasExam, hasHomework: hasHomework
         )
     }
 
@@ -78,11 +99,7 @@ struct HomeView: View {
                 LessonNotesView(lesson: lesson, server: server, school: schoolName, username: username, language: language, profileChanged: onSyncNotes)
             }
         }
-        .task { await loadExtras() }
-        .refreshable {
-            onRefresh()
-            await loadExtras()
-        }
+        .refreshable { await onRefresh() }
     }
 
     @Environment(\.colorScheme) private var colorScheme
@@ -96,9 +113,10 @@ struct HomeView: View {
 
     private func content(now: Date) -> some View {
         let dateText = now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: language == "en" ? "en" : "de")))
-        let stand = now.formatted(date: .omitted, time: .shortened)
-        let leftCards = shown.filter { $0.0 == .now || $0.0 == .day }
-        let rightCards = shown.filter { $0.0 != .now && $0.0 != .day }
+        let stand = data.week(SchoolData.monday(now)).savedAt.map { " · " + tr("Stand", "Updated") + " " + standText($0) } ?? ""
+        let shown = self.shown
+        let leftCards = shown.filter { $0.card == .now || $0.card == .day }
+        let rightCards = shown.filter { $0.card != .now && $0.card != .day }
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .center, spacing: 8) {
@@ -108,7 +126,7 @@ struct HomeView: View {
                             .foregroundStyle(Theme.textPrimary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.62)
-                        Text("\(dateText) · \(tr("Stand", "Updated")) \(stand)")
+                        Text(dateText + stand)
                             .font(.subheadline)
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
@@ -120,7 +138,7 @@ struct HomeView: View {
                             Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.textPrimary).frame(width: 34, height: 34).contentShape(Circle())
                         }.buttonStyle(.plain).accessibilityLabel(tr("Suche", "Search"))
-                        Button { Task { await loadExtras(); onRefresh() } } label: {
+                        Button { Task { await onRefresh() } } label: {
                             Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.textPrimary).frame(width: 34, height: 34).contentShape(Circle())
                         }.buttonStyle(.plain).accessibilityLabel(tr("Aktualisieren", "Refresh"))
@@ -164,11 +182,11 @@ struct HomeView: View {
                 }
                 if wide {
                     HStack(alignment: .top, spacing: 16) {
-                        VStack(spacing: 16) { ForEach(leftCards, id: \.0.id) { card($0.0, $0.1, now: now) } }
-                        VStack(spacing: 16) { ForEach(rightCards, id: \.0.id) { card($0.0, $0.1, now: now) } }
+                        VStack(spacing: 16) { ForEach(leftCards) { card($0, now: now) } }
+                        VStack(spacing: 16) { ForEach(rightCards) { card($0, now: now) } }
                     }
                 } else {
-                    ForEach(shown, id: \.0.id) { card($0.0, $0.1, now: now) }
+                    ForEach(shown) { card($0, now: now) }
                 }
                 NavigationLink { HomeCardsEditor(language: language) } label: {
                     Label(tr("Startkarten anpassen", "Customize home cards"), systemImage: "slider.horizontal.3")
@@ -188,11 +206,17 @@ struct HomeView: View {
         }
     }
 
-    @ViewBuilder private func card(_ card: HomeCard, _ lines: [String], now: Date) -> some View {
-        switch card {
-        case .now: nowCard(now: now, lines: lines)
-        case .day: dayCard(now: now)
-        default: infoCard(card, lines)
+    @ViewBuilder private func card(_ item: Shown, now: Date) -> some View {
+        if item.state == .firstLoad {
+            infoCard(item.card, [tr("Noch nicht geladen", "Not loaded yet")]).redacted(reason: .placeholder).disabled(true)
+        } else if item.state == .failed {
+            infoCard(item.card, [tr("Noch nie geladen. Prüfe deine Verbindung.", "Never loaded yet. Check your connection.")])
+        } else {
+            switch item.card {
+            case .now: nowCard(now: now, lines: item.lines)
+            case .day: dayCard(now: now)
+            default: infoCard(item.card, item.lines)
+            }
         }
     }
 
@@ -321,8 +345,7 @@ struct HomeView: View {
         return Group {
             if card == .messages {
                 NavigationLink {
-                    UntisMessagesView(client: client, language: language, server: server, schoolName: schoolName, username: username,
-                                      keepOffline: keepOffline, onUnreadChanged: onUnreadChanged)
+                    UntisMessagesView(language: language)
                 } label: { content }.buttonStyle(.plain)
             } else if card == .homework, let openTasks {
                 Button { openTasks(0) } label: { content }.buttonStyle(.plain)
@@ -354,25 +377,6 @@ struct HomeView: View {
         case .absences: return 9
         case .exams, .homework: return 6
         case .holidays, .news, .messages: return nil
-        }
-    }
-
-    @MainActor private func loadExtras() async {
-        if messages.isEmpty, keepOffline, let snapshot = cache.loadMessages(server: server, school: schoolName, username: username) {
-            messages = snapshot.messages
-        }
-        if news.isEmpty, keepOffline, let snapshot = cache.loadNews(server: server, school: schoolName, username: username) {
-            news = snapshot.items; newsDay = snapshot.day
-        }
-        school = await client.untisSchoolCalendar()
-        let day = AbsenceStats.number(Date(), .current)
-        if let items = try? await client.untisNews(day: day) {
-            news = items; newsDay = day
-            if keepOffline { cache.saveNews(items, day: day, server: server, school: schoolName, username: username) }
-        }
-        if let fresh = try? await client.untisMessages() {
-            messages = UntisMessages.merge(fresh: fresh, previous: messages)
-            onUnreadChanged(UntisMessages.unreadCount(messages))
         }
     }
 }

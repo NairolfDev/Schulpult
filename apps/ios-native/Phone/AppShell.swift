@@ -247,6 +247,8 @@ struct TasksScreen<Content: View>: View {
     @Environment(\.schulpultAppearance) private var appearance
     let language: String
     let counts: [Int]
+    /// Erst wenn Hausübungen und Prüfungen geladen sind, darf „Alles erledigt“ stehen.
+    let loaded: Bool
     @Binding var segment: Int
     @ViewBuilder let content: (Int) -> Content
 
@@ -269,7 +271,7 @@ struct TasksScreen<Content: View>: View {
                 title: AppDest.tasks.title(language),
                 subtitle: totalOpen > 0
                     ? (language == "en" ? "\(totalOpen) open" : "\(totalOpen) offen")
-                    : (language == "en" ? "All caught up" : "Alles erledigt")
+                    : loaded ? (language == "en" ? "All caught up" : "Alles erledigt") : nil
             )
             .padding(.horizontal, Theme.pagePadding).padding(.top, 8)
             ScrollView(.horizontal, showsIndicators: false) {

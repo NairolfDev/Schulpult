@@ -12,7 +12,7 @@ enum UntisModule: String, CaseIterable, Identifiable {
     }
 }
 
-struct UntisModuleItem: Identifiable {
+struct UntisModuleItem: Codable, Identifiable {
     let id: String
     let title: String
     let date: Int
@@ -98,5 +98,25 @@ extension UntisModuleParser {
         guard let map = raw as? [String: Any] else { return text(raw).trimmingCharacters(in: .whitespacesAndNewlines) }
         let value = (map["mark"] as? [String: Any]).map { $0["name"] } ?? (map["name"] ?? map["markDisplayValue"])
         return text(value).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// Prüfungsliste: kommende zuerst (nächste oben), vergangene darunter (jüngste oben).
+enum ExamList {
+    static func split(_ items: [UntisModuleItem], today: Int) -> (upcoming: [UntisModuleItem], past: [UntisModuleItem]) {
+        let sorted = items.sorted { ($0.date, $0.startTime, $0.id) < ($1.date, $1.startTime, $1.id) }
+        return (sorted.filter { $0.date >= today }, sorted.filter { $0.date < today }.reversed())
+    }
+
+    /// „heute“, „morgen“, „in 5 Tagen“; `nil` für vergangene oder unlesbare Tage. Beide Werte sind yyyymmdd.
+    static func countdown(_ date: Int, today: Int, language: String, calendar: Calendar = .current) -> String? {
+        guard let start = AbsenceStats.dayDate(today, calendar), let end = AbsenceStats.dayDate(date, calendar),
+              let days = calendar.dateComponents([.day], from: start, to: end).day, days >= 0 else { return nil }
+        let en = language == "en"
+        switch days {
+        case 0: return en ? "today" : "heute"
+        case 1: return en ? "tomorrow" : "morgen"
+        default: return en ? "in \(days) days" : "in \(days) Tagen"
+        }
     }
 }

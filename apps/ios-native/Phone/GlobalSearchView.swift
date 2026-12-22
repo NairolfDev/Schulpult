@@ -9,20 +9,14 @@ struct GlobalSearchView: View {
     let school: String
     let username: String
     let language: String
-    let exams: [UntisModuleItem]
-    let homeworks: [UntisModuleItem]
-    let courses: [SchoolCourse]
     let lessons: [SchoolLesson]
-    let scope: EduvidualCache.Scope?
-    let client: SchoolClient
-    let keepOffline: Bool
+    @Environment(SchoolData.self) private var data
     /// Ziel (`AppDest(tag:)`): 0 Plan, 1 Kurse, 3 Planer, 6 Aufgaben, 7 Noten, 11 Nachrichten.
     let open: (Int) -> Void
     @State private var query = ""
     @State private var planner = PlannerData()
     @State private var book = GradeBook()
     @State private var messages: [MoodleNotification] = []
-    @State private var untisMessages: [UntisMessage] = []
     @State private var materials: [SearchMaterial] = []
     private var dark: Bool { colorScheme == .dark }
     private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
@@ -30,8 +24,8 @@ struct GlobalSearchView: View {
     private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
     private var sources: SearchSources {
-        SearchSources(todos: planner.todos, exams: exams, homeworks: homeworks, courses: courses, lessons: lessons, notes: planner.notes, grades: book.entries,
-                      messages: messages, materials: materials, untisMessages: untisMessages)
+        SearchSources(todos: planner.todos, exams: data.exams.value ?? [], homeworks: data.homework.value ?? [], courses: data.courses.value ?? [], lessons: lessons, notes: planner.notes, grades: book.entries,
+                      messages: messages, materials: materials, untisMessages: data.messages.value ?? [])
     }
     private func tab(_ kind: SearchKind) -> Int {
         switch kind {
@@ -121,17 +115,17 @@ struct GlobalSearchView: View {
             .task {
                 planner = (try? PlannerStore().load(server: server, school: school, username: username)) ?? PlannerData()
                 book = (try? GradeBookStore().load(server: server, school: school, username: username)) ?? GradeBook()
-                messages = scope?.load([MoodleNotification].self, resource: "notifications")?.value ?? []
-                materials = courses.flatMap { course in
-                    (scope?.load([SchoolCourseSection].self, resource: "contents-\(course.id)")?.value ?? []).flatMap { section in
-                        section.activities.flatMap { activity in
-                            (activity.files ?? []).map { SearchMaterial(course: course.title, activity: activity.name, file: $0) }
+                // Nur Gespeichertes: gesucht wird sofort und ohne Netz, das Vorausladen hält die Kursinhalte aktuell.
+                messages = await data.notifications(.saved).value ?? []
+                var files: [SearchMaterial] = []
+                for course in data.courses.value ?? [] {
+                    for section in await data.courseContents(course.id, .saved).value ?? [] {
+                        for activity in section.activities {
+                            files += (activity.files ?? []).map { SearchMaterial(course: course.title, activity: activity.name, file: $0) }
                         }
                     }
                 }
-                if keepOffline, let snapshot = TimetableCache().loadMessages(server: server, school: school, username: username) { untisMessages = snapshot.messages }
-                // Nur die Liste des Posteingangs: das Öffnen einer Nachricht würde sie auf dem Server als gelesen markieren.
-                if let fresh = try? await client.untisMessages() { untisMessages = UntisMessages.merge(fresh: fresh, previous: untisMessages) }
+                materials = files
             }
         }
     }

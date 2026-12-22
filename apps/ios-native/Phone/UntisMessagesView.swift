@@ -3,20 +3,8 @@ import SwiftUI
 struct UntisMessagesView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.schulpultAppearance) private var appearance
-    let client: SchoolClient
+    @Environment(SchoolData.self) private var data
     let language: String
-    var server = ""
-    var schoolName = ""
-    var username = ""
-    /// Offline-Kopie nur, wenn der Nutzer „Anmeldung merken“ gewählt hat.
-    var keepOffline = false
-    var onUnreadChanged: (Int) -> Void = { _ in }
-    private let cache = TimetableCache()
-    @State private var messages: [UntisMessage] = []
-    @State private var loading = false
-    @State private var loaded = false
-    @State private var failure: String?
-    @State private var cachedAt: Date?
     @State private var webURL: URL?
     private var accent: Color { Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
@@ -24,21 +12,10 @@ struct UntisMessagesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if let cachedAt {
-                    Label(tr("Offline-Stand", "Offline snapshot") + " · " + cachedAt.formatted(date: .abbreviated, time: .shortened), systemImage: "externaldrive")
-                        .font(.caption).foregroundStyle(Theme.textSecondary)
-                }
-                if loading && !loaded {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 32)
-                }
-                if let failure {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(failure).font(.subheadline).foregroundStyle(Theme.cancelled)
-                        Button(tr("Erneut versuchen", "Try again")) { Task { await load() } }
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(accent).disabled(loading)
-                    }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
-                }
-                if loaded && messages.isEmpty && failure == nil {
+                LoadNotice(state: data.messages.state, message: untisErrorText(data.messages.error, language: language), savedAt: data.messages.savedAt,
+                           language: language) { Task { await data.loadMessages(.force) } }
+                if data.messages.state == .firstLoad { PlaceholderRows(rows: 4, language: language) }
+                if messages.isEmpty, data.messages.state == .content || data.messages.state == .contentStale {
                     VStack(spacing: 8) {
                         Image(systemName: "envelope.open").font(.largeTitle).foregroundStyle(Theme.textTertiary)
                         Text(tr("Keine Nachrichten.", "No messages.")).font(.headline).foregroundStyle(Theme.textPrimary)
@@ -46,7 +23,7 @@ struct UntisMessagesView: View {
                 }
                 ForEach(messages) { message in
                     NavigationLink {
-                        UntisMessageDetailView(message: message, language: language, client: client, webURL: webURL, offline: cachedAt != nil) { update($0) }
+                        UntisMessageDetailView(message: message, language: language, webURL: webURL)
                     } label: { row(message) }.buttonStyle(.plain)
                 }
             }
@@ -56,9 +33,14 @@ struct UntisMessagesView: View {
         }
         .canvasBackground()
         .navigationTitle(tr("Nachrichten", "Messages"))
-        .task { await load() }
-        .refreshable { await load() }
+        .task {
+            webURL = await data.client.untisWebURL(fragment: "/messages")
+            await data.loadMessages()
+        }
+        .refreshable { await data.loadMessages(.force) }
     }
+
+    private var messages: [UntisMessage] { data.messages.state == .forbidden ? [] : data.messages.value ?? [] }
 
     private func row(_ message: UntisMessage) -> some View {
         HStack(alignment: .top, spacing: 12) {
@@ -87,49 +69,6 @@ struct UntisMessagesView: View {
         .schulpultCard(padding: 14)
         .contentShape(Rectangle())
     }
-
-    private func update(_ message: UntisMessage) {
-        guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
-        messages[index] = message
-        onUnreadChanged(UntisMessages.unreadCount(messages))
-        persist(at: nil)
-    }
-
-    private func persist(at date: Date?) {
-        guard keepOffline else { return }
-        cache.saveMessages(messages, server: server, school: schoolName, username: username, at: date ?? cachedAt ?? Date())
-    }
-
-    @MainActor private func load() async {
-        guard !loading else { return }
-        loading = true; failure = nil
-        defer { loading = false }
-        if !loaded, keepOffline, let snapshot = cache.loadMessages(server: server, school: schoolName, username: username) {
-            messages = UntisMessages.sorted(snapshot.messages)
-            loaded = true
-            cachedAt = snapshot.savedAt
-            onUnreadChanged(UntisMessages.unreadCount(messages))
-        }
-        webURL = await client.untisWebURL(fragment: "/messages")
-        do {
-            let fresh = try await client.untisMessages()
-            try Task.checkCancellation()
-            messages = UntisMessages.sorted(UntisMessages.merge(fresh: fresh, previous: messages))
-            loaded = true
-            cachedAt = nil
-            onUnreadChanged(UntisMessages.unreadCount(messages))
-            persist(at: Date())
-        } catch {
-            guard !Task.isCancelled else { return }
-            switch error {
-            case SchoolClient.UntisModuleError.permission: failure = tr("Für Nachrichten fehlt die Berechtigung.", "You do not have permission for messages.")
-            case SchoolClient.UntisModuleError.unavailable: failure = tr("Nachrichten sind an deiner Schule nicht verfügbar.", "Messages are unavailable at your school.")
-            case SchoolClient.UntisModuleError.sessionExpired: failure = tr("Die Sitzung ist abgelaufen. Bitte erneut anmelden.", "Your session expired. Please sign in again.")
-            default: failure = tr("Nachrichten konnten nicht geladen werden. Bitte erneut versuchen.", "Could not load messages. Please try again.")
-            }
-            if cachedAt == nil && loaded { cachedAt = Date() }
-        }
-    }
 }
 
 private struct UntisMessageDetailView: View {
@@ -137,10 +76,8 @@ private struct UntisMessageDetailView: View {
     @Environment(\.schulpultAppearance) private var appearance
     @State var message: UntisMessage
     let language: String
-    let client: SchoolClient
     let webURL: URL?
-    let offline: Bool
-    let onUpdate: (UntisMessage) -> Void
+    @Environment(SchoolData.self) private var data
     private var accent: Color { Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
@@ -190,17 +127,7 @@ private struct UntisMessageDetailView: View {
         }
         .canvasBackground()
         .navigationBarTitleDisplayMode(.inline)
-        .task { await open() }
-    }
-
-    /// Lädt den Volltext (WebUntis markiert dabei als gelesen); ohne Netz wird nur lokal als gelesen markiert.
-    @MainActor private func open() async {
-        guard !(message.fullLoaded && message.isRead) else { return }
-        var next = message
-        if !offline, let opened = try? await client.untisMessageDetail(message) { next = opened }
-        else { next.isRead = true }
-        message = next
-        onUpdate(next)
+        .task { message = await data.openMessage(message) }
     }
 
     /// Nur https-Adressen werden zu Links.

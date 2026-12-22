@@ -601,9 +601,9 @@ struct TimetableScreen<Notes: View>: View {
     let context: TimetableContext
     let wide: Bool
     let showLegend: Bool
-    let busy: Bool
-    let error: String?
-    let cachedAt: Date?
+    let state: LoadState
+    let message: String
+    let savedAt: Date?
     let onMove: (Int) -> Void
     let onToday: () -> Void
     let onSearch: () -> Void
@@ -621,6 +621,13 @@ struct TimetableScreen<Notes: View>: View {
 
     private var calendar: Calendar { var c = Calendar(identifier: .iso8601); c.firstWeekday = 2; return c }
     private var weekDays: [Date] { (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: week) } }
+    /// Montag bis Freitag; Samstag und Sonntag nur mit Unterricht oder wenn gerade gewählt.
+    private var shownDays: [Date] {
+        weekDays.enumerated().filter { index, day in
+            let number = TimetableClock.dayNumber(day)
+            return index < 5 || number == activeDay || lessons.contains { $0.date == number }
+        }.map(\.element)
+    }
     private var title: String {
         let kw = calendar.component(.weekOfYear, from: week)
         let end = calendar.date(byAdding: .day, value: 4, to: week) ?? week
@@ -645,12 +652,13 @@ struct TimetableScreen<Notes: View>: View {
     var body: some View {
         let main = VStack(spacing: 0) {
             header.padding(.horizontal, Theme.pagePadding).padding(.top, 8)
-            if busy { ProgressView().padding(.vertical, 6) }
-            if let cachedAt {
-                Label(context.tr("Gespeicherter Stand", "Saved snapshot") + " · " + cachedAt.formatted(date: .abbreviated, time: .shortened), systemImage: "externaldrive")
-                    .font(.footnote).foregroundStyle(Theme.textSecondary).padding(.top, 4)
+            if let savedAt, state == .content {
+                Text(context.tr("Stand", "Updated") + " " + standText(savedAt)).font(.footnote).foregroundStyle(Theme.textSecondary).padding(.top, 4)
             }
-            if let error { Text(error).font(.footnote).foregroundStyle(Theme.cancelled).padding(.horizontal, 20).padding(.top, 4) }
+            if state != .firstLoad, state != .content {
+                LoadNotice(state: state, message: message, savedAt: savedAt, language: context.language, retry: onRefresh)
+                    .padding(.horizontal, Theme.pagePadding).padding(.top, 4)
+            }
             content
         }
         Group {
@@ -674,7 +682,11 @@ struct TimetableScreen<Notes: View>: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !busy && lessons.isEmpty && error == nil {
+        if state == .firstLoad {
+            ScrollView { PlaceholderRows(rows: 5, language: context.language).padding(Theme.pagePadding) }
+        } else if state == .failed || state == .forbidden {
+            Spacer(minLength: 0)
+        } else if lessons.isEmpty {
             VStack(spacing: 8) {
                 Image(systemName: "calendar").font(.largeTitle).foregroundStyle(Theme.textTertiary)
                 Text(context.tr("Keine Stunden", "No lessons")).font(.headline).foregroundStyle(Theme.textPrimary)
@@ -684,7 +696,7 @@ struct TimetableScreen<Notes: View>: View {
             ScrollView {
                 VStack(spacing: 14) {
                     HStack(spacing: 4) {
-                        ForEach(Array(weekDays.prefix(5).enumerated()), id: \.offset) { _, day in
+                        ForEach(Array(shownDays.enumerated()), id: \.offset) { _, day in
                             let number = TimetableClock.dayNumber(day)
                             Button { Haptics.tap(); selectedDay = number } label: {
                                 VStack(spacing: 2) {
@@ -731,7 +743,7 @@ struct TimetableScreen<Notes: View>: View {
                 } label: {
                     Image(systemName: "ellipsis").rotationEffect(.degrees(90)).font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary).frame(width: 40, height: 40)
-                }.disabled(busy)
+                }
             }
         }
     }

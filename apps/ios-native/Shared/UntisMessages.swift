@@ -89,15 +89,18 @@ enum UntisMessages {
     }
 
     /// Posteingang; akzeptiert `{data:…}`, eine Liste oder eines der Felder `incomingMessages`, `messages`, `items`, `rows`.
+    /// Nachrichten mit Lesebestätigung liefert WebUntis getrennt in `readConfirmationMessages`.
     static func inbox(_ data: Data) throws -> [UntisMessage] {
         var root = try JSONSerialization.jsonObject(with: data)
         if let object = root as? [String: Any], let inner = object["data"] { root = inner }
-        let rows: [[String: Any]]
+        var rows: [[String: Any]]
         if let list = root as? [[String: Any]] { rows = list }
         else if let object = root as? [String: Any] {
             rows = ["incomingMessages", "messages", "items", "rows"].compactMap { object[$0] as? [[String: Any]] }.first ?? []
+            rows += object["readConfirmationMessages"] as? [[String: Any]] ?? []
         } else { throw ParseError.invalidResponse }
-        return rows.compactMap(message)
+        var seen = Set<Int>()
+        return rows.compactMap(message).filter { seen.insert($0.id).inserted }
     }
 
     /// Nachricht mit vollem Text; der Server markiert sie beim Abruf als gelesen.

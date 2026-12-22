@@ -3,6 +3,12 @@ import XCTest
 @testable import SchulpultContract
 
 final class UntisMessagesTests: XCTestCase {
+    func testInboxIncludesReadConfirmationMessagesOnce() throws {
+        let data = Data(#"{"incomingMessages":[{"id":4,"subject":"A"}],"readConfirmationMessages":[{"id":9,"subject":"Bitte bestätigen"},{"id":4,"subject":"A"}]}"#.utf8)
+        XCTAssertEqual(try UntisMessages.inbox(data).map(\.id), [4, 9])
+        XCTAssertEqual(try UntisMessages.inbox(Data(#"{"readConfirmationMessages":[{"id":9}]}"#.utf8)).map(\.id), [9])
+    }
+
     func testInboxParsesFlutterTestResponse() throws {
         let data = Data(#"{"incomingMessages":[{"id":4,"subject":"Stundenplan","sender":{"displayName":"Direktion"},"contentPreview":"Update verfügbar","isRead":true}]}"#.utf8)
         let message = try XCTUnwrap(UntisMessages.inbox(data).first)

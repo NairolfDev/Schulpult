@@ -62,6 +62,20 @@ final class CourseMaterialsTests: XCTestCase {
         try store.clear()
     }
 
+    func testChangedFileIsNotCurrent() throws {
+        let dir = temp()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = MaterialStore(directory: dir)
+        XCTAssertFalse(store.isCurrent(profile: "p", key: "u", name: "a.txt", modified: 10))
+        _ = try store.save(Data([1]), profile: "p", key: "u", name: "a.txt", modified: 1_700_000_000)
+        XCTAssertTrue(store.isCurrent(profile: "p", key: "u", name: "a.txt", modified: 1_700_000_000))
+        XCTAssertTrue(store.isCurrent(profile: "p", key: "u", name: "a.txt", modified: nil))
+        XCTAssertFalse(store.isCurrent(profile: "p", key: "u", name: "a.txt", modified: 1_700_000_001))
+        XCTAssertThrowsError(try store.save(Data(count: 1024 * 1024), profile: "p", key: "v", name: "b.txt", limitMb: 1)) {
+            XCTAssertEqual($0 as? MaterialStore.StoreError, .quotaExceeded)
+        }
+    }
+
     func testCacheByteCountAndClear() throws {
         let dir = temp()
         defer { try? FileManager.default.removeItem(at: dir) }

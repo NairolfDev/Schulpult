@@ -15,16 +15,27 @@ struct CourseProgress: Equatable {
     }
 }
 
-/// Materialdateien aus Kursen: Offline-Kopien im Zwischenspeicher, je Profil, mit Größenlimits.
+/// Materialdateien aus Kursen: Offline-Kopien im App-Speicher, je Profil, mit Größenlimits.
 struct MaterialStore {
     enum StoreError: Error, Equatable { case tooLarge, quotaExceeded, invalidName }
 
     static let maxFileBytes = 25 * 1024 * 1024
-    static let maxTotalBytes = 200 * 1024 * 1024
     private let directory: URL
 
-    init(directory: URL = URL.cachesDirectory.appendingPathComponent("SchulpultMaterials-v1", isDirectory: true)) {
-        self.directory = directory
+    /// Bis 5.0.1 lagen die Dateien im Cache-Ordner, den iOS jederzeit leeren darf; sie ziehen einmal um.
+    private static let standardDirectory: URL = {
+        let name = "SchulpultMaterials-v1", files = FileManager.default
+        let target = URL.applicationSupportDirectory.appendingPathComponent(name, isDirectory: true)
+        let old = URL.cachesDirectory.appendingPathComponent(name, isDirectory: true)
+        if !files.fileExists(atPath: target.path), files.fileExists(atPath: old.path) {
+            try? files.createDirectory(at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
+            try? files.moveItem(at: old, to: target)
+        }
+        return target
+    }()
+
+    init(directory: URL? = nil) {
+        self.directory = directory ?? Self.standardDirectory
     }
 
     /// Dateiname ohne Pfadanteile; leer, wenn nichts Brauchbares bleibt.
@@ -48,14 +59,22 @@ struct MaterialStore {
         location(profile: profile, key: key, name: name).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 
-    func save(_ data: Data, profile: String, key: String, name: String) throws -> URL {
+    /// Liegt die Datei schon in der Fassung vor, die die Lehrkraft zuletzt hochgeladen hat (`modified` in Sekunden)?
+    func isCurrent(profile: String, key: String, name: String, modified: Int?) -> Bool {
+        guard let url = location(profile: profile, key: key, name: name),
+              let saved = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else { return false }
+        return saved.timeIntervalSince1970 >= Double(modified ?? 0)
+    }
+
+    func save(_ data: Data, profile: String, key: String, name: String, modified: Int? = nil,
+              limitMb: Int = FilePrefetch.standardLimitMb) throws -> URL {
         guard let url = location(profile: profile, key: key, name: name) else { throw StoreError.invalidName }
         guard data.count <= Self.maxFileBytes else { throw StoreError.tooLarge }
         let existing = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard totalBytes() - existing + data.count <= Self.maxTotalBytes else { throw StoreError.quotaExceeded }
+        guard totalBytes() - existing + data.count <= limitMb * 1024 * 1024 else { throw StoreError.quotaExceeded }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         #if os(iOS)
-        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         var excluded = directory
         var attributes = URLResourceValues()
         attributes.isExcludedFromBackup = true
@@ -63,6 +82,10 @@ struct MaterialStore {
         #else
         try data.write(to: url, options: .atomic)
         #endif
+        // Das Dateidatum ist die Fassung der Lehrkraft; so hängt der Vergleich nicht an der Geräteuhr.
+        if let modified, modified > 0 {
+            try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(modified))], ofItemAtPath: url.path)
+        }
         return url
     }
 
