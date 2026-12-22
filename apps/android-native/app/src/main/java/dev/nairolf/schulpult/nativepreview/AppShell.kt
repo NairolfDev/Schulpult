@@ -54,7 +54,7 @@ private fun NavIcon(icon: ImageVector, label: String, badge: Int, tint: Color = 
 
 /** Rahmen der App: Handy mit unterer Leiste, breit mit linker Seitenleiste. */
 @Composable
-internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread: Int, initials: String, enabled: Boolean, onSection: (SchoolSection) -> Unit, content: @Composable () -> Unit) {
+internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread: Int, initials: String, onSection: (SchoolSection) -> Unit, content: @Composable () -> Unit) {
     val indicator = sp.accent.copy(alpha = if (sp.dark) 0.22f else 0.14f)
     if (wide) {
         Row(Modifier.fillMaxSize().background(sp.canvas)) {
@@ -63,7 +63,7 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
                     SchulpultLogo(36.dp)
                     Text("Schulpult", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = sp.text1)
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(sp.nested.copy(alpha = 0.65f)).border(1.dp, sp.border, RoundedCornerShape(16.dp)).clickable(enabled = enabled) { onSection(SchoolSection.SEARCH) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(sp.nested.copy(alpha = 0.65f)).border(1.dp, sp.border, RoundedCornerShape(16.dp)).clickable { onSection(SchoolSection.SEARCH) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Ico.search, null, Modifier.size(20.dp), tint = sp.text2)
                     Text(text("Suche", "Search"), Modifier.padding(start = 10.dp).weight(1f), color = sp.text2, fontSize = 14.sp)
                     Text(text("Strg K", "Ctrl K"), color = sp.text3, fontSize = 11.sp, fontWeight = FontWeight.Medium)
@@ -75,7 +75,7 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
                         val fg = if (selected) sp.accent else sp.text2
                         Row(
                             Modifier.fillMaxWidth().clip(CircleShape).background(if (selected) indicator else Color.Transparent)
-                                .clickable(enabled = enabled) { onSection(item.section) }.padding(horizontal = 16.dp, vertical = 11.dp),
+                                .clickable { onSection(item.section) }.padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             NavIcon(item.icon, text(item.de, item.en), if (item.section == SchoolSection.MESSAGES) unread else 0, tint = fg)
@@ -84,7 +84,7 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton({ onSection(SchoolSection.SETTINGS) }, enabled = enabled) { Icon(Ico.settings, text("Einstellungen", "Settings"), tint = if (section == SchoolSection.SETTINGS) sp.accent else sp.text2) }
+                    IconButton({ onSection(SchoolSection.SETTINGS) }) { Icon(Ico.settings, text("Einstellungen", "Settings"), tint = if (section == SchoolSection.SETTINGS) sp.accent else sp.text2) }
                     Avatar(initials, 40.dp, Modifier.clickable { onSection(SchoolSection.SETTINGS) })
                 }
             }
@@ -103,7 +103,6 @@ internal fun AppShell(wide: Boolean, section: SchoolSection, text: Copy, unread:
                             val selected = if (item.section == SchoolSection.MORE) section in moreSections else item.section == section
                             NavigationBarItem(
                                 selected = selected,
-                                enabled = enabled,
                                 onClick = { onSection(item.section) },
                                 icon = { NavIcon(item.icon, text(item.de, item.en), if (item.section == SchoolSection.MORE) unread else 0) },
                                 label = {

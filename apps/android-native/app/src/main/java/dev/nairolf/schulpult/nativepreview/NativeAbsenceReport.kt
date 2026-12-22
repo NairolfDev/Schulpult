@@ -48,8 +48,9 @@ internal object NativeAbsenceReport {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NativeAbsenceReportDialog(repository: SchoolRepository, credentials: Credentials, english: Boolean, onDismiss: (Boolean) -> Unit) {
+internal fun NativeAbsenceReportDialog(session: SchoolSession, english: Boolean, onDismiss: (Boolean) -> Unit) {
     fun t(de: String, en: String) = if (english) en else de
+    val credentials = session.credentials
     val today = remember { LocalDate.now().toString() }
     var start by remember { mutableStateOf(today) }
     var end by remember { mutableStateOf(today) }
@@ -81,9 +82,9 @@ internal fun NativeAbsenceReportDialog(repository: SchoolRepository, credentials
             }
         }, confirmButton = { TextButton(onClick = {
             confirmation = false; sending = true
-            scope.launch { result = repository.reportAbsence(credentials, report); sending = false }
+            scope.launch { result = session.store.request { session.repository.reportAbsence(credentials, report) }; sending = false }
         }) { Text(t("Senden", "Send"), color = sp.accent, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) } }, dismissButton = { TextButton(onClick = { confirmation = false }) { Text(t("Zurück", "Back"), color = sp.text2) } })
-    } else SpDialog(onDismissRequest = { if (!sending) onDismiss(result == NativeAbsenceReport.Result.SENT) }, title = { Text(t("Abwesenheit melden", "Report absence")) }, text = {
+    } else SpDialog(onDismissRequest = { if (!sending) onDismiss(result == NativeAbsenceReport.Result.SENT || result == NativeAbsenceReport.Result.UNCERTAIN) }, title = { Text(t("Abwesenheit melden", "Report absence")) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (sending) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested); Text(t("Wird gesendet …", "Sending …"), color = sp.text2) }
             else if (result != null) Banner(when (result) {
@@ -113,6 +114,6 @@ internal fun NativeAbsenceReportDialog(repository: SchoolRepository, credentials
         }
     }, confirmButton = {
         if (result == null && !sending) TextButton(enabled = report != null, onClick = { confirmation = true }) { Text(t("Weiter", "Continue"), color = if (report != null) sp.accent else sp.text3) }
-        else if (!sending) TextButton(onClick = { onDismiss(result == NativeAbsenceReport.Result.SENT) }) { Text(t("Schließen", "Close"), color = sp.accent) }
+        else if (!sending) TextButton(onClick = { onDismiss(result == NativeAbsenceReport.Result.SENT || result == NativeAbsenceReport.Result.UNCERTAIN) }) { Text(t("Schließen", "Close"), color = sp.accent) }
     }, dismissButton = { if (result == null && !sending) TextButton(onClick = { onDismiss(false) }) { Text(t("Abbrechen", "Cancel"), color = sp.text2) } })
 }

@@ -30,7 +30,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.IsoFields
-import java.time.temporal.TemporalAdjusters
 
 /** Globale Suche wie lib/core/services/search_index.dart: Umlaute normalisiert, jedes Wort muss treffen, Rang exakt > Präfix > Wortanfang > Teilstring. */
 internal object NativeSearch {
@@ -154,9 +153,10 @@ internal object NativeSearch {
 internal fun NativeSearchScreen(
     sources: NativeSearch.Sources,
     english: Boolean,
-    repository: SchoolRepository? = null,
-    online: Boolean = false,
+    session: SchoolSession,
     wide: Boolean = false,
+    /** Steigt mit jedem Herunterziehen. */
+    refreshKey: Int = 0,
     onOpen: (NativeSearch.Hit) -> Unit,
 ) {
     val text = Copy(english)
@@ -165,59 +165,22 @@ internal fun NativeSearchScreen(
     var mode by rememberSaveable { mutableIntStateOf(0) } // 0 Suche, 1 Freie Räume, 2 Pläne
     var query by rememberSaveable { mutableStateOf("") }
 
-    // Master data for Free Rooms & Unit Plans
-    var entities by remember { mutableStateOf<Map<Int, List<SchoolEntity>>>(emptyMap()) }
-    var slots by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
-    var masterLoading by remember { mutableStateOf(false) }
-    var masterLoaded by remember { mutableStateOf(false) }
-    var masterError by remember { mutableStateOf(false) }
-
-    LaunchedEffect(mode, online, repository) {
-        if ((mode == 1 || mode == 2) && online && repository != null && !masterLoaded && !masterLoading) {
-            masterLoading = true
-            masterError = false
-            try {
-                entities = repository.entities()
-                slots = repository.timegridUnits()
-                masterLoaded = true
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                masterError = true
-            } finally {
-                masterLoading = false
-            }
-        }
+    // Stammdaten kommen aus dem Zwischenspeicher und sind damit auch offline da.
+    val masterParts = listOf(SchoolPart.TEACHERS, SchoolPart.CLASSES, SchoolPart.ROOMS, SchoolPart.SUBJECTS)
+    val masterEntries = masterParts.associateWith { rememberEntry(session.store, session.scope, it.key) }
+    val entities = remember(session, masterEntries.values.map { it.snapshot }) { masterParts.associate { it.entity to session.entities(it.entity).orEmpty() } }
+    val gridEntry = rememberEntry(session.store, session.scope, SchoolPart.GRID.key)
+    val slots = remember(session, gridEntry.snapshot) { session.timeSlots() }
+    LaunchedEffect(mode, session, refreshKey) {
+        if (mode != 0) (masterParts + SchoolPart.GRID).forEach { launch { session.part(it, force = refreshKey > 0 && session.store.state(session.scope, it.key).value.failure != null) } }
     }
 
     // Unit plan state
     var unitCategory by rememberSaveable { mutableIntStateOf(2) } // 2 teacher, 1 class, 4 room, 3 subject
     var unitFilter by rememberSaveable { mutableStateOf("") }
-    var selectedEntity by remember { mutableStateOf<SchoolEntity?>(null) }
-    var unitWeek by remember { mutableStateOf(LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) }
-    var unitLessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
-    var unitLoading by remember { mutableStateOf(false) }
-    var unitFailed by remember { mutableStateOf(false) }
-
-    fun loadUnit(entity: SchoolEntity, targetWeek: LocalDate) {
-        if (repository == null || !online) return
-        selectedEntity = entity
-        unitWeek = targetWeek
-        unitLoading = true
-        unitFailed = false
-        scope.launch {
-            try {
-                val fetched = repository.entityTimetable(entity.type, entity.id, targetWeek, targetWeek.plusDays(6))
-                if (selectedEntity == entity && unitWeek == targetWeek) unitLessons = fetched
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (selectedEntity == entity && unitWeek == targetWeek) unitFailed = true
-            } finally {
-                if (selectedEntity == entity && unitWeek == targetWeek) unitLoading = false
-            }
-        }
-    }
+    var selectedEntity by remember(session) { mutableStateOf<SchoolEntity?>(null) }
+    var unitWeek by remember { mutableStateOf(mondayOf(LocalDate.now())) }
+    fun loadUnit(entity: SchoolEntity, targetWeek: LocalDate) { selectedEntity = entity; unitWeek = targetWeek }
 
     // Free room state
     val today = remember { LocalDate.now() }
@@ -229,6 +192,7 @@ internal fun NativeSearchScreen(
     var freeChecking by remember { mutableStateOf(false) }
     var freeFailed by remember { mutableStateOf(false) }
     var freePartialFailures by remember { mutableIntStateOf(0) }
+    var freeSaved by remember { mutableIntStateOf(0) }
     var freeTruncated by remember { mutableStateOf(false) }
     var freeRoomJob by remember { mutableStateOf<Job?>(null) }
     var selectedSlotIndex by rememberSaveable { mutableIntStateOf(-1) }
@@ -257,35 +221,33 @@ internal fun NativeSearchScreen(
 
     fun checkFreeRooms() {
         val rooms = entities[4].orEmpty()
-        if (repository == null || !online || rooms.isEmpty()) return
+        if (rooms.isEmpty()) return
         cancelFreeRoomScan()
         val slot = activeSlot
         val targetDate = activeDate
         val sample = rooms.take(NativeSearch.FREE_ROOM_SCAN_LIMIT)
         freeTruncated = rooms.size > sample.size
         freePartialFailures = 0
+        freeSaved = 0
         freeFailed = false
         freeRooms = null
         freeChecking = true
         val job = scope.launch {
             try {
-                val semaphore = Semaphore(6)
+                // Ein Platz bleibt frei, damit andere Seiten währenddessen laden können.
+                val semaphore = Semaphore(CacheRules.MAX_PARALLEL - 1)
                 val results = coroutineScope {
                     sample.map { room ->
                         async {
                             semaphore.withPermit {
-                                try {
-                                    room.id to repository.entityTimetable(4, room.id, targetDate, targetDate)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    null
-                                }
+                                val entry = session.foreignWeek(room, mondayOf(targetDate))
+                                entry.snapshot?.let { saved -> runCatching { Triple(room.id, LessonJson.decode(saved.json), entry.failure != null) }.getOrNull() }
                             }
                         }
                     }.awaitAll()
-                }
-                val map = results.filterNotNull().toMap()
+                }.filterNotNull()
+                val map = results.associate { it.first to it.second }
+                freeSaved = results.count { it.third }
                 val failed = sample.size - map.size
                 freePartialFailures = failed
                 if (map.isEmpty()) freeFailed = true
@@ -319,19 +281,24 @@ internal fun NativeSearchScreen(
     val shownEntity = selectedEntity
     if (mode == 2 && shownEntity != null) {
         androidx.activity.compose.BackHandler { selectedEntity = null }
+        val entry = rememberEntry(session.store, session.scope, session.foreignKey(shownEntity, unitWeek))
+        val firstRefresh = remember(shownEntity, unitWeek) { refreshKey }
+        LaunchedEffect(session, shownEntity, unitWeek, refreshKey) { session.foreignWeek(shownEntity, unitWeek, force = refreshKey != firstRefresh) }
+        val unitLessons = remember(entry.snapshot) { entry.snapshot?.let { runCatching { LessonJson.decode(it.json) }.getOrNull() }.orEmpty() }
+        val hint = loadHint(entry.state, text)
         val dayCount = if (unitLessons.any { lessonDay(it)?.dayOfWeek?.value ?: 0 >= 6 }) 7 else 5
         val dates = (0 until dayCount).map { unitWeek.plusDays(it.toLong()) }
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader(shownEntity.longName.ifBlank { shownEntity.name }, "${shownEntity.name} · ${t("KW", "CW")} ${unitWeek.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}") {
+            ScreenHeader(shownEntity.longName.ifBlank { shownEntity.name }, "${shownEntity.name} · ${t("KW", "CW")} ${unitWeek.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}" + standText(entry.snapshot?.at, text)?.let { " · $it" }.orEmpty()) {
                 IconButton({ selectedEntity = null }) { Icon(Ico.close, t("Schließen", "Close"), tint = sp.text1) }
-                IconButton({ loadUnit(shownEntity, unitWeek.minusWeeks(1)) }, enabled = !unitLoading) { Icon(Ico.back, t("Vorherige Woche", "Previous week")) }
-                IconButton({ loadUnit(shownEntity, unitWeek.plusWeeks(1)) }, enabled = !unitLoading) { Icon(Ico.next, t("Nächste Woche", "Next week")) }
+                IconButton({ loadUnit(shownEntity, unitWeek.minusWeeks(1)) }) { Icon(Ico.back, t("Vorherige Woche", "Previous week")) }
+                IconButton({ loadUnit(shownEntity, unitWeek.plusWeeks(1)) }) { Icon(Ico.next, t("Nächste Woche", "Next week")) }
             }
-            if (unitLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp), color = sp.accent, trackColor = sp.nested)
-            if (unitFailed) Banner(t("Stundenplan konnte nicht geladen werden.", "Could not load timetable."), error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            if (!unitLoading && unitLessons.isEmpty() && !unitFailed) {
-                Box(Modifier.weight(1f).padding(16.dp)) {
-                    EmptyStateCard(Ico.plan, t("Keine Stunden", "No lessons"), t("In dieser Woche gibt es keine Einträge.", "There are no entries for this week."))
+            if (entry.failure == LoadFailure.NETWORK) Banner(t("Stundenplan konnte nicht geladen werden.", "Could not load timetable."), error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            if (hint != null || unitLessons.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    if (hint != null) Text(hint, color = sp.text2)
+                    else EmptyStateCard(Ico.plan, t("Keine Stunden", "No lessons"), t("In dieser Woche gibt es keine Einträge.", "There are no entries for this week."))
                 }
             } else {
                 WeekGrid(text, dates, unitLessons, LocalDateTime.now(), wide, { false }, {}, Modifier.weight(1f))
@@ -424,11 +391,8 @@ internal fun NativeSearchScreen(
                     }
                 }
                 1 -> {
-                    if (!online || repository == null) {
-                        EmptyStateCard(Ico.room, t("Offline", "Offline"), t("Verbinde dich mit WebUntis, um freie Räume abzufragen.", "Connect to WebUntis to search for free rooms."))
-                    } else {
-                        if (masterLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested)
-                        if (masterError) Banner(t("Raumliste konnte nicht geladen werden.", "Could not load room list."), error = true)
+                    run {
+                        masterEntries[SchoolPart.ROOMS]?.let { loadHint(it.state, text) }?.let { Text(it, color = sp.text2) }
                         SpCard(Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(t("Tag", "Day"), style = MaterialTheme.typography.titleSmall, color = sp.text1)
@@ -472,12 +436,14 @@ internal fun NativeSearchScreen(
                                 }
                             }
                         }
-                        if (freeChecking) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested)
                         if (freeTruncated && !freeChecking) {
                             Banner(t("Aus Geschwindigkeitsgründen wurden die ersten ${NativeSearch.FREE_ROOM_SCAN_LIMIT} Räume geprüft.", "For speed, the first ${NativeSearch.FREE_ROOM_SCAN_LIMIT} rooms were checked."))
                         }
                         if (freePartialFailures > 0 && !freeFailed && !freeChecking) {
                             Banner(t("$freePartialFailures Räume konnten nicht abgefragt werden.", "$freePartialFailures rooms could not be checked."))
+                        }
+                        if (freeSaved > 0 && !freeChecking) {
+                            Banner(t("Für $freeSaved Räume wurde ein älterer gespeicherter Stand verwendet.", "An older saved plan was used for $freeSaved rooms."))
                         }
                         if (freeFailed) Banner(t("Räume konnten nicht geprüft werden (ggf. keine Berechtigung).", "Could not check rooms (school may restrict access)."), error = true)
                         freeRooms?.let { rooms ->
@@ -487,7 +453,7 @@ internal fun NativeSearchScreen(
                                 rooms.forEach { room ->
                                     SpCard(Modifier.fillMaxWidth(), onClick = {
                                         mode = 2
-                                        loadUnit(room, activeDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
+                                        loadUnit(room, mondayOf(activeDate))
                                     }) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             IconBadge(Ico.room, sp.success, 40.dp)
@@ -504,11 +470,7 @@ internal fun NativeSearchScreen(
                     }
                 }
                 else -> {
-                    if (!online || repository == null) {
-                        EmptyStateCard(Ico.plan, t("Offline", "Offline"), t("Verbinde dich mit WebUntis, um andere Stundenpläne anzuzeigen.", "Connect to WebUntis to view other timetables."))
-                    } else {
-                        if (masterLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent, trackColor = sp.nested)
-                        if (masterError) Banner(t("Stammdaten konnten nicht geladen werden.", "Could not load school directory."), error = true)
+                    run {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
                                 2 to t("Lehrkräfte", "Teachers"),
@@ -526,8 +488,10 @@ internal fun NativeSearchScreen(
                                 NativeSearch.normalize(it.longName).contains(NativeSearch.normalize(unitFilter))
                         }
                         val icon = when (unitCategory) { 2 -> Ico.person; 1 -> Ico.group; 4 -> Ico.room; else -> Ico.edu }
-                        if (!masterLoading && list.isEmpty()) {
-                            EmptyStateCard(icon, t("Keine Einträge", "No entries"), t("Keine Berechtigung oder keine Treffer.", "No permission or no matching entries."))
+                        val hint = masterEntries.entries.first { it.key.entity == unitCategory }.value.let { loadHint(it.state, text) }
+                        if (hint != null) Text(hint, color = sp.text2)
+                        else if (list.isEmpty()) {
+                            EmptyStateCard(icon, t("Keine Einträge", "No entries"))
                         } else {
                             list.take(60).forEach { entity ->
                                 SpCard(Modifier.fillMaxWidth(), onClick = { loadUnit(entity, unitWeek) }) {

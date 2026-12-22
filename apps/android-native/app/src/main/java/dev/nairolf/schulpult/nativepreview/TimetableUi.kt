@@ -135,7 +135,7 @@ private fun weekRange(week: LocalDate, end: LocalDate, text: Copy): String {
 
 @Composable
 internal fun TimetableScreen(
-    text: Copy, wide: Boolean, week: LocalDate, lessons: List<Lesson>, busy: Boolean, cacheTime: Instant?, loadFailed: Boolean,
+    text: Copy, wide: Boolean, week: LocalDate, lessons: List<Lesson>, entry: SchoolStore.Entry,
     onWeek: (LocalDate) -> Unit, onToday: () -> Unit, onRetry: () -> Unit, onExportWeek: () -> Unit, onCalendar: (Lesson) -> Unit,
     hasNote: (Lesson) -> Boolean, onNote: ((Lesson) -> Unit)?,
 ) {
@@ -153,8 +153,8 @@ internal fun TimetableScreen(
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(text("Stundenplan", "Timetable"), "${text("KW", "CW")} ${weekNumber(week)} · ${weekRange(week, end, text)}") {
-            IconButton({ onWeek(week.minusWeeks(1)) }, enabled = !busy) { Icon(Ico.back, text("Vorherige Woche", "Previous week"), tint = sp.text1) }
-            IconButton({ onWeek(week.plusWeeks(1)) }, enabled = !busy) { Icon(Ico.next, text("Nächste Woche", "Next week"), tint = sp.text1) }
+            IconButton({ onWeek(week.minusWeeks(1)) }) { Icon(Ico.back, text("Vorherige Woche", "Previous week"), tint = sp.text1) }
+            IconButton({ onWeek(week.plusWeeks(1)) }) { Icon(Ico.next, text("Nächste Woche", "Next week"), tint = sp.text1) }
             if (wide) SegmentedPill(
                 options = listOf(text("Woche", "Week"), text("Tag", "Day")),
                 selectedIndex = if (dayMode) 1 else 0,
@@ -164,24 +164,24 @@ internal fun TimetableScreen(
             Box {
                 IconButton({ menu = true }) { Icon(Ico.more3, text("Mehr", "More"), tint = sp.text1) }
                 DropdownMenu(menu, { menu = false }, containerColor = sp.surface) {
-                    DropdownMenuItem({ Text(text("Heute", "Today"), color = sp.text1) }, { menu = false; onToday(); selectedDate = LocalDate.now().toString() }, enabled = !busy)
-                    DropdownMenuItem({ Text(text("Woche als Kalenderdatei speichern", "Save week as calendar file"), color = sp.text1) }, { menu = false; onExportWeek() }, enabled = !busy && weekLessons.any { it.status != "cancelled" })
+                    DropdownMenuItem({ Text(text("Heute", "Today"), color = sp.text1) }, { menu = false; onToday(); selectedDate = LocalDate.now().toString() })
+                    DropdownMenuItem({ Text(text("Woche als Kalenderdatei speichern", "Save week as calendar file"), color = sp.text1) }, { menu = false; onExportWeek() }, enabled = weekLessons.any { it.status != "cancelled" })
                 }
             }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp), color = sp.accent, trackColor = sp.nested)
-        cacheTime?.let { at ->
-            val stamp = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(text.locale).withZone(ZoneId.systemDefault()).format(at)
-            Banner(text("Gespeicherter Stand vom $stamp", "Saved snapshot from $stamp"), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        standText(entry.snapshot?.at, text)?.let {
+            Text(it, Modifier.padding(horizontal = 20.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, color = sp.text3)
         }
-        if (loadFailed) Banner(
-            if (cacheTime != null) text("Aktualisierung fehlgeschlagen.", "Refresh failed.") else text("Aktualisierung fehlgeschlagen. Für diese Woche gibt es keinen gespeicherten Stand.", "Refresh failed. There is no saved snapshot for this week."),
+        val hint = loadHint(entry.state, text)
+        if (entry.failure == LoadFailure.NETWORK) Banner(
+            if (entry.snapshot != null) text("Aktualisierung fehlgeschlagen.", "Refresh failed.") else text("Diese Woche konnte nicht geladen werden.", "This week could not be loaded."),
             error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        ) { TextButton(onRetry, enabled = !busy) { Text(text("Erneut versuchen", "Try again"), color = sp.accent) } }
+        ) { TextButton(onRetry) { Text(text("Erneut versuchen", "Try again"), color = sp.accent) } }
 
-        if (!busy && weekLessons.isEmpty() && !loadFailed) {
-            Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
-                EmptyStateCard(Ico.plan, text("Keine Stunden in dieser Woche", "No lessons this week"))
+        if (hint != null || weekLessons.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), contentAlignment = Alignment.Center) {
+                if (hint == null) EmptyStateCard(Ico.plan, text("Keine Stunden in dieser Woche", "No lessons this week"))
+                else if (entry.failure != LoadFailure.NETWORK) Text(hint, color = sp.text2)
             }
         } else if (dayMode) {
             DayView(text, dates, day, weekLessons, now, hasNote, { selectedDate = it.toString() }, { detail = it }, Modifier.weight(1f))

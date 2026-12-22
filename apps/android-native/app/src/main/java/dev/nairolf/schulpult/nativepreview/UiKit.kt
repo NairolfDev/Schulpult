@@ -455,3 +455,13 @@ internal fun SpDialog(
     confirmButton = confirmButton,
     dismissButton = dismissButton,
 )
+
+/** Rückfrage vor etwas, das auf diesem Gerät Daten löscht. */
+@Composable
+internal fun ConfirmDialog(text: Copy, title: String, body: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = SpDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Text(body) },
+    confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = sp.cancelled, fontWeight = FontWeight.SemiBold) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(text("Abbrechen", "Cancel"), color = sp.text2) } },
+)

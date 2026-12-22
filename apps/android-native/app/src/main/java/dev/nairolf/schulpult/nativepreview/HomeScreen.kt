@@ -34,7 +34,7 @@ internal fun greeting(hour: Int, text: Copy) = when {
 @Composable
 internal fun NativeHomeScreen(
     cards: NativeHomeCards, content: Map<String, List<String>>, lessons: List<Lesson>, text: Copy, wide: Boolean, revision: Int,
-    username: String, stand: String, questions: Int, busy: Boolean,
+    username: String, stand: String, questions: Int, states: Map<String, LoadState>,
     onOpen: (String) -> Unit, onSearch: () -> Unit, onRefresh: () -> Unit, onQuestions: () -> Unit, onProfile: () -> Unit, onChanged: () -> Unit,
     onCalendar: (Lesson) -> Unit = {},
     hasNote: (Lesson) -> Boolean = { false },
@@ -65,10 +65,12 @@ internal fun NativeHomeScreen(
     val today = lessons.distinctBy { listOf(it.id, it.date, it.start) }.filter { it.date == now.toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE).toInt() }.sortedBy { it.start }
 
     val card: @Composable (String) -> Unit = { id ->
+        // „Keine …“ erst, wenn der Teil wirklich geladen wurde.
+        val hint = states[id]?.let { loadHint(it, text) }
         when (id) {
-            "now" -> NowCard(text, today, now)
-            "day" -> TodayCard(text, today, now) { detail = it }
-            else -> SecondaryHomeCard(id, title(id), icon(id), cardAccent(id), target(id), content[id].orEmpty(), text, onOpen)
+            "now" -> NowCard(text, today, now, hint)
+            "day" -> TodayCard(text, today, now, hint) { detail = it }
+            else -> SecondaryHomeCard(id, title(id), icon(id), cardAccent(id), target(id), if (hint == null) content[id].orEmpty() else listOf(hint), text, onOpen)
         }
     }
     val questionCard: @Composable () -> Unit = {
@@ -125,8 +127,7 @@ internal fun NativeHomeScreen(
                 )
             }
             IconButton(onSearch) { Icon(Ico.search, text("Suche", "Search"), tint = sp.text1) }
-            if (busy) CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp, color = sp.accent)
-            else IconButton(onRefresh) { Icon(Ico.refresh, text("Aktualisieren", "Refresh"), tint = sp.text1) }
+            IconButton(onRefresh) { Icon(Ico.refresh, text("Aktualisieren", "Refresh"), tint = sp.text1) }
             Avatar(initialsOf(username), 40.dp, Modifier.padding(start = 4.dp).clip(CircleShape).clickable(onClick = onProfile))
         }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -217,9 +218,9 @@ private fun SecondaryHomeCard(
                 "exams" -> text("Keine anstehenden Prüfungen.", "No upcoming exams.")
                 "homework" -> text("Keine offenen Hausübungen.", "No open homework.")
                 "changes" -> text("Keine anstehenden Änderungen.", "No upcoming changes.")
-                "absences" -> text("Öffne Fehlzeiten, um deinen aktuellen Stand zu laden.", "Open Absences to load your current status.")
-                "eduvidual" -> text("Öffne Eduvidual, um Kurse und Abgaben zu sehen.", "Open Eduvidual to view courses and deadlines.")
-                else -> text("Noch keine Einträge geladen.", "No entries loaded yet.")
+                "absences" -> text("Keine Fehlzeiten.", "No absences.")
+                "eduvidual" -> text("Verbinde Eduvidual, um Kurse und Abgaben zu sehen.", "Connect Eduvidual to view courses and deadlines.")
+                else -> text("Keine Einträge.", "No entries.")
             }
             Text(emptyHint, style = MaterialTheme.typography.bodySmall, color = sp.text3, modifier = Modifier.padding(vertical = 2.dp))
         } else {
@@ -292,7 +293,7 @@ private fun SecondaryHomeCard(
 }
 
 @Composable
-private fun NowCard(text: Copy, today: List<Lesson>, now: LocalDateTime) {
+private fun NowCard(text: Copy, today: List<Lesson>, now: LocalDateTime, hint: String?) {
     val clock = now.hour * 100 + now.minute
     val active = today.filter { it.status != "cancelled" }
     val current = active.firstOrNull { it.start <= clock && clock < it.end }
@@ -315,7 +316,7 @@ private fun NowCard(text: Copy, today: List<Lesson>, now: LocalDateTime) {
         val shown = current ?: next
         if (shown == null) {
             Spacer(Modifier.height(10.dp))
-            Text(if (today.isEmpty()) text("Heute kein Unterricht", "No lessons today") else text("Für heute ist Schluss", "Done for today"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+            Text(hint ?: if (today.isEmpty()) text("Heute kein Unterricht", "No lessons today") else text("Für heute ist Schluss", "Done for today"), color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (hint == null) 26.sp else 18.sp)
             return@Column
         }
         Spacer(Modifier.height(10.dp))
@@ -358,16 +359,16 @@ private fun NowCard(text: Copy, today: List<Lesson>, now: LocalDateTime) {
 }
 
 @Composable
-private fun TodayCard(text: Copy, today: List<Lesson>, now: LocalDateTime, onLesson: (Lesson) -> Unit) {
+private fun TodayCard(text: Copy, today: List<Lesson>, now: LocalDateTime, hint: String?, onLesson: (Lesson) -> Unit) {
     val clock = now.hour * 100 + now.minute
     SpCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Ico.calendar, null, Modifier.size(20.dp), tint = sp.text1)
             Text(text("Heute", "Today"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = sp.text1)
-            Text(text("${today.size} Stunden", "${today.size} lessons"), color = sp.text2, fontSize = 13.sp)
+            if (hint == null) Text(text("${today.size} Stunden", "${today.size} lessons"), color = sp.text2, fontSize = 13.sp)
         }
         Spacer(Modifier.height(10.dp))
-        if (today.isEmpty()) Text(text("Heute kein Unterricht.", "No lessons today."), color = sp.text2, modifier = Modifier.padding(vertical = 8.dp))
+        if (today.isEmpty()) Text(hint ?: text("Heute kein Unterricht.", "No lessons today."), color = sp.text2, modifier = Modifier.padding(vertical = 8.dp))
         today.forEachIndexed { idx, l ->
             val tint = subjectTint(l.subject.ifBlank { l.longName }, sp.dark)
             val cancelled = l.status == "cancelled"

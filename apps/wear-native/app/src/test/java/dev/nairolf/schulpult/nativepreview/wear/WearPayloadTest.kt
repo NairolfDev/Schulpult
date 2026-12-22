@@ -388,4 +388,13 @@ class WearPayloadTest {
             }
         }
     }
+
+    @Test fun refreshNeverHidesTheSavedStateAndSaysWhatHappened() {
+        val de = WearTexts("de"); val en = WearTexts("en")
+        assertEquals("Aktualisieren", de.refresh)
+        assertEquals("Refresh", en.refresh)
+        assertNull(de.refreshNote(WearRefresh.IDLE))
+        assertEquals("Handy nicht erreichbar. Gespeicherter Stand.", de.refreshNote(WearRefresh.NO_PHONE))
+        WearRefresh.entries.filter { it != WearRefresh.IDLE }.forEach { assertEquals(false, de.refreshNote(it) == en.refreshNote(it)) }
+    }
 }

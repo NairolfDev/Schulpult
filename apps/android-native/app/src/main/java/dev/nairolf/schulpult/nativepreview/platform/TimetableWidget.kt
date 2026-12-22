@@ -50,8 +50,7 @@ class TimetableWidget : AppWidgetProvider() {
                 view.setTextViewText(R.id.widget_title, context.getString(R.string.widget_no_lesson))
                 view.setTextViewText(R.id.widget_detail, context.getString(R.string.widget_open_app))
             }
-            val at = payload?.optString("at").orEmpty()
-            view.setTextViewText(R.id.widget_updated, if (at.isBlank()) context.getString(R.string.widget_no_data) else context.getString(R.string.widget_updated, at.replace('T', ' ')))
+            view.setTextViewText(R.id.widget_updated, updated(payload?.optString("at"), localized(context)))
             val launch = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val pending = PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             view.setOnClickPendingIntent(R.id.widget_root, pending)

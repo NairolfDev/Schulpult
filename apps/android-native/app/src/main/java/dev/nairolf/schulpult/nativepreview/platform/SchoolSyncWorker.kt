@@ -11,11 +11,15 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dev.nairolf.schulpult.nativepreview.CredentialVault
 import dev.nairolf.schulpult.nativepreview.Lesson
-import dev.nairolf.schulpult.nativepreview.ModuleSnapshots
 import dev.nairolf.schulpult.nativepreview.PlatformHooks
 import dev.nairolf.schulpult.nativepreview.R
-import dev.nairolf.schulpult.nativepreview.SchoolRepository
+import dev.nairolf.schulpult.nativepreview.SchoolHub
+import dev.nairolf.schulpult.nativepreview.SchoolPart
+import dev.nairolf.schulpult.nativepreview.SchoolSession
+import dev.nairolf.schulpult.nativepreview.mondayOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -31,36 +35,35 @@ class SchoolSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val vault = CredentialVault(applicationContext)
         val credentials = vault.load() ?: return Result.success()
         return try {
-            val repo = SchoolRepository()
-            repo.login(credentials)
+            val hub = SchoolHub.get(applicationContext)
+            val session = hub.sessionFor(credentials)
             val today = LocalDate.now()
-            val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-            val lessons = repo.timetable(monday, today.plusDays(6)) + repo.timetable(today.plusDays(7), today.plusDays(13))
-            val modules = repo.modules(today)
-            val snapshot = PlatformHooks.buildWearPayload(lessons, modules["exams"], PlatformHooks.wearLanguage(applicationContext), today)
-            // A failed absence fetch keeps the watch's previous value (carry-over).
-            PlatformHooks.wearAbsence(applicationContext, repo, credentials, today)?.let { snapshot.put("abs", it) }
+            // Vor dem Laden lesen, sonst wird neu mit neu verglichen.
+            val old = PlatformHooks.cachedTimetable(applicationContext)
+            val oldExams = session.items(SchoolPart.EXAMS)
+            val monday = mondayOf(today)
+            coroutineScope {
+                launch { session.update(monday, today = today) }
+                launch { session.week(monday.plusWeeks(1)) }
+                launch { session.eduUpdate() }
+            }
+            val failed = session.store.state(session.scope, SchoolSession.weekKey(monday)).value.failure != null
             // Sign-out or opt-out while the request was in flight must not republish data.
             val current = vault.load()
             if (!PlatformHooks.backgroundEnabled(applicationContext) || current == null ||
                 current.server != credentials.server || current.school != credentials.school ||
                 current.username != credentials.username || current.password != credentials.password ||
                 current.secret != credentials.secret || isStopped) return Result.success()
-            val old = PlatformHooks.cachedTimetable(applicationContext)
-            val changed = old != null && old.optJSONArray("days")?.toString() != snapshot.optJSONArray("days")?.toString()
-            val oldExams = ModuleSnapshots.loadFor(applicationContext, credentials, "exams")?.optJSONArray("items")
+            val snapshot = PlatformHooks.snapshot(applicationContext, session, today) ?: return Result.retry()
             val settings = applicationContext.getSharedPreferences("native_settings", Context.MODE_PRIVATE)
-            val summary = ChangeSummary.diff(old, snapshot, oldExams, modules["exams"]).only(
+            val summary = ChangeSummary.diff(old, snapshot, oldExams, session.items(SchoolPart.EXAMS)).only(
                 settings.getBoolean("notifyCancellations", true), settings.getBoolean("notifySubstitutions", true),
                 settings.getBoolean("notifyRoomChanges", true), settings.getBoolean("notifyNewExams", true))
-            try { PlatformHooks.publishTimetable(applicationContext, snapshot, PlatformHooks.buildWeeklyPayload(lessons)) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* widget was saved; watch can sync next time */ }
+            hub.publish(session, today)
             // Only kinds the user left on notify; a change that matches none of them stays silent (the widget still updates).
-            if (!summary.isEmpty) notifyChanged(summary)
-            val afterModules = vault.load()
-            if (PlatformHooks.backgroundEnabled(applicationContext) && !isStopped && afterModules != null &&
-                afterModules.server == credentials.server && afterModules.school == credentials.school &&
-                afterModules.username == credentials.username && afterModules.password == credentials.password &&
-                afterModules.secret == credentials.secret) ModuleSnapshots.save(applicationContext, credentials, modules)
+            if (!failed && !summary.isEmpty) notifyChanged(summary)
+            if (failed) return Result.retry()
+            hub.ahead(session)
             Result.success()
         } catch (e: CancellationException) { throw e } catch (_: Exception) { Result.retry() }
     }

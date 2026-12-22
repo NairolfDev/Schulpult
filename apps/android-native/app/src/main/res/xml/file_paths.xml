@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur geladene Eduvidual-Dateien; jede Freigabe gilt für eine Datei und nur zum Lesen.
+     Der Ordner liegt neben filesDir (noBackupFilesDir), dafür kennt FileProvider keinen eigenen Eintrag. -->
+<paths>
+    <files-path name="edu" path="../no_backup/edu_files/" />
+</paths>

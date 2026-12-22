@@ -46,9 +46,7 @@ class NowNextWidget : AppWidgetProvider() {
             })
             view.setTextViewText(R.id.nn_next_subject, next?.subject?.ifBlank { context.getString(R.string.widget_name) } ?: "–")
             view.setTextViewText(R.id.nn_next_detail, next?.let(::detail).orEmpty())
-            val at = payload?.optString("at").orEmpty()
-            val updated = runCatching { LocalDateTime.parse(at).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)) }.getOrNull()
-            view.setTextViewText(R.id.nn_updated, if (updated == null) context.getString(R.string.widget_no_data) else context.getString(R.string.widget_updated, updated))
+            view.setTextViewText(R.id.nn_updated, updated(payload?.optString("at"), localized(context)))
             val launch = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             view.setOnClickPendingIntent(R.id.nn_root, PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             return view

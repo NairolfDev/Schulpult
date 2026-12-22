@@ -6,7 +6,7 @@ Der Hintergrundabgleich ist nach dem Speichern der Anmeldung über einen eigenen
 
 Das separate Widget „Jetzt & Danach“ zeigt die laufende und nächste Stunde aus dem gespeicherten Stand. Es aktualisiert sich nach einem Abgleich und im Intervall des Android-Launchers. Bei der Abmeldung wird der gespeicherte Stand aus den Widgets entfernt.
 
-Bei gemerkter Anmeldung stehen im geöffneten Stundenplan bereits geladene Wochen offline bereit. Die App zeigt den Speicherzeitpunkt an und bietet nach einem fehlgeschlagenen Abruf die erneute Aktualisierung an. Der getrennte Wochencache wird beim Abmelden für das Konto gelöscht.
+Alle Schuldaten laufen über einen gemeinsamen Zwischenspeicher (`SchoolStore`), den App, Widgets, Uhr und Hintergrundabgleich teilen. Bei gemerkter Anmeldung steht der letzte Stand sofort und offline bereit; geladen wird im Hintergrund nach den Fristen aus `spec/fixtures/cache_policy.json`, höchstens vier Anfragen gleichzeitig. Ein fehlgeschlagener Abruf lässt den gespeicherten Stand mit seiner Speicherzeit stehen. Einen weiteren Datensatz ergänzt man in `SchoolSession` mit Schlüssel, Frist und Abruf. Eduvidual-Dateien lädt die App im Voraus (Standard: nur WLAN, höchstens 500 MB). Beim Abmelden wird nur der Zwischenspeicher dieses Kontos gelöscht.
 
 Die angezeigte Woche kann als ICS-Datei über die Android-Dateiauswahl gespeichert werden. Ausgefallene Stunden bleiben draußen. Die Uhrzeiten beziehen sich auf die Wiener Zeitzone.
 

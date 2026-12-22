@@ -36,7 +36,9 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumnDefaults
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Colors
+import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PositionIndicator
@@ -143,6 +145,17 @@ private fun Timetable(context: Context, resumeTick: Int) {
             PayloadListenerService.refreshLink(context)
         }
     }
+    var refresh by remember { mutableStateOf(WearRefresh.IDLE) }
+    LaunchedEffect(payload?.generatedAt) { refresh = WearRefresh.IDLE } // neuer Stand ist da
+    LaunchedEffect(refresh) {
+        if (refresh == WearRefresh.WAITING) { delay(30_000); refresh = WearRefresh.NO_ANSWER }
+    }
+    val requestRefresh = {
+        if (refresh != WearRefresh.WAITING) {
+            refresh = WearRefresh.WAITING
+            PayloadListenerService.requestRefresh(context) { sent -> if (!sent) refresh = WearRefresh.NO_PHONE }
+        }
+    }
     val snapshot = payload
     val language = snapshot?.language ?: if (Locale.getDefault().language == "en") "en" else "de"
     val texts = WearTexts(language)
@@ -161,6 +174,8 @@ private fun Timetable(context: Context, resumeTick: Int) {
             EmptyState(
                 body = if (snapshot?.transferOff == true) texts.transferOff else texts.openPhone,
                 horizontalPad = sidePad + 6.dp,
+                // Bei ausgeschalteter Übertragung antwortet das Handy nicht.
+                action = if (snapshot?.transferOff == true) null else { { RefreshButton(texts, refresh, requestRefresh) } },
             )
         } else {
             val state = snapshot.at(now)
@@ -242,6 +257,7 @@ private fun Timetable(context: Context, resumeTick: Int) {
                         )
                     }
                 }
+                item { RefreshButton(texts, refresh, requestRefresh) }
                 item {
                     Footer(snapshot = snapshot, status = status, texts = texts, now = now)
                 }
@@ -269,7 +285,21 @@ private fun Timetable(context: Context, resumeTick: Int) {
 }
 
 @Composable
-private fun EmptyState(body: String, horizontalPad: androidx.compose.ui.unit.Dp) {
+private fun RefreshButton(texts: WearTexts, state: WearRefresh, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CompactChip(
+            onClick = onClick,
+            label = { Text(texts.refresh, fontSize = 12.sp, maxLines = 1) },
+            colors = ChipDefaults.secondaryChipColors(backgroundColor = SurfaceHigh, contentColor = TextPrimary),
+        )
+        texts.refreshNote(state)?.let {
+            Text(it, color = TextSecondary, fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(body: String, horizontalPad: androidx.compose.ui.unit.Dp, action: (@Composable () -> Unit)? = null) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -300,6 +330,7 @@ private fun EmptyState(body: String, horizontalPad: androidx.compose.ui.unit.Dp)
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp),
         )
+        action?.invoke()
     }
 }
 

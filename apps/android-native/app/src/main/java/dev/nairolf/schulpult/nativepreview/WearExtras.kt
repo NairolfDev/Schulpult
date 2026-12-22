@@ -23,6 +23,27 @@ internal object WearExtras {
         }
     }.sortedBy { it.at }
 
+    /** Offene Abgaben aus den gespeicherten Kursinhalten. */
+    fun assignmentDeadlines(edu: EduvidualCache.Scope, now: Instant): List<Due> =
+        openDeadlines(edu.courses()?.value.orEmpty(), now, { edu.activities(EduvidualList.ASSIGNMENTS, it)?.value }, { edu.submission(it)?.value })
+
+    /** Alle offenen Fristen: Abgaben und, was nur der Kalender kennt (Tests, noch nicht geladene Kurse). */
+    fun openDeadlines(edu: EduvidualCache.Scope, now: Instant): List<Due> = withCalendar(
+        assignmentDeadlines(edu, now), edu.deadlines()?.value.orEmpty(), { edu.activities(EduvidualList.ASSIGNMENTS, it)?.value.orEmpty() }, now)
+
+    /** Eine Kalenderfrist zu einer bekannten Aufgabe zählt nicht noch einmal, auch wenn diese schon abgegeben ist. */
+    fun withCalendar(open: List<Due>, calendar: List<EduDeadline>, known: (Long) -> List<EduvidualItem>, now: Instant): List<Due> =
+        (open + calendar.filter { d ->
+            d.at.isAfter(now) && (d.kind != "assign" || known(d.courseId).none { it.id == d.instance || it.module > 0 && it.module == d.instance || it.title == d.title })
+        }.map { Due(it.course, it.title, it.at, -1 - fnv1a("${it.courseId}|${it.kind}|${it.instance}|${it.title}"), it.courseId) }).sortedBy { it.at }
+
+    /** Fristen stehen im Kalender und in den Aufgabenlisten aller Kurse: Eine der beiden Quellen muss ganz da sein. */
+    fun deadlineState(calendar: LoadState, courses: LoadState, assignments: List<LoadState>?): LoadState {
+        if (calendar.hasContent) return calendar
+        val lists = (assignments ?: return courses).filter { it != LoadState.FORBIDDEN }
+        return lists.firstOrNull { !it.hasContent } ?: if (lists.isEmpty() && assignments.isNotEmpty()) LoadState.FORBIDDEN else LoadState.CONTENT
+    }
+
     fun nextDeadline(courses: List<SchoolEntry>, now: Instant, assignments: (Long) -> List<EduvidualItem>?, submission: (Long) -> EduvidualSubmission?): Due? =
         openDeadlines(courses, now, assignments, submission).firstOrNull()
 

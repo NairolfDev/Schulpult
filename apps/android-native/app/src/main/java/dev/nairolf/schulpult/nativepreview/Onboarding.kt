@@ -62,7 +62,7 @@ internal fun LoginFlow(text: Copy, busy: Boolean, error: String, onCancel: (() -
     var qr by remember { mutableStateOf("") }
     var qrMode by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
-    var keepLogin by remember { mutableStateOf(false) }
+    var keepLogin by remember { mutableStateOf(true) }
     val qrCredentials = if (qrMode) UntisQr.parse(qr) else null
 
     when (step) {
@@ -108,7 +108,7 @@ internal fun LoginFlow(text: Copy, busy: Boolean, error: String, onCancel: (() -
                 SpField(password, { password = it }, text("Passwort", "Password"), secret = true, enabled = !busy)
                 TextButton({ qrMode = true }, enabled = !busy) { Text(text("Mit QR-Code anmelden", "Use QR code")) }
             }
-            SwitchRow(text("Zugangsdaten speichern", "Save credentials on this device"), null, keepLogin) { keepLogin = it }
+            SwitchRow(text("Anmeldung merken", "Stay signed in"), text("Verschlüsselt auf diesem Gerät. Nur so sind deine Daten beim Öffnen sofort da.", "Encrypted on this device. Needed to show your data right away when you open the app."), keepLogin) { keepLogin = it }
             if (error.isNotEmpty()) Text(error, color = sp.cancelled)
             val valid = if (qrMode) qrCredentials != null else listOf(server, school, username, password).all(String::isNotBlank)
             PrimaryButton(if (busy) text("Verbindung wird hergestellt …", "Connecting …") else text("Verbinden", "Connect"), enabled = valid && !busy, onClick = {
@@ -125,15 +125,17 @@ internal fun LoginFlow(text: Copy, busy: Boolean, error: String, onCancel: (() -
 }
 
 @Composable
-internal fun EduvidualStep(text: Copy, busy: Boolean, failed: Boolean, onConnect: (String, String) -> Unit, onSkip: (() -> Unit)?) {
+internal fun EduvidualStep(text: Copy, busy: Boolean, failed: Boolean, onConnect: (String, String, Boolean) -> Unit, onSkip: (() -> Unit)?, canRemember: Boolean = true) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var keep by remember { mutableStateOf(true) }
     val body: @Composable ColumnScope.() -> Unit = {
         SpField(username, { username = it }, text("Benutzername", "Username"), enabled = !busy)
         SpField(password, { password = it }, text("Passwort", "Password"), secret = true, enabled = !busy)
+        if (canRemember) SwitchRow(text("Anmeldung merken", "Stay signed in"), text("Verschlüsselt auf diesem Gerät.", "Encrypted on this device."), keep) { keep = it }
         if (failed) Text(text("Eduvidual konnte nicht verbunden werden.", "Could not connect to Eduvidual."), color = sp.cancelled)
         PrimaryButton(text("Eduvidual verbinden", "Connect Eduvidual"), enabled = !busy && username.isNotBlank() && password.isNotBlank(), onClick = {
-            val input = password; password = ""; onConnect(username.trim(), input)
+            val input = password; password = ""; onConnect(username.trim(), input, keep && canRemember)
         })
         if (onSkip != null) TextButton(onSkip, enabled = !busy) { Text(text("Überspringen", "Skip")) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = sp.accent)

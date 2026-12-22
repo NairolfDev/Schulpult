@@ -1,6 +1,5 @@
 package dev.nairolf.schulpult.nativepreview
 
-import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,8 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,6 +45,10 @@ internal object NativeMessages {
         return Detail(body, names)
     }
 
+    /** Für den Zwischenspeicher nur Text und Anhangsnamen, keine Dateiadressen. */
+    fun stored(response: JSONObject): String = JSONObject().put("content", response.optString("content").ifBlank { response.optString("body") })
+        .put("attachments", JSONArray(detail(response)?.attachments.orEmpty().map { JSONObject().put("name", it) })).toString()
+
     /** Gelesen-Markierung im gespeicherten Posteingang; das Original bleibt unverändert. */
     fun markRead(items: JSONArray, id: Long): JSONArray {
         val out = JSONArray()
@@ -66,52 +67,28 @@ internal object NativeMessages {
 }
 
 @Composable
-internal fun NativeMessagesScreen(
-    repository: SchoolRepository,
-    credentials: Credentials,
-    online: Boolean,
-    english: Boolean,
-    wide: Boolean = false,
-    refreshKey: Int = 0,
-    onUnreadChanged: () -> Unit = {},
-) {
+internal fun NativeMessagesScreen(session: SchoolSession, english: Boolean, wide: Boolean = false) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val credentials = session.credentials
     val text = Copy(english)
     fun t(de: String, en: String) = text(de, en)
-    var items by remember(credentials, refreshKey) { mutableStateOf(ModuleSnapshots.load(context, "messages")?.optJSONArray("items")) }
-    LaunchedEffect(credentials, refreshKey) { onUnreadChanged() }
-    var open by remember { mutableStateOf<NativeMessages.Row?>(null) }
-    var detail by remember { mutableStateOf<NativeMessages.Detail?>(null) }
-    var offline by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
+    val inbox = rememberEntry(session.store, session.scope, SchoolPart.MESSAGES.key)
+    var open by remember(session) { mutableStateOf<NativeMessages.Row?>(null) }
     fun openWeb() = NativeMessages.webUrl(credentials.server, credentials.school)?.let { url ->
         runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
     }
-    fun show(row: NativeMessages.Row) {
-        open = row; detail = null; offline = false
-        // WebUntis markiert die Nachricht beim Lesen des Details serverseitig als gelesen (wie Flutter openMessage).
-        loading = true
-        scope.launch {
-            try {
-                detail = if (online) repository.messageDetail(row.id)?.let(NativeMessages::detail) else null
-            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { detail = null }
-            offline = detail == null
-            if (detail != null) items?.let { current ->
-                val updated = NativeMessages.markRead(current, row.id)
-                items = updated
-                ModuleSnapshots.save(context, credentials, mapOf("messages" to updated))
-                onUnreadChanged()
-            }
-            loading = false
-        }
-    }
-    val rows = remember(items) { NativeMessages.rows(items) }
+    val rows = remember(inbox.snapshot) { NativeMessages.rows(inbox.snapshot?.let { runCatching { JSONArray(it.json) }.getOrNull() }) }
     val unreadCount = rows.count { it.unread }
     val current = open
+    // WebUntis markiert die Nachricht beim Lesen des Details serverseitig als gelesen, darum erst beim Öffnen laden.
+    LaunchedEffect(session, current?.id) { current?.let { session.message(it.id) } }
 
     @Composable
     fun detailPane(row: NativeMessages.Row, showBack: Boolean) {
+        // Der Text hängt an der Nachrichten-ID; ein schneller Wechsel zeigt nie den Text einer anderen Nachricht.
+        val entry = rememberEntry(session.store, session.scope, session.messageKey(row.id))
+        val shown = remember(row.id, entry.snapshot) { entry.snapshot?.let { runCatching { NativeMessages.detail(JSONObject(it.json)) }.getOrNull() } }
+        val offline = shown == null && !entry.loading && (entry.failure != null || entry.snapshot != null)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (showBack) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -127,13 +104,11 @@ internal fun NativeMessagesScreen(
                         if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = sp.text2)
                     }
                 }
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp), color = sp.accent, trackColor = sp.nested)
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = sp.border)
-                val shown = detail
-                Text(shown?.body ?: row.preview.ifBlank { t("Kein Text verfügbar.", "No message body available.") }, style = MaterialTheme.typography.bodyLarge, color = sp.text1)
-                if (offline && !loading) {
+                Text(shown?.body ?: row.preview.ifBlank { if (offline) t("Kein Text verfügbar.", "No message body available.") else "" }, style = MaterialTheme.typography.bodyLarge, color = sp.text1)
+                if (offline) {
                     Spacer(Modifier.height(12.dp))
-                    Banner(t("Nur Vorschau. Der volle Text ist offline nicht verfügbar.", "Preview only. The full text is not available offline."))
+                    Banner(t("Nur Vorschau. Der volle Text konnte nicht geladen werden.", "Preview only. The full text could not be loaded."))
                 }
                 if (shown != null && shown.attachments.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
@@ -152,7 +127,7 @@ internal fun NativeMessagesScreen(
                         }
                     }
                 }
-                if (!loading && (offline || shown?.attachments?.isNotEmpty() == true)) {
+                if (offline || shown?.attachments?.isNotEmpty() == true) {
                     Spacer(Modifier.height(12.dp))
                     SoftButton(t("In WebUntis öffnen", "Open in WebUntis"), { openWeb() }, icon = Ico.openInNew)
                 }
@@ -166,18 +141,21 @@ internal fun NativeMessagesScreen(
         return
     }
 
-    val subtitle = when (unreadCount) {
+    val hint = loadHint(inbox.state, text)
+    val subtitle = if (hint != null) null else when (unreadCount) {
         0 -> t("Alles gelesen", "All read")
         1 -> t("1 ungelesen", "1 unread")
         else -> t("$unreadCount ungelesen", "$unreadCount unread")
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(t("Nachrichten", "Messages"), subtitle)
+        ScreenHeader(t("Nachrichten", "Messages"), listOfNotNull(subtitle, standText(inbox.snapshot?.at, text)).joinToString(" · "))
+        if (inbox.failure == LoadFailure.NETWORK && inbox.snapshot != null) Banner(t("Aktualisierung fehlgeschlagen.", "Refresh failed."), error = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         val listPane: @Composable (Modifier) -> Unit = { mod ->
-            if (rows.isEmpty()) {
-                Box(mod.padding(horizontal = 16.dp)) {
-                    EmptyStateCard(Ico.messages, t("Keine Nachrichten", "No messages"), t("Aktualisiere die Daten online, um deinen Posteingang zu laden.", "Refresh while online to load your inbox."))
+            if (hint != null || rows.isEmpty()) {
+                Box(mod.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                    if (hint != null) Text(hint, Modifier.padding(vertical = 12.dp), color = sp.text2)
+                    else EmptyStateCard(Ico.messages, t("Keine Nachrichten", "No messages"))
                 }
             } else {
                 LazyColumn(mod, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -185,7 +163,7 @@ internal fun NativeMessagesScreen(
                         val selected = wide && current?.id == row.id
                         SpCard(
                             Modifier.fillMaxWidth(),
-                            onClick = { show(row) },
+                            onClick = { open = row },
                             color = when {
                                 selected -> sp.accent.copy(alpha = if (sp.dark) 0.16f else 0.08f)
                                 row.unread -> sp.accent.copy(alpha = if (sp.dark) 0.08f else 0.03f)

@@ -15,7 +15,7 @@ data class EduvidualItem(
     val files: List<String> = emptyList(),
     /** Course module id (Moodle "coursemodule"); used to link quizzes to the browser start page. */
     val module: Long = 0,
-    /** Unterlagen: Moodle-Dateiadresse (ohne Token) und Größe. Nur aus der Live-Antwort, nie im Cache. */
+    /** Unterlagen: Moodle-Dateiadresse (nie mit Token) und Größe. */
     val fileUrl: String = "",
     val size: Long = 0,
     val fileName: String = "",
@@ -32,7 +32,7 @@ enum class EduvidualList(val function: String) {
     ATTEMPTS("mod_quiz_get_user_attempts"),
     GRADES("gradereport_user_get_grade_items"),
     NOTIFICATIONS("message_popup_get_popup_notifications"),
-    /** Kursinhalte (Dateien, Ordner, Links) für „Unterlagen“; Adressen nur zur Laufzeit, nie im Cache. */
+    /** Kursinhalte (Dateien, Ordner, Links) für „Unterlagen“. */
     MATERIALS("core_course_get_contents");
 
     fun parameters(id: Long, userId: Long): Map<String, String> = when (this) {
@@ -46,7 +46,10 @@ enum class EduvidualList(val function: String) {
     }
 }
 
-internal class EduvidualUnavailable : IllegalStateException()
+/** Eine Frist aus dem Moodle-Kalender. [instance] ist je nach Moodle-Version die Aktivitäts- oder die Kursmodul-ID. */
+internal data class EduDeadline(val instance: Long, val kind: String, val courseId: Long, val course: String, val title: String, val at: Instant)
+
+internal class EduvidualUnavailable : SchoolForbidden()
 
 internal object EduvidualActivities {
     fun parse(list: EduvidualList, response: Any, id: Long): List<EduvidualItem> {
@@ -75,7 +78,7 @@ internal object EduvidualActivities {
             when (list) {
                 EduvidualList.ASSIGNMENTS -> EduvidualItem(
                     rowId, row.text("name"), row.text("intro"), row.instant("duedate"),
-                    files = (row.fileNames("introattachments") + row.fileNames("introfiles")).distinct(),
+                    files = (row.fileNames("introattachments") + row.fileNames("introfiles")).distinct(), module = row.optLong("cmid"),
                 )
                 EduvidualList.FORUMS -> EduvidualItem(rowId, row.text("name"), row.text("intro"))
                 EduvidualList.DISCUSSIONS -> EduvidualItem(
@@ -143,6 +146,15 @@ internal object EduvidualActivities {
 
     /** Quizzes cannot be taken in the app; this is the browser start page. Null without a known module. */
     fun quizUrl(module: Long): String? = if (module > 0) "https://www.eduvidual.at/mod/quiz/view.php?id=$module" else null
+
+    /** Antwort von core_calendar_get_action_events_by_timesort; ohne Zeit oder Kennung entfällt ein Eintrag. */
+    fun deadlines(response: JSONObject): List<EduDeadline> = response.getJSONArray("events").rows().mapNotNull { row ->
+        if (row.optLong("id") <= 0) return@mapNotNull null
+        val at = row.instant("timesort") ?: row.instant("timestart") ?: return@mapNotNull null
+        val course = row.optJSONObject("course")
+        EduDeadline(row.optLong("instance"), row.text("modulename"), course?.optLong("id") ?: 0, course?.text("fullname").orEmpty(),
+            row.text("activityname").ifBlank { row.text("name") }, at)
+    }.sortedBy { it.at }
 
     fun submission(response: JSONObject): EduvidualSubmission {
         val attempt = response.optJSONObject("lastattempt")

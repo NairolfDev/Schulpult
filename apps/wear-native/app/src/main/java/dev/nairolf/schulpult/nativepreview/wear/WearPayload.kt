@@ -35,6 +35,9 @@ data class WearAbsence(val hours: Int, val threshold: Int)
 /** What the app, the tile and the complication tell about the data they show. */
 enum class WearStatus { CURRENT, STALE, TRANSFER_OFF, PHONE_OFFLINE }
 
+/** Anfrage an das Handy, neu zu laden. Der gespeicherte Stand bleibt dabei immer sichtbar. */
+enum class WearRefresh { IDLE, WAITING, NO_PHONE, NO_ANSWER }
+
 /** Current and next lesson at one moment. */
 data class WearNow(val current: WearLesson?, val next: WearLesson?)
 
@@ -295,6 +298,18 @@ class WearTexts(language: String) {
     val staleShort get() = if (de) "Gespeicherter Stand" else "Saved snapshot"
     val transferOff get() = if (de) "Übertragung am Handy ausgeschaltet." else "Transfer is turned off on the phone."
     val phoneOffline get() = if (de) "Handy nicht verbunden. Gespeicherter Stand." else "Phone not connected. Saved snapshot."
+    val refresh get() = if (de) "Aktualisieren" else "Refresh"
+    val refreshing get() = if (de) "Handy lädt neu …" else "Phone is refreshing …"
+    val refreshFailed get() = if (de) "Handy nicht erreichbar. Gespeicherter Stand." else "Phone not reachable. Saved snapshot."
+    val refreshUnchanged get() = if (de) "Keine neuen Daten vom Handy." else "No new data from the phone."
+
+    /** Text unter dem Knopf „Aktualisieren“; null, solange nichts angefragt wurde. */
+    fun refreshNote(state: WearRefresh): String? = when (state) {
+        WearRefresh.IDLE -> null
+        WearRefresh.WAITING -> refreshing
+        WearRefresh.NO_PHONE -> refreshFailed
+        WearRefresh.NO_ANSWER -> refreshUnchanged
+    }
     val phoneOfflineShort get() = if (de) "Handy getrennt" else "Phone offline"
 
     /** Short note for a status; null when the data is current. */

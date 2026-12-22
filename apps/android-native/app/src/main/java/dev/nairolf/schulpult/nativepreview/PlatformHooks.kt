@@ -29,6 +29,7 @@ object PlatformHooks {
     suspend fun publishTimetable(context: Context, snapshot: JSONObject, weekly: JSONObject) {
         require(snapshot.optInt("v") == 1 && snapshot.optJSONArray("days") != null) { "Expected Wear timetable v1" }
         WearExtras.carryOver(cachedTimetable(context), snapshot, LocalDate.now())
+        if (snapshot.isNull("due")) snapshot.remove("due")
         val encoded = snapshot.toString()
         require(encoded.toByteArray(Charsets.UTF_8).size < 90_000) { "Wear payload is too large" }
         val app = context.applicationContext
@@ -93,17 +94,29 @@ object PlatformHooks {
         }
     }
 
-    /** Absence sum for the watch, fetched on its own so every refresh (not only the absence screen) updates it. Null keeps the previous value. */
-    suspend fun wearAbsence(context: Context, repository: SchoolRepository, credentials: Credentials, today: LocalDate = LocalDate.now()): JSONObject? = try {
-        if (!wearTransferEnabled(context)) return null
-        val profile = NativeProfileSync.profileId(credentials.server, credentials.school, credentials.username)
-        val limit = context.applicationContext.getSharedPreferences("native_settings", Context.MODE_PRIVATE).getInt("absenceThresholdHours:$profile", 32)
-        val modules = repository.modules(today, absenceOnly = true)
-        ModuleSnapshots.save(context, credentials, modules) // the absence widget reads the same ledger
-        WearExtras.absenceFrom(modules, limit, today)
-    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        throw cancelled
-    } catch (_: Exception) { null }
+    /** Payload for widgets and watch from the stored data only; "at" is the time of the shown timetable. Null without a timetable. */
+    internal fun snapshot(context: Context, session: SchoolSession, today: LocalDate = LocalDate.now()): JSONObject? {
+        val app = context.applicationContext
+        val (current, at) = session.lessons(mondayOf(today)) ?: return null
+        val following = session.lessons(mondayOf(today).plusWeeks(1))?.first.orEmpty()
+        val snapshot = buildWearPayload(current + following, session.items(SchoolPart.EXAMS), wearLanguage(app), today).put("at", localTime(at))
+        val limit = app.getSharedPreferences("native_settings", Context.MODE_PRIVATE).getInt("absenceThresholdHours:${ProfileBook.idOf(session.credentials)}", 32)
+        val calendar = ModuleSnapshots.read(session.store, session.scope, "absence_calendar")?.optJSONArray("items")?.optJSONObject(0)
+        WearExtras.absenceJson(session.items(SchoolPart.ABSENCES), calendar, limit, today)?.let { snapshot.put("abs", it) }
+        // Verbunden und nichts offen: ausdrücklich leer, sonst bliebe die alte Frist stehen.
+        session.edu?.takeIf { session.deadlineState(it).hasContent }?.let {
+            snapshot.put("due", WearExtras.openDeadlines(it, java.time.Instant.now()).firstOrNull()?.let(WearExtras::dueJson) ?: JSONObject.NULL)
+        }
+        return snapshot
+    }
+    private fun localTime(at: java.time.Instant) = java.time.LocalDateTime.ofInstant(at, java.time.ZoneId.systemDefault()).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+
+    /** Zeit eines Standes für Widgets in der Zeitzone des Geräts; versteht UTC-Zeitpunkte und Ortszeiten. Null, wenn unlesbar. */
+    internal fun widgetTime(at: String, locale: java.util.Locale, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String? {
+        val local = runCatching { java.time.Instant.parse(at).atZone(zone).toLocalDateTime() }.getOrNull()
+            ?: runCatching { java.time.LocalDateTime.parse(at) }.getOrNull() ?: return null
+        return DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT).withLocale(locale).format(local)
+    }
 
     /** Refreshes local widget views without claiming that a network fetch occurred. */
     fun refreshWidgets(context: Context) {
@@ -111,6 +124,8 @@ object PlatformHooks {
         val manager = AppWidgetManager.getInstance(app)
         listOf(TimetableWidget::class.java, NowNextWidget::class.java, WeeklyWidget::class.java, AgendaWidget::class.java, AbsenceWidget::class.java).forEach { provider ->
             val ids = manager.getAppWidgetIds(ComponentName(app, provider))
+            // Listen in Widgets laden ihre Zeilen nur auf diese Meldung hin neu.
+            if (ids.isNotEmpty()) manager.notifyAppWidgetViewDataChanged(ids, dev.nairolf.schulpult.nativepreview.R.id.widget_list)
             if (ids.isNotEmpty()) app.sendBroadcast(Intent(app, provider).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
@@ -164,8 +179,8 @@ object PlatformHooks {
         }
     }
 
-    fun buildWeeklyPayload(lessons: List<Lesson>): JSONObject =
-        dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker.payload(lessons, includePast = true).put("week", java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString())
+    fun buildWeeklyPayload(lessons: List<Lesson>, at: String): JSONObject =
+        dev.nairolf.schulpult.nativepreview.platform.SchoolSyncWorker.payload(lessons, includePast = true).put("at", at).put("week", java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString())
 
     internal fun cachedWeeklyTimetable(context: Context): JSONObject? = try {
         context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)

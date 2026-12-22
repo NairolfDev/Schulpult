@@ -46,6 +46,14 @@ internal object NativeProfileDetails {
         return Details(studentName(appData), schoolName(appData), cls, teacher)
     }
 
+    /** Für den Zwischenspeicher nur, was die Entschuldigung braucht. Die ganze Antwort enthält Konto- und Sitzungsdaten. */
+    fun slim(part: SchoolPart, value: JSONObject): JSONObject = when (part) {
+        SchoolPart.APP_DATA -> JSONObject().put("user", JSONObject().put("person", JSONObject().put("displayName", studentName(value))))
+            .put("tenant", JSONObject().put("displayName", schoolName(value)))
+        SchoolPart.PAGE_CONFIG -> pageConfig(value).let { (name, teacher) -> JSONObject().put("elements", JSONArray().put(JSONObject().put("displayname", name).put("classteacher", teacher))) }
+        else -> value
+    }
+
     /** Vorbelegung eines Feldes: Eigeneingabe, sonst erkannter Wert, sonst Rückfall. */
     fun effective(override: String, auto: String, fallback: String = "") = override.trim().ifEmpty { auto.trim() }.ifEmpty { fallback.trim() }
 }

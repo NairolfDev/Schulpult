@@ -7,7 +7,10 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 /** Non-exportable Android Keystore key for queued Eduvidual files. */
-internal fun keystoreDraftSealer(): DraftSealer = AesDraftSealer {
+internal fun keystoreDraftSealer(): DraftSealer = AesDraftSealer { draftKey }
+
+// Der Schlüsselzugriff ist langsam; der Verweis darauf reicht einmal je Prozess.
+private val draftKey: SecretKey by lazy {
     val alias = "schulpult.eduvidual.filedrafts.v1"
     val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     (store.getKey(alias, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
