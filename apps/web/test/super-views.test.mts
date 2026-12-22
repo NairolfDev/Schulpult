@@ -12,6 +12,7 @@ import { imageType } from "../../../libs/ui/src/foreign-html-clean.ts";
 import type { SchoolGateway } from "../../../libs/ui/src/gateway.ts";
 import { dueDeadlines } from "../../../libs/ui/src/reminders.ts";
 import { SchoolCache, memoryStore } from "../../../libs/ui/src/school-cache.ts";
+import { parseClassbook } from "../../../libs/ui/src/study-plan.ts";
 import { opensHere, untisExtras } from "../../../libs/ui/src/super-resources.ts";
 
 const refuse = (kind: string) => Object.assign(new Error(kind), { kind });
@@ -66,6 +67,7 @@ test("planner: class book events step in when the present query is blocked", asy
   const load = async (classbook: unknown) => ((await schoolResources(gateway(classbook)).planner(20261215).load()) as { classbook: unknown }).classbook;
   assert.deepEqual(await load([]), []);
   assert.deepEqual(await load(null), [{ date: 20261214, subjectname: "DBI", text: "Normalformen" }, { date: 20261215, subjectname: "", text: "Ohne Fach" }]);
+  assert.deepEqual(parseClassbook(await load(null)).map(({ date, subject, text }) => [date, subject, text]), [["2026-12-15", "", "Ohne Fach"], ["2026-12-14", "DBI", "Normalformen"]]);
 });
 
 test("an activity opens here only when the school allows every function it needs", () => {

@@ -47,6 +47,7 @@ const MARK = "core_message_mark_all_conversation_messages_as_read";
     .bubble { max-width: min(82%, 560px); align-self: flex-start; padding: 10px 14px; border-radius: var(--r-control); background: var(--soft); }
     .bubble.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
     .alert, .notice { margin: 0; }
+    .back-pill { justify-self: start; align-self: flex-start; }
     .load-note { padding: 14px 20px 0; }
   `,
   template: `
