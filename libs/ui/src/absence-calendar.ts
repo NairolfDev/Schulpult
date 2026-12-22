@@ -165,9 +165,9 @@ export function gaugeDash(hours: number, threshold: number) {
 
 /** Statusfarben wie AbsenceSeverity in Flutter (Grau, Grün, Gelb, Orange, Rot). */
 export const GAUGE_COLORS: Record<AbsenceLevel, string> = {
-  none: "#94a3b8",
-  low: "#16a34a",
-  elevated: "#eab308",
-  high: "#f97316",
-  critical: "#dc2626",
+  none: "var(--muted)",
+  low: "var(--success)",
+  elevated: "var(--k-roomChange)",
+  high: "var(--k-substitution)",
+  critical: "var(--k-cancelled)",
 };

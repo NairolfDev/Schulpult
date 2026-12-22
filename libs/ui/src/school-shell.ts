@@ -27,14 +27,17 @@ import { EduvidualCache, type EduDetailRow, type EduGroupRow, type EduNotificati
 import { EduSubmissionEditor } from "./edu-submission-editor";
 import { PersonalPanel } from "./personal-panel";
 import { shellWords } from "./shell-words";
+import { DayList } from "./day-list";
+import { LookPicker } from "./look-picker";
+import { LOOK_KEYS, lookColors, lookOf, lookVars, subjectPair, subjectVars, type Look, type LookMode } from "./looks";
+import { NowBlock } from "./now-block";
+import { nowState } from "./now-state";
+import { WeekGrid, weekFits } from "./week-grid";
 import {
   greetingKey,
   initials,
   isoWeek,
   layoutWeek,
-  lessonProgress,
-  minutesLeft,
-  subjectColors,
   type GridLayout,
 } from "./shell-model";
 import { ExamPlanner } from "./exam-planner";
@@ -90,6 +93,7 @@ import {
   ChangeDetectorRef,
   Component,
   DestroyRef,
+  type DoCheck,
   inject,
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
@@ -109,6 +113,7 @@ import {
   SchoolSummary,
   Lesson,
   LessonInfo,
+  MasterData,
   UntisLogin,
   PlannerData,
   DocumentSettings,
@@ -139,6 +144,7 @@ type View =
   | "eduvidual"
   | "settings";
 type Lang = "de" | "en";
+type ObStep = "welcome" | "look" | "school" | "login" | "edu" | "account" | "done";
 const noSummary: SchoolSummary = { lessons: [], exams: [], homeworks: [] };
 const noItems: SchoolItem[] = [];
 const noRows: never[] = [];
@@ -346,7 +352,6 @@ const words = {
     materialNeedsOnline: "Zum Laden ist eine Verbindung nötig.",
     eduButton: "Eduvidual verbinden",
     preferences: "Darstellung und Sprache",
-    accentColor: "Akzentfarbe",
     compactDensity: "Kompakte Darstellung",
     reduceMotion: "Bewegungen reduzieren",
     amoledDark: "AMOLED-Schwarz",
@@ -536,11 +541,6 @@ const words = {
     } as Record<string, string>,
     dayView: "Tag",
     weekView: "Woche",
-    blue: "Blau",
-    teal: "Türkis",
-    green: "Grün",
-    orange: "Orange",
-    pink: "Pink",
     language: "Sprache",
     system: "System",
     deviceSync: "Gerätesynchronisierung",
@@ -780,7 +780,6 @@ const words = {
     materialNeedsOnline: "A connection is needed to download it.",
     eduButton: "Connect Eduvidual",
     preferences: "Appearance and language",
-    accentColor: "Accent color",
     compactDensity: "Compact layout",
     reduceMotion: "Reduce motion",
     amoledDark: "AMOLED black",
@@ -970,11 +969,6 @@ const words = {
     } as Record<string, string>,
     dayView: "Day",
     weekView: "Week",
-    blue: "Blue",
-    teal: "Teal",
-    green: "Green",
-    orange: "Orange",
-    pink: "Pink",
     language: "Language",
     system: "System",
     deviceSync: "Device sync",
@@ -1026,7 +1020,7 @@ const words = {
 @Component({
   selector: "school-shell",
   standalone: true,
-  imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel, ExamPlanner, GradesView, SearchRoomsView],
+  imports: [CommonModule, FormsModule, EduSubmissionEditor, PersonalPanel, ExamPlanner, GradesView, SearchRoomsView, NowBlock, DayList, WeekGrid, LookPicker],
   host: {
     "(document:keydown)": "onKey($event)",
     "(window:schulpult-command)": "onCommand($any($event).detail)",
@@ -1034,11 +1028,13 @@ const words = {
     "(window:focus)": "wake()",
     "(window:online)": "wake()",
     "(document:visibilitychange)": "wake()",
+    // Der Plan rechnet mit der Fensterbreite.
+    "(window:resize)": "0",
   },
   templateUrl: "./school-shell.html",
   styleUrl: "./school-shell.css",
 })
-export class SchoolShell {
+export class SchoolShell implements DoCheck {
   readonly gateway: SchoolGateway = inject(SCHOOL_GATEWAY);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly document = inject(DOCUMENT);
@@ -1756,6 +1752,7 @@ export class SchoolShell {
       (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
         target.isContentEditable);
     if (event.key === "Escape") {
+      if (this.lookAsk) { this.closeLookAsk(); event.preventDefault(); return; }
       if (this.lessonNoteEditor) { this.lessonNoteEditor = undefined; event.preventDefault(); return; }
       if (this.lessonDetail) { this.lessonDetail = undefined; event.preventDefault(); return; }
       if (this.messageDetail) { this.messageDetail = undefined; event.preventDefault(); return; }
@@ -1925,17 +1922,9 @@ export class SchoolShell {
     );
   }
   get timetableDays(): Date[] {
-    return this.preferences.defaultTimetableView === "day"
+    return this.dayView
       ? [this.days[Math.min(this.timetableDay, this.days.length - 1)]]
       : this.days;
-  }
-  isPastLesson(lesson: Lesson): boolean {
-    const today = this.stamp(this.nowDate);
-    return (
-      lesson.date < today ||
-      (lesson.date === today &&
-        lesson.endTime <= this.nowDate.getHours() * 100 + this.nowDate.getMinutes())
-    );
   }
   get currentItems(): SchoolItem[] {
     return this.active === "exams"
@@ -1990,13 +1979,6 @@ export class SchoolShell {
       .sort((a, b) => a.startTime - b.startTime);
     return flagValue(this.preferences, "mergeDoubleLessons") ? mergeDoubles(day) : day;
   }
-  teacherLabel(lesson: Lesson): string {
-    return lesson.teachers[0]
-      ? flagValue(this.preferences, "preferLongTeacherNames")
-        ? lesson.teachers[0].longName || lesson.teachers[0].name
-        : lesson.teachers[0].name
-      : "";
-  }
   time(value: number) {
     return `${Math.floor(value / 100)
       .toString()
@@ -2027,6 +2009,7 @@ export class SchoolShell {
 
   setAppearance<K extends keyof SyncSettings>(key: K, value: SyncSettings[K]) {
     this.applyPreferences({ ...this.preferences, [key]: value });
+    if (key === "subjectColorSource") this.loadSubjectColors();
     void this.syncSettings();
   }
 
@@ -2121,14 +2104,62 @@ export class SchoolShell {
   readonly sidebarViews: View[] = ["home", "timetable", "homeworks", "grades", "absences", "search", "planner", "messages", "eduvidual"];
   /** What the "More" sheet of the bottom bar lists. */
   readonly moreViews: View[] = ["search", "absences", "messages", "planner", "eduvidual", "settings"];
-  readonly accentSwatches: { key: SyncSettings["accentColor"]; color: string; labelKey: "system" | "blue" | "teal" | "green" | "orange" | "pink" }[] = [
-    { key: "blue", color: "#2563EB", labelKey: "blue" },
-    { key: "teal", color: "#0D9488", labelKey: "teal" },
-    { key: "green", color: "#16A34A", labelKey: "green" },
-    { key: "orange", color: "#EA580C", labelKey: "orange" },
-    { key: "pink", color: "#DB2777", labelKey: "pink" },
-    { key: "system", color: "#64748B", labelKey: "system" },
-  ];
+  // --- Look
+  get look(): Look {
+    return lookOf(this.preferences.look);
+  }
+  get lookMode(): LookMode {
+    return this.dark ? (this.preferences.amoledDark ? "amoled" : "dark") : "light";
+  }
+  private readonly lookKey = "schulpult.lookChosen";
+  private lookSeen = this.localStorage()?.getItem(this.lookKey) === "1";
+  /** Noch nie gewählt, auch nicht auf einem abgeglichenen Gerät. */
+  private get lookPending(): boolean {
+    return !this.lookSeen && this.preferences.look === undefined;
+  }
+  /** Wer schon ein Profil hat, wird nach dem Update genau einmal gefragt; dahinter lädt alles weiter. */
+  get lookAsk(): boolean {
+    return this.inApp && !this.obStep && this.lookPending;
+  }
+  /** Schließen heißt Linienplan; hochgeladen wird erst eine echte Auswahl. */
+  closeLookAsk(): void {
+    this.lookSeen = true;
+    try {
+      this.localStorage()?.setItem(this.lookKey, "1");
+    } catch {
+      // Gesperrter Speicher: gilt nur bis zum nächsten Start.
+    }
+  }
+  takeLook(look: Look): void {
+    this.closeLookAsk();
+    this.setAppearance("look", look);
+  }
+  /** Farbe der Browser- und Statusleiste: dieselbe wie ganz oben auf der Seite. */
+  private get chromeColor(): string {
+    const colors = lookColors(this.look, this.lookMode);
+    if (this.look !== "block" || !this.inApp || this.obStep || this.active !== "home" || !this.nowJoined) return colors["header"];
+    const state = nowState(this.nowLessons, this.nowDate);
+    const subject = state.kind === "lesson" ? (state.lesson.subjects[0]?.name ?? "") : "";
+    return subject ? subjectPair(this.look, this.dark, subject, this.subjectColorMap[subject.toUpperCase()])[0] : colors["now"];
+  }
+  private shownChrome = "";
+  ngDoCheck(): void {
+    const color = this.chromeColor;
+    const shown = `${this.look} ${this.lookMode} ${color}`;
+    if (shown === this.shownChrome) return;
+    this.shownChrome = shown;
+    this.syncDocumentTheme();
+    this.document.querySelector?.('meta[name="theme-color"]')?.setAttribute("content", color);
+  }
+  fontLicenses: string[] = [];
+  async toggleFontLicenses(): Promise<void> {
+    if (this.fontLicenses.length) this.fontLicenses = [];
+    else {
+      const { fontLicenses } = await import("./font-licenses");
+      this.fontLicenses = fontLicenses;
+    }
+    this.changeDetector.markForCheck();
+  }
   get themeChoice(): "system" | "light" | "dark" | "amoled" {
     if (this.preferences.themeMode === "dark" && this.preferences.amoledDark) return "amoled";
     return this.preferences.themeMode;
@@ -2181,7 +2212,7 @@ export class SchoolShell {
   moreOpen = false;
   legendOpen = false;
   nowDate = new Date();
-  onboardStep: "welcome" | "school" | "login" | "edu" | "account" | "done" | null = "welcome";
+  onboardStep: ObStep | null = "welcome";
   manualSchool = false;
   schoolQuery = "";
   schoolHits: SchoolHit[] = [];
@@ -2192,20 +2223,26 @@ export class SchoolShell {
   private readonly onboardedKey = "schulpult-native.onboarded.v1";
 
   /** Normalised step: before sign-in only welcome/school/login exist, afterwards edu/account/done. */
-  get obStep(): "welcome" | "school" | "login" | "edu" | "account" | "done" | null {
+  get obStep(): ObStep | null {
     const step = this.onboardStep;
     if (this.starting) return null;
     if (this.signInOpen && !this.connected) return "login";
     if (this.inApp) return step === "edu" || step === "account" || step === "done" ? step : null;
-    return step === "school" || step === "login" ? step : "welcome";
+    return step === "look" || step === "school" || step === "login" ? step : "welcome";
   }
   get obNumber(): number {
-    return { welcome: 1, school: 2, login: 3, edu: 4, account: 5, done: 6 }[this.obStep ?? "welcome"];
+    return this.obSteps.indexOf(this.obStep ?? "welcome") + 1;
+  }
+  /** Der Look kommt vor der Schulsuche; wer schon gewählt hat, überspringt den Schritt. */
+  private readonly allSteps: ObStep[] = ["welcome", "look", "school", "login", "edu", "account", "done"];
+  private askLookFirst = this.lookPending;
+  get obSteps(): ObStep[] {
+    return this.memo("steps", [this.askLookFirst], () => this.allSteps.filter((step) => step !== "look" || this.askLookFirst));
   }
   get canSearchSchools(): boolean {
     return !!this.gateway.searchSchools;
   }
-  startOnboarding(step: "welcome" | "school" | "login"): void {
+  startOnboarding(step: ObStep): void {
     this.onboardStep = step;
     this.error = "";
   }
@@ -2263,6 +2300,7 @@ export class SchoolShell {
       // storage is blocked: the steps simply show again next time
     }
     this.onboardStep = null;
+    this.askLookFirst = false;
     this.error = "";
   }
   async onboardEdu(): Promise<void> {
@@ -2304,47 +2342,57 @@ export class SchoolShell {
       return merge ? mergeDoubles(day) : day;
     });
   }
-  private clock(): number {
-    return this.nowDate.getHours() * 100 + this.nowDate.getMinutes();
+  /** Eigene Fachfarben der Schule nach Kürzel; leer, solange die Palette des Looks gilt. */
+  get subjectColorMap(): Record<string, string> {
+    const master = this.preferences.subjectColorSource === "webuntis" ? this.data.live<MasterData>("master").value : undefined;
+    return this.memo("colors", [master], () =>
+      Object.fromEntries((master?.subjects ?? []).filter((s) => s.color).map((s) => [s.name.toUpperCase(), s.color!])),
+    );
   }
-  get currentLesson(): Lesson | undefined {
-    const clock = this.clock();
-    return this.todayLessons.find((l) => l.code !== "cancelled" && l.startTime <= clock && clock < l.endTime);
+  /** Bei „Farben der Schule“ werden die Stammdaten gebraucht. */
+  private loadSubjectColors(): void {
+    if (this.preferences.subjectColorSource === "webuntis" && this.gateway.masterData) void this.data.show(this.school.master(), { background: true });
   }
-  get nextLesson(): Lesson | undefined {
-    const clock = this.clock();
-    const current = this.currentLesson;
-    return this.todayLessons.find((l) => l.code !== "cancelled" && l !== current && l.startTime > clock);
+  /** Heute und die Tage bis zur nächsten Stunde; in den Ferien liegt sie einige Wochen weiter. */
+  get nowLessons(): Lesson[] {
+    const later = this.weeksAhead.map((monday) => this.data.live<SchoolSummary>(`week:${monday}`).value?.lessons);
+    const { todayLessons: today, todayNumber } = this;
+    const home = this.homeLessons;
+    return this.memo("now", [today, home, todayNumber, ...later], () => [
+      ...today,
+      ...home.filter((l) => l.date > todayNumber),
+      ...later.flatMap((lessons) => lessons ?? []).filter((l) => l.date > shiftDay(todayNumber, 7)),
+    ]);
   }
-  progressOf(lesson: Lesson): number | null {
-    return lessonProgress(lesson, this.todayNumber, this.nowDate);
+  private get weeksAhead(): number[] {
+    return this.memo("ahead", [this.thisWeek], () => [1, 2, 3, 4].map((week) => shiftDay(this.thisWeek, week * 7)));
   }
-  minutesLeftOf(lesson: Lesson): number {
-    return minutesLeft(lesson, this.nowDate);
-  }
-  subjectName(lesson: Lesson): string {
-    return lesson.subjects[0]?.name || "—";
-  }
-  subjectLong(lesson: Lesson): string {
-    return lesson.subjects[0]?.longName || lesson.subjects[0]?.name || "—";
-  }
-  roomTeacher(lesson: Lesson): string {
-    return [lesson.rooms[0]?.name, this.teacherLabel(lesson)].filter(Boolean).join(" · ");
+  /** „Jetzt“ bildet mit dem Kopf eine Fläche, wenn es in der eigenen Reihenfolge vor dem Tag kommt. */
+  get nowJoined(): boolean {
+    return this.homeShown("now") && (!this.homeShown("day") || this.homeIndex("now") < this.homeIndex("day"));
   }
   tint(lesson: Lesson): Record<string, string> {
-    const { stripe, text } = subjectColors(lesson.subjects[0]?.name ?? "", this.dark);
-    return { "--stripe": stripe, "--ink-subject": text };
+    return this.tintOf(lesson.subjects[0]?.name ?? "");
   }
   tintOf(subject: string): Record<string, string> {
-    const { stripe, text } = subjectColors(subject, this.dark);
-    return { "--stripe": stripe, "--ink-subject": text };
+    return subjectVars(this.look, this.dark, subject, this.subjectColorMap[subject.toUpperCase()]);
+  }
+  private get weekWide(): GridLayout {
+    return layoutWeek(this.days.map((day) => this.lessonsFor(day)));
+  }
+  /** Gleichzeitige Stunden stehen immer nebeneinander; reicht die Breite nicht, gilt die Tagesansicht. */
+  get weekTooNarrow(): boolean {
+    return this.preferences.defaultTimetableView !== "day" && !weekFits(this.weekWide, this.flag("showLegend"));
+  }
+  get dayView(): boolean {
+    return this.preferences.defaultTimetableView === "day" || this.weekTooNarrow;
+  }
+  get shownDay(): Lesson[] {
+    return this.lessonsFor(this.timetableDays[0]);
   }
   /** One row per distinct start time of the visible days. */
   get grid(): GridLayout {
     return layoutWeek(this.timetableDays.map((day) => this.lessonsFor(day)));
-  }
-  gridStyle(item: { row: number; span: number }): Record<string, string> {
-    return { "grid-row": `${item.row} / span ${item.span}` };
   }
   /** Subjects of the shown week with their long names, for the legend. */
   get weekSubjects(): { name: string; longName: string }[] {
@@ -2418,24 +2466,6 @@ export class SchoolShell {
       label: view === "homeworks" ? this.u.navTasks : view === "grades" ? this.u.navGrades : this.navLabel(view),
       active: view === "homeworks" ? this.isTaskView : this.active === view,
     }));
-  }
-  /** Red current-time indicator in today's column when between lessons (when no tile contains now). */
-  nowLineSlot(day: Date, slots: number[]): { row: number; pct: number } | null {
-    if (!this.isToday(day) || !slots.length) return null;
-    if (this.currentLesson) return null;
-    const nowMin = this.nowDate.getHours() * 60 + this.nowDate.getMinutes();
-    const toMin = (hhmm: number) => Math.floor(hhmm / 100) * 60 + (hhmm % 100);
-    const firstMin = toMin(slots[0]);
-    const lastMin = toMin(slots[slots.length - 1]) + 50;
-    if (nowMin < firstMin || nowMin > lastMin) return null;
-    for (let i = 0; i < slots.length; i++) {
-      const start = toMin(slots[i]);
-      const nextStart = i + 1 < slots.length ? toMin(slots[i + 1]) : start + 50;
-      if (nowMin >= start && nowMin < nextStart) {
-        return { row: i + 1, pct: ((nowMin - start) / Math.max(1, nextStart - start)) * 100 };
-      }
-    }
-    return null;
   }
   holidayDate(ms: number): string {
     return this.displayDate(new Date(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate()), true);
@@ -2558,6 +2588,7 @@ export class SchoolShell {
           ].includes(values.accentColor)
             ? values.accentColor
             : "blue",
+          look: LOOK_KEYS.includes(values.look) ? values.look : undefined,
           compactDensity: values.compactDensity === true,
           reduceMotion: values.reduceMotion === true,
           amoledDark: values.amoledDark === true,
@@ -2608,6 +2639,8 @@ export class SchoolShell {
     root.classList.toggle("dark", isDark);
     root.classList.toggle("light", !isDark);
     root.classList.toggle("amoled", isDark && this.preferences.amoledDark);
+    root.setAttribute?.("data-look", this.look);
+    for (const [name, value] of Object.entries(lookVars(this.look, this.lookMode))) root.style?.setProperty(name, value);
   }
 
   private applyPreferences(settings: SyncSettings) {
@@ -2630,6 +2663,7 @@ export class SchoolShell {
     for (const key of [
       "themeMode",
       "languageCode",
+      "look",
       "accentColor",
       "compactDensity",
       "reduceMotion",
@@ -3037,6 +3071,7 @@ export class SchoolShell {
   /** Lädt die offene Seite: Gespeichertes sofort, Neues nach Frist oder mit `force`. */
   async load(force = false): Promise<void> {
     const { data, school, gateway } = this;
+    this.loadSubjectColors();
     const options = { force };
     const week = (monday: number) => data.show(school.week(monday), options);
     switch (this.active) {
@@ -3050,6 +3085,12 @@ export class SchoolShell {
           this.loadEdu(force),
         ]);
         void this.remind();
+        // Ferien: die nächste Stunde liegt hinter den zwei geladenen Wochen.
+        for (const monday of this.weeksAhead.slice(1)) {
+          const state = nowState(this.nowLessons, this.nowDate);
+          if (this.active !== "home" || state.kind !== "free" || state.next) break;
+          await data.show(school.week(monday), { background: true });
+        }
         break;
       case "timetable":
       case "exams":

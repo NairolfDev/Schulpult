@@ -261,7 +261,9 @@ export const schoolResources = (gateway: SchoolGateway) => ({
     load: async () => (await gateway.lessonInfo!(lesson)) ?? { topic: "", homework: [], notes: "", attachments: [] },
     keep: 60,
   }),
-  master: () => ({ key: "master", policy: "master" as const, load: () => gateway.masterData!(), incomplete: (m: MasterData) => !m.classes.length && !m.rooms.length }),
+  master: () => ({ key: "master", policy: "master" as const, load: () => gateway.masterData!(), 
+    // Vor den Looks gespeicherte Fächer haben noch kein Feld für die Farbe.
+    incomplete: (m: MasterData) => (!m.classes.length && !m.rooms.length) || m.subjects.some((subject) => subject.color === undefined) }),
   plan: (type: number, id: number, monday: number) => ({
     key: `plan:${type}:${id}:${monday}`,
     policy: "foreign" as const,

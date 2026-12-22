@@ -185,6 +185,8 @@ export interface MasterEntity {
   name: string;
   longName?: string;
   type: 1 | 2 | 3 | 4;
+  /** Nur Fächer: Farbe der Schule als `RRGGBB`, leer wenn sie keine hat. */
+  color?: string;
 }
 
 export interface TimegridSlot {

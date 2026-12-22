@@ -79,6 +79,27 @@ test("a new version is used only once it is complete", async () => {
   assert.equal(sw.stores.get("schulpult-app-1")!.has(`${origin}/a.js`), false);
 });
 
+test("fonts of the stylesheet are stored for offline use and never block an update", async () => {
+  const sw = worker();
+  const css = (font: string) => () => new Response(`@font-face{src:url("./media/${font}.woff") format("woff")}@font-face{src:url(./media/fehlt.woff)}`, { headers: { "content-type": "text/css" } });
+  const font = () => new Response("wOFF", { headers: { "content-type": "font/woff" } });
+  sw.deploy("a");
+  sw.files["/a.css"] = css("eins");
+  sw.files["/media/eins.woff"] = font;
+  await sw.fire("install");
+  const store = sw.stores.get("schulpult-app-1")!;
+  assert.ok(store.has(`${origin}/media/eins.woff`));
+  assert.equal(store.has(`${origin}/media/fehlt.woff`), false); // Das Hosting liefert dafür die Startseite.
+  sw.deploy("b");
+  sw.files["/b.css"] = css("zwei");
+  sw.files["/media/zwei.woff"] = font;
+  await sw.get("/", "navigate");
+  assert.match(await (await sw.get("/", "navigate"))!.text(), /b\.js/);
+  assert.deepEqual([store.has(`${origin}/media/eins.woff`), store.has(`${origin}/media/zwei.woff`)], [false, true]);
+  sw.offline();
+  assert.equal(await (await sw.get("/media/zwei.woff"))!.text(), "wOFF");
+});
+
 test("the old Flutter cache is removed, other caches stay", async () => {
   const sw = worker({ "flutter-app-cache": { x: "alt" }, "flutter-temp-cache": {}, "flutter-app-manifest": {}, fremd: {} });
   await sw.fire("activate");

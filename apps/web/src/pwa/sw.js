@@ -14,6 +14,22 @@ const filesOf = (html) =>
     .map((match) => new URL(match[1], SHELL))
     .filter((url) => url.origin === self.location.origin && !url.pathname.endsWith(".webmanifest"))
     .map((url) => url.href);
+/** Schriften, die eine CSS-Datei nennt. */
+const fontsOf = (css, base) => [...css.matchAll(/url\(["']?([^"')]+\.woff2?)["']?\)/g)].map((match) => new URL(match[1], base).href);
+
+/** Schriften sind entbehrlich: fehlt eine, startet die neue Version trotzdem. */
+async function saveFonts(cache, files) {
+  const fonts = [];
+  for (const url of files.filter((file) => file.endsWith(".css"))) fonts.push(...fontsOf(await (await cache.match(url)).text(), url));
+  await Promise.all(
+    fonts.map(async (url) => {
+      if (await cache.match(url)) return;
+      const file = await fetch(url).catch(() => null);
+      if (file?.ok && !isHtml(file)) await cache.put(url, file).catch(() => undefined);
+    }),
+  );
+  return fonts;
+}
 
 /** Lädt die neue Version vollständig und stellt erst dann um; bricht etwas ab, bleibt die alte. */
 async function updateShell() {
@@ -31,10 +47,17 @@ async function updateShell() {
       await cache.put(url, file);
     }),
   );
+  const fonts = await saveFonts(cache, files);
   const old = await cache.match(SHELL);
   await cache.put(SHELL, response);
   if (!old) return;
-  for (const url of filesOf(await old.text())) if (!files.includes(url)) await cache.delete(url);
+  const kept = [...files, ...fonts];
+  for (const url of filesOf(await old.text())) {
+    if (kept.includes(url)) continue;
+    const css = url.endsWith(".css") && (await cache.match(url));
+    if (css) for (const font of fontsOf(await css.text(), url)) if (!kept.includes(font)) await cache.delete(font);
+    await cache.delete(url);
+  }
 }
 
 self.addEventListener("install", (event) => {

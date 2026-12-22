@@ -278,30 +278,30 @@ function plainText(document: Document, html: string): string {
   styles: `
     :host { display: block; margin-top: 14px; color: var(--ink); }
     * { box-sizing: border-box; }
-    section { background: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: grid; gap: 12px; }
+    section { background: var(--soft); border: 1px solid var(--line); border-radius: var(--r-card); padding: 18px; display: grid; gap: 12px; }
     h3, h4, p { margin: 0; }
-    h3 { font-size: 16px; font-weight: 750; }
-    h4 { font-size: 14px; font-weight: 700; color: var(--muted); }
-    .muted { color: var(--muted); font-size: 13px; }
-    .err-msg { color: var(--k-cancelled, #dc2626); font-size: 13px; font-weight: 600; }
-    label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
-    .check-label { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 500; cursor: pointer; }
+    h3 { font-size: 1rem; font-weight: var(--w-strong); }
+    h4 { font-size: 0.875rem; font-weight: var(--w-strong); color: var(--muted); }
+    .muted { color: var(--muted); font-size: 0.8125rem; }
+    .err-msg { color: var(--k-cancelled); font-size: 0.8125rem; font-weight: 600; }
+    label { display: grid; gap: 6px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+    .check-label { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 400; cursor: pointer; }
     .check-label input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
-    textarea, input[type="file"] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; width: 100%; outline: none; }
+    textarea, input[type="file"] { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); padding: 10px 12px; width: 100%; outline: none; }
     textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
     input[type="file"]::file-selector-button {
-      margin-right: 10px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px;
-      background: var(--soft); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+      margin-right: 10px; padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--r-control);
+      background: var(--soft); color: var(--ink); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
     }
     input[type="file"]::file-selector-button:hover { border-color: var(--accent); color: var(--accent); }
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .file-block { display: grid; gap: 10px; }
     .file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-    .file-row { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
-    .file-meta { font-size: 14px; overflow-wrap: anywhere; }
-    .statement-box { white-space: pre-line; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 13px; color: var(--muted); }
-    .confirm-box { background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
-    button { padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 13px; font-weight: 650; cursor: pointer; }
+    .file-row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); padding: 12px; display: grid; gap: 8px; }
+    .file-meta { font-size: 0.875rem; overflow-wrap: anywhere; }
+    .statement-box { white-space: pre-line; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-control); padding: 12px 14px; font-size: 0.8125rem; color: var(--muted); }
+    .confirm-box { background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r-control); padding: 14px; display: grid; gap: 10px; }
+    button { padding: 9px 16px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--panel); color: var(--ink); font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
     button:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
     button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
     button.primary:hover:not(:disabled) { filter: brightness(0.94); background: var(--accent); color: var(--on-accent); }

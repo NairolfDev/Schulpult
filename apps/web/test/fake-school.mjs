@@ -14,11 +14,11 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DIST = fileURLToPath(new URL("../dist/browser", import.meta.url));
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff": "font/woff", ".woff2": "font/woff2" };
 
 // --- Erfundene Daten
 
-const SUBJECTS = [[1, "D", "Deutsch"], [2, "E", "Englisch"], [3, "AM", "Angewandte Mathematik"], [4, "DBI", "Datenbanken"], [5, "NVS", "Netzwerke"], [6, "BSP", "Bewegung und Sport"], [7, "RK", "Religion"]];
+const SUBJECTS = [[1, "D", "Deutsch"], [2, "E", "Englisch"], [3, "AM", "Angewandte Mathematik"], [4, "DBI", "Datenbanken"], [5, "NVS", "Netzwerktechnik und Betriebssystemadministration"], [6, "BSP", "Bewegung und Sport"], [7, "RK", "Religion"]];
 const TEACHERS = [[1, "BERG", "Berger"], [2, "HUBE", "Huber"], [3, "LANG", "Langer"], [4, "MOSE", "Moser"], [5, "WINK", "Winkler"]];
 const ROOMS = [[1, "R101"], [2, "R102"], [3, "R203"], [4, "EDV1", "Computersaal 1"], [5, "TS", "Turnsaal"], [6, "R204"]];
 const CLASSES = [[1, "3AHIT"], [2, "3BHIT"], [3, "4AHIT"]];
@@ -32,7 +32,9 @@ const entity = (list, id) => {
 const stamp = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 const dateOf = (n) => new Date(Math.floor(n / 10000), (Math.floor(n / 100) % 100) - 1, n % 100, 12);
 const shift = (n, days) => { const d = dateOf(n); d.setDate(d.getDate() + days); return stamp(d); };
-const today = () => stamp(new Date());
+/** Verschiebt die Uhr von Schule und App, damit auch abends eine laufende Stunde zu sehen ist. */
+let clockShift = 0;
+const today = () => stamp(new Date(Date.now() + clockShift));
 const iso = (n, time = "08:00") => `${String(n).replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3")}T${time}:00`;
 const seconds = (n, hour = 23) => Math.floor(dateOf(n).setHours(hour, 0, 0, 0) / 1000);
 
@@ -40,6 +42,8 @@ const seconds = (n, hour = 23) => Math.floor(dateOf(n).setHours(hour, 0, 0, 0) /
 function dayLessons(date) {
   const day = dateOf(date).getDay();
   if (day === 0 || day === 6) return [];
+  // Nur mit verstellter Uhr sind in den Ferien keine Stunden; sonst hätte ein Test im Dezember nichts zu prüfen.
+  if (clockShift && (date % 10000 >= 1224 || date % 10000 <= 106)) return [];
   return CLASSES.flatMap(([klasse], c) =>
     GRID.slice(0, day === 5 ? 4 : 6).flatMap(([startTime, endTime], slot) => {
       const n = date + slot * 3 + c * 4;
@@ -79,7 +83,7 @@ function rpc(method, params, state) {
     case "getTimetable": return { result: timetable(params.options) };
     case "getKlassen": return { result: list(CLASSES) };
     case "getTeachers": return { result: list(TEACHERS) };
-    case "getSubjects": return { result: list(SUBJECTS) };
+    case "getSubjects": return { result: list(SUBJECTS).map((subject, i) => ({ ...subject, backColor: ["ffff99", "7c3aed", "202020", "ff8000", "", "00c0a0"][i] ?? "" })) };
     case "getRooms": return { result: list(ROOMS) };
     case "getTimegridUnits": return { result: [1, 2, 3, 4, 5].map((day) => ({ day, timeUnits: GRID.map(([startTime, endTime], i) => ({ name: String(i + 1), startTime, endTime })) })) };
     case "getCurrentSchoolyear": return { result: { id: 1, name: `${year}/${year + 1}`, startDate: year * 10000 + 901, endDate: (year + 1) * 10000 + 710 } };
@@ -176,6 +180,7 @@ export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST }
 <ul><li><a href="/__fake/offline?on=1">Netz aus</a> / <a href="/__fake/offline?on=0">Netz an</a>
 <li><a href="/__fake/delay?ms=0">0 ms</a>, <a href="/__fake/delay?ms=3000">3 s</a>, <a href="/__fake/delay?ms=10000">10 s</a> je Anfrage
 <li><a href="/__fake/expire?what=token">Token ablaufen lassen</a> (App erneuert still) / <a href="/__fake/expire?what=session">Sitzung beenden</a> (App fragt nach der Anmeldung)
+<li>Uhr: <a href="/__fake/clock?at=2026-12-15T10:20">Dienstag 10:20</a>, <a href="/__fake/clock?at=2026-12-17T11:00">zwei Gruppen</a>, <a href="/__fake/clock?at=2026-12-28T09:00">Ferien</a>, <a href="/__fake/clock">echt</a> (danach App neu laden)
 <li><a href="/__fake/reset">Protokoll leeren</a></ul><pre>${state.log.join("\n")}</pre>`;
 
   const server = createServer(async (request, response) => {
@@ -189,6 +194,7 @@ export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST }
         const what = url.pathname.slice("/__fake/".length);
         if (what === "offline") state.offline = url.searchParams.get("on") !== "0";
         if (what === "delay") state.delay = Math.max(0, Number(url.searchParams.get("ms")) || 0);
+        if (what === "clock") clockShift = (Date.parse(url.searchParams.get("at") ?? "") || Date.now()) - Date.now();
         if (what === "expire") {
           state.token++;
           if (url.searchParams.get("what") !== "token") state.session++;
@@ -239,8 +245,9 @@ export async function startFakeSchool({ port = 4300, delay = 3000, root = DIST }
       if (file && extname(path) !== ".html") return send(200, file, MIME[extname(path)] ?? "application/octet-stream");
       // Eduvidual wird sonst direkt angesprochen; hier landet es bei der erfundenen Schule.
       const redirect = `<script>{const real=fetch;globalThis.fetch=(url,init)=>real(String(url).startsWith("https://www.eduvidual.at/")?String(url).replace("https://www.eduvidual.at","/eduvidual"):url,init)}</script>`;
+      const clock = clockShift ? `<script>{const Real=Date;globalThis.Date=class extends Real{constructor(...a){a.length?super(...a):super(Real.now()+${clockShift})}static now(){return Real.now()+${clockShift}}}}</script>` : "";
       const html = await readFile(join(root, "index.html"), "utf8").catch(() => "<head></head>Zuerst npm run build:web ausführen.");
-      return send(200, html.replace("<head>", `<head>${redirect}`), MIME[".html"]);
+      return send(200, html.replace("<head>", `<head>${clock}${redirect}`), MIME[".html"]);
     } catch (error) {
       if (!response.headersSent) send(500, { error: String(error) });
     }

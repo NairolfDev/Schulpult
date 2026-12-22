@@ -21,7 +21,7 @@ section + section,
 .card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: var(--r-card);
   padding: 20px;
 }
 .fields {
@@ -37,8 +37,8 @@ section + section,
 label {
   display: grid;
   gap: 6px;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 0.8125rem;
+  font-weight: 600;
   color: var(--muted);
 }
 .check {
@@ -46,7 +46,7 @@ label {
   gap: 10px;
   align-items: center;
   color: var(--ink);
-  font-weight: 500;
+  font-weight: 400;
 }
 input,
 select,
@@ -61,7 +61,7 @@ textarea {
   min-width: 0;
   padding: 11px 13px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--r-control);
   background: var(--panel);
   color: var(--ink);
   outline: none;
@@ -82,12 +82,12 @@ input[type="file"]::file-selector-button {
   margin-right: 10px;
   padding: 6px 14px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-control);
   background: var(--soft);
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 0.8125rem;
+  font-weight: 600;
   cursor: pointer;
 }
 input[type="file"]::file-selector-button:hover {
@@ -110,11 +110,11 @@ input[type="file"]::file-selector-button:hover {
 button {
   padding: 9px 16px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-control);
   background: var(--panel);
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 0.8125rem;
+  font-weight: 600;
   cursor: pointer;
 }
 button:hover:not(:disabled) {
@@ -141,20 +141,20 @@ button:disabled {
 }
 .muted {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .note {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--muted);
 }
 .error {
-  border-inline-start: 4px solid var(--k-roomChange, #d97706);
+  border-inline-start: 4px solid var(--k-roomChange);
   padding: 10px 14px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--k-roomChange, #d97706) 10%, var(--panel));
-  font-size: 13px;
+  border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--k-roomChange) 6%, var(--bg));
+  font-size: 0.8125rem;
 }
 dl {
   display: flex;
@@ -162,7 +162,7 @@ dl {
   gap: 10px;
 }
 dt {
-  font-weight: 700;
+  font-weight: var(--w-strong);
 }
 dd {
   margin: 0;
@@ -171,7 +171,7 @@ dd {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  font-size: 12px;
+  font-size: 0.8125rem;
 }
 .bucket {
   display: flex;
@@ -183,10 +183,10 @@ dd {
   display: block;
   width: 24px;
   background: var(--tertiary);
-  border-radius: 6px 6px 2px 2px;
+  border-radius: var(--r-control) var(--r-control) 2px 2px;
 }
 .bucket.low i {
-  background: #d97706;
+  background: var(--k-roomChange);
 }
 .bucket.high i {
   background: var(--accent);
@@ -218,16 +218,16 @@ dd {
   stroke-width: 2;
 }
 .chart .tick {
-  font-size: 10px;
+  font-size: 0.8125rem;
   fill: var(--muted);
 }
 .legend {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 0.8125rem;
 }
 .legend .low {
-  color: #d97706;
+  color: var(--k-roomChange);
 }
 .legend .high {
   color: var(--accent);
@@ -245,7 +245,7 @@ dd {
 }
 .badge {
   background: var(--soft);
-  border-radius: 999px;
+  border-radius: var(--r-control);
   padding: 2px 8px;
   font-variant-numeric: tabular-nums;
 }

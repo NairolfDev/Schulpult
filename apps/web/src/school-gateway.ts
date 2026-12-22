@@ -1450,7 +1450,8 @@ export function masterEntities(value: unknown, type: 1 | 2 | 3 | 4): MasterEntit
       const name = string(item["name"] ?? item["longName"] ?? item["longname"]).trim();
       if (!id || !name) return [];
       const longName = string(item["longName"] ?? item["longname"]).trim();
-      return [{ id, name, type, ...(longName && longName !== name ? { longName } : {}) }];
+      const color = /^#?([0-9a-f]{6})$/i.exec(string(item["backColor"]).trim())?.[1] ?? "";
+      return [{ id, name, type, ...(longName && longName !== name ? { longName } : {}), ...(type === 3 ? { color } : {}) }];
     })
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }

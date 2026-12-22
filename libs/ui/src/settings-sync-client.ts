@@ -1,4 +1,5 @@
 import { isProfileField, ProfileSyncState } from "./profile-sync.ts";
+import { LOOK_KEYS, type Look } from "./looks.ts";
 import type {
   ProfileStorage,
   ProfileValues,
@@ -8,6 +9,9 @@ import type {
 export interface SyncSettings {
   themeMode: "system" | "light" | "dark";
   languageCode: "system" | "de" | "en";
+  /** Fehlt, solange niemand gewählt hat; dann gilt der Linienplan und nichts wird hochgeladen. */
+  look?: Look;
+  /** Hat keine Wirkung mehr, bleibt aber für ältere Geräte im Abgleich. */
   accentColor?: "blue" | "teal" | "green" | "orange" | "pink" | "system";
   compactDensity?: boolean;
   reduceMotion?: boolean;
@@ -61,6 +65,7 @@ export function homeHiddenCards(raw: unknown): string[] {
 
 // Settings the web app only carries through the sync (or shows partly), by kind.
 const choiceSettings: Record<string, readonly string[]> = {
+  look: LOOK_KEYS,
   subjectColorSource: ["units", "webuntis"],
   timeAxisMode: ["time", "periods"],
   startTab: START_TABS,

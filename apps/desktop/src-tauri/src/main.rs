@@ -461,6 +461,13 @@ fn normalize_master_entities(value: &Value, entity_type: i64) -> Vec<Value> {
             if !long_name.is_empty() && long_name != name {
                 obj["longName"] = json!(long_name);
             }
+            // Fachfarbe der Schule als RRGGBB, leer wenn sie keine hat.
+            if entity_type == 3 {
+                let color = x.get("backColor").and_then(Value::as_str).unwrap_or("").trim();
+                let color = color.strip_prefix('#').unwrap_or(color);
+                let valid = color.len() == 6 && color.bytes().all(|b| b.is_ascii_hexdigit());
+                obj["color"] = json!(if valid { color } else { "" });
+            }
             Some(obj)
         })
         .collect();
@@ -2344,6 +2351,15 @@ mod tests {
         assert_eq!(normalized.len(), 2);
         assert_eq!(normalized[0], json!({"id": 1, "name": "A101", "type": 4}));
         assert_eq!(normalized[1], json!({"id": 2, "name": "B201", "longName": "Labor 2", "type": 4}));
+
+        let subjects = json!([
+            {"id": 1, "name": "AM", "backColor": "ff8000"},
+            {"id": 2, "name": "D", "backColor": "#00FF00"},
+            {"id": 3, "name": "E", "backColor": "rot"},
+            {"id": 4, "name": "GGP"}
+        ]);
+        let colors: Vec<Value> = normalize_master_entities(&subjects, 3).iter().map(|s| s["color"].clone()).collect();
+        assert_eq!(colors, vec![json!("ff8000"), json!("00FF00"), json!(""), json!("")]);
 
         let grid = json!([{"timeUnits": [
             {"name": "2", "startTime": 855, "endTime": 945},
