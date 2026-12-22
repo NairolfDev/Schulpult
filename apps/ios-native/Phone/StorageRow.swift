@@ -21,7 +21,7 @@ struct StorageRow: View {
                     refresh()
                 }
             }
-            if failed { Text(tr("Die Dateien konnten nicht gelöscht werden.", "The files could not be deleted.")).font(.caption).foregroundStyle(.red) }
+            if failed { Text(tr("Die Dateien konnten nicht gelöscht werden.", "The files could not be deleted.")).font(Theme.font(.caption)).foregroundStyle(Theme.cancelled) }
         }
         .onAppear(perform: refresh)
         .onChange(of: revision) { _, _ in refresh() }

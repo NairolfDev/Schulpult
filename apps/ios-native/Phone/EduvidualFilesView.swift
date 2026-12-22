@@ -32,7 +32,7 @@ struct EduvidualFilesView: View {
     private var canChange: Bool { !busy && !needsReload && (status?.canEdit ?? offline) }
 
     var body: some View {
-        Form {
+        LookForm {
             if let status {
                 Section(tr("Status", "Status")) {
                     Text(statusText(status.state))
@@ -55,10 +55,10 @@ struct EduvidualFilesView: View {
             if busy, status == nil {
                 PlaceholderRows(rows: 1, language: language)
             } else if busy {
-                Text(tr("Einen Moment …", "One moment…")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("Einen Moment …", "One moment…")).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
             }
-            if let notice { Text(notice).foregroundStyle(.secondary) }
-            if let error { Text(error).foregroundStyle(.red) }
+            if let notice { Text(notice).foregroundStyle(Theme.textSecondary) }
+            if let error { Text(error).foregroundStyle(Theme.cancelled) }
             Button(tr("Status neu laden", "Reload status")) { Task { await load() } }.disabled(busy)
         }
         .navigationTitle(tr("Dateien", "Files"))
@@ -80,7 +80,7 @@ struct EduvidualFilesView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(file.name).strikethrough(removed.contains(file.name))
-                        Text(sizeText(file.size)).font(.caption).foregroundStyle(.secondary)
+                        Text(sizeText(file.size)).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     if status?.canEdit == true {
@@ -96,7 +96,7 @@ struct EduvidualFilesView: View {
                     VStack(alignment: .leading) {
                         Text(file.name)
                         Text(tr("Neu, noch nicht in Eduvidual · ", "New, not in Eduvidual yet · ") + sizeText(file.data.count))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
                     Button(tr("Entfernen", "Remove")) {
@@ -106,7 +106,7 @@ struct EduvidualFilesView: View {
                 }
             }
             if (status?.files.isEmpty ?? true) && added.isEmpty {
-                Text(tr("Noch keine Dateien.", "No files yet.")).foregroundStyle(.secondary)
+                Text(tr("Noch keine Dateien.", "No files yet.")).foregroundStyle(Theme.textSecondary)
             }
             if canChange {
                 Button(tr("Datei hinzufügen", "Add file")) { importing = true }
@@ -114,7 +114,7 @@ struct EduvidualFilesView: View {
             if let status {
                 Text(tr("Höchstens \(status.maxFileCount) Dateien, je Datei bis \(sizeText(status.maxFileSize)).",
                         "At most \(status.maxFileCount) files, up to \(sizeText(status.maxFileSize)) each."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -126,12 +126,12 @@ struct EduvidualFilesView: View {
                     .disabled(busy || needsReload || !hasChanges || !valid)
                 if hasChanges && !valid {
                     Text(tr("Die Dateiliste ist leer oder verletzt die Grenzen der Aufgabe.", "The file list is empty or exceeds the limits of the assignment."))
-                        .font(.caption)
+                        .font(Theme.font(.caption))
                 }
             }
             if let status, status.canSubmit {
                 if hasChanges {
-                    Text(tr("Speichere zuerst den Entwurf.", "Save the draft first.")).font(.caption)
+                    Text(tr("Speichere zuerst den Entwurf.", "Save the draft first.")).font(Theme.font(.caption))
                 } else {
                     if status.statementRequired, let text = status.statementText {
                         Text(text)

@@ -24,6 +24,18 @@ targets:
         CFBundleLocalizations: [de, en]
         NSCameraUsageDescription: Die Kamera scannt deinen WebUntis-QR-Code zur Anmeldung.
         NSCalendarsFullAccessUsageDescription: Schulpult legt einen eigenen Kalender für Prüfungen, Entfälle und Abgabefristen an. Andere Kalender bleiben unberührt.
+        UIAppFonts:
+          - overpass_regular.ttf
+          - overpass_semibold.ttf
+          - overpass_extrabold.ttf
+          - overpass_black.ttf
+          - playpen_bold.ttf
+          - atkinson_regular.ttf
+          - atkinson_bold.ttf
+          - archivo_regular.ttf
+          - archivo_semibold.ttf
+          - archivo_extrabold.ttf
+          - archivo_wide_black.ttf
         UILaunchScreen: {}
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [dev.nairolf.schulpult.nativepreview.calendar-refresh]
@@ -47,6 +59,8 @@ targets:
       - Watch
       - Shared/WatchPayload.swift
       - Shared/SubjectPalette.swift
+      - Shared/Looks.swift
+      - Shared/LookViews.swift
     info:
       path: Configuration/WatchInfo.plist
       properties:
@@ -54,6 +68,18 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [de, en]
+        UIAppFonts:
+          - overpass_regular.ttf
+          - overpass_semibold.ttf
+          - overpass_extrabold.ttf
+          - overpass_black.ttf
+          - playpen_bold.ttf
+          - atkinson_regular.ttf
+          - atkinson_bold.ttf
+          - archivo_regular.ttf
+          - archivo_semibold.ttf
+          - archivo_extrabold.ttf
+          - archivo_wide_black.ttf
         WKApplication: true
         WKCompanionAppBundleIdentifier: dev.nairolf.schulpult.nativepreview
         WKRunsIndependentlyOfCompanionApp: false

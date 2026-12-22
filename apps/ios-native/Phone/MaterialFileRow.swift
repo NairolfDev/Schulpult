@@ -22,13 +22,13 @@ struct MaterialFileRow: View {
                     Image(systemName: saved ? "arrow.down.circle.fill" : "doc").foregroundStyle(Theme.accent)
                     VStack(alignment: .leading) {
                         Text(file.name)
-                        Text(file.size > 0 ? MaterialStore.format(file.size) : "").font(.caption).foregroundStyle(.secondary)
+                        Text(file.size > 0 ? MaterialStore.format(file.size) : "").font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                     }
                     Spacer()
-                    if loading { Text(tr("Lädt …", "Loading…")).font(.caption).foregroundStyle(.secondary) }
+                    if loading { Text(tr("Lädt …", "Loading…")).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
                 }
             }.disabled(loading)
-            if let failure { Text(failure).font(.caption).foregroundStyle(.red) }
+            if let failure { Text(failure).font(Theme.font(.caption)).foregroundStyle(Theme.cancelled) }
         }
         .onAppear { saved = isCurrent }
         .quickLookPreview($preview)

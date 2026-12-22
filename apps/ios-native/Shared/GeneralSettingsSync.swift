@@ -24,6 +24,7 @@ enum GeneralSettingsSync {
     /// `languageCode` und die Fehlzeiten-Felder laufen über ihren eigenen Abgleich.
     static let displayFields: [Field] = [
         choice("themeMode", ["system", "light", "dark"]),
+        choice("look", Look.allCases.map(\.rawValue)),
         choice("accentColor", ["blue", "teal", "green", "orange", "pink", "system"]),
         choice("subjectColorSource", ["units", "webuntis"]),
         flag("compactDensity", false),

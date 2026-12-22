@@ -3,8 +3,6 @@ import SwiftUI
 /// „Suche & Räume“: Wochenpläne von Lehrkräften, Klassen, Räumen und Fächern sowie Freie-Räume-Suche.
 struct FilterView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     @Environment(SchoolData.self) private var data
     let language: String
     var embedded = false
@@ -34,12 +32,6 @@ struct FilterView: View {
     @State private var scanTruncatedFrom: Int?
     @State private var scanTask: Task<Void, Never>?
 
-    private var dark: Bool { colorScheme == .dark }
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
-    private var onAccent: Color { Theme.onAccent(dark: dark, amoled: appearance.amoled) }
-    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
-    private var nested: Color { Theme.nested(dark: dark, amoled: appearance.amoled) }
-    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
@@ -79,11 +71,11 @@ struct FilterView: View {
                     freeRoomsSection
                 }
             }
-            .padding(Theme.pagePadding)
+            .padding(Theme.pageInsets)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
-        .canvasBackground()
+        .canvasBackground(margin: true)
         .navigationTitle(tr("Suche & Räume", "Search & rooms"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -104,12 +96,7 @@ struct FilterView: View {
                 ForEach(Array(allModes.enumerated()), id: \.offset) { _, entry in
                     let selected = mode == entry.0
                     Button { Haptics.tap(); mode = entry.0 } label: {
-                        Label(entry.1, systemImage: entry.2)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(selected ? onAccent : Theme.textPrimary)
-                            .padding(.horizontal, 14).padding(.vertical, 9)
-                            .background(Capsule().fill(selected ? accent : surface))
-                            .overlay(Capsule().stroke(selected ? Color.clear : border, lineWidth: 1))
+                        Label(entry.1, systemImage: entry.2).choice(selected)
                     }.buttonStyle(.plain)
                 }
             }
@@ -122,34 +109,34 @@ struct FilterView: View {
         let filtered = MasterData.filter(all, query: query)
         let hits = Array(filtered.prefix(MasterData.limit))
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textTertiary)
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSecondary)
             TextField(tr("Name oder Kürzel suchen", "Search name or code"), text: $query)
                 .autocorrectionDisabled()
                 .foregroundStyle(Theme.textPrimary)
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textTertiary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSecondary)
                 }.buttonStyle(.plain).accessibilityLabel(tr("Suche löschen", "Clear search"))
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(surface))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(border, lineWidth: 1))
+        .background(Theme.control.fill(Theme.surface))
+        .overlay(Theme.control.strokeBorder(Theme.border, lineWidth: 1))
 
         if entry.state != .content { listNotice(entry, kind: kind) }
         if entry.state == .forbidden || entry.value == nil {
             EmptyView()
         } else if all.isEmpty {
             Text(tr("Deine Schule hat hier keine Einträge hinterlegt.", "Your school has no entries here."))
-                .font(.subheadline).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
+                .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
         } else if hits.isEmpty {
             Text(tr("Keine Treffer.", "No results."))
-                .font(.subheadline).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
+                .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
         } else {
             if filtered.count > MasterData.limit {
                 Text(tr("Zeige die ersten \(MasterData.limit) von \(filtered.count) Einträgen. Bitte Filter verfeinern.",
                         "Showing the first \(MasterData.limit) of \(filtered.count) entries. Refine the filter for more."))
-                    .font(.caption).foregroundStyle(Theme.textSecondary)
+                    .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
             }
             VStack(spacing: 0) {
                 ForEach(Array(hits.enumerated()), id: \.element.id) { index, entity in
@@ -159,20 +146,20 @@ struct FilterView: View {
                         HStack(spacing: 12) {
                             IconTile(symbol: symbol(for: kind), color: color(for: kind))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(entity.title).font(.headline).foregroundStyle(Theme.textPrimary)
+                                Text(entity.title).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                                 if !entity.longName.isEmpty {
-                                    Text(entity.name).font(.caption).foregroundStyle(Theme.textSecondary)
+                                    Text(entity.name).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                                 }
                             }
                             Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                            Image(systemName: "chevron.right").font(Theme.font(.footnote, .semibold)).foregroundStyle(Theme.textSecondary)
                         }.padding(.horizontal, 14).padding(.vertical, 11).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                    if index < hits.count - 1 { Divider().overlay(border).padding(.leading, 62) }
+                    if index < hits.count - 1 { Divider().overlay(Theme.border).padding(.leading, 62) }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(surface))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(border, lineWidth: 1))
+            .background(Theme.card.fill(Theme.surface))
+            .overlay(Theme.card.strokeBorder(Theme.border, lineWidth: 1))
         }
     }
 
@@ -188,7 +175,7 @@ struct FilterView: View {
         let entry = data.entities(.room)
         let rooms = entry.state == .forbidden ? [] : entry.value ?? []
         VStack(alignment: .leading, spacing: 12) {
-            Text(tr("Zeitfenster wählen", "Choose time window")).font(.headline).foregroundStyle(Theme.textPrimary)
+            Text(tr("Zeitfenster wählen", "Choose time window")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
             DatePicker(tr("Datum", "Date"), selection: $roomDate, displayedComponents: .date)
             DatePicker(tr("Von", "From"), selection: $roomStart, displayedComponents: .hourAndMinute)
                 .onChange(of: roomStart) { _, value in
@@ -198,12 +185,12 @@ struct FilterView: View {
                 }
             DatePicker(tr("Bis", "Until"), selection: $roomEnd, displayedComponents: .hourAndMinute)
             HStack(spacing: 8) {
-                Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(Theme.textTertiary)
+                Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(Theme.textSecondary)
                 TextField(tr("Filter (z. B. 2. Stock, E-)", "Filter (e.g. floor, prefix)"), text: $roomFilter)
                     .autocorrectionDisabled()
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(nested))
+            .background(Theme.control.fill(Theme.nested))
 
             let validRange = clockNumber(roomStart) < clockNumber(roomEnd)
             HStack(spacing: 10) {
@@ -213,23 +200,23 @@ struct FilterView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Text(scanning ? tr("Prüfe … \(scanDone)/\(scanTotal)", "Checking… \(scanDone)/\(scanTotal)") : tr("Freie Räume suchen", "Find free rooms"))
-                            .font(.subheadline.weight(.semibold))
+                            .font(Theme.font(.subheadline, .semibold))
                     }
-                    .foregroundStyle(onAccent)
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .background(Capsule().fill(accent.opacity(validRange && !rooms.isEmpty && !scanning ? 1 : 0.45)))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Theme.control.fill(Theme.accent.opacity(validRange && !rooms.isEmpty && !scanning ? 1 : 0.45)))
                 }.buttonStyle(.plain).disabled(!validRange || rooms.isEmpty || scanning)
                 if scanning {
                     Button(tr("Stopp", "Stop")) { scanTask?.cancel(); scanning = false }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.cancelled)
+                        .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.cancelled)
                         .padding(.horizontal, 14).padding(.vertical, 12)
-                        .background(Capsule().fill(Theme.cancelled.opacity(0.14)))
+                        .background(Theme.control.fill(Theme.nested))
                         .buttonStyle(.plain)
                 }
             }
             if !validRange {
                 Text(tr("Die Endzeit muss nach der Startzeit liegen.", "End time must be after start time."))
-                    .font(.caption).foregroundStyle(Theme.cancelled)
+                    .font(Theme.font(.caption)).foregroundStyle(Theme.cancelled)
             }
         }.schulpultCard()
 
@@ -237,37 +224,37 @@ struct FilterView: View {
             listNotice(entry, kind: .room)
         } else if rooms.isEmpty {
             Text(tr("Deine Schule hat keine Räume hinterlegt.", "Your school has no rooms on record."))
-                .font(.subheadline).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
+                .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
         }
 
         if let scanError {
-            Text(scanError).font(.subheadline).foregroundStyle(Theme.cancelled).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
+            Text(scanError).font(Theme.font(.subheadline)).foregroundStyle(Theme.cancelled).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
         }
 
         if let scanTruncatedFrom {
             Text(tr("Es wurden die ersten \(MasterData.limit) von \(scanTruncatedFrom) passenden Räumen geprüft. Filter verfeinern für gezieltere Ergebnisse.",
                     "Checked the first \(MasterData.limit) of \(scanTruncatedFrom) matching rooms. Refine the filter for more targeted results."))
-                .font(.caption).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 12)
+                .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 12)
         }
 
         if let scanWarning {
             Label(scanWarning, systemImage: "exclamationmark.triangle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.substitution)
+                .font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.substitution)
                 .frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 12)
         }
 
         if scanRan && scanError == nil {
             HStack {
-                Text(tr("Ergebnis", "Results")).font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                Text(tr("Ergebnis", "Results")).font(Theme.font(.title3, .bold)).foregroundStyle(Theme.textPrimary)
                 Spacer()
                 Text(tr("\(freeRooms.count) frei", "\(freeRooms.count) free"))
-                    .font(.caption.weight(.bold)).foregroundStyle(Theme.success)
+                    .font(Theme.font(.caption, .bold)).foregroundStyle(Theme.success)
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Capsule().fill(Theme.success.opacity(0.14)))
+                    .background(Theme.control.fill(Theme.nested))
             }
             if freeRooms.isEmpty && !scanning {
                 Text(tr("In diesem Zeitraum wurde kein freier Raum gefunden.", "No free room found in this time window."))
-                    .font(.subheadline).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
+                    .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(freeRooms.enumerated()), id: \.element.id) { index, room in
@@ -277,20 +264,20 @@ struct FilterView: View {
                             HStack(spacing: 12) {
                                 IconTile(symbol: "door.left.hand.open", color: Theme.success)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(room.title).font(.headline).foregroundStyle(Theme.textPrimary)
+                                    Text(room.title).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                                     if !room.longName.isEmpty {
-                                        Text(room.name).font(.caption).foregroundStyle(Theme.textSecondary)
+                                        Text(room.name).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                                     }
                                 }
                                 Spacer()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                                Image(systemName: "chevron.right").font(Theme.font(.footnote, .semibold)).foregroundStyle(Theme.textSecondary)
                             }.padding(.horizontal, 14).padding(.vertical, 11).contentShape(Rectangle())
                         }.buttonStyle(.plain)
-                        if index < freeRooms.count - 1 { Divider().overlay(border).padding(.leading, 62) }
+                        if index < freeRooms.count - 1 { Divider().overlay(Theme.border).padding(.leading, 62) }
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(surface))
-                .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(border, lineWidth: 1))
+                .background(Theme.card.fill(Theme.surface))
+                .overlay(Theme.card.strokeBorder(Theme.border, lineWidth: 1))
             }
         }
     }
@@ -394,9 +381,9 @@ struct FilterView: View {
 
     private func color(for kind: EntityKind) -> Color {
         switch kind {
-        case .teacher: return accent
+        case .teacher: return Theme.accent
         case .klasse: return Theme.homework
-        case .room: return Theme.teal
+        case .room: return Theme.roomChange
         case .subject: return Theme.success
         }
     }
@@ -420,7 +407,7 @@ private struct EntityPlanView: View {
                 HStack {
                     IconButton(symbol: "chevron.left", label: tr("Vorherige Woche", "Previous week")) { move(-1) }
                     Spacer()
-                    Text(weekLabel).font(.headline).foregroundStyle(Theme.textPrimary)
+                    Text(weekLabel).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                     Spacer()
                     IconButton(symbol: "chevron.right", label: tr("Nächste Woche", "Next week")) { move(1) }
                 }.schulpultCard(padding: 8)
@@ -431,30 +418,29 @@ private struct EntityPlanView: View {
                 if entry.state == .firstLoad { PlaceholderRows(rows: 5, language: language) }
                 if lessons.isEmpty, entry.state == .content || entry.state == .contentStale {
                     Text(tr("Keine Stunden in dieser Woche.", "No lessons this week."))
-                        .font(.subheadline).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
+                        .font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, alignment: .leading).schulpultCard()
                 }
                 ForEach(Array(Set(lessons.map(\.date))).sorted(), id: \.self) { date in
                     let dayLessons = lessons.filter { $0.date == date }.sorted { ($0.startTime, $0.endTime) < ($1.startTime, $1.endTime) }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(dayLabel(date)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
+                        Text(dayLabel(date)).font(Theme.font(.subheadline, .bold)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
                         ForEach(Array(dayLessons.enumerated()), id: \.offset) { _, lesson in
                             let cancelled = lesson.code == "cancelled"
-                            let tint = SubjectTint(lesson.subject)
-                            let bar = cancelled ? Theme.cancelled : (Theme.status(lesson.code) ?? tint.stripe)
+                            let bar = cancelled ? Theme.cancelled : Theme.paint.subject(lesson.subject).fill
                             HStack(alignment: .center, spacing: 12) {
                                 VStack(alignment: .trailing, spacing: 2) {
-                                    Text(time(lesson.startTime)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
-                                    Text(time(lesson.endTime)).font(.caption.monospacedDigit()).foregroundStyle(Theme.textTertiary)
+                                    Text(time(lesson.startTime)).font(Theme.font(.subheadline, .semibold).monospacedDigit()).foregroundStyle(Theme.textPrimary)
+                                    Text(time(lesson.endTime)).font(Theme.font(.caption).monospacedDigit()).foregroundStyle(Theme.textSecondary)
                                 }.frame(width: 48, alignment: .trailing)
-                                RoundedRectangle(cornerRadius: 2).fill(bar).frame(width: 4, height: 38)
+                                RoundedRectangle(cornerRadius: 2).fill(bar).frame(width: 8, height: 38)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(lesson.subject.isEmpty ? tr("Unterricht", "Lesson") : lesson.subject)
-                                        .font(.headline).strikethrough(cancelled)
+                                        .font(Theme.font(.headline, .semibold)).strikethrough(cancelled)
                                         .foregroundStyle(cancelled ? Theme.cancelled : Theme.textPrimary)
                                     let details = [kind == .room ? "" : lesson.room, kind == .teacher ? "" : lesson.teacher].filter { !$0.isEmpty }.joined(separator: " · ")
-                                    if !details.isEmpty { Text(details).font(.subheadline).foregroundStyle(Theme.textSecondary) }
-                                    if cancelled { Text(tr("Entfallen", "Cancelled")).font(.caption.weight(.semibold)).foregroundStyle(Theme.cancelled) }
-                                    else if lesson.code == "irregular" { Text(tr("Geändert", "Changed")).font(.caption.weight(.semibold)).foregroundStyle(Theme.substitution) }
+                                    if !details.isEmpty { Text(details).font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary) }
+                                    if cancelled { Text(tr("Entfallen", "Cancelled")).font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.cancelled) }
+                                    else if lesson.code == "irregular" { Text(tr("Geändert", "Changed")).font(Theme.font(.caption, .semibold)).foregroundStyle(Theme.substitution) }
                                 }
                                 Spacer(minLength: 0)
                             }.schulpultCard(padding: 12)
@@ -462,11 +448,11 @@ private struct EntityPlanView: View {
                     }
                 }
             }
-            .padding(Theme.pagePadding)
+            .padding(Theme.pageInsets)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
-        .canvasBackground()
+        .canvasBackground(margin: true)
         .navigationTitle(entity.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: week) { await data.loadPlan(entity, week) }

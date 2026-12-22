@@ -20,6 +20,16 @@ struct Strings {
     var allCancelled: String { de ? "Alles entfällt" : "All cancelled" }
     var doneToday: String { de ? "Unterricht aus" : "Done for today" }
     var exam: String { de ? "Prüfung" : "Exam" }
+    /// Status als Wort, damit er nicht nur an der Farbe hängt.
+    func word(for state: LessonState) -> String {
+        switch state {
+        case .normal: return ""
+        case .cancelled: return cancelled
+        case .changed: return de ? "Geändert" : "Changed"
+        case .exam: return exam
+        case .extra: return de ? "Zusätzlich" : "Extra"
+        }
+    }
     var noLessons: String { de ? "Keine Stunden" : "No lessons" }
     var absences: String { de ? "Fehlstunden" : "Absences" }
     var nextExam: String { de ? "Nächste Prüfung" : "Next exam" }

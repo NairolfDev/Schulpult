@@ -21,7 +21,9 @@ struct SchoolView: View {
     @AppStorage("homeHiddenCards") private var homeHiddenCards = ""
     @AppStorage("startTab") private var startTab = StartTab.fallback
     @AppStorage("themeMode") private var themeMode = "system"
-    @AppStorage("accentColor") private var accentColor = "blue"
+    @AppStorage("look") private var look = Look.linie.rawValue
+    /// Einmal gewählt oder geschlossen: Die Auswahl erscheint nicht noch einmal von selbst.
+    @AppStorage("lookChosen") private var lookChosen = false
     @AppStorage("compactDensity") private var compactDensity = false
     @AppStorage("amoledDark") private var amoledDark = false
     @AppStorage("mergeDoubleLessons") private var mergeDoubleLessons = true
@@ -89,12 +91,9 @@ struct SchoolView: View {
     @State private var promptLessons: [SchoolLesson] = []
     @State private var schoolReminderStatus: PlannerReminderScheduler.Result?
     @State private var openPromptCount = 0
-    @Environment(\.colorScheme) private var colorScheme
-    private var dark: Bool { colorScheme == .dark }
-    private var activeAccent: Color { Theme.accent(key: accentColor, dark: dark) }
-    private var activeOnAccent: Color { Theme.onAccent(dark: dark, amoled: amoledDark) }
-    private var activeNested: Color { Theme.nested(dark: dark, amoled: amoledDark) }
-    private var activeBorder: Color { Theme.border(dark: dark, amoled: amoledDark) }
+    private var activeAccent: Color { Theme.accent }
+    private var activeNested: Color { Theme.nested }
+    private var activeBorder: Color { Theme.border }
 
     private enum SyncStatus { case updated, signInFailed, updateFailed }
 
@@ -130,6 +129,8 @@ struct SchoolView: View {
             Task { await refreshPlannerReminders() }
         }
         .onChange(of: GeneralSettingsStore.read()) { _, _ in if syncConnected { Task { await syncLanguage() } } }
+        // Die Uhr trägt denselben Look.
+        .onChange(of: look) { _, _ in publishWatch() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             if signedIn { Task { await refreshData() } }
@@ -146,10 +147,12 @@ struct SchoolView: View {
             switch loginStep {
             case 0:
                 WelcomeStep(language: resolvedLanguage, languageSetting: languageBinding, canCancel: addingProfile && registry.active != nil,
-                            onStart: { loginStep = 1 }, onCancel: { Task { await cancelAddingProfile() } })
+                            onStart: { loginStep = lookChosen ? 1 : 3 }, onCancel: { Task { await cancelAddingProfile() } })
             case 1:
                 SchoolSearchStep(language: resolvedLanguage, server: $server, school: $school, useQR: $useQR,
                                  onPick: { loginStep = 2 }, onBack: { loginStep = 0 })
+            case 3:
+                LookPicker(language: resolvedLanguage, close: (symbol: "chevron.left", label: tr("Zurück", "Back"), action: { loginStep = 0 })) { take($0); loginStep = 1 }
             default:
                 CredentialsStep(language: resolvedLanguage, server: server, school: school, username: $username, password: $password, qrLink: $qrLink,
                                 useQR: $useQR, remember: $remember, busy: busy, error: error, onScan: { showQRScanner = true },
@@ -159,6 +162,11 @@ struct SchoolView: View {
         .sheet(isPresented: $showQRScanner) {
             QRScannerView(language: resolvedLanguage) { qrLink = $0 }
         }
+    }
+
+    private func take(_ value: Look) {
+        look = value.rawValue
+        lookChosen = true
     }
 
     /// Schritte nach der ersten Anmeldung: Eduvidual und Schulpult-Konto (beide optional), dann fertig.
@@ -191,6 +199,10 @@ struct SchoolView: View {
             startTabApplied = true
             dest = AppDest(startTab: startTab)
         }
+        // Einmal nach dem Update; jedes Schließen zählt als Antwort, dann bleibt es beim Linienplan.
+        .sheet(isPresented: Binding(get: { !lookChosen }, set: { if !$0 { lookChosen = true } })) {
+            LookPicker(language: resolvedLanguage, close: (symbol: "xmark", label: tr("Schließen", "Close"), action: { lookChosen = true })) { take($0) }
+        }
         .sheet(isPresented: $showFilter) { FilterView(language: resolvedLanguage, wrapInStack: true, showClose: true) }
         .sheet(isPresented: $showSearch) {
             GlobalSearchView(server: server, school: school, username: username, language: resolvedLanguage,
@@ -199,18 +211,25 @@ struct SchoolView: View {
     }
 
     private var phoneTabs: some View {
-        TabView(selection: Binding(get: { dest.phoneTab }, set: { dest = $0 })) {
-            NavigationStack { destinationView(.home) }
-                .tabItem { Label(AppDest.home.title(resolvedLanguage), systemImage: AppDest.home.symbol) }.tag(AppDest.home)
-            NavigationStack { destinationView(.plan) }
-                .tabItem { Label(AppDest.plan.title(resolvedLanguage), systemImage: AppDest.plan.symbol) }.tag(AppDest.plan)
-            NavigationStack { destinationView(.tasks) }
-                .tabItem { Label(AppDest.tasks.title(resolvedLanguage), systemImage: AppDest.tasks.symbol) }.tag(AppDest.tasks)
-            NavigationStack { destinationView(.grades) }
-                .tabItem { Label(AppDest.grades.title(resolvedLanguage), systemImage: AppDest.grades.symbol) }.tag(AppDest.grades)
-            MoreTab(target: $dest, language: resolvedLanguage, username: username, school: school, unread: data.unread) { destinationView($0) }
-                .tabItem { Label(AppDest.more.title(resolvedLanguage), systemImage: AppDest.more.symbol) }.badge(data.unread).tag(AppDest.more)
+        VStack(spacing: 0) {
+            TabView(selection: Binding(get: { dest.phoneTab }, set: { dest = $0 })) {
+                phoneTab(.home)
+                phoneTab(.plan)
+                phoneTab(.tasks)
+                phoneTab(.grades)
+                MoreTab(target: $dest, language: resolvedLanguage, username: username, school: school, unread: data.unread) { destinationView($0) }
+                    .toolbar(.hidden, for: .tabBar).tag(AppDest.more)
+            }
+            LookTabBar(selection: dest.phoneTab, language: resolvedLanguage, unread: data.unread) { item in
+                if item == dest.phoneTab, !dest.isMoreItem { TabRoot.pop() }
+                dest = item
+            }
         }
+    }
+
+    private func phoneTab(_ item: AppDest) -> some View {
+        NavigationStack { destinationView(item) }
+            .toolbar(.hidden, for: .tabBar).tag(item)
     }
 
     private var splitView: some View {
@@ -346,9 +365,9 @@ struct SchoolView: View {
     }
 
     private var coursesView: some View {
-        Form {
+        LookForm {
             if needsEduvidualLogin { eduvidualLogin }
-            if let text = courseErrorText { Text(text).foregroundStyle(.red) }
+            if let text = courseErrorText { Text(text).foregroundStyle(Theme.cancelled) }
             if let account = linkedCourseUsername {
                 if data.courses.state == .firstLoad { PlaceholderRows(language: resolvedLanguage) }
                 if data.courses.value != nil { courseList }
@@ -366,7 +385,7 @@ struct SchoolView: View {
     private var eduvidualLogin: some View {
         Section {
             Text(tr("Melde dich bei eduvidual an, um deine Kurse zu laden.", "Sign in to eduvidual to load your courses."))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             TextField(tr("Benutzername", "Username"), text: $courseUsername)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             SecureField(tr("Passwort", "Password"), text: $coursePassword)
@@ -387,7 +406,7 @@ struct SchoolView: View {
             }
         }
         Section(tr("Meine Kurse", "My courses")) {
-            if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(.secondary) }
+            if courses.isEmpty { Text(tr("Keine Kurse gefunden.", "No courses found.")).foregroundStyle(Theme.textSecondary) }
             ForEach(courses, id: \.id) { course in
                 NavigationLink { CourseContentsView(course: course, language: resolvedLanguage, cacheScope: courseCacheScope).id(courseCacheRevision) } label: {
                     Label(course.title, systemImage: "book.closed").foregroundStyle(Theme.accent)
@@ -411,7 +430,7 @@ struct SchoolView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 IconTile(symbol: symbol, color: color)
-                Text(title).font(.headline).foregroundStyle(Theme.textPrimary)
+                Text(title).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                 Spacer()
             }
             content()
@@ -420,12 +439,38 @@ struct SchoolView: View {
         .schulpultCard(padding: 16)
     }
 
+    /// Zeile mit Pfeil, die eine eigene Seite öffnet.
+    private func settingsLink<Page: View>(_ title: String, value: String = "", @ViewBuilder page: () -> Page) -> some View {
+        NavigationLink(destination: page) {
+            HStack(spacing: 8) {
+                Text(title).font(Theme.font(.body, .semibold)).foregroundStyle(Theme.textPrimary)
+                Spacer(minLength: 8)
+                Text(value).foregroundStyle(Theme.textSecondary)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
     private var settingsView: some View {
+        VStack(spacing: 0) {
+            if wide { ScreenHeader(title: tr("Einstellungen", "Settings"), subtitle: school) }
+            settingsList
+        }
+        .canvasBackground(margin: true)
+        .navigationTitle(tr("Einstellungen", "Settings"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(wide ? .hidden : .automatic, for: .navigationBar)
+        .confirmationDialog(tr("Profil mit allen Offline-Daten entfernen?", "Remove this profile and its offline data?"),
+                            isPresented: Binding(get: { removeCandidate != nil }, set: { if !$0 { removeCandidate = nil } }), titleVisibility: .visible, presenting: removeCandidate) { entry in
+            Button(tr("Profil entfernen", "Remove profile"), role: .destructive) { Task { await removeProfile(entry) } }
+        }
+    }
+
+    private var settingsList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if wide { ScreenHeader(title: tr("Einstellungen", "Settings"), subtitle: school) }
                 if let error {
-                    Text(error).font(.subheadline).foregroundStyle(Theme.cancelled)
+                    Text(error).font(Theme.font(.subheadline)).foregroundStyle(Theme.cancelled)
                         .frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 14)
                 }
                 settingsCard(tr("Konto", "Account"), symbol: "person.circle", color: activeAccent) {
@@ -436,22 +481,22 @@ struct SchoolView: View {
                     Button(tr("Profil entfernen", "Remove profile"), role: .destructive) {
                         removeCandidate = ProfileEntry(id: activeProfileId, server: server, school: school, username: username)
                     }
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.font(.subheadline, .semibold))
                     .foregroundStyle(Theme.cancelled)
                     .disabled(busy)
                 }
-                settingsCard(tr("Profile", "Profiles"), symbol: "person.2", color: Theme.teal) {
+                settingsCard(tr("Profile", "Profiles"), symbol: "person.2", color: Theme.homework) {
                     ForEach(Array(registry.entries.enumerated()), id: \.element.id) { index, entry in
                         HStack(spacing: 10) {
                             Button { Task { await switchProfile(entry) } } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(entry.username).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
-                                        Text(entry.school).font(.caption).foregroundStyle(Theme.textSecondary)
+                                        Text(entry.username).font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.textPrimary)
+                                        Text(entry.school).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                                     }
                                     Spacer()
                                     if entry.id == activeProfileId {
-                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.teal)
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.homework)
                                     }
                                 }.contentShape(Rectangle())
                             }.buttonStyle(.plain)
@@ -463,7 +508,7 @@ struct SchoolView: View {
                     Divider().overlay(activeBorder)
                     Button { Task { await startAddingProfile() } } label: {
                         Label(tr("Profil hinzufügen", "Add profile"), systemImage: "plus")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(activeAccent)
+                            .font(Theme.font(.subheadline, .semibold)).foregroundStyle(activeAccent)
                     }.buttonStyle(.plain).disabled(busy)
                 }
                 languagePicker
@@ -475,9 +520,13 @@ struct SchoolView: View {
                             if enabled { publishWatch() } else { WatchPublisher.shared.clear(language: resolvedLanguage) }
                         }
                 }
-                settingsCard(tr("Darstellung", "Appearance"), symbol: "paintbrush", color: activeAccent) {
+                settingsCard(tr("Aussehen", "Appearance"), symbol: "paintbrush", color: activeAccent) {
+                    settingsLink("Look", value: Look.of(look).title(resolvedLanguage)) {
+                        LookSetting(language: resolvedLanguage) { take($0) }
+                    }
+                    Divider().overlay(activeBorder)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(tr("Design", "Theme")).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                        Text(tr("Design", "Theme")).font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary)
                         Picker(tr("Design", "Theme"), selection: $themeMode) {
                             Text(tr("System", "System")).tag("system")
                             Text(tr("Hell", "Light")).tag("light")
@@ -485,37 +534,11 @@ struct SchoolView: View {
                         }.pickerStyle(.segmented)
                     }
                     Divider().overlay(activeBorder)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(tr("Akzentfarbe", "Accent color")).font(.subheadline).foregroundStyle(Theme.textSecondary)
-                        let options: [(String, String, Color)] = [
-                            ("blue", tr("Blau", "Blue"), Theme.blue),
-                            ("teal", tr("Türkis", "Teal"), Theme.teal),
-                            ("green", tr("Grün", "Green"), Theme.success),
-                            ("orange", tr("Orange", "Orange"), Theme.substitution),
-                            ("pink", "Pink", Theme.exam),
-                            ("system", tr("System", "System"), Theme.textSecondary),
-                        ]
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(options, id: \.0) { key, label, swatch in
-                                    let selected = accentColor == key
-                                    Button { Haptics.tap(); accentColor = key } label: {
-                                        HStack(spacing: 6) {
-                                            Circle().fill(swatch).frame(width: 12, height: 12)
-                                            Text(label).font(.caption.weight(.semibold))
-                                        }
-                                        .foregroundStyle(selected ? activeOnAccent : Theme.textPrimary)
-                                        .padding(.horizontal, 11).padding(.vertical, 7)
-                                        .background(Capsule().fill(selected ? activeAccent : activeNested))
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                    Divider().overlay(activeBorder)
                     Toggle(tr("AMOLED-Schwarz im Dunkelmodus", "AMOLED black in dark mode"), isOn: $amoledDark).tint(activeAccent)
                     Toggle(tr("Kompakte Dichte", "Compact density"), isOn: $compactDensity).tint(activeAccent)
                     Toggle(tr("Haptisches Feedback", "Haptic feedback"), isOn: $haptics).tint(activeAccent)
+                    Divider().overlay(activeBorder)
+                    settingsLink(tr("Lizenzen der Schriften", "Font licences")) { FontLicensesView(language: resolvedLanguage) }
                 }
                 settingsCard(tr("Stundenplan", "Timetable"), symbol: "calendar.day.timeline.left", color: Theme.homework) {
                     Toggle(tr("Doppelstunden zusammenfassen", "Merge double lessons"), isOn: $mergeDoubleLessons).tint(activeAccent)
@@ -540,43 +563,29 @@ struct SchoolView: View {
                         }.labelsHidden()
                     }
                     Divider().overlay(activeBorder)
-                    NavigationLink { HomeCardsEditor(language: resolvedLanguage) } label: {
-                        HStack {
-                            Text(tr("Startkarten anpassen", "Customize home cards")).font(.subheadline.weight(.semibold)).foregroundStyle(activeAccent)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
-                        }
-                    }.buttonStyle(.plain)
+                    settingsLink(tr("Startkarten anpassen", "Customize home cards")) { HomeCardsEditor(language: resolvedLanguage) }
                 }
                 timetableReminderSettings
                 settingsCard(tr("Fehlzeiten", "Absences"), symbol: "calendar.badge.exclamationmark", color: Theme.roomChange) {
                     Stepper(tr("Grenze", "Limit") + ": \(absenceThresholdHours) h", value: $absenceThresholdHours, in: 4...200, step: 2)
-                        .font(.subheadline).foregroundStyle(Theme.textPrimary)
+                        .font(Theme.font(.subheadline)).foregroundStyle(Theme.textPrimary)
                     Divider().overlay(activeBorder)
                     Stepper(tr("Frist", "Deadline") + ": \(excuseDeadlineDays) " + tr("Tage", "days"), value: $excuseDeadlineDays, in: 1...60)
-                        .font(.subheadline).foregroundStyle(Theme.textPrimary)
+                        .font(Theme.font(.subheadline)).foregroundStyle(Theme.textPrimary)
                     Text(tr("Bestimmt die Ring-Anzeige und Erinnerungen an offene Entschuldigungen.", "Controls the absence gauge and reminders for open excuses."))
-                        .font(.footnote).foregroundStyle(Theme.textSecondary)
+                        .font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
                 }
                 calendarSettings
                 offlineSettings
             }
-            .padding(Theme.pagePadding)
+            .padding(Theme.pageInsets)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
-        }
-        .canvasBackground()
-        .navigationTitle(tr("Einstellungen", "Settings"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(wide ? .hidden : .automatic, for: .navigationBar)
-        .confirmationDialog(tr("Profil mit allen Offline-Daten entfernen?", "Remove this profile and its offline data?"),
-                            isPresented: Binding(get: { removeCandidate != nil }, set: { if !$0 { removeCandidate = nil } }), titleVisibility: .visible, presenting: removeCandidate) { entry in
-            Button(tr("Profil entfernen", "Remove profile"), role: .destructive) { Task { await removeProfile(entry) } }
         }
     }
 
     private var offlineSettings: some View {
-        settingsCard(tr("Offline-Daten", "Offline data"), symbol: "arrow.down.circle", color: Theme.teal) {
+        settingsCard(tr("Offline-Daten", "Offline data"), symbol: "arrow.down.circle", color: Theme.homework) {
             HStack {
                 Text(tr("Kursdateien vorausladen", "Preload course files")).foregroundStyle(Theme.textPrimary)
                 Spacer()
@@ -587,13 +596,13 @@ struct SchoolView: View {
                 }.labelsHidden()
             }
             Stepper(tr("Höchstens", "At most") + ": \(filePrefetchLimitMb) MB", value: $filePrefetchLimitMb, in: 100...5000, step: 100)
-                .font(.subheadline).foregroundStyle(Theme.textPrimary)
+                .font(Theme.font(.subheadline)).foregroundStyle(Theme.textPrimary)
             Divider().overlay(activeBorder)
             Button(tr("Zwischenspeicher leeren", "Clear cache")) { Task { await clearCache() } }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(activeAccent)
+                .font(Theme.font(.subheadline, .semibold)).foregroundStyle(activeAccent)
             Text(tr("Noten, Planer, Notizen, Häkchen und nicht gesendete Entwürfe bleiben erhalten. Diese Einstellungen gelten nur für dieses Gerät.",
                     "Grades, planner, notes, check marks and unsent drafts are kept. These settings apply to this device only."))
-                .font(.footnote).foregroundStyle(Theme.textSecondary)
+                .font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -604,10 +613,10 @@ struct SchoolView: View {
                 .onChange(of: calendarSync) { _, enabled in Task { await setCalendar(enabled) } }
             Text(tr("Schulpult legt einen eigenen Kalender „Schulpult“ an (Prüfungen, Entfälle, Änderungen, Abgabefristen). Andere Kalender bleiben unberührt; beim Ausschalten wird er entfernt.",
                     "Schulpult creates its own “Schulpult” calendar (exams, cancelled lessons, changes, due dates). Other calendars stay untouched; turning this off removes it."))
-                .font(.footnote).foregroundStyle(Theme.textSecondary)
+                .font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
             if calendarDenied {
                 Text(tr("Kalenderzugriff wurde nicht erlaubt. Erlaube ihn in den iOS-Einstellungen.", "Calendar access was not allowed. Allow it in iOS Settings."))
-                    .font(.footnote).foregroundStyle(Theme.cancelled)
+                    .font(Theme.font(.footnote)).foregroundStyle(Theme.cancelled)
             }
         }
     }
@@ -703,9 +712,9 @@ struct SchoolView: View {
             }
             if let schoolReminderStatus {
                 switch schoolReminderStatus {
-                case .ready(let count): Text(tr("Geplant", "Scheduled") + " · \(count)").font(.footnote).foregroundStyle(Theme.textSecondary)
-                case .permissionRequired: Text(tr("Aktiviere Schulpult-Mitteilungen in den iOS-Einstellungen.", "Enable Schulpult notifications in iOS Settings.")).font(.footnote).foregroundStyle(Theme.textSecondary)
-                case .failed: Text(tr("Erinnerungen konnten nicht geplant werden.", "Could not schedule reminders.")).font(.footnote).foregroundStyle(Theme.cancelled)
+                case .ready(let count): Text(tr("Geplant", "Scheduled") + " · \(count)").font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
+                case .permissionRequired: Text(tr("Aktiviere Schulpult-Mitteilungen in den iOS-Einstellungen.", "Enable Schulpult notifications in iOS Settings.")).font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
+                case .failed: Text(tr("Erinnerungen konnten nicht geplant werden.", "Could not schedule reminders.")).font(Theme.font(.footnote)).foregroundStyle(Theme.cancelled)
                 case .replaced: EmptyView()
                 }
             }
@@ -730,7 +739,7 @@ struct SchoolView: View {
         settingsCard(tr("Schulpult-Gerätesync", "Schulpult device sync"), symbol: "icloud", color: activeAccent) {
             if syncConnected {
                 Button(tr("Jetzt abgleichen", "Sync now")) { Task { await syncLanguage() } }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(activeAccent).disabled(syncBusy)
+                    .font(Theme.font(.subheadline, .semibold)).foregroundStyle(activeAccent).disabled(syncBusy)
                 Divider().overlay(activeBorder)
                 Button(tr("Sync-Konto abmelden", "Sign out of sync"), role: .destructive) {
                     Task {
@@ -741,35 +750,33 @@ struct SchoolView: View {
                         syncStatus = nil
                         syncEmail = ""
                     }
-                }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.cancelled).disabled(syncBusy)
+                }.font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.cancelled).disabled(syncBusy)
             } else {
                 TextField(tr("E-Mail-Adresse", "Email address"), text: $syncEmail)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
                     .textContentType(.username).disabled(syncBusy)
                     .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(activeNested))
+                    .background(Theme.control.fill(activeNested))
                 SecureField(tr("Passwort für Schulpult-Sync", "Schulpult sync password"), text: $syncPassword)
                     .textContentType(.password).disabled(syncBusy)
                     .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(activeNested))
+                    .background(Theme.control.fill(activeNested))
                 Button { Task { await connectLanguageSync() } } label: {
                     Text(tr("Sync-Konto verbinden", "Connect sync account"))
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(activeOnAccent)
-                        .frame(maxWidth: .infinity).padding(.vertical, 11)
-                        .background(Capsule().fill(activeAccent.opacity(syncBusy || syncEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || syncPassword.isEmpty ? 0.45 : 1)))
+                        .mainButton(enabled: !syncBusy && !syncEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !syncPassword.isEmpty)
                 }
                 .buttonStyle(.plain)
                 .disabled(syncBusy || syncEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || syncPassword.isEmpty)
             }
             if syncBusy { ProgressView(tr("Geräte werden abgeglichen …", "Syncing devices…")) }
             switch syncStatus {
-            case .updated: Text(tr("Daten abgeglichen.", "Data synced.")).font(.footnote).foregroundStyle(Theme.success)
-            case .signInFailed: Text(tr("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account.")).font(.footnote).foregroundStyle(Theme.cancelled)
-            case .updateFailed: Text(tr("Der Geräteabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Device sync failed. You can try again.")).font(.footnote).foregroundStyle(Theme.cancelled)
+            case .updated: Text(tr("Daten abgeglichen.", "Data synced.")).font(Theme.font(.footnote)).foregroundStyle(Theme.success)
+            case .signInFailed: Text(tr("Das Sync-Konto konnte nicht verbunden werden.", "Could not connect the sync account.")).font(Theme.font(.footnote)).foregroundStyle(Theme.cancelled)
+            case .updateFailed: Text(tr("Der Geräteabgleich ist fehlgeschlagen. Du kannst es erneut versuchen.", "Device sync failed. You can try again.")).font(Theme.font(.footnote)).foregroundStyle(Theme.cancelled)
             case nil: EmptyView()
             }
             Text(tr("Gleicht Sprache, Fehlzeiten-Einstellungen, Aufgaben, Noten und Notizen mit deinen Geräten ab. Die Anmeldung gilt für diese Sitzung.", "Syncs language, absence settings, tasks, grades and notes with your devices. Sign-in lasts for this session."))
-                .font(.footnote).foregroundStyle(Theme.textSecondary)
+                .font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -1271,13 +1278,13 @@ private struct EduvidualReadView<Value: Codable & Sendable, Content: View>: View
 
     var body: some View {
         let state = entry.state
-        List {
+        LookList {
             if let date = entry.savedAt, state != .forbidden {
-                LabeledContent(tr("Stand", "Updated"), value: standText(date)).font(.caption).foregroundStyle(.secondary)
+                LabeledContent(tr("Stand", "Updated"), value: standText(date)).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
             }
             if state == .firstLoad { PlaceholderRows(language: language) }
             if let error = entry.error {
-                Text(eduvidualErrorText(error, language: language)).foregroundStyle(.red)
+                Text(eduvidualErrorText(error, language: language)).foregroundStyle(Theme.cancelled)
                 Button(tr("Erneut versuchen", "Try again")) { Task { await load(.force) } }
             }
             content(state == .forbidden ? nil : entry.value)
@@ -1324,7 +1331,7 @@ private struct CourseContentsView: View {
                 NavigationLink(tr("Tests", "Quizzes")) { activityList("quiz") }
             }
             if let sections {
-                if sections.isEmpty { Text(tr("Keine Kursinhalte gefunden.", "No course contents found.")).foregroundStyle(.secondary) }
+                if sections.isEmpty { Text(tr("Keine Kursinhalte gefunden.", "No course contents found.")).foregroundStyle(Theme.textSecondary) }
                 let progress = CourseProgress(sections)
                 if progress.total > 0 {
                     Section(tr("Fortschritt", "Progress")) {
@@ -1335,14 +1342,14 @@ private struct CourseContentsView: View {
                 }
                 ForEach(sections) { section in
                     Section(section.name) {
-                        if section.activities.isEmpty { Text(tr("Keine Aktivitäten.", "No activities.")).foregroundStyle(.secondary) }
+                        if section.activities.isEmpty { Text(tr("Keine Aktivitäten.", "No activities.")).foregroundStyle(Theme.textSecondary) }
                         ForEach(section.activities) { activity in
                             HStack {
                                 Text(activity.name)
                                 if (activity.tracking ?? 0) > 0 {
                                     Spacer()
                                     Image(systemName: (1...3).contains(activity.state ?? 0) ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle((1...3).contains(activity.state ?? 0) ? Color.green : Color.secondary)
+                                        .foregroundStyle((1...3).contains(activity.state ?? 0) ? Theme.success : Theme.textSecondary)
                                         .accessibilityLabel((1...3).contains(activity.state ?? 0) ? tr("Abgeschlossen", "Completed") : tr("Offen", "Open"))
                                 }
                             }
@@ -1393,13 +1400,13 @@ private struct MoodleListView: View {
         }) { items in
             if let confirmedForumID {
                 Text(tr("Eduvidual bestätigt den Beitrag (ID \(confirmedForumID)).", "Eduvidual confirmed the post (ID \(confirmedForumID))."))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             if kind == "discussion", let target = composeTarget(for: parentID, subject: "") {
                 Button(tr("Neues Thema", "New topic")) { forumTarget = target }
             }
             if let items {
-                if items.isEmpty { Text(tr("Keine Einträge gefunden.", "No items found.")).foregroundStyle(.secondary) }
+                if items.isEmpty { Text(tr("Keine Einträge gefunden.", "No items found.")).foregroundStyle(Theme.textSecondary) }
                 ForEach(items) { item in
                     if kind == "assignment" {
                         NavigationLink {
@@ -1500,7 +1507,7 @@ private struct MoodleListView: View {
     private func row(_ item: MoodleItem) -> some View {
         VStack(alignment: .leading) {
             Text(item.title)
-            if !item.detail.isEmpty { Text(item.detail).font(.caption).foregroundStyle(.secondary) }
+            if !item.detail.isEmpty { Text(item.detail).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
         }
     }
 
@@ -1580,14 +1587,14 @@ private struct MoodleGradesView: View {
             try await client.moodleGrades(courseID: courseID)
         }) { grades in
             if let grades {
-                if grades.isEmpty { Text(tr("Keine Noten gefunden.", "No grades found.")).foregroundStyle(.secondary) }
+                if grades.isEmpty { Text(tr("Keine Noten gefunden.", "No grades found.")).foregroundStyle(Theme.textSecondary) }
                 ForEach(grades) { grade in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(grade.name.isEmpty ? tr("Note", "Grade") : grade.name).font(.headline)
+                        Text(grade.name.isEmpty ? tr("Note", "Grade") : grade.name).font(Theme.font(.headline, .semibold))
                         if !grade.grade.isEmpty { LabeledContent(tr("Note", "Grade"), value: plain(grade.grade)) }
                         if !grade.range.isEmpty { LabeledContent(tr("Bereich", "Range"), value: plain(grade.range)) }
                         if !grade.percent.isEmpty { LabeledContent(tr("Prozent", "Percent"), value: plain(grade.percent)) }
-                        if !grade.feedback.isEmpty { Text(plain(grade.feedback)).font(.caption) }
+                        if !grade.feedback.isEmpty { Text(plain(grade.feedback)).font(Theme.font(.caption)) }
                     }
                 }
             }
@@ -1612,8 +1619,8 @@ private struct MoodleNotificationsView: View {
             try await client.moodleNotifications()
         }) { items in
             if let items {
-                if items.isEmpty { Text(tr("Keine Benachrichtigungen gefunden.", "No notifications found.")).foregroundStyle(.secondary) }
-                if markFailed { Text(tr("Die Benachrichtigung konnte nicht als gelesen markiert werden.", "Could not mark the notification as read.")).foregroundStyle(.red) }
+                if items.isEmpty { Text(tr("Keine Benachrichtigungen gefunden.", "No notifications found.")).foregroundStyle(Theme.textSecondary) }
+                if markFailed { Text(tr("Die Benachrichtigung konnte nicht als gelesen markiert werden.", "Could not mark the notification as read.")).foregroundStyle(Theme.cancelled) }
                 ForEach(items) { row($0) }
             }
         }.navigationTitle(tr("Benachrichtigungen", "Notifications"))
@@ -1621,11 +1628,11 @@ private struct MoodleNotificationsView: View {
 
     private func row(_ item: MoodleNotification) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(item.subject).font(.headline)
+            Text(item.subject).font(Theme.font(.headline, .semibold))
             if !item.text.isEmpty { Text(item.text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)) }
-            if let created = item.created { Text(created, style: .date).font(.caption).foregroundStyle(.secondary) }
+            if let created = item.created { Text(created, style: .date).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
             if item.read || marked.contains(item.id) {
-                Text(tr("Gelesen", "Read")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("Gelesen", "Read")).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
             } else {
                 Button(tr("Als gelesen markieren", "Mark as read")) { Task { await markRead(item.id) } }.disabled(markingID != nil)
             }

@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct UntisModulesView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     @Environment(SchoolData.self) private var data
     let language: String
     var server = ""
@@ -18,10 +16,6 @@ struct UntisModulesView: View {
     @State private var picked: UntisModule = .exams
     private var module: UntisModule { fixed ?? picked }
     @State private var showAllHomework = false
-    private var dark: Bool { colorScheme == .dark }
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
-    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
-    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     private var entry: Entry<[UntisModuleItem]> { module == .exams ? data.exams : data.homework }
@@ -34,43 +28,44 @@ struct UntisModulesView: View {
         return items.filter { !PlannerLogic.isHomeworkDone(planner, id: $0.rawID, completedInUntis: $0.completed) }
     }
 
-    private var homeworkFilterPill: some View {
-        HStack(spacing: 0) {
+    private var homeworkFilter: some View {
+        HStack(spacing: 8) {
             filterHalf(tr("Offen", "Open"), selected: !showAllHomework) { showAllHomework = false }
             filterHalf(tr("Alle", "All"), selected: showAllHomework) { showAllHomework = true }
         }
-        .background(Capsule().fill(surface))
-        .overlay(Capsule().stroke(border, lineWidth: 1))
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func filterHalf(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? accent : Theme.textSecondary)
-                .padding(.horizontal, 18).padding(.vertical, 8)
-                .background(Capsule().fill(selected ? accent.opacity(dark ? 0.22 : 0.14) : Color.clear))
-        }.buttonStyle(.plain)
+        Button { Haptics.tap(); action() } label: { Text(title).choice(selected) }
+            .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if fixed == .absences && hideNavBar {
+                ScreenHeader(title: tr("Fehlzeiten", "Absences"), subtitle: tr("Aktuelles Schuljahr", "Current school year"))
+            }
+            page
+        }
+        .canvasBackground(margin: true)
+        .toolbar(hideNavBar ? .hidden : .automatic, for: .navigationBar)
+        .navigationTitle(fixed.map { $0.title(language) } ?? tr("WebUntis", "WebUntis"))
+        .task(id: module) { planner = (try? store.load(server: server, school: schoolName, username: username)) ?? PlannerData(); await load() }
+        .refreshable { await load(.force) }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if fixed == .absences && hideNavBar {
-                    ScreenHeader(
-                        title: tr("Fehlzeiten", "Absences"),
-                        subtitle: tr("Aktuelles Schuljahr", "Current school year")
-                    )
-                } else if fixed == nil {
+                if fixed == nil {
                     NavigationLink {
                         UntisMessagesView(language: language)
                     } label: {
                         HStack(spacing: 12) {
-                            IconTile(symbol: "envelope", color: accent)
-                            Text(tr("Nachrichten", "Messages")).font(.headline).foregroundStyle(Theme.textPrimary)
+                            IconTile(symbol: "envelope", color: Theme.accent)
+                            Text(tr("Nachrichten", "Messages")).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
                             Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                            Image(systemName: "chevron.right").font(Theme.font(.footnote, .semibold)).foregroundStyle(Theme.textSecondary)
                         }.schulpultCard(padding: 14)
                     }.buttonStyle(.plain)
                     Picker(tr("Bereich", "Section"), selection: $picked) {
@@ -78,25 +73,20 @@ struct UntisModulesView: View {
                     }.pickerStyle(.segmented)
                 }
                 if module == .homeworks && hasContent && !items.isEmpty {
-                    homeworkFilterPill
+                    homeworkFilter
                 }
                 if let plannerError {
-                    Text(plannerError).font(.footnote).foregroundStyle(Theme.cancelled).schulpultCard(padding: 12)
+                    Text(plannerError).font(Theme.font(.footnote)).foregroundStyle(Theme.cancelled).schulpultCard(padding: 12)
                 }
                 LoadNotice(state: state, message: untisErrorText(module == .absences ? data.absences.error : entry.error, language: language),
                            savedAt: module == .absences ? data.absences.savedAt : entry.savedAt, language: language) { Task { await load(.force) } }
                 if state == .firstLoad { PlaceholderRows(language: language) }
                 if hasContent { list }
             }
-            .padding(Theme.pagePadding)
+            .padding(Theme.pageInsets)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
-        .canvasBackground()
-        .toolbar(hideNavBar ? .hidden : .automatic, for: .navigationBar)
-        .navigationTitle(fixed.map { $0.title(language) } ?? tr("WebUntis", "WebUntis"))
-        .task(id: module) { planner = (try? store.load(server: server, school: schoolName, username: username)) ?? PlannerData(); await load() }
-        .refreshable { await load(.force) }
     }
 
     @ViewBuilder private var list: some View {
@@ -105,11 +95,11 @@ struct UntisModulesView: View {
                             report: { report in try await data.reportAbsence(report) })
         } else if visibleItems.isEmpty {
             VStack(spacing: 8) {
-                Image(systemName: module == .exams ? "doc.text" : "checkmark.circle").font(.largeTitle).foregroundStyle(Theme.textTertiary)
+                Image(systemName: module == .exams ? "doc.text" : "checkmark.circle").font(Theme.font(.largeTitle)).foregroundStyle(Theme.textSecondary)
                 Text(module == .homeworks && !items.isEmpty
                      ? tr("Alle Hausübungen erledigt.", "All homework done.")
                      : tr("Keine Einträge im Zeitraum.", "No entries in this period."))
-                    .font(.headline).foregroundStyle(Theme.textPrimary)
+                    .font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
             }.frame(maxWidth: .infinity).padding(.vertical, 32).schulpultCard()
         } else if module == .exams {
             let parts = ExamList.split(items, today: Self.dateNumber(Date()))
@@ -122,29 +112,28 @@ struct UntisModulesView: View {
 
     private func examSection(_ title: String, _ exams: [UntisModuleItem], empty: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
-            if exams.isEmpty { Text(empty).font(.subheadline).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4) }
+            Text(title).font(Theme.font(.subheadline, .bold)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4)
+            if exams.isEmpty { Text(empty).font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 4) }
             ForEach(exams) { itemCard($0) }
         }
     }
 
     private func itemCard(_ item: UntisModuleItem) -> some View {
-        let tint = SubjectTint(item.subject.isEmpty ? item.title : item.subject)
         let itemAccent = module == .exams ? Theme.exam : Theme.homework
         let done = module == .homeworks && PlannerLogic.isHomeworkDone(planner, id: item.rawID, completedInUntis: item.completed)
         return HStack(alignment: .top, spacing: 14) {
             if module == .homeworks, item.rawID > 0 {
                 homeworkCheck(item)
             } else {
-                RoundedRectangle(cornerRadius: 2).fill(item.subject.isEmpty ? itemAccent : tint.stripe).frame(width: 4, height: 42)
+                RoundedRectangle(cornerRadius: 2).fill(item.subject.isEmpty ? itemAccent : Theme.paint.subject(item.subject).fill).frame(width: 8, height: 42)
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text(item.title.isEmpty ? module.title(language) : item.title)
-                    .font(.headline)
+                    .font(Theme.font(.headline, .semibold))
                     .strikethrough(done)
-                    .foregroundStyle(done ? Theme.textTertiary : Theme.textPrimary)
+                    .foregroundStyle(done ? Theme.textSecondary : Theme.textPrimary)
                 ForEach(Array(item.details.enumerated()), id: \.offset) { _, detail in
-                    Text(detail).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    Text(detail).font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary)
                 }
                 if item.date > 0 { dateLabel(item, accent: itemAccent) }
                 if module == .exams, item.rawID > 0, item.date > 0 { studyPlanRow(item) }
@@ -157,12 +146,12 @@ struct UntisModulesView: View {
         let exam = module == .exams
         let countdown = exam ? ExamList.countdown(item.date, today: Self.dateNumber(Date()), language: language) : nil
         return Text((exam ? "" : tr("fällig ", "due ")) + formatted(item.date) + (countdown.map { " · " + $0 } ?? ""))
-            .font(.caption.weight(exam ? .bold : .medium))
-            .foregroundStyle(exam ? accent : Theme.textSecondary)
+            .font(Theme.font(.caption, exam ? .bold : .medium))
+            .foregroundStyle(exam ? Theme.accent : Theme.textSecondary)
             .padding(.horizontal, exam ? 8 : 0)
             .padding(.vertical, exam ? 3 : 0)
-            .background(exam ? AnyShapeStyle(accent.opacity(0.14)) : AnyShapeStyle(Color.clear))
-            .clipShape(Capsule())
+            .background(exam ? Theme.nested : Color.clear)
+            .clipShape(Theme.control)
     }
 
     private func homeworkCheck(_ item: UntisModuleItem) -> some View {
@@ -171,14 +160,14 @@ struct UntisModulesView: View {
             ZStack {
                 if done {
                     Circle().fill(Theme.success)
-                    Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.canvas)
                 } else {
                     Circle().stroke(Theme.homework, lineWidth: 2.2)
                 }
             }
-            .frame(width: 24, height: 24)
-            .padding(.top, 2)
-            .contentShape(Circle())
+            .frame(width: 26, height: 26)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+            .padding(.leading, -9).padding(.top, -8).padding(.trailing, -9)
         }
         .buttonStyle(.plain).disabled(item.completed)
         .accessibilityLabel(done ? tr("Als offen markieren", "Mark incomplete") : tr("Als erledigt markieren", "Mark complete"))
@@ -187,7 +176,7 @@ struct UntisModulesView: View {
         if PlannerLogic.hasStudyPlan(planner, examID: item.rawID) {
             Button(tr("Lernplan entfernen", "Remove study plan"), role: .destructive) {
                 savePlanner(PlannerLogic.removingStudyPlan(planner, examID: item.rawID))
-            }.font(.caption.weight(.semibold)).foregroundStyle(Theme.cancelled).buttonStyle(.plain).padding(.top, 2)
+            }.font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.cancelled).buttonStyle(.plain).frame(minHeight: 44)
         } else if item.date >= Self.dateNumber(Date()) {
             Button {
                 let tasks = PlannerLogic.studyPlan(examID: item.rawID, subject: item.subject.isEmpty ? item.title : item.subject,
@@ -196,8 +185,8 @@ struct UntisModulesView: View {
                 else { var next = planner; next.todos.append(contentsOf: tasks); savePlanner(next) }
             } label: {
                 Label(tr("Lernplan erstellen", "Create study plan"), systemImage: "calendar.badge.plus")
-                    .font(.caption.weight(.semibold)).foregroundStyle(accent)
-            }.buttonStyle(.plain).padding(.top, 2)
+                    .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain)
         }
     }
     private func savePlanner(_ next: PlannerData) {

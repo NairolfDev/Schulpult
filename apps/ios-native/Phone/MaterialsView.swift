@@ -18,9 +18,9 @@ struct MaterialsView: View {
 
     var body: some View {
         let groups = MaterialIndex.group(courses, longNames: names, now: Date())
-        List {
+        LookList {
             if groups.subjects.isEmpty && groups.others.isEmpty {
-                Text(tr("Keine Kurse dieses Schuljahrs.", "No courses this school year.")).foregroundStyle(.secondary)
+                Text(tr("Keine Kurse dieses Schuljahrs.", "No courses this school year.")).foregroundStyle(Theme.textSecondary)
             }
             Section {
                 ForEach(groups.subjects, id: \.code) { subject in
@@ -29,7 +29,7 @@ struct MaterialsView: View {
                     } label: {
                         VStack(alignment: .leading) {
                             Label(MaterialIndex.label(subject.code, names), systemImage: "folder")
-                            Text(tr("\(subject.courses.count) Kurs(e)", "\(subject.courses.count) course(s)")).font(.caption).foregroundStyle(.secondary)
+                            Text(tr("\(subject.courses.count) Kurs(e)", "\(subject.courses.count) course(s)")).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }
@@ -62,16 +62,16 @@ private struct MaterialListView: View {
         let items = MaterialIndex.materials(courses: courses, contents: entries.compactMapValues { $0.failure == .forbidden ? nil : $0.value })
         let failed = entries.values.contains { $0.failure != nil }
         let loaded = courses.allSatisfy { entries[$0.id]?.value != nil }
-        List {
+        LookList {
             if let oldest = entries.values.compactMap(\.savedAt).min() {
-                LabeledContent(tr("Stand", "Updated"), value: standText(oldest)).font(.caption).foregroundStyle(.secondary)
+                LabeledContent(tr("Stand", "Updated"), value: standText(oldest)).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
             }
             if !loaded && !failed && items.isEmpty { PlaceholderRows(language: language) }
             if failed {
-                Text(tr("Kursinhalte konnten nicht (vollständig) aktualisiert werden.", "Course contents could not be updated completely.")).foregroundStyle(.red)
+                Text(tr("Kursinhalte konnten nicht (vollständig) aktualisiert werden.", "Course contents could not be updated completely.")).foregroundStyle(Theme.cancelled)
                 Button(tr("Erneut versuchen", "Try again")) { Task { await load(.force) } }
             }
-            if loaded && items.isEmpty && !failed { Text(tr("Keine Dateien oder Links.", "No files or links.")).foregroundStyle(.secondary) }
+            if loaded && items.isEmpty && !failed { Text(tr("Keine Dateien oder Links.", "No files or links.")).foregroundStyle(Theme.textSecondary) }
             ForEach(items) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     if let file = item.file {
@@ -79,9 +79,9 @@ private struct MaterialListView: View {
                     } else if let url = item.webLink {
                         Link(destination: url) { Label(item.name, systemImage: "link") }
                     } else {
-                        Label(item.name, systemImage: "link").foregroundStyle(.secondary)
+                        Label(item.name, systemImage: "link").foregroundStyle(Theme.textSecondary)
                     }
-                    if !item.subtitle.isEmpty { Text(item.subtitle).font(.caption).foregroundStyle(.secondary) }
+                    if !item.subtitle.isEmpty { Text(item.subtitle).font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary) }
                 }
             }
         }

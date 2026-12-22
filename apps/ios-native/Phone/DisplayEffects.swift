@@ -1,17 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Akzentfarbe aus `accentColor` (Blau, Türkis, Grün, Orange, Pink); `system` und Unbekanntes folgen der Systemfarbe.
-enum AccentTint {
-    static func color(_ key: String) -> Color? {
-        guard DisplayOptions.accent(key, dark: false) != nil else { return nil }
-        return Color(UIColor { traits in
-            let value = DisplayOptions.accent(key, dark: traits.userInterfaceStyle == .dark) ?? 0x2563EB
-            return UIColor(red: CGFloat(value >> 16 & 255) / 255, green: CGFloat(value >> 8 & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
-        })
-    }
-}
-
 /// Kurze Rückmeldung; folgt dem Schalter `haptics` (Standard an, wie in Flutter).
 enum Haptics {
     @MainActor static func tap() {
@@ -20,51 +9,85 @@ enum Haptics {
     }
 }
 
-/// Wirkung von `amoledDark` (reines Schwarz im dunklen Modus) und `reduceMotion` (keine Animationen, auch bei Systemeinstellung).
+/// Wirkung von `look`, `amoledDark` (reines Schwarz im dunklen Modus) und `reduceMotion` (keine Animationen, auch bei Systemeinstellung).
 struct DisplayEffectsModifier: ViewModifier {
+    @AppStorage("look") private var look = Look.linie.rawValue
     @AppStorage("amoledDark") private var amoledDark = false
-    @AppStorage("accentColor") private var accentColor = "blue"
     @AppStorage("reduceMotion") private var reduceMotion = false
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     func body(content: Content) -> some View {
-        let isDark = colorScheme == .dark
-        let appearance = SchulpultAppearance(amoled: amoledDark, accentKey: accentColor)
         let still = DisplayOptions.motionReduced(setting: reduceMotion, system: systemReduceMotion)
         content
-            .environment(\.schulpultAppearance, appearance)
+            .font(Theme.font(.body))
+            .tint(Theme.accent)
             .scrollContentBackground(.hidden)
-            .background { Theme.canvas(dark: isDark, amoled: amoledDark).ignoresSafeArea() }
+            .background { Theme.canvas.ignoresSafeArea() }
             .transaction { if still { $0.animation = nil } }
-            .onChange(of: amoledDark) { _, next in Self.refreshBars(dark: isDark, amoled: next) }
-            .onChange(of: accentColor) { _, _ in Self.refreshBars(dark: isDark, amoled: amoledDark) }
-            .onChange(of: colorScheme) { _, next in Self.refreshBars(dark: next == .dark, amoled: amoledDark) }
+            .onAppear { LookBars.apply() }
+            .onChange(of: look) { _, _ in apply() }
+            .onChange(of: amoledDark) { _, _ in apply() }
+            .onChange(of: typeSize) { _, _ in LookBars.apply() }
     }
 
-    @MainActor private static func refreshBars(dark: Bool, amoled: Bool) {
-        let surface = UIColor(Theme.surface(dark: dark, amoled: amoled))
-        let border = UIColor(Theme.border(dark: dark, amoled: amoled))
-        let tabs = UITabBarAppearance()
-        tabs.configureWithOpaqueBackground()
-        tabs.backgroundColor = surface
-        tabs.shadowColor = border
-        UITabBar.appearance().standardAppearance = tabs
-        UITabBar.appearance().scrollEdgeAppearance = tabs
+    private func apply() {
+        LookState.shared.apply(Look.of(look), amoled: amoledDark)
+        LookBars.apply()
+    }
+}
+
+/// Navigationsleisten und Umschalter von UIKit im gewählten Look. Hell und Dunkel folgen den Farben von selbst.
+@MainActor
+enum LookBars {
+    static func apply() {
+        let paint = Theme.paint
+        let bar = UINavigationBarAppearance()
+        bar.configureWithOpaqueBackground()
+        bar.backgroundColor = UIColor(paint.bar)
+        bar.shadowColor = paint.look == .linie ? UIColor(paint.header) : .clear
+        bar.titleTextAttributes = [.font: font(Looks.titleFace(paint.look), 18, .headline), .foregroundColor: UIColor(paint.onBar)]
+        bar.largeTitleTextAttributes = [.font: font(Looks.titleFace(paint.look), 30, .largeTitle), .foregroundColor: UIColor(paint.onBar)]
+        style(UINavigationBar.appearance(), bar)
+
+        let segment: [NSAttributedString.Key: Any] = [.font: font(Looks.textFace(paint.look, weight: 600), 14, .subheadline),
+                                                      .foregroundColor: UIColor(paint.text1)]
+        let selected = segment.merging([.foregroundColor: UIColor(paint.onAccent)]) { $1 }
+        style(UISegmentedControl.appearance(), segment, selected, paint)
+
+        // Bereits sichtbare Leisten übernehmen `appearance()` nicht von selbst.
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             for window in scene.windows {
-                Self.updateTabBars(in: window, appearance: tabs)
+                visit(window) { view in
+                    if let view = view as? UINavigationBar { style(view, bar) }
+                    if let view = view as? UISegmentedControl { style(view, segment, selected, paint) }
+                }
             }
         }
     }
 
-    @MainActor private static func updateTabBars(in view: UIView, appearance: UITabBarAppearance) {
-        if let bar = view as? UITabBar {
-            bar.standardAppearance = appearance
-            bar.scrollEdgeAppearance = appearance
-        }
-        for subview in view.subviews {
-            updateTabBars(in: subview, appearance: appearance)
-        }
+    private static func style(_ view: UINavigationBar, _ appearance: UINavigationBarAppearance) {
+        view.standardAppearance = appearance
+        view.scrollEdgeAppearance = appearance
+        view.compactAppearance = appearance
+    }
+
+    private static func style(_ view: UISegmentedControl, _ normal: [NSAttributedString.Key: Any], _ selected: [NSAttributedString.Key: Any],
+                              _ paint: LookPaint) {
+        view.backgroundColor = UIColor(paint.nested)
+        view.selectedSegmentTintColor = UIColor(paint.accent)
+        view.setTitleTextAttributes(normal, for: .normal)
+        view.setTitleTextAttributes(selected, for: .selected)
+    }
+
+    private static func visit(_ view: UIView, _ change: (UIView) -> Void) {
+        change(view)
+        for child in view.subviews { visit(child, change) }
+    }
+
+    /// Leisten haben eine feste Höhe, deshalb wächst die Schrift dort nur begrenzt mit.
+    private static func font(_ name: String, _ size: CGFloat, _ style: UIFont.TextStyle) -> UIFont {
+        let base = UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: .bold)
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: base, maximumPointSize: size * 1.35)
     }
 }

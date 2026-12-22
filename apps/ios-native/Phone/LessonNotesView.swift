@@ -20,8 +20,8 @@ struct LessonNotesView: View {
     private var subjectKey: String { PlannerLogic.subjectNoteKey(lesson.subject) }
     var body: some View {
         NavigationStack {
-            Form {
-                if failed { Text(tr("Änderung konnte nicht gespeichert werden.", "Could not save the change.")).foregroundStyle(.red) }
+            LookForm {
+                if failed { Text(tr("Änderung konnte nicht gespeichert werden.", "Could not save the change.")).foregroundStyle(Theme.cancelled) }
                 Section(tr("Notiz zur Stunde", "Lesson note")) {
                     TextField(tr("Notiz", "Note"), text: $lessonNote, axis: .vertical).lineLimit(2...8)
                 }

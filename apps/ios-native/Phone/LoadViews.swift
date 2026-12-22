@@ -30,11 +30,11 @@ struct PlaceholderRows: View {
         VStack(spacing: 10) {
             ForEach(0..<rows, id: \.self) { _ in
                 HStack(alignment: .top, spacing: 14) {
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.textTertiary.opacity(0.35)).frame(width: 4, height: 42)
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.textSecondary.opacity(0.35)).frame(width: 4, height: 42)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: "Platzhalter").font(.headline)
-                        Text(verbatim: "Platzhalter für eine Zeile").font(.subheadline)
-                    }.foregroundStyle(Theme.textTertiary)
+                        Text(verbatim: "Platzhalter").font(Theme.font(.headline, .semibold))
+                        Text(verbatim: "Platzhalter für eine Zeile").font(Theme.font(.subheadline))
+                    }.foregroundStyle(Theme.textSecondary)
                     Spacer(minLength: 0)
                 }.frame(maxWidth: .infinity, alignment: .leading).schulpultCard(padding: 16)
             }
@@ -53,8 +53,6 @@ struct LoadNotice: View {
     let savedAt: Date?
     let language: String
     let retry: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
 
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
@@ -63,14 +61,14 @@ struct LoadNotice: View {
         case .firstLoad, .content: EmptyView()
         case .contentStale:
             Label(savedAt.map { tr("Stand", "Updated") + " \(standText($0)) · " + message } ?? message, systemImage: "arrow.clockwise.circle")
-                .font(.caption).foregroundStyle(Theme.textSecondary)
+                .font(Theme.font(.caption)).foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .failed, .forbidden:
             VStack(spacing: 10) {
-                Image(systemName: state == .forbidden ? "lock" : "exclamationmark.triangle").font(.title2).foregroundStyle(Theme.substitution)
-                Text(message).font(.subheadline).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
+                Image(systemName: state == .forbidden ? "lock" : "exclamationmark.triangle").font(Theme.font(.title2)).foregroundStyle(Theme.substitution)
+                Text(message).font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
                 Button(tr("Erneut versuchen", "Try again"), action: retry)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent(key: appearance.accentKey, dark: colorScheme == .dark))
+                    .font(Theme.font(.subheadline, .semibold)).foregroundStyle(Theme.accent)
             }.frame(maxWidth: .infinity).padding(.vertical, 20).schulpultCard()
         }
     }

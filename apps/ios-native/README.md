@@ -39,3 +39,10 @@ Die Anmeldung liest WebUntis-QR-Codes lokal mit der Kamera oder übernimmt einen
 
 - Suche & Räume (Flutter-Filter): im Stundenplan über das Menü „Suche & Räume“. Stammdaten (`getTeachers`, `getKlassen`, `getRooms`, `getSubjects`) nach Lehrkräften, Klassen, Räumen und Fächern durchsuchen (Kürzel oder Langname, höchstens 200 Treffer) und deren Wochenplan ansehen. Gibt die Schule die Stammdaten oder den Plan nicht frei, erscheint ein Hinweis. Noch offen: freie Räume und Lehrkräfte mit aktuellem/nächstem Einsatz (braucht den Schultagesplan), Offline-Kopie der Stammdaten.
 - Nichts davon ist mit echten Konten oder auf Geräten geprüft; gebaut und getestet nur in der CI.
+
+## Drei Looks
+
+- `look` (`linie`, `heft`, `block`) bestimmt Farben, Schriften, Radien und den Aufbau von Jetzt, Tagesliste, Stundenkachel und Kopf. Werte in `Shared/Looks.swift` (Test gegen `spec/fixtures/looks.json`), SwiftUI-Rollen in `Shared/LookViews.swift`, Zugriff im iPhone über `Theme`. Ein Wechsel wirkt sofort, auch auf der Uhr.
+- Auswahl beim ersten Start vor der Schulsuche, einmal nach dem Update (`lookChosen`) und in den Einstellungen unter „Aussehen“. `accentColor` wird nur noch im Gerätesync weitergereicht.
+- Schriften liegen in `Phone/Fonts` und `Watch/Fonts` (Kopien aus `assets/fonts`), die OFL-Texte zeigt „Lizenzen der Schriften“.
+- iOS schreibt die Statusleiste nur schwarz oder weiß: Trägt eine Kopffarbe das nicht (gelb im Dunkelmodus), steht dort der Grund.

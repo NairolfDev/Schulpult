@@ -18,14 +18,14 @@ struct BackupView: View {
     private func tr(_ de: String, _ en: String) -> String { language == "en" ? en : de }
 
     var body: some View {
-        Form {
+        LookForm {
             Section(tr("Exportieren", "Export")) {
                 if let file {
                     ShareLink(item: file) { Label(tr("Sicherung teilen", "Share backup"), systemImage: "square.and.arrow.up") }
                 }
                 Text(tr("Enthält Noten, Aufgaben, Notizen und Hausübungshäkchen dieses Schulprofils. Zugangsdaten sind nicht enthalten.",
                         "Contains grades, tasks, notes and homework ticks of this school profile. Sign-in details are not included."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(Theme.font(.footnote)).foregroundStyle(Theme.textSecondary)
             }
             Section(tr("Importieren", "Import")) {
                 Button(tr("Datei wählen", "Choose file")) { picking = true }
@@ -33,7 +33,7 @@ struct BackupView: View {
                 Button(tr("Text importieren", "Import text")) { prepare(pasted) }
                     .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            if let message { Section { Text(message).foregroundStyle(failed ? Color.red : Color.secondary) } }
+            if let message { Section { Text(message).foregroundStyle(failed ? Theme.cancelled : Theme.textSecondary) } }
         }
         .navigationTitle(tr("Sicherung", "Backup"))
         .task(id: "\(server)|\(school)|\(username)") { exportFile() }

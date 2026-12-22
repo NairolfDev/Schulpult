@@ -83,8 +83,6 @@ enum AppDest: Hashable {
 
 /// Mehr-Reiter: Karten mit Fehlzeiten, Nachrichten, Suche & Räume, Planer, Kurse, Einstellungen und Profil.
 struct MoreTab<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     @Binding var target: AppDest
     let language: String
     let username: String
@@ -93,60 +91,25 @@ struct MoreTab<Content: View>: View {
     @ViewBuilder let content: (AppDest) -> Content
     @State private var path: [AppDest] = []
 
-    private var dark: Bool { colorScheme == .dark }
-    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
-    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
-
     private func tileColor(_ item: AppDest) -> Color {
         switch item {
         case .absences: return Theme.roomChange
-        case .messages: return accent
-        case .filter: return Theme.teal
+        case .messages: return Theme.accent
+        case .filter: return Theme.homework
         case .planner: return Theme.homework
         case .courses: return Theme.success
         case .settings: return Theme.textSecondary
-        default: return accent
+        default: return Theme.accent
         }
     }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    ScreenHeader(title: AppDest.more.title(language), subtitle: nil)
-                    NavigationLink(value: AppDest.settings) {
-                        HStack(spacing: 14) {
-                            AvatarCircle(name: username, size: 52)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(username).font(.headline).foregroundStyle(Theme.textPrimary)
-                                Text(school).font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
-                        }.frame(maxWidth: .infinity).schulpultCard().contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                    VStack(spacing: 0) {
-                        ForEach(Array(AppDest.moreItems.enumerated()), id: \.element) { index, item in
-                            NavigationLink(value: item) {
-                                HStack(spacing: 14) {
-                                    IconTile(symbol: item.symbol, color: tileColor(item))
-                                    Text(item.title(language)).font(.headline).foregroundStyle(Theme.textPrimary)
-                                    Spacer()
-                                    if item == .messages, unread > 0 {
-                                        Text("\(unread)").font(.caption.weight(.bold)).foregroundStyle(.white)
-                                            .padding(.horizontal, 8).padding(.vertical, 2).background(Capsule().fill(Theme.cancelled))
-                                    }
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.textTertiary)
-                                }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                            if index < AppDest.moreItems.count - 1 { Divider().overlay(border).padding(.leading, 66) }
-                        }
-                    }.background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(surface))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(border, lineWidth: 1))
-                }.padding(Theme.pagePadding)
+            VStack(spacing: 0) {
+                ScreenHeader(title: AppDest.more.title(language))
+                list
             }
-            .canvasBackground()
+            .canvasBackground(margin: true)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AppDest.self) { item in
                 content(item)
@@ -156,6 +119,39 @@ struct MoreTab<Content: View>: View {
         .onChange(of: target) { _, value in open(value) }
     }
 
+    private var list: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                NavigationLink(value: AppDest.settings) {
+                    HStack(spacing: 14) {
+                        AvatarCircle(name: username, size: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(username).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
+                            Text(school).font(Theme.font(.subheadline)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(Theme.font(.footnote, .semibold)).foregroundStyle(Theme.textSecondary)
+                    }.frame(maxWidth: .infinity).schulpultCard().contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                VStack(spacing: 0) {
+                    ForEach(Array(AppDest.moreItems.enumerated()), id: \.element) { index, item in
+                        NavigationLink(value: item) {
+                            HStack(spacing: 14) {
+                                IconTile(symbol: item.symbol, color: tileColor(item))
+                                Text(item.title(language)).font(Theme.font(.headline, .semibold)).foregroundStyle(Theme.textPrimary)
+                                Spacer()
+                                if item == .messages, unread > 0 { CountBadge(count: unread) }
+                                Image(systemName: "chevron.right").font(Theme.font(.footnote, .semibold)).foregroundStyle(Theme.textSecondary)
+                            }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        if index < AppDest.moreItems.count - 1 { Divider().overlay(Theme.border).padding(.leading, 66) }
+                    }
+                }.background(Theme.card.fill(Theme.surface))
+                    .overlay(Theme.card.strokeBorder(Theme.border, lineWidth: 1))
+            }.padding(Theme.pageInsets)
+        }
+    }
+
     private func open(_ value: AppDest) {
         if value.isMoreItem { if path != [value] { path = [value] } } else if value == .more { path = [] }
     }
@@ -163,40 +159,32 @@ struct MoreTab<Content: View>: View {
 
 /// Seitenleiste für breite Bildschirme (iPad, Mac): Logo, Suchfeld, Ziele, unten Zahnrad und Avatar.
 struct SidebarView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     @Binding var selection: AppDest
     let language: String
     let username: String
     let unread: Int
     let onSearch: () -> Void
 
-    private var dark: Bool { colorScheme == .dark }
-    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
-    private var nested: Color { Theme.nested(dark: dark, amoled: appearance.amoled) }
-    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
-
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "graduationcap.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.nowGradient))
-                Text("Schulpult").font(.title3.weight(.bold)).foregroundStyle(Theme.textPrimary)
+                Image(systemName: "graduationcap.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 36, height: 36).background(Theme.control.fill(Theme.accent))
+                Text("Schulpult").font(Theme.font(.title3, .bold)).foregroundStyle(Theme.paint.onNav)
                 Spacer()
             }.padding(.horizontal, 16).padding(.top, 16)
             Button(action: onSearch) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSecondary)
-                    Text(language == "en" ? "Search" : "Suche").fontWeight(.medium).foregroundStyle(Theme.textSecondary)
+                    Text(language == "en" ? "Search" : "Suche").foregroundStyle(Theme.textSecondary)
                     Spacer()
-                    Text("⌘ K").font(.caption2.weight(.semibold)).foregroundStyle(Theme.textTertiary)
+                    Text("⌘ K").font(Theme.font(.caption2, .semibold)).foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(nested))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Theme.nested))
                 }
-                .padding(.horizontal, 14).padding(.vertical, 11)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(surface))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(border, lineWidth: 1))
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Theme.control.fill(Theme.surface))
+                .overlay(Theme.control.strokeBorder(Theme.border, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .keyboardShortcut("k", modifiers: .command)
@@ -206,19 +194,20 @@ struct SidebarView: View {
                     ForEach(AppDest.sidebar, id: \.self) { item in row(item) }
                 }.padding(.horizontal, 12)
             }
-            Divider().overlay(border)
+            Divider().overlay(Theme.border)
             HStack {
                 Button { Haptics.tap(); selection = .settings } label: {
                     Image(systemName: "gearshape").font(.system(size: 20))
-                        .foregroundStyle(selection == .settings ? accent : Theme.textSecondary).frame(width: 44, height: 44)
+                        .foregroundStyle(selection == .settings ? Theme.paint.onNavActive : Theme.paint.onNav).frame(width: 44, height: 44)
+                        .background(Theme.control.fill(selection == .settings ? Theme.paint.navActive : Color.clear))
                 }.buttonStyle(.plain).accessibilityLabel(AppDest.settings.title(language))
                 Spacer()
                 Button { Haptics.tap(); selection = .settings } label: {
-                    AvatarCircle(name: username, size: 40)
+                    AvatarCircle(name: username, size: 44)
                 }.buttonStyle(.plain).accessibilityLabel(language == "en" ? "Profile and settings" : "Profil und Einstellungen")
             }.padding(.horizontal, 16).padding(.vertical, 10)
         }
-        .background(surface)
+        .background(Theme.paint.nav)
     }
 
     private func row(_ item: AppDest) -> some View {
@@ -226,38 +215,26 @@ struct SidebarView: View {
         return Button { Haptics.tap(); selection = item } label: {
             HStack(spacing: 14) {
                 Image(systemName: item.symbol).font(.system(size: 18)).frame(width: 26)
-                Text(item.title(language)).font(.body.weight(selected ? .semibold : .regular))
+                Text(item.title(language)).font(Theme.font(.body, selected ? .semibold : .regular))
                 Spacer()
-                if item == .messages, unread > 0 {
-                    Text("\(unread)").font(.caption.weight(.bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(Theme.cancelled))
-                }
+                if item == .messages, unread > 0 { CountBadge(count: unread) }
             }
-            .foregroundStyle(selected ? accent : Theme.textPrimary)
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .background(Capsule().fill(selected ? accent.opacity(0.14) : Color.clear))
-            .contentShape(Capsule())
-        }.buttonStyle(.plain)
+            .foregroundStyle(selected ? Theme.paint.onNavActive : Theme.paint.onNav)
+            .padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 44)
+            .background(Theme.control.fill(selected ? Theme.paint.navActive : Color.clear))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
 /// Aufgaben: Hausübungen, Prüfungen und Planer mit Pillen-Reitern und Zählern.
 struct TasksScreen<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.schulpultAppearance) private var appearance
     let language: String
     let counts: [Int]
     /// Erst wenn Hausübungen und Prüfungen geladen sind, darf „Alles erledigt“ stehen.
     let loaded: Bool
     @Binding var segment: Int
     @ViewBuilder let content: (Int) -> Content
-
-    private var dark: Bool { colorScheme == .dark }
-    private var accent: Color { Theme.accent(key: appearance.accentKey, dark: dark) }
-    private var onAccent: Color { Theme.onAccent(dark: dark, amoled: appearance.amoled) }
-    private var surface: Color { Theme.surface(dark: dark, amoled: appearance.amoled) }
-    private var nested: Color { Theme.nested(dark: dark, amoled: appearance.amoled) }
-    private var border: Color { Theme.border(dark: dark, amoled: appearance.amoled) }
 
     private var names: [String] {
         language == "en" ? ["Homework", "Exams", "Planner"] : ["Hausübungen", "Prüfungen", "Planer"]
@@ -266,14 +243,13 @@ struct TasksScreen<Content: View>: View {
     private var totalOpen: Int { counts.reduce(0, +) }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             ScreenHeader(
                 title: AppDest.tasks.title(language),
                 subtitle: totalOpen > 0
                     ? (language == "en" ? "\(totalOpen) open" : "\(totalOpen) offen")
                     : loaded ? (language == "en" ? "All caught up" : "Alles erledigt") : nil
             )
-            .padding(.horizontal, Theme.pagePadding).padding(.top, 8)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Array(names.enumerated()), id: \.offset) { index, name in
@@ -281,23 +257,19 @@ struct TasksScreen<Content: View>: View {
                         let count = counts.indices.contains(index) ? counts[index] : 0
                         Button { Haptics.tap(); segment = index } label: {
                             HStack(spacing: 6) {
-                                Text(name).font(.subheadline.weight(.semibold))
+                                Text(name)
                                 if count > 0 {
-                                    Text("\(count)").font(.caption2.weight(.bold).monospacedDigit())
-                                        .padding(.horizontal, 6).padding(.vertical, 2)
-                                        .foregroundStyle(selected ? accent : Theme.textSecondary)
-                                        .background(Capsule().fill(selected ? onAccent.opacity(0.92) : nested))
+                                    Text("\(count)").font(Theme.font(.caption, .bold).monospacedDigit())
+                                        .padding(.horizontal, 6).padding(.vertical, 1)
+                                        .foregroundStyle(selected ? Theme.accent : Theme.textPrimary)
+                                        .background(RoundedRectangle(cornerRadius: 4).fill(selected ? Theme.onAccent : Theme.nested))
                                 }
-                            }
-                            .foregroundStyle(selected ? onAccent : Theme.textPrimary)
-                            .padding(.horizontal, 14).padding(.vertical, 9)
-                            .background(Capsule().fill(selected ? accent : surface))
-                            .overlay(Capsule().stroke(selected ? Color.clear : border, lineWidth: 1))
-                        }.buttonStyle(.plain)
+                            }.choice(selected)
+                        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                }.padding(.horizontal, Theme.pagePadding)
+                }.padding(Theme.insets(vertical: 12))
             }
             content(segment)
-        }.canvasBackground().toolbar(.hidden, for: .navigationBar)
+        }.canvasBackground(margin: true).toolbar(.hidden, for: .navigationBar)
     }
 }

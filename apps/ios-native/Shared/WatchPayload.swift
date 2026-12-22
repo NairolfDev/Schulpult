@@ -128,6 +128,8 @@ struct WatchPayload: Codable {
     let due: WatchExam?
     /// Gesetzt, wenn die Uhr ihren lokalen letzten Stand löschen soll (Abmeldung, Profilwechsel, Uhrsync aus).
     var cleared: Bool? = nil
+    /// Gewählter Look (`linie`, `heft`, `block`). Ältere iPhone-Versionen senden ihn nicht, dann gilt `linie`.
+    var look: String? = nil
 
     var generatedAt: Date { WatchDate.parse(at) ?? .distantPast }
     var language: String? { lang == "de" || lang == "en" ? lang : nil }
